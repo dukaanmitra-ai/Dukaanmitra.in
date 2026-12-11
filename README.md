@@ -1,3 +1,17 @@
+<!-- DEPRECATION NOTICE -->
+> [!WARNING]
+> **This repository is deprecated and scheduled to be archived as read-only.**
+>
+> All active development has been consolidated into the canonical monorepo: **[`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform)**.
+>
+> - **DukaanMitra.in Next.js Portal:** [`apps/dukaan-in-next/`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/dukaan-in-next)
+> - **Mitra-OS Web Console:** [`apps/mitra-os-web/`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/mitra-os-web)
+> - **Consolidation Blueprint:** [`docs/UNIFIED_MONOREPO_CONSOLIDATION.md`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/blob/main/docs/UNIFIED_MONOREPO_CONSOLIDATION.md)
+>
+> Please open all new issues, pull requests, and security fixes in [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform).
+
+---
+
 # 🇮🇳 DukaanMitra-OS (दुकानमित्र)
 > **Universal Business Operating System & Multi-Modal AI Commerce Engine for Indian Retailers & MSMEs**
 >
