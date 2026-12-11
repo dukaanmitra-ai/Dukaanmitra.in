@@ -1,10 +1,13 @@
 import React, { useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { contactInquirySchema } from "../lib/leadSchemas";
 
 const Contact: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
   const [formData, setFormData] = useState({ name: "", phone: "", message: "" });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   const localBusinessSchema = {
@@ -39,16 +42,50 @@ const Contact: React.FC = () => {
     trackEvent("whatsapp_contact", { source: "contact_page" });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    trackEvent("form_submission", {
-      form_id: "contact_form",
-      shop_or_name: formData.name,
-      has_message: !!formData.message,
-    });
-    setSubmitted(true);
-    setFormData({ name: "", phone: "", message: "" });
-    setTimeout(() => setSubmitted(false), 5000);
+    setError(null);
+
+    const parsed = contactInquirySchema.safeParse(formData);
+    if (!parsed.success) {
+      setError(
+        parsed.error.issues[0]?.message ||
+          "Please enter a valid name and 10-digit WhatsApp number.",
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      const payload = await response.json().catch(() => ({}));
+
+      if (response.status !== 201) {
+        setError(
+          payload.error ||
+            "Unable to submit your inquiry right now. Please try again.",
+        );
+        return;
+      }
+
+      trackEvent("form_submission", {
+        form_id: "contact_form",
+        shop_or_name: parsed.data.name,
+        has_message: !!parsed.data.message,
+      });
+      setSubmitted(true);
+      setFormData({ name: "", phone: "", message: "" });
+    } catch {
+      setError(
+        "Network error while sending your request. Please check your connection and try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -172,46 +209,70 @@ const Contact: React.FC = () => {
               Drop a Message
             </h2>
             {submitted ? (
-              <div className="bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center">
-                <p className="font-black uppercase tracking-wider mb-2">Thank You!</p>
-                <p className="text-sm font-medium">We received your request. We'll connect with you on WhatsApp shortly.</p>
+              <div
+                role="status"
+                className="bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center space-y-4"
+              >
+                <p className="font-black uppercase tracking-wider">Thank You!</p>
+                <p className="text-sm font-medium">
+                  We received your request. We'll connect with you on WhatsApp shortly.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSubmitted(false)}
+                  className="text-xs font-black uppercase tracking-widest text-indigo-300 hover:text-white underline"
+                >
+                  Send Another Inquiry
+                </button>
               </div>
             ) : (
-              <form className="space-y-4" onSubmit={handleSubmit}>
+              <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+                {error && (
+                  <div
+                    role="alert"
+                    className="bg-rose-500/15 border border-rose-500/30 text-rose-200 px-4 py-3 rounded-2xl text-sm font-medium"
+                  >
+                    {error}
+                  </div>
+                )}
                 <div>
                   <input
                     type="text"
                     required
+                    disabled={submitting}
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="Your Name or Shop Name"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 disabled:opacity-60"
                   />
                 </div>
                 <div>
                   <input
-                    type="text"
+                    type="tel"
                     required
+                    disabled={submitting}
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     placeholder="WhatsApp Number"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 disabled:opacity-60"
                   />
                 </div>
                 <div>
                   <textarea
+                    disabled={submitting}
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     placeholder="How can we help you grow?"
                     rows={4}
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 resize-none"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 resize-none disabled:opacity-60"
                   ></textarea>
                 </div>
-                <button 
+                <button
                   type="submit"
-                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 transition-all active:scale-95"
+                  disabled={submitting}
+                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Send Request
+                  {submitting ? "Sending..." : "Send Request"}
                 </button>
               </form>
             )}

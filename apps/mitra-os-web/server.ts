@@ -1,20 +1,151 @@
 import "dotenv/config";
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import compression from "compression";
+import { initializeApp, getApps } from "firebase/app";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  serverTimestamp,
+} from "firebase/firestore";
+import firebaseConfig from "./firebase-applet-config.json";
+import {
+  waitlistLeadSchema,
+  contactInquirySchema,
+  standeeOrderSchema,
+  normalizePhone,
+} from "./lib/leadSchemas";
 
-async function startServer() {
+export interface LeadPersistence {
+  saveWaitlistLead: (data: {
+    fullName: string;
+    phone: string;
+    shopName: string;
+  }) => Promise<{ id: string }>;
+  saveContactInquiry: (data: {
+    name: string;
+    phone: string;
+    message: string;
+  }) => Promise<{ id: string }>;
+  saveStandeeOrder: (data: {
+    shopName: string;
+    upiId: string;
+    phone: string;
+    storeId: string;
+  }) => Promise<{ id: string }>;
+}
+
+export interface RateLimitConfig {
+  windowMs: number;
+  maxRequests: number;
+}
+
+function getFirestoreDb() {
+  const app =
+    getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+const defaultPersistence: LeadPersistence = {
+  async saveWaitlistLead(data) {
+    const db = getFirestoreDb();
+    const docRef = await addDoc(collection(db, "waitlist_leads"), {
+      fullName: data.fullName,
+      phone: data.phone,
+      shopName: data.shopName,
+      source: "landing_waitlist",
+      createdAt: serverTimestamp(),
+    });
+    return { id: docRef.id };
+  },
+  async saveContactInquiry(data) {
+    const db = getFirestoreDb();
+    const docRef = await addDoc(collection(db, "contact_inquiries"), {
+      name: data.name,
+      phone: data.phone,
+      message: data.message,
+      source: "contact_page",
+      createdAt: serverTimestamp(),
+    });
+    return { id: docRef.id };
+  },
+  async saveStandeeOrder(data) {
+    const db = getFirestoreDb();
+    const docRef = await addDoc(collection(db, "standee_orders"), {
+      shopName: data.shopName,
+      upiId: data.upiId,
+      phone: data.phone,
+      storeId: data.storeId,
+      status: "requested",
+      createdAt: serverTimestamp(),
+    });
+    return { id: docRef.id };
+  },
+};
+
+export function createRateLimiter(config: RateLimitConfig) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const forwarded = req.headers["x-forwarded-for"];
+    const clientIp =
+      (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : "") ||
+      req.ip ||
+      req.socket?.remoteAddress ||
+      "unknown";
+    const key = `${req.path}:${clientIp}`;
+    const now = Date.now();
+
+    // Periodically purge expired buckets to bound memory
+    if (hits.size > 1000) {
+      for (const [k, entry] of hits.entries()) {
+        if (entry.resetAt <= now) {
+          hits.delete(k);
+        }
+      }
+    }
+
+    const current = hits.get(key);
+    if (!current || current.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + config.windowMs });
+      return next();
+    }
+
+    if (current.count >= config.maxRequests) {
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((current.resetAt - now) / 1000),
+      );
+      res.setHeader("Retry-After", String(retryAfterSeconds));
+      return res.status(429).json({
+        error: "Too many requests. Please try again in a few minutes.",
+      });
+    }
+
+    current.count += 1;
+    return next();
+  };
+}
+
+export function createApp(options?: {
+  persistence?: LeadPersistence;
+  rateLimit?: RateLimitConfig;
+}) {
   const app = express();
-  const PORT = 3000;
+  const persistence = options?.persistence ?? defaultPersistence;
+  const leadRateLimiter = createRateLimiter(
+    options?.rateLimit ?? { windowMs: 15 * 60 * 1000, maxRequests: 10 },
+  );
 
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());
 
   // JSON request body parser
-  app.use(express.json());
+  app.use(express.json({ limit: "64kb" }));
 
   // Security headers and crawl optimization
   app.use((req, res, next) => {
@@ -42,6 +173,91 @@ async function startServer() {
   // API routes
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
+  });
+
+  app.post("/api/waitlist", leadRateLimiter, async (req, res) => {
+    const parsed = waitlistLeadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || "Invalid waitlist input.",
+        issues: parsed.error.issues,
+      });
+    }
+
+    try {
+      const result = await persistence.saveWaitlistLead({
+        fullName: parsed.data.fullName,
+        phone: normalizePhone(parsed.data.phone),
+        shopName: parsed.data.shopName,
+      });
+      return res.status(201).json({
+        id: result.id,
+        status: "created",
+        message: "You are on the DukaanMitra waitlist!",
+      });
+    } catch (error) {
+      console.error("Waitlist persistence error:", error);
+      return res.status(500).json({
+        error: "Unable to save your waitlist spot right now. Please try again.",
+      });
+    }
+  });
+
+  app.post("/api/contact", leadRateLimiter, async (req, res) => {
+    const parsed = contactInquirySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || "Invalid contact inquiry.",
+        issues: parsed.error.issues,
+      });
+    }
+
+    try {
+      const result = await persistence.saveContactInquiry({
+        name: parsed.data.name,
+        phone: normalizePhone(parsed.data.phone),
+        message: parsed.data.message,
+      });
+      return res.status(201).json({
+        id: result.id,
+        status: "created",
+        message: "Inquiry received. We will connect with you on WhatsApp shortly.",
+      });
+    } catch (error) {
+      console.error("Contact inquiry persistence error:", error);
+      return res.status(500).json({
+        error: "Unable to submit your inquiry right now. Please try again.",
+      });
+    }
+  });
+
+  app.post("/api/standee-orders", leadRateLimiter, async (req, res) => {
+    const parsed = standeeOrderSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: parsed.error.issues[0]?.message || "Invalid standee order.",
+        issues: parsed.error.issues,
+      });
+    }
+
+    try {
+      const result = await persistence.saveStandeeOrder({
+        shopName: parsed.data.shopName,
+        upiId: parsed.data.upiId,
+        phone: normalizePhone(parsed.data.phone),
+        storeId: parsed.data.storeId,
+      });
+      return res.status(201).json({
+        id: result.id,
+        status: "created",
+        message: "Acrylic standee order request submitted.",
+      });
+    } catch (error) {
+      console.error("Standee order persistence error:", error);
+      return res.status(500).json({
+        error: "Unable to submit your acrylic standee request right now. Please try again.",
+      });
+    }
   });
 
   app.post("/api/create-order", async (req, res) => {
@@ -98,6 +314,13 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
+  const PORT = Number(process.env.PORT) || 3000;
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -140,4 +363,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (process.env.NODE_ENV !== "test" && !process.env.VITEST) {
+  startServer();
+}

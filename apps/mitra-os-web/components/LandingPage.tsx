@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
@@ -8,11 +8,66 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import { waitlistLeadSchema } from "../lib/leadSchemas";
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+
+  const [waitlistForm, setWaitlistForm] = useState({
+    fullName: "",
+    phone: "",
+    shopName: "",
+  });
+  const [waitlistSubmitting, setWaitlistSubmitting] = useState(false);
+  const [waitlistError, setWaitlistError] = useState<string | null>(null);
+  const [waitlistSuccess, setWaitlistSuccess] = useState<string | null>(null);
+
+  const handleWaitlistSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setWaitlistError(null);
+    setWaitlistSuccess(null);
+
+    const parsed = waitlistLeadSchema.safeParse(waitlistForm);
+    if (!parsed.success) {
+      setWaitlistError(
+        parsed.error.issues[0]?.message ||
+          "Please fill in all waitlist fields with valid details.",
+      );
+      return;
+    }
+
+    setWaitlistSubmitting(true);
+    try {
+      const response = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      const payload = await response.json().catch(() => ({}));
+
+      if (response.status !== 201) {
+        setWaitlistError(
+          payload.error ||
+            "Could not reserve your spot right now. Please try again.",
+        );
+        return;
+      }
+
+      setWaitlistSuccess(
+        payload.message ||
+          "Spot reserved! We will send your Early Access invite on WhatsApp shortly.",
+      );
+      setWaitlistForm({ fullName: "", phone: "", shopName: "" });
+    } catch {
+      setWaitlistError(
+        "Network error while joining the waitlist. Please check your connection and try again.",
+      );
+    } finally {
+      setWaitlistSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -840,53 +895,120 @@ const LandingPage: React.FC = () => {
               <div className="absolute top-[-10px] right-[-10px] bg-emerald-500 text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
                 limited spots left
               </div>
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    WhatsApp Number
-                  </label>
-                  <div className="flex gap-4">
-                    <span className="h-16 px-6 bg-slate-100 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100">
-                      +91
-                    </span>
+              <form
+                onSubmit={handleWaitlistSubmit}
+                className="space-y-8"
+                noValidate
+              >
+                {waitlistSuccess && (
+                  <div
+                    role="status"
+                    className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-200 text-emerald-800 text-sm font-bold"
+                  >
+                    {waitlistSuccess}
+                  </div>
+                )}
+                {waitlistError && (
+                  <div
+                    role="alert"
+                    className="p-4 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-700 text-sm font-bold"
+                  >
+                    {waitlistError}
+                  </div>
+                )}
+                <div className="space-y-6">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="waitlist-full-name"
+                      className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400"
+                    >
+                      Full Name
+                    </label>
                     <input
-                      type="tel"
-                      placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                      id="waitlist-full-name"
+                      name="fullName"
+                      type="text"
+                      required
+                      value={waitlistForm.fullName}
+                      onChange={(e) =>
+                        setWaitlistForm((prev) => ({
+                          ...prev,
+                          fullName: e.target.value,
+                        }))
+                      }
+                      disabled={waitlistSubmitting}
+                      placeholder="e.g. Ramesh Kumar"
+                      className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all disabled:opacity-60"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="waitlist-phone"
+                      className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400"
+                    >
+                      WhatsApp Number
+                    </label>
+                    <div className="flex gap-4">
+                      <span className="h-16 px-6 bg-slate-100 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100">
+                        +91
+                      </span>
+                      <input
+                        id="waitlist-phone"
+                        name="phone"
+                        type="tel"
+                        required
+                        value={waitlistForm.phone}
+                        onChange={(e) =>
+                          setWaitlistForm((prev) => ({
+                            ...prev,
+                            phone: e.target.value,
+                          }))
+                        }
+                        disabled={waitlistSubmitting}
+                        placeholder="98XXXXXX00"
+                        className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="waitlist-shop-name"
+                      className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400"
+                    >
+                      Shop Name
+                    </label>
+                    <input
+                      id="waitlist-shop-name"
+                      name="shopName"
+                      type="text"
+                      required
+                      value={waitlistForm.shopName}
+                      onChange={(e) =>
+                        setWaitlistForm((prev) => ({
+                          ...prev,
+                          shopName: e.target.value,
+                        }))
+                      }
+                      disabled={waitlistSubmitting}
+                      placeholder="e.g. Krishna Enterprises"
+                      className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all disabled:opacity-60"
                     />
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    Shop Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                  />
-                </div>
-              </div>
-              <Button
-                size="xl"
-                className="w-full h-20 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all"
-              >
-                CLAIM MY SPOT IN LINE ➔
-              </Button>
-              <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
-                By joining, you agree to receive a WhatsApp invite for Early
-                Access.
-              </p>
+                <Button
+                  type="submit"
+                  size="xl"
+                  isLoading={waitlistSubmitting}
+                  disabled={waitlistSubmitting}
+                  className="w-full h-20 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all"
+                >
+                  CLAIM MY SPOT IN LINE ➔
+                </Button>
+                <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  By joining, you agree to receive a WhatsApp invite for Early
+                  Access.
+                </p>
+              </form>
             </Card>
           </div>
         </section>

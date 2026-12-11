@@ -104,6 +104,27 @@ service cloud.firestore {
              data.name is string && data.name.size() > 0 && data.name.size() < 100;
     }
 
+    function isValidWaitlistLead(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'shopName']) &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+             data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120;
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['name', 'phone']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 2000));
+    }
+
+    function isValidStandeeOrder(data) {
+      return data.keys().hasAll(['shopName', 'upiId', 'phone']) &&
+             data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120 &&
+             data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20;
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -113,14 +134,39 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Waitlist Leads (public validated create, admin-only read/manage)
+    match /waitlist_leads/{leadId} {
+      allow read: if isAdmin();
+      allow create: if isValidWaitlistLead(incoming());
+      allow update, delete: if isAdmin();
+    }
+
+    // Contact Inquiries (public validated create, admin-only read/manage)
+    match /contact_inquiries/{inquiryId} {
+      allow read: if isAdmin();
+      allow create: if isValidContactInquiry(incoming());
+      allow update, delete: if isAdmin();
+    }
+
+    // Acrylic Standee Orders (validated create, admin-only read/manage)
+    match /standee_orders/{orderId} {
+      allow read: if isAdmin();
+      allow create: if isValidStandeeOrder(incoming());
+      allow update, delete: if isAdmin();
+    }
+
     // Stores
     match /stores/{storeId} {
       allow read: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
       allow create: if isEmailVerified() && isValidStore(incoming()) && isValidId(storeId);
-      allow update: if (existing().ownerUid == request.auth.uid || isAdmin()) && 
-                    isValidStore(incoming()) && 
-                    incoming().ownerUid == existing().ownerUid &&
-                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'totalSales', 'totalUdhaar']);
+      allow update: if (
+                      (existing().ownerUid == request.auth.uid &&
+                        isValidStore(incoming()) &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'totalSales', 'totalUdhaar'])) ||
+                      (isAdmin() &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'totalSales', 'totalUdhaar', 'status']))
+                    ) &&
+                    incoming().ownerUid == existing().ownerUid;
       allow delete: if isAdmin();
 
       // Transactions
@@ -137,7 +183,7 @@ service cloud.firestore {
         allow create: if isStoreOwner(storeId) && isValidCustomer(incoming()) && isValidId(customerId);
         allow update: if (isStoreOwner(storeId) || isAdmin()) && 
                       isValidCustomer(incoming()) &&
-                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'balance', 'lastTransactionAt']);
+                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'balance', 'lastTransactionAt', 'lastReminderAt']);
         allow delete: if isAdmin();
       }
     }
