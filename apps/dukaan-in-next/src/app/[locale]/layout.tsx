@@ -6,7 +6,6 @@ import Footer from '@/components/layout/footer';
 import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
-import HoldVerificationGate from '@/components/security/hold-verification-gate';
 import dynamic from 'next/dynamic';
 import {NextIntlClientProvider} from 'next-intl';
 import {getMessages, getTranslations} from 'next-intl/server';
@@ -159,14 +158,12 @@ export default async function RootLayout({
               disableTransitionOnChange
           >
               <FirebaseClientProvider>
-                  <HoldVerificationGate>
-                    <Header />
-                    <main className="flex-1">{children}</main>
-                    <Footer />
-                    <ChatAssistant />
-                    <Mitraa />
-                    <Toaster />
-                  </HoldVerificationGate>
+                <Header />
+                <main className="flex-1">{children}</main>
+                <Footer />
+                <ChatAssistant />
+                <Mitraa />
+                <Toaster />
               </FirebaseClientProvider>
           </ThemeProvider>
         </NextIntlClientProvider>
