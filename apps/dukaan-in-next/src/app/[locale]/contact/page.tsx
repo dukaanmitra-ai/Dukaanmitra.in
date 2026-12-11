@@ -11,7 +11,7 @@ export default function ContactPage() {
           Contact Us
         </h1>
         <p className="mt-4 text-lg text-muted-foreground">
-          Have a question or want to talk to sales? We're here to help.
+          Have a question or want to talk to sales? We&apos;re here to help.
         </p>
       </div>
 

@@ -1,0 +1,25 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+include = [
+  "apps/ai-services/**/*.py",
+  "packages/agent-mesh/**/*.py",
+  "sdks/agent-development-kit/**/*.py",
+  "apps/mitra-os-web/scripts/i18n-checker.py",
+]
+exclude = [
+  ".git",
+  ".venv",
+  "__pycache__",
+  "node_modules",
+  "dist",
+  "build",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

@@ -1,0 +1,54 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: [--unsafe]
+      - id: check-json
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.2
+    hooks:
+      - id: ruff
+        args: [--exit-non-zero-on-fix]
+        files: ^(apps/ai-services|packages/agent-mesh|sdks/agent-development-kit|apps/mitra-os-web/scripts/i18n-checker\.py)
+      - id: ruff-format
+        files: ^(apps/ai-services|packages/agent-mesh|sdks/agent-development-kit|apps/mitra-os-web/scripts/i18n-checker\.py)
+
+  - repo: local
+    hooks:
+      - id: eslint-shared
+        name: eslint (core-engine, whatsapp-gateway, packages, sdks)
+        entry: npx eslint
+        language: system
+        types_or: [javascript, jsx, ts, tsx]
+        files: ^(apps/core-engine|apps/whatsapp-gateway|packages/enterprise-agents|sdks/dukaan-mitra-sdk)/
+
+      - id: eslint-mitra-os-web
+        name: eslint (apps/mitra-os-web)
+        entry: npm --prefix apps/mitra-os-web run lint
+        language: system
+        pass_filenames: false
+        files: ^apps/mitra-os-web/.*\.(js|cjs|mjs|ts|tsx)$
+
+      - id: eslint-dukaan-in-next
+        name: eslint (apps/dukaan-in-next)
+        entry: npm --prefix apps/dukaan-in-next run lint
+        language: system
+        pass_filenames: false
+        files: ^apps/dukaan-in-next/src/.*\.(js|jsx|ts|tsx)$
+
+      - id: eslint-dukaan-in-next-functions
+        name: eslint (apps/dukaan-in-next/functions)
+        entry: npm --prefix apps/dukaan-in-next/functions run lint
+        language: system
+        pass_filenames: false
+        files: ^apps/dukaan-in-next/functions/.*\.(js|ts)$
+
+      - id: prettier
+        name: prettier
+        entry: npx prettier --check
+        language: system
+        types_or: [javascript, jsx, ts, tsx, json, css, scss, markdown, yaml]

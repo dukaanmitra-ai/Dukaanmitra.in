@@ -55,7 +55,7 @@ export default function PublicVerificationPage() {
                 <ShieldCheck size={32} />
             </div>
             <h1 className="text-3xl font-black font-headline uppercase tracking-tighter">MitraOS Integrity Report</h1>
-            <p className="text-muted-foreground italic font-medium">"Deterministic Proof of Financial Sovereignty"</p>
+            <p className="text-muted-foreground italic font-medium">&quot;Deterministic Proof of Financial Sovereignty&quot;</p>
         </div>
 
         <Card className={`border-2 ${isHealthy ? 'border-success/50 shadow-lg shadow-success/10' : 'border-destructive/50'}`}>

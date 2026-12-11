@@ -100,7 +100,7 @@ export default function GlobalMessagesPage() {
                                     </TableCell>
                                     <TableCell className="font-mono text-xs font-bold">{msg.shop_id || 'N/A'}</TableCell>
                                     <TableCell className="text-xs">{msg.sender_phone}</TableCell>
-                                    <TableCell className="max-w-xs truncate text-sm italic">"{msg.raw_message}"</TableCell>
+                                    <TableCell className="max-w-xs truncate text-sm italic">&quot;{msg.raw_message}&quot;</TableCell>
                                     <TableCell>
                                         <Badge variant="outline" className="text-[10px] uppercase">{msg.detected_intent || 'unknown'}</Badge>
                                     </TableCell>

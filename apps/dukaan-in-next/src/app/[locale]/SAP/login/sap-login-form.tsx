@@ -193,7 +193,7 @@ export default function SAPLoginForm() {
   if (authAction === "reset") {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-center text-muted-foreground">Enter your email and we'll send you a link to reset your password.</p>
+        <p className="text-sm text-center text-muted-foreground">Enter your email and we&apos;ll send you a link to reset your password.</p>
         <Form {...resetForm}>
           <form onSubmit={resetForm.handleSubmit(onResetSubmit)} className="space-y-4">
             <FormField

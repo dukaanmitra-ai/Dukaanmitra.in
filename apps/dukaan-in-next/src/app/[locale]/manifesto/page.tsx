@@ -21,24 +21,24 @@ export default function ManifestoPage() {
               <span className="text-primary text-outline">Without Autonomy</span>
             </h1>
             <p className="text-2xl text-muted-foreground font-medium italic leading-relaxed">
-              "We don't trust AI with your money. We trust AI to give you the intelligence to manage it better."
+              &quot;We don&apos;t trust AI with your money. We trust AI to give you the intelligence to manage it better.&quot;
             </p>
           </header>
 
           <article className="prose prose-invert max-w-none space-y-12 text-xl leading-relaxed">
             <p>
-              The world is rushing towards autonomous AI. Everyone wants a system that "does it all." 
+              The world is rushing towards autonomous AI. Everyone wants a system that &quot;does it all.&quot; 
               But the Indian shopkeeper knows better. In retail, <strong>control is everything</strong>. 
               A single calculation error or a missed approval can destroy decades of trust.
             </p>
 
             <div className="bg-card border-2 border-primary/20 p-10 rounded-[40px] relative overflow-hidden">
               <Quote className="absolute -top-4 -left-4 w-32 h-32 text-primary/10 -z-10" />
-              <h3 className="text-3xl font-black mb-6 uppercase tracking-tight">The "Deterministic" Core</h3>
+              <h3 className="text-3xl font-black mb-6 uppercase tracking-tight">The &quot;Deterministic&quot; Core</h3>
               <p className="text-muted-foreground">
                 MitraOS is built on a fundamental split: <strong>Deterministic Accounting + Agentic Intelligence</strong>. 
-                The "accounting" part of our brain follows strict, unbreakable mathematical rules. 
-                The "agent" part of our brain works as your tireless assistant, spotting patterns 
+                The &quot;accounting&quot; part of our brain follows strict, unbreakable mathematical rules. 
+                The &quot;agent&quot; part of our brain works as your tireless assistant, spotting patterns 
                 and proposing actions for you to approve.
               </p>
             </div>
@@ -47,7 +47,7 @@ export default function ManifestoPage() {
               <h2 className="text-4xl font-black uppercase tracking-tighter pt-8">The Stage-5 Philosophy</h2>
               <p>
                 We are building the first <strong>Co-Pilot Operating System</strong> for local commerce. 
-                Instead of replacing the owner, we give them "Super-Powers" through three 
+                Instead of replacing the owner, we give them &quot;Super-Powers&quot; through three 
                 guided safety layers:
               </p>
 

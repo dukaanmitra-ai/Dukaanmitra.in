@@ -105,7 +105,7 @@ export default function ChatAssistant() {
                       <Bot className="w-5 h-5" />
                     </div>
                     <p className="bg-muted text-muted-foreground p-3 rounded-lg max-w-[80%]">
-                      Hello! I'm the DukaanMitra AI assistant. How can I help you demo our product today?
+                      Hello! I&apos;m the DukaanMitra AI assistant. How can I help you demo our product today?
                     </p>
                   </div>
                   {messages.map((message, index) => (

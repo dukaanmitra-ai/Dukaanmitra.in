@@ -46,7 +46,7 @@ export const LandingHero = () => {
             {/* Sub-headline */}
             <div className="max-w-xl mb-12 border-l-2 border-zinc-200 dark:border-zinc-800 pl-8">
               <p className="text-lg md:text-xl text-muted-foreground font-medium leading-relaxed">
-                Transform your Kirana shop with India's first AI-powered WhatsApp Munim. 
+                Transform your Kirana shop with India&apos;s first AI-powered WhatsApp Munim. 
                 <span className="text-foreground block mt-2">No app downloads. No learning curve. Just efficiency.</span>
               </p>
             </div>

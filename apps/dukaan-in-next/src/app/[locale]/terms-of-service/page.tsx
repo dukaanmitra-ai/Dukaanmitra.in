@@ -6,7 +6,7 @@ export default function TermsOfServicePage() {
         <h1 className="font-headline font-black !text-4xl md:!text-5xl tracking-tighter !mb-4">Terms of Service</h1>
         <p className="text-muted-foreground text-lg">Last updated: July 31, 2024</p>
         
-        <p>Please read these Terms of Service ("Terms") carefully before using the DukaanMitra service operated by DukaanMitra Technologies Pvt. Ltd. ("we," "us," or "our").</p>
+        <p>Please read these Terms of Service (&quot;Terms&quot;) carefully before using the DukaanMitra service operated by DukaanMitra Technologies Pvt. Ltd. (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;).</p>
 
         <h2>1. Acceptance of Terms</h2>
         <p>By accessing or using our service, you agree to be bound by these Terms. If you disagree with any part of the terms, then you may not access the service. Your use of the service constitutes your acceptance of these terms and your consent to our Privacy Policy.</p>
@@ -19,14 +19,14 @@ export default function TermsOfServicePage() {
         <p>You agree not to use the service for any illegal activities or to misuse the system by sending spam, attempting to reverse-engineer our platform, or engaging in any activity that disrupts the service for others.</p>
         
         <h2>4. Subscription & Payments</h2>
-        <p>Our service is billed on a subscription basis. You will be billed in advance on a recurring and periodic basis ("Billing Cycle").</p>
+        <p>Our service is billed on a subscription basis. You will be billed in advance on a recurring and periodic basis (&quot;Billing Cycle&quot;).</p>
         <ul>
           <li><strong>Free Trial:</strong> We offer a 14-day free trial. After the trial period, you must purchase a subscription to continue using the service.</li>
           <li><strong>Billing Cycle:</strong> Subscriptions are billed on a monthly or annual basis, as selected at the time of purchase.</li>
           <li><strong>Renewal:</strong> Your subscription will automatically renew at the end of each Billing Cycle unless you cancel it through your dashboard.</li>
           <li><strong>Cancellation:</strong> You may cancel your subscription at any time. The cancellation will take effect at the end of the current Billing Cycle, and you will not be charged for the next cycle.</li>
           <li><strong>No Refunds:</strong> Payments are non-refundable and we do not provide refunds or credits for any partial-month subscription periods or unused time.</li>
-          <li><strong>Locked State:</strong> If a trial expires and is not converted to a paid plan, or if a payment fails, your account will be moved to a "locked" state. In this state, you will not be able to record new transactions until a payment is made.</li>
+          <li><strong>Locked State:</strong> If a trial expires and is not converted to a paid plan, or if a payment fails, your account will be moved to a &quot;locked&quot; state. In this state, you will not be able to record new transactions until a payment is made.</li>
         </ul>
 
         <h2>5. Data Ownership</h2>

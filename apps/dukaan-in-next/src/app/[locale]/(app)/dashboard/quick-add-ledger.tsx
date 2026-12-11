@@ -168,7 +168,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
                 Quick Add with AI
             </CardTitle>
             <CardDescription>
-                Type a transaction in plain English or Hinglish. Try "9876543210 Ravi 150 udhaar" or "Sunita paid 500".
+                Type a transaction in plain English or Hinglish. Try &quot;9876543210 Ravi 150 udhaar&quot; or &quot;Sunita paid 500&quot;.
             </CardDescription>
         </CardHeader>
         <CardContent>

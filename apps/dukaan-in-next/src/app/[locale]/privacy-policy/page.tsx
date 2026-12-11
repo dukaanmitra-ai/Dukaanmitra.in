@@ -7,7 +7,7 @@ export default function PrivacyPolicyPage() {
         <p className="text-muted-foreground text-lg">Last updated: July 31, 2024</p>
         
         <h2>1. Introduction</h2>
-        <p>DukaanMitra ("we," "us," or "our") provides a WhatsApp-based digital ledger and business management tool designed for Kirana stores in India. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our services.</p>
+        <p>DukaanMitra (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) provides a WhatsApp-based digital ledger and business management tool designed for Kirana stores in India. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our services.</p>
 
         <h2>2. Information We Collect</h2>
         <p>To provide our service, we collect the following types of information:</p>
@@ -29,14 +29,14 @@ export default function PrivacyPolicyPage() {
         <p>We take data security seriously. Your data is protected by several layers of security:</p>
         <ul>
             <li><strong>Encrypted Storage:</strong> All your data is encrypted at rest on secure Google Firebase servers.</li>
-            <li><strong>Secure Servers:</strong> Our infrastructure is built on Google's world-class cloud platform.</li>
+            <li><strong>Secure Servers:</strong> Our infrastructure is built on Google&apos;s world-class cloud platform.</li>
             <li><strong>Limited Access:</strong> Access to user data is strictly limited to authorized personnel for support and maintenance purposes.</li>
         </ul>
 
         <h2>5. Data Sharing</h2>
         <p>Your trust is our most important asset. We have a simple data sharing policy:</p>
         <ul>
-            <li><strong>We do not sell your data.</strong> We will never sell your personal information or your customers' information to third parties.</li>
+            <li><strong>We do not sell your data.</strong> We will never sell your personal information or your customers&apos; information to third parties.</li>
             <li><strong>Legal Compliance:</strong> We may disclose your information if required to do so by law or in response to valid requests by public authorities.</li>
         </ul>
 

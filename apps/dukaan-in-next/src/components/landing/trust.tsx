@@ -35,7 +35,7 @@ export function Trust() {
             <Quote className="absolute top-8 left-8 text-primary/10 w-16 h-16 group-hover:text-primary/20 transition-colors" />
             
             <p className="text-2xl font-black italic tracking-tight text-white leading-tight relative z-10 pt-12 mb-10">
-              "{t.quote}"
+              &quot;{t.quote}&quot;
             </p>
             
             <div className="flex items-center gap-5 pt-8 border-t border-white/5">

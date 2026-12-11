@@ -27,7 +27,19 @@
     "test:ondc-munim": "tsx apps/core-engine/test/ondc-munim.test.ts && python apps/ai-services/tests/test_ondc_and_whatsapp_munim.py",
     "validate:deploy": "node scripts/validate-deployments.js",
     "validate:domain": "node scripts/validate-domain-routing.js",
-    "test:mowglai": "python apps/ai-services/tests/test_mowglai_delivery_agent.py"
+    "test:mowglai": "python apps/ai-services/tests/test_mowglai_delivery_agent.py",
+    "lint": "npm run lint:js && npm run lint:py",
+    "lint:js": "npx eslint apps/core-engine apps/whatsapp-gateway packages/enterprise-agents sdks/dukaan-mitra-sdk && npm --prefix apps/mitra-os-web run lint && npm --prefix apps/dukaan-in-next run lint && npm --prefix apps/dukaan-in-next/functions run lint",
+    "lint:py": "ruff check apps/ai-services packages/agent-mesh sdks/agent-development-kit apps/mitra-os-web/scripts/i18n-checker.py",
+    "format:check": "npx prettier --check . && ruff format --check apps/ai-services packages/agent-mesh sdks/agent-development-kit apps/mitra-os-web/scripts/i18n-checker.py"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "@typescript-eslint/eslint-plugin": "^8.26.0",
+    "@typescript-eslint/parser": "^8.26.0",
+    "eslint": "^9.21.0",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3"
   },
   "keywords": [
     "dukaanmitra",

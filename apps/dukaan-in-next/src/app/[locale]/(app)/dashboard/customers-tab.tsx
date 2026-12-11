@@ -114,7 +114,7 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
       <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <CardTitle>Customers</CardTitle>
-          <CardDescription>Manage your shop's customers. New customers are added automatically from WhatsApp.</CardDescription>
+          <CardDescription>Manage your shop&apos;s customers. New customers are added automatically from WhatsApp.</CardDescription>
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto">
             <Button variant="outline" onClick={handleExport} disabled={!customers || customers.length === 0} className="w-full md:w-auto">

@@ -8,6 +8,72 @@ on:
   workflow_dispatch:
 
 jobs:
+  lint-and-static-checks:
+    name: Lint, Format & Static Audits
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Monorepo & Workspace Lint Dependencies
+        run: |
+          npm ci --legacy-peer-deps
+          npm --prefix apps/dukaan-in-next ci
+          npm --prefix apps/dukaan-in-next/functions ci
+
+      - name: Install Ruff
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff
+
+      - name: Lint Backend, Packages & SDKs (ESLint)
+        run: |
+          npx eslint apps/core-engine apps/whatsapp-gateway packages/enterprise-agents sdks/dukaan-mitra-sdk
+
+      - name: Lint Mitra OS Web (ESLint)
+        run: |
+          npm --prefix apps/mitra-os-web run lint
+
+      - name: Lint Dukaan Next.js App (ESLint)
+        run: |
+          npm --prefix apps/dukaan-in-next run lint
+
+      - name: Lint Firebase Functions (ESLint)
+        run: |
+          npm --prefix apps/dukaan-in-next/functions run lint
+
+      - name: Check Formatting (Prettier)
+        run: |
+          npx prettier --check .
+
+      - name: Lint Python Services, Packages & SDKs (Ruff)
+        run: |
+          ruff check apps/ai-services packages/agent-mesh sdks/agent-development-kit apps/mitra-os-web/scripts/i18n-checker.py
+
+      - name: Check Python Formatting (Ruff)
+        run: |
+          ruff format --check apps/ai-services packages/agent-mesh sdks/agent-development-kit apps/mitra-os-web/scripts/i18n-checker.py
+
+      - name: Run i18n Audit
+        run: |
+          npm --prefix apps/mitra-os-web run i18n-audit
+
+      - name: Run WCAG Heading Audit
+        run: |
+          npm --prefix apps/mitra-os-web run heading-audit
+
   test-and-verify:
     name: Monorepo Test & Verification Suite
     runs-on: ubuntu-latest

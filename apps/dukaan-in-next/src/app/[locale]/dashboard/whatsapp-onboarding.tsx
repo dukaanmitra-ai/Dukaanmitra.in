@@ -59,7 +59,7 @@ export default function WhatsAppOnboarding({ shopId }: { shopId: string }) {
                  <CheckCircle2 className="h-12 w-12 text-success mx-auto mb-4 animate-in zoom-in duration-300" />
                  <CardTitle className="font-headline text-2xl">Verification Sent!</CardTitle>
                  <CardDescription>
-                    We've sent a code to your WhatsApp.
+                    We&apos;ve sent a code to your WhatsApp.
                  </CardDescription>
             </CardHeader>
             <CardContent>
@@ -67,7 +67,7 @@ export default function WhatsAppOnboarding({ shopId }: { shopId: string }) {
                     <Zap className="h-4 w-4 text-primary" />
                     <AlertTitle className="font-bold">Next Step: Activation</AlertTitle>
                     <AlertDescription className="text-sm mt-2">
-                        Reply to our message on WhatsApp to complete setup. Once verified, your "Digital Munim" will start recording your bills automatically!
+                        Reply to our message on WhatsApp to complete setup. Once verified, your &quot;Digital Munim&quot; will start recording your bills automatically!
                     </AlertDescription>
                 </Alert>
             </CardContent>

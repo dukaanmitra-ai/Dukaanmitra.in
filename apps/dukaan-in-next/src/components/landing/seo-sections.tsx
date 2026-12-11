@@ -34,9 +34,9 @@ export function Founder() {
           <div className="inline-flex items-center space-x-3 bg-primary/10 text-primary px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
             Meet the Visionary
           </div>
-          <h2 className="text-4xl md:text-7xl font-black text-white tracking-tighter italic leading-none uppercase">Empowering <br/> Bharat's Retailers</h2>
+          <h2 className="text-4xl md:text-7xl font-black text-white tracking-tighter italic leading-none uppercase">Empowering <br/> Bharat&apos;s Retailers</h2>
           <p className="text-2xl text-muted-foreground font-bold italic leading-relaxed">
-            "My mission is to bring the power of AI to every Kirana store in India. No complex apps, just the simplicity of WhatsApp to manage your business with intelligence."
+            &quot;My mission is to bring the power of AI to every Kirana store in India. No complex apps, just the simplicity of WhatsApp to manage your business with intelligence.&quot;
           </p>
           <div className="grid grid-cols-2 gap-8 border-t border-white/5 pt-10">
             <div className="space-y-2">
@@ -70,16 +70,16 @@ export function SEOContent() {
               <strong> automate dukaan tasks</strong> and transition into the digital age.
             </p>
             <p>
-              Why is DukaanMitra considered the <strong>best dukaan management app</strong>? It's because we understand that your time is valuable. 
+              Why is DukaanMitra considered the <strong>best dukaan management app</strong>? It&apos;s because we understand that your time is valuable. 
               Instead of spending hours on manual entries, our <strong>AI-powered WhatsApp Munim</strong> allows you to log sales, track inventory, 
               and manage udhaar by simply sending a message. This <strong>retail management software in India</strong> is not just an app; 
-              it's a comprehensive <strong>CRM for Indian retailers</strong> that lives where you already are—on WhatsApp.
+              it&apos;s a comprehensive <strong>CRM for Indian retailers</strong> that lives where you already are—on WhatsApp.
             </p>
             <h3 className="text-2xl font-black italic text-white uppercase mt-12">How to Manage Small Shop Digitally with AI</h3>
             <p>
-              Many shop owners ask, <em>"Dukaan ka hisaab kaise rakhe app?"</em> The answer lies in simplicity and intelligence. 
+              Many shop owners ask, <em>&quot;Dukaan ka hisaab kaise rakhe app?&quot;</em> The answer lies in simplicity and intelligence. 
               DukaanMitra uses advanced Natural Language Processing (NLP) to understand your business language. When you type 
-              "Rahul 500 Chini", our AI automatically identifies the customer (Rahul), the amount (₹500), and the item (Sugar/Chini).
+              &quot;Rahul 500 Chini&quot;, our AI automatically identifies the customer (Rahul), the amount (₹500), and the item (Sugar/Chini).
             </p>
             <p>
               Our <strong>small business automation in India</strong> initiative aims to bridge the digital divide. By providing 

@@ -296,7 +296,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
         <Card>
             <CardHeader>
                 <CardTitle>Your Shop Details</CardTitle>
-                <CardDescription>Manage your store's information. This is how customers will see you.</CardDescription>
+                <CardDescription>Manage your store&apos;s information. This is how customers will see you.</CardDescription>
             </CardHeader>
             <CardContent>
                 <Form {...form}>

@@ -51,7 +51,7 @@ export default function AutomationTab({ shopId }: AutomationTabProps) {
         <Zap className="text-primary fill-primary/20" size={24} />
         <h2 className="text-2xl font-black font-headline uppercase tracking-tighter">Apna Munim Automations</h2>
       </div>
-      <p className="text-muted-foreground text-sm font-medium italic">"Aap dhanda sambhalein, system customer yaad rakhega."</p>
+      <p className="text-muted-foreground text-sm font-medium italic">&quot;Aap dhanda sambhalein, system customer yaad rakhega.&quot;</p>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="border-2 transition-all hover:border-primary/20 overflow-hidden">
@@ -65,7 +65,7 @@ export default function AutomationTab({ shopId }: AutomationTabProps) {
                 />
             </div>
             <CardTitle className="text-lg font-bold mt-2">New Customer Welcome</CardTitle>
-            <CardDescription className="text-xs">Send a "Namaste" message to every new first-time customer.</CardDescription>
+            <CardDescription className="text-xs">Send a &quot;Namaste&quot; message to every new first-time customer.</CardDescription>
           </CardHeader>
         </Card>
 
@@ -95,7 +95,7 @@ export default function AutomationTab({ shopId }: AutomationTabProps) {
                 />
             </div>
             <CardTitle className="text-lg font-bold mt-2">Winback Reminders</CardTitle>
-            <CardDescription className="text-xs">Alert you when a regular customer hasn't visited in 30 days.</CardDescription>
+            <CardDescription className="text-xs">Alert you when a regular customer hasn&apos;t visited in 30 days.</CardDescription>
           </CardHeader>
         </Card>
 
@@ -110,7 +110,7 @@ export default function AutomationTab({ shopId }: AutomationTabProps) {
                 />
             </div>
             <CardTitle className="text-lg font-bold mt-2">Soft Udhaar Reminders</CardTitle>
-            <CardDescription className="text-xs">Send a polite "Convenience Check" for pending balances.</CardDescription>
+            <CardDescription className="text-xs">Send a polite &quot;Convenience Check&quot; for pending balances.</CardDescription>
           </CardHeader>
         </Card>
       </div>

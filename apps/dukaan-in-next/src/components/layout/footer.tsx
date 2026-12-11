@@ -28,7 +28,7 @@ export default function Footer() {
                 <h1 className="text-2xl font-black tracking-tighter text-white uppercase">DukaanMitra</h1>
               </Link>
               <p className="text-muted-foreground text-sm max-w-sm font-medium leading-relaxed">
-                Empowering India's Kirana stores with deterministic AI intelligence. The Digital Manual Book for the modern shopkeeper.
+                Empowering India&apos;s Kirana stores with deterministic AI intelligence. The Digital Manual Book for the modern shopkeeper.
               </p>
               
               {/* Trust Badges in Footer */}

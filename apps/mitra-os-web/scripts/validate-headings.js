@@ -94,8 +94,7 @@ function runAudit() {
     process.exit(0);
   } else {
     console.log(`⚠️ Audit finished with ${totalViolations} heading hierarchical violation(s).`);
-    // Exit gracefully to avoid blocking pipelines, but warn the developer
-    process.exit(0);
+    process.exit(1);
   }
 }
 

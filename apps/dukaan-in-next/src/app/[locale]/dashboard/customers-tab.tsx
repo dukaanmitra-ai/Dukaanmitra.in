@@ -40,7 +40,7 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
       <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <CardTitle>Customers</CardTitle>
-          <CardDescription>Manage your shop's database.</CardDescription>
+          <CardDescription>Manage your shop&apos;s database.</CardDescription>
         </div>
         <div className="flex items-center gap-2">
             <Dialog open={isAddCustomerOpen} onOpenChange={setAddCustomerOpen}>

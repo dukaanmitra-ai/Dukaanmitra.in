@@ -155,7 +155,7 @@ export default function RevenuePage() {
               <p className="font-bold text-accent flex items-center gap-2">
                 <CreditCard size={16}/> Churn Alert
               </p>
-              <p className="text-muted-foreground mt-1">Churned shops represent {((metrics.churnedShops / metrics.totalShops) * 100).toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.</p>
+              <p className="text-muted-foreground mt-1">Churned shops represent {((metrics.churnedShops / metrics.totalShops) * 100).toFixed(1)}% of total volume. Analyze &apos;At-Risk&apos; customers in the Grahak AI module.</p>
             </div>
           </CardContent>
         </Card>

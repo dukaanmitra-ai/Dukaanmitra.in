@@ -46,7 +46,7 @@ export default function PricingPage() {
           <h1 className="font-headline text-5xl md:text-7xl font-black uppercase tracking-tighter">
             Digital Munim, <br/> <span className="text-primary text-outline">Pocket-Friendly Price.</span>
           </h1>
-          <p className="text-lg text-muted-foreground italic font-medium">"Bas bill bhejo, baaki system yaad rakhega."</p>
+          <p className="text-lg text-muted-foreground italic font-medium">&quot;Bas bill bhejo, baaki system yaad rakhega.&quot;</p>
         </div>
         
         <div className="grid grid-cols-1 gap-8 md:grid-cols-3 max-w-5xl mx-auto items-stretch">

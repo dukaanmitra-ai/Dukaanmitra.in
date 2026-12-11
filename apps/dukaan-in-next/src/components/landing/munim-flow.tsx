@@ -48,7 +48,7 @@ export function MunimFlow() {
               
               <div className="space-y-4">
                 <h3 className="text-3xl font-black italic tracking-tighter uppercase">{step.title}</h3>
-                <p className="text-muted-foreground text-sm font-medium italic">"{step.desc}"</p>
+                <p className="text-muted-foreground text-sm font-medium italic">&quot;{step.desc}&quot;</p>
                 <div className="pt-4 space-y-2">
                   <p className="text-primary text-[10px] font-black uppercase tracking-widest">{step.detail}</p>
                   <span className="inline-block px-3 py-1 bg-white/5 border border-white/10 rounded-full text-[9px] font-black uppercase tracking-widest text-white/50">

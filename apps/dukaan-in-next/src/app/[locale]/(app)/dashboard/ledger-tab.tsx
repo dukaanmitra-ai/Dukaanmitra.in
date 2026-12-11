@@ -120,7 +120,7 @@ export default function LedgerTab({ shopId }: LedgerTabProps) {
         <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
             <CardTitle>Transaction Ledger</CardTitle>
-            <CardDescription>Manually manage your shop's transactions.</CardDescription>
+            <CardDescription>Manually manage your shop&apos;s transactions.</CardDescription>
           </div>
           <div className="flex items-center gap-2 w-full md:w-auto">
             <Button variant="outline" onClick={handleExport} disabled={!ledgerEntries || ledgerEntries.length === 0} className="w-full md:w-auto">
@@ -152,7 +152,7 @@ export default function LedgerTab({ shopId }: LedgerTabProps) {
           {!isLoading && !ledgerEntries?.length && (
             <div className="text-center py-12 text-muted-foreground">
               <p>No transactions found.</p>
-              <p>Use the AI Quick Add or "Add Manually" to record your first transaction.</p>
+              <p>Use the AI Quick Add or &quot;Add Manually&quot; to record your first transaction.</p>
             </div>
           )}
 

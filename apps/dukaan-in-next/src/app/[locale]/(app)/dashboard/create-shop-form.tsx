@@ -116,7 +116,7 @@ export default function CreateShopForm({ onShopCreated }: CreateShopFormProps) {
       <CardHeader>
         <CardTitle className="font-headline text-2xl">Create Your Shop</CardTitle>
         <CardDescription>
-          Welcome to DukaanMitra! Let's get your digital storefront up and running.
+          Welcome to DukaanMitra! Let&apos;s get your digital storefront up and running.
         </CardDescription>
       </CardHeader>
       <CardContent>

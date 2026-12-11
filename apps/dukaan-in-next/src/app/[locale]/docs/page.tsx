@@ -97,7 +97,7 @@ export default function DocsPage() {
           <ShieldAlert size={32} />
         </div>
         <h2 className="font-headline text-3xl font-black uppercase tracking-tighter">Need Setup Help?</h2>
-        <p className="text-muted-foreground font-medium italic">"Hamari team aapki shop set up karne me madad karegi."</p>
+        <p className="text-muted-foreground font-medium italic">&quot;Hamari team aapki shop set up karne me madad karegi.&quot;</p>
         <div className="flex flex-col sm:flex-row justify-center gap-4 pt-4">
           <Button size="lg" className="rounded-full h-14 px-10 font-black uppercase tracking-widest" asChild>
             <Link href="/contact">Book Setup Call</Link>

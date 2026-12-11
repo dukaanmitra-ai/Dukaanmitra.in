@@ -41,7 +41,7 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
           <CardTitle>Shop Not Found</CardTitle>
         </CardHeader>
         <CardContent>
-          <p>We couldn't find the details for your shop. Please try again or contact support.</p>
+          <p>We couldn&apos;t find the details for your shop. Please try again or contact support.</p>
         </CardContent>
       </Card>
     );

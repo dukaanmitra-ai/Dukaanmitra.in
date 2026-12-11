@@ -73,7 +73,7 @@ export default function FeaturesPage() {
             </div>
             <h2 className="text-4xl md:text-5xl font-black uppercase tracking-tighter leading-none">AI Proposes, <br/> <span className="text-primary text-outline">Owner Disposes</span></h2>
             <p className="text-lg text-muted-foreground leading-relaxed font-medium">
-              MitraOS paise ke maamle me AI ko "khud se" faisla nahi lene deta. Hamara system strict safety boundaries par kaam karta hai.
+              MitraOS paise ke maamle me AI ko &quot;khud se&quot; faisla nahi lene deta. Hamara system strict safety boundaries par kaam karta hai.
             </p>
             
             <div className="space-y-4">
@@ -113,7 +113,7 @@ export default function FeaturesPage() {
                             <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">AI PROPOSAL</span>
                             <span className="bg-primary/10 text-primary border border-primary/20 text-[10px] px-2 py-0.5 rounded font-black">PENDING</span>
                         </div>
-                        <p className="text-sm font-bold">"Ravi ne ₹2,500 pay kiya hai. Ledger update karein?"</p>
+                        <p className="text-sm font-bold">&quot;Ravi ne ₹2,500 pay kiya hai. Ledger update karein?&quot;</p>
                         <div className="flex gap-2 mt-4">
                             <Button size="sm" className="rounded-full text-[10px] font-black px-4 uppercase">Approve & Add</Button>
                             <Button size="sm" variant="outline" className="rounded-full text-[10px] font-black px-4 uppercase">Edit</Button>
