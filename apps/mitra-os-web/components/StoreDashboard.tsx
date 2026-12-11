@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -40,12 +41,20 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import {
+  formatPlanExpiry,
+  getPlanById,
+  normalizePlanId,
+} from "../lib/plans";
 
 interface StoreData {
   id: string;
   name: string;
   totalSales: number;
   totalUdhaar: number;
+  plan?: string;
+  status?: string;
+  paid_till?: any;
 }
 
 export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
@@ -329,14 +338,36 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">{store?.name}</h1>
           <p className="text-gray-500">Aapka Digital Munim Dashboard</p>
         </div>
-        <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium">
-          <Clock size={18} />
-          <span>Live Updates</span>
+        <div className="flex flex-wrap items-center gap-3">
+          {(() => {
+            const activePlan = getPlanById(normalizePlanId(store?.plan));
+            const expiryText = formatPlanExpiry(store?.paid_till);
+            return (
+              <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-900 px-3.5 py-2 rounded-full text-xs font-semibold">
+                <span>{activePlan.name}</span>
+                {expiryText && (
+                  <span className="text-emerald-700 font-normal">
+                    · Active until {expiryText}
+                  </span>
+                )}
+                <Link
+                  to="/pricing"
+                  className="ml-1 text-indigo-700 hover:text-indigo-900 underline"
+                >
+                  {activePlan.isFree ? "Upgrade" : "Manage"}
+                </Link>
+              </div>
+            );
+          })()}
+          <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium text-sm">
+            <Clock size={16} />
+            <span>Live Updates</span>
+          </div>
         </div>
       </div>
 

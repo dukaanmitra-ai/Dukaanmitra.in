@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
+import { CANONICAL_PLANS, type PaidPlanId } from "../lib/plans";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
@@ -448,40 +449,7 @@ const LandingPage: React.FC = () => {
     },
   ];
 
-  const pricing = [
-    {
-      name: "Khata Basic",
-      price: "Free Forever",
-      features: [
-        "100 transactions/mo",
-        "Basic udhaar tracking",
-        "WhatsApp reports",
-      ],
-      bestFor: "New shops adopting digital.",
-    },
-    {
-      name: "Merchant Pro",
-      price: "₹299/mo",
-      features: [
-        "Unlimited transactions",
-        "Inventory alerts",
-        "Google Business Setup",
-        "GST-Ready Billing",
-      ],
-      bestFor: "Growing businesses aiming for more footfall.",
-    },
-    {
-      name: "Growth + Supply",
-      price: "₹899/mo",
-      features: [
-        "Advanced Analytics",
-        "B2B Supply chain leads",
-        "Google Cloud Backup",
-        "Distributor Referrals",
-      ],
-      bestFor: "Established businesses wanting to optimize procurement.",
-    },
-  ];
+  const pricing = CANONICAL_PLANS;
 
   return (
     <HybridMovieWrapper>
@@ -963,27 +931,30 @@ const LandingPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {pricing.map((p, i) => (
+            <div className="grid md:grid-cols-3 gap-8">
+              {pricing.map((p) => (
                 <Card
-                  key={i}
+                  key={p.id}
                   className={cn(
                     "p-10 flex flex-col border-b-8 transition-all duration-500 relative overflow-hidden h-full",
-                    p.name === "Growth + Supply"
-                      ? "bg-slate-900 text-white border-indigo-500 scale-105 shadow-2xl z-10"
-                      : "bg-white text-slate-900 border-slate-200 shadow-xl",
+                    p.id === "growth_supply"
+                      ? "bg-slate-900 text-white border-indigo-500 shadow-2xl z-10"
+                      : p.popular
+                        ? "bg-indigo-600 text-white border-indigo-800 shadow-2xl z-10"
+                        : "bg-white text-slate-900 border-slate-200 shadow-xl",
                   )}
                 >
                   <div className="mb-8">
-                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-4 opacity-70 leading-none">
+                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-4 opacity-80 leading-none">
                       {p.name}
                     </h3>
                     <div className="flex flex-col">
                       <span className="text-5xl font-black italic tracking-tighter">
-                        {p.price}
+                        {p.priceDisplay}
+                        {p.periodDisplay}
                       </span>
-                      <span className="text-[10px] font-black uppercase tracking-[0.3em] opacity-40 mt-1 italic">
-                        per shop / month
+                      <span className="text-[10px] font-black uppercase tracking-[0.3em] opacity-60 mt-1 italic">
+                        {p.isFree ? "no credit card required" : "per shop / month"}
                       </span>
                     </div>
                   </div>
@@ -993,7 +964,7 @@ const LandingPage: React.FC = () => {
                         <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-[10px] font-black italic">
                           ✓
                         </div>
-                        <span className="text-sm font-bold opacity-80 italic tracking-tight">
+                        <span className="text-sm font-bold opacity-90 italic tracking-tight">
                           {feat}
                         </span>
                       </div>
@@ -1003,41 +974,34 @@ const LandingPage: React.FC = () => {
                     <div
                       className={cn(
                         "p-5 rounded-3xl border-2 italic",
-                        p.name === "Growth + Supply"
-                          ? "bg-white/5 border-white/10"
+                        p.id === "growth_supply" || p.popular
+                          ? "bg-white/10 border-white/15"
                           : "bg-slate-50 border-slate-100",
                       )}
                     >
-                      <p className="text-[9px] font-black uppercase tracking-widest opacity-40 mb-2">
+                      <p className="text-[9px] font-black uppercase tracking-widest opacity-60 mb-2">
                         Mission Fit
                       </p>
                       <p className="text-xs font-black tracking-tight leading-relaxed">
                         {p.bestFor}
                       </p>
                     </div>
-                    {p.price === "Free Forever" ? (
-                      <a
-                        href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(
-                          "flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
-                          p.name === "Growth + Supply"
-                            ? "bg-indigo-600 text-white"
-                            : "bg-slate-200 text-slate-900",
-                        )}
+                    {p.isFree ? (
+                      <Link
+                        to="/login?plan=khata_basic"
+                        className="flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase bg-slate-200 text-slate-900 hover:bg-slate-300"
                       >
-                        CHOOSE THIS PLAN ➔
-                      </a>
+                        Get Started ➔
+                      </Link>
                     ) : (
                       <RazorpayCheckoutButton
-                        amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
-                        planName={p.name}
+                        planId={p.id as PaidPlanId}
+                        label={p.ctaLabel}
                         className={cn(
-                          "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
-                          p.name === "Growth + Supply"
-                            ? "bg-indigo-600 text-white"
-                            : "bg-slate-200 text-slate-900",
+                          "w-full py-4 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
+                          p.popular
+                            ? "bg-white text-indigo-700 hover:bg-indigo-50"
+                            : "bg-indigo-600 text-white hover:bg-indigo-500",
                         )}
                       />
                     )}

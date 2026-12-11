@@ -36,7 +36,7 @@ export type Shop = {
   pincode?: string;
   mrr?: number;
   lastActive?: any;
-  plan?: "free" | "basic" | "pro" | "enterprise";
+  plan?: "khata_basic" | "merchant_pro" | "growth_supply" | "free" | "basic" | "pro" | "enterprise";
   status?: "active" | "trial" | "suspended" | "cancelled" | "locked" | "integrity_lock";
   trial_ends_at?: any;
   paid_till?: any;

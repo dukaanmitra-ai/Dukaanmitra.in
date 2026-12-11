@@ -31,7 +31,7 @@ const formSchema = z.object({
   name: z.string().min(2, 'Shop name must be at least 2 characters.'),
   owner_name: z.string().optional(),
   phone: z.string().min(10, 'Please enter a valid phone number.'),
-  plan: z.enum(['free', 'basic', 'pro', 'enterprise']),
+  plan: z.enum(['khata_basic', 'merchant_pro', 'growth_supply', 'free', 'basic', 'pro', 'enterprise']),
   mrr: z.coerce.number().min(0, 'MRR must be a positive number.'),
 });
 
@@ -49,12 +49,12 @@ export default function EditBusinessForm({ shop, onFinished }: EditBusinessFormP
   const { user: currentUser } = useUser();
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(formSchema) as any,
     defaultValues: {
       name: shop.name || '',
       owner_name: shop.owner_name || '',
       phone: shop.phone || '',
-      plan: shop.plan || 'free',
+      plan: shop.plan || 'khata_basic',
       mrr: shop.mrr || 0,
     },
   });

@@ -19,6 +19,11 @@ import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { auth } from "../firebase";
 import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from "firebase/auth";
+import {
+  PLAN_PRICE_SUMMARY,
+  getPlanById,
+  isCanonicalPlanId,
+} from "../lib/plans";
 
 interface LoginPageProps {
   onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
@@ -31,6 +36,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const searchParams = new URLSearchParams(location.search);
+  const planParam = searchParams.get("plan");
+  const redirectParam = searchParams.get("redirect");
+  const selectedPlan = isCanonicalPlanId(planParam) ? getPlanById(planParam) : null;
+  const safeRedirectPath =
+    redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : selectedPlan && !selectedPlan.isFree
+        ? `/pricing?plan=${selectedPlan.id}`
+        : "/dashboard";
 
   const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
     localStorage.setItem("dm_demo_auth", JSON.stringify({
@@ -51,7 +67,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     if (roleType === "superadmin") {
       navigate("/bible");
     } else {
-      navigate("/dashboard");
+      navigate(safeRedirectPath);
     }
   };
 
@@ -61,7 +77,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      navigate("/dashboard");
+      navigate(safeRedirectPath);
     } catch (err: any) {
       console.warn("Google sign in notice:", err);
       if (err.code === "auth/unauthorized-domain") {
@@ -84,7 +100,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setErrorMsg(null);
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      navigate("/dashboard");
+      navigate(safeRedirectPath);
     } catch (err: any) {
       setErrorMsg(err.message || "Invalid credentials. Use 1-Click Demo Login to preview.");
     } finally {
@@ -114,6 +130,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           <p className="text-xs text-slate-400 font-medium">
             Universal AI Business OS for Bharat MSMEs • <span className="text-indigo-400">dukaanmitra.in</span>
           </p>
+          {selectedPlan && (
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              <span>
+                {selectedPlan.isFree
+                  ? `Starting on ${selectedPlan.name} (Free Forever)`
+                  : `Sign in to activate ${selectedPlan.name} (${selectedPlan.priceDisplay}${selectedPlan.periodDisplay})`}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* 1-Click Instant Access Banner (Primary Recommended Path) */}
@@ -235,7 +261,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <div className="text-center text-[11px] text-slate-500 space-y-1">
           <p>DukaanMitra Secure Auth Gateway • End-to-end encrypted</p>
           <div className="flex justify-center gap-4 text-slate-400">
-            <a href="/pricing" className="hover:text-indigo-400">Plans (₹0 / ₹299 / ₹599)</a>
+            <a href="/pricing" className="hover:text-indigo-400">Plans ({PLAN_PRICE_SUMMARY})</a>
             <span>•</span>
             <a href="/terms" className="hover:text-indigo-400">Terms of Service</a>
             <span>•</span>

@@ -81,7 +81,7 @@ export default async function RootLayout({
       "operatingSystem": "All",
       "offers": {
         "@type": "Offer",
-        "price": "1999",
+        "price": "299",
         "priceCurrency": "INR"
       },
       "author": {

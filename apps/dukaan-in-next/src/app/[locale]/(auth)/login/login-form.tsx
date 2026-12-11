@@ -2,7 +2,7 @@
 "use client";
 
 import { useTransition, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -57,8 +57,18 @@ export default function LoginForm() {
   const [isPending, startTransition] = useTransition();
   const [authAction, setAuthAction] = useState<"login" | "signup" | "reset">("login");
   const router = useRouter();
+  const searchParams = useSearchParams();
   const auth = useAuth();
   const firestore = useFirestore();
+
+  const redirectParam = searchParams.get("redirect");
+  const planParam = searchParams.get("plan");
+  const safeRedirectPath =
+    redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : planParam && planParam !== "khata_basic"
+        ? `/pricing?plan=${encodeURIComponent(planParam)}`
+        : "/dashboard";
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
@@ -119,7 +129,7 @@ export default function LoginForm() {
       title: "Success!",
       description: additionalInfo?.isNewUser ? "Your account has been created." : "You have been logged in.",
     });
-    router.push('/dashboard');
+    router.push(safeRedirectPath);
   };
 
   const onEmailSubmit = (values: LoginFormValues) => {
