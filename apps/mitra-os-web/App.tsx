@@ -17,6 +17,11 @@ import { AuthModal } from './components/ui/AuthModal';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { TermsOfService } from './components/TermsOfService';
 import { StoreDashboard } from './components/StoreDashboard';
+import { OverviewModule } from './components/dashboard/OverviewModule';
+import { LedgerModule } from './components/dashboard/LedgerModule';
+import { InventoryModule } from './components/dashboard/InventoryModule';
+import { AlertsModule } from './components/dashboard/AlertsModule';
+import { MarketingQrModule } from './components/dashboard/MarketingQrModule';
 import { AdminDashboard } from './components/AdminDashboard';
 import { WhatsAppSimulation } from './components/WhatsAppSimulation';
 import About from './components/About';
@@ -181,6 +186,22 @@ export default function App() {
     setIsAuthModalOpen(true);
   };
 
+  const getDemoAuth = () => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const demoAuthStr = localStorage.getItem("dm_demo_auth");
+      return demoAuthStr ? JSON.parse(demoAuthStr) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const demoAuthSnapshot = getDemoAuth();
+  const effectiveStoreId =
+    role?.storeId ||
+    (demoAuthSnapshot?.authenticated ? demoAuthSnapshot.storeId : undefined) ||
+    "sharma-kirana-demo";
+
   const ProtectedRoute = ({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) => {
     if (loading) return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-white">
@@ -196,8 +217,7 @@ export default function App() {
     );
 
     // Support both Firebase authenticated session and Instant Demo session
-    const demoAuthStr = typeof window !== 'undefined' ? localStorage.getItem("dm_demo_auth") : null;
-    const demoAuth = demoAuthStr ? JSON.parse(demoAuthStr) : null;
+    const demoAuth = getDemoAuth();
     const isAuthed = !!user || !!(demoAuth && demoAuth.authenticated);
     const activeRole = role?.role || demoAuth?.role;
 
@@ -286,15 +306,32 @@ export default function App() {
           <Route path="/:city" element={<CityRedirect />} />
 
           {/* Merchant Routes */}
-          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
-          <Route path="/dashboard" element={
-            <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || "sharma-kirana-demo"} />
-            </ProtectedRoute>
-          } />
+          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />}>
+            <Route index element={<OverviewModule />} />
+            <Route path="ledger" element={<LedgerModule />} />
+            <Route path="inventory" element={<InventoryModule />} />
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+            <Route path="*" element={<Navigate to="/demo" replace />} />
+          </Route>
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <StoreDashboard storeId={effectiveStoreId} />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<OverviewModule />} />
+            <Route path="ledger" element={<LedgerModule />} />
+            <Route path="inventory" element={<InventoryModule />} />
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Route>
           <Route path="/whatsapp" element={
             <ProtectedRoute>
-              {role?.storeId ? (
+              {effectiveStoreId ? (
                 <div className="p-10 flex flex-col items-center justify-center min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent)]">
                   <div className="text-center mb-12 space-y-6 max-w-2xl">
                     <div className="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-100 shadow-sm">
@@ -306,7 +343,7 @@ export default function App() {
                   <Card className="w-full max-w-2xl h-[700px] p-0 overflow-hidden shadow-[32px_32px_0px_0px_rgba(15,23,42,0.05)] border-4 border-slate-900 relative">
                      <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none " />
                      <div className="relative z-10 h-full">
-                        <WhatsAppSimulation storeId={role.storeId} />
+                        <WhatsAppSimulation storeId={effectiveStoreId} />
                      </div>
                   </Card>
                   <div className="mt-12 flex gap-4">

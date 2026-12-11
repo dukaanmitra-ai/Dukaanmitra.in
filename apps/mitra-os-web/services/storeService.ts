@@ -36,12 +36,16 @@ export const logTransaction = async (storeId: string, parsed: ParsedTransaction)
   }
 
   const newTxRef = doc(transactionsRef);
+  const itemText = ('items' in parsed && parsed.items) ? parsed.items : parsed.description || '';
   batch.set(newTxRef, {
     storeId,
     customerId,
+    customerName: parsed.customerName || '',
     type: parsed.type,
     amount: parsed.amount,
-    description: parsed.description || '',
+    items: itemText,
+    description: parsed.description || itemText,
+    date: 'Just now',
     timestamp: serverTimestamp()
   });
 
