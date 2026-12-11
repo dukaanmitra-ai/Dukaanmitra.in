@@ -1,3 +1,5 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -25,28 +27,43 @@ android {
             val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
             val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
             val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            val ksAlias = System.getenv("ANDROID_KEY_ALIAS")
-            val ksKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            val hasReleaseKeystore = !ksPath.isNullOrBlank() &&
-                file(ksPath).exists() &&
-                !ksPassword.isNullOrBlank() &&
-                !ksAlias.isNullOrBlank() &&
-                !ksKeyPassword.isNullOrBlank()
+            val kAlias = System.getenv("ANDROID_KEY_ALIAS")
+            val kPassword = System.getenv("ANDROID_KEY_PASSWORD")
 
-            if (hasReleaseKeystore) {
+            val missingVars = listOf(
+                "ANDROID_KEYSTORE_PATH" to ksPath,
+                "ANDROID_KEYSTORE_PASSWORD" to ksPassword,
+                "ANDROID_KEY_ALIAS" to kAlias,
+                "ANDROID_KEY_PASSWORD" to kPassword
+            ).filter { (_, value) -> value.isNullOrBlank() }.map { (name, _) -> name }
+
+            val signingError = when {
+                missingVars.isNotEmpty() ->
+                    "Release signing requires environment variables: ${missingVars.joinToString(", ")}"
+                !file(ksPath!!).isFile ->
+                    "Release keystore file not found at ANDROID_KEYSTORE_PATH=$ksPath"
+                else -> null
+            }
+
+            if (signingError == null) {
                 storeFile = file(ksPath!!)
                 storePassword = ksPassword
-                keyAlias = ksAlias
-                keyPassword = ksKeyPassword
+                keyAlias = kAlias
+                keyPassword = kPassword
             } else if (requireReleaseSigning) {
-                throw GradleException(
-                    "REQUIRE_RELEASE_SIGNING=true but release signing configuration is incomplete. " +
-                        "Provide ANDROID_KEYSTORE_PATH (existing file), ANDROID_KEYSTORE_PASSWORD, " +
-                        "ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
-                )
+                throw GradleException(signingError)
             } else {
-                // Use Android debug certificate for local/CI verification builds when REQUIRE_RELEASE_SIGNING is unset.
-                initWith(getByName("debug"))
+                val isReleaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+                    taskName.contains("release", ignoreCase = true)
+                }
+                if (isReleaseTaskRequested) {
+                    throw GradleException(signingError)
+                }
+                gradle.taskGraph.whenReady {
+                    if (allTasks.any { task -> task.name.contains("Release") }) {
+                        throw GradleException(signingError)
+                    }
+                }
             }
         }
     }
