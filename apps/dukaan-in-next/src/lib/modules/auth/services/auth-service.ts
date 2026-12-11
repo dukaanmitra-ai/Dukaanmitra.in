@@ -12,7 +12,8 @@ export class AuthService {
   static async updateRole(
     actor: { id: string; role: string },
     targetUid: string,
-    newRole: UserProfile['role']
+    newRole: UserProfile['role'],
+    metadata?: { ipAddress?: string; userAgent?: string }
   ) {
     if (actor.role !== 'super_admin') {
       throw new Error('[AuthService] Permission Denied: SuperAdmin path required.');
@@ -32,23 +33,26 @@ export class AuthService {
       updated_at: FieldValue.serverTimestamp() 
     });
 
-    await AuditService.log({
+    const auditLogId = await AuditService.log({
       actorId: actor.id,
       actorRole: actor.role,
       action: 'auth:role:update',
       targetType: 'user',
       targetId: targetUid,
       before: { role: before?.role },
-      after: { role: newRole }
+      after: { role: newRole },
+      metadata,
     });
 
-    eventBus.emit('auth.role.updated', { targetUid, newRole });
+    eventBus.emit('auth.role.updated', 'AuthService', { targetUid, newRole });
+    return { auditLogId };
   }
 
   static async updateStatus(
     actor: { id: string; role: string },
     targetUid: string,
-    status: UserProfile['status']
+    status: UserProfile['status'],
+    metadata?: { ipAddress?: string; userAgent?: string }
   ) {
     if (actor.role !== 'super_admin') throw new Error('Unauthorized');
 
@@ -64,14 +68,17 @@ export class AuthService {
       updated_at: FieldValue.serverTimestamp() 
     });
 
-    await AuditService.log({
+    const auditLogId = await AuditService.log({
       actorId: actor.id,
       actorRole: actor.role,
       action: 'auth:status:update',
       targetType: 'user',
       targetId: targetUid,
       before: { status: before?.status },
-      after: { status }
+      after: { status },
+      metadata,
     });
+
+    return { auditLogId };
   }
 }

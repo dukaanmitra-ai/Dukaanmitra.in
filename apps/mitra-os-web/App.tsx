@@ -195,17 +195,31 @@ export default function App() {
       </div>
     );
 
-    // Support both Firebase authenticated session and Instant Demo session
-    const demoAuthStr = typeof window !== 'undefined' ? localStorage.getItem("dm_demo_auth") : null;
-    const demoAuth = demoAuthStr ? JSON.parse(demoAuthStr) : null;
-    const isAuthed = !!user || !!(demoAuth && demoAuth.authenticated);
-    const activeRole = role?.role || demoAuth?.role;
+    // Admin routes strictly require a verified Firebase Auth user with a Firestore-backed superadmin record.
+    if (adminOnly) {
+      if (!user) {
+        return <Navigate to="/login" replace />;
+      }
+      if (role?.role !== 'superadmin') {
+        return <Navigate to="/dashboard" replace />;
+      }
+      return <>{children}</>;
+    }
+
+    // Merchant routes support verified Firebase Auth sessions or sandboxed merchant-only demo sessions.
+    let demoAuth: { authenticated?: boolean } | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const demoAuthStr = localStorage.getItem("dm_demo_auth");
+        demoAuth = demoAuthStr ? JSON.parse(demoAuthStr) : null;
+      } catch {
+        demoAuth = null;
+      }
+    }
+    const isAuthed = !!user || Boolean(demoAuth?.authenticated);
 
     if (!isAuthed) {
       return <Navigate to="/login" replace />;
-    }
-    if (adminOnly && activeRole !== 'superadmin') {
-      return <Navigate to="/dashboard" replace />;
     }
     return <>{children}</>;
   };
@@ -259,8 +273,8 @@ export default function App() {
           <Route path="/official-domain" element={<OfficialDomainWarning />} />
           <Route path="/ai-ecosystem" element={<AiEngineeringEcosystem />} />
           <Route path="/ecosystem" element={<AiEngineeringEcosystem />} />
-          <Route path="/login" element={<LoginPage onLoginSuccess={(r, s) => setRole({ uid: 'usr_demo', role: r, storeId: s })} />} />
-          <Route path="/auth" element={<LoginPage onLoginSuccess={(r, s) => setRole({ uid: 'usr_demo', role: r, storeId: s })} />} />
+          <Route path="/login" element={<LoginPage onLoginSuccess={(_r, s) => setRole({ uid: 'usr_demo', role: 'merchant', storeId: s })} />} />
+          <Route path="/auth" element={<LoginPage onLoginSuccess={(_r, s) => setRole({ uid: 'usr_demo', role: 'merchant', storeId: s })} />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/blog" element={<Blog />} />

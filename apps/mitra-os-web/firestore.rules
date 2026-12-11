@@ -60,7 +60,7 @@ service cloud.firestore {
     }
 
     function isEmailVerified() {
-      return isSignedIn();
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {
@@ -76,9 +76,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && 
-        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-         request.auth.token.email == "AMITSHARMA99976@gmail.com");
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isStoreOwner(storeId) {

@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import compression from "compression";
+import { createAiProxyRouter } from "./server/aiProxy";
 
 async function startServer() {
   const app = express();
@@ -13,8 +14,8 @@ async function startServer() {
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());
 
-  // JSON request body parser
-  app.use(express.json());
+  // JSON request body parser with bounded payload limit
+  app.use(express.json({ limit: "256kb" }));
 
   // Security headers and crawl optimization
   app.use((req, res, next) => {
@@ -43,6 +44,9 @@ async function startServer() {
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
+
+  // Authenticated AI proxy routes (keeps GEMINI_API_KEY strictly server-side)
+  app.use("/api/ai", createAiProxyRouter());
 
   app.post("/api/create-order", async (req, res) => {
     try {

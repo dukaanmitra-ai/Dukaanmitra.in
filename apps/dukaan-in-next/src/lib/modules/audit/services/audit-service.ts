@@ -54,8 +54,10 @@ export class AuditService {
       };
 
       await logRef.set(logData);
+      return logRef.id;
     } catch (error) {
       console.error('[AuditService] Critical: Audit write failed.', error);
+      throw error;
     }
   }
 }
