@@ -25,6 +25,7 @@ export interface OpenWAMessagePayload {
 
 export class OpenWABridge {
   private openWaUrl: string;
+  private openWaApiKey: string;
   private aiServicesUrl: string;
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
@@ -35,13 +36,26 @@ export class OpenWABridge {
     eventRouter: EventRouter,
     openWaUrl: string = process.env.OPENWA_URL || 'http://localhost:2785',
     aiServicesUrl: string = process.env.AI_SERVICES_URL || 'http://localhost:8000',
-    defaultSession: string = 'default'
+    defaultSession: string = 'default',
+    openWaApiKey: string = process.env.OPENWA_API_KEY || ''
   ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.openWaUrl = openWaUrl;
+    this.openWaApiKey = openWaApiKey;
     this.aiServicesUrl = aiServicesUrl;
     this.defaultSession = defaultSession;
+  }
+
+  private getGatewayHeaders(): Record<string, string> {
+    const apiKey = (this.openWaApiKey || process.env.OPENWA_API_KEY || '').trim();
+    if (!apiKey) {
+      return {};
+    }
+    return {
+      Authorization: `Bearer ${apiKey}`,
+      'X-API-Key': apiKey,
+    };
   }
 
   /**
@@ -52,13 +66,17 @@ export class OpenWABridge {
     qrCode?: string;
   }> {
     try {
-      const res = await axios.get(`${this.openWaUrl}/api/sessions/${session}`);
+      const headers = this.getGatewayHeaders();
+      const res = await axios.get(`${this.openWaUrl}/api/sessions/${session}`, {
+        headers,
+      });
       const status = res.data?.status || 'STOPPED';
 
       if (status === 'SCAN_QR_CODE') {
         const qrRes = await axios.get(`${this.openWaUrl}/api/${session}/auth/qr`, {
           params: { format: 'image' },
           responseType: 'arraybuffer',
+          headers,
         });
         const base64 = Buffer.from(qrRes.data, 'binary').toString('base64');
         return {
@@ -80,11 +98,17 @@ export class OpenWABridge {
   async sendText(to: string, message: string, session: string = this.defaultSession): Promise<boolean> {
     try {
       const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
-      await axios.post(`${this.openWaUrl}/api/sendText`, {
-        chatId,
-        text: message,
-        session,
-      });
+      await axios.post(
+        `${this.openWaUrl}/api/sendText`,
+        {
+          chatId,
+          text: message,
+          session,
+        },
+        {
+          headers: this.getGatewayHeaders(),
+        }
+      );
       return true;
     } catch (err: any) {
       console.error(`[OpenWABridge] Failed to send WhatsApp message to ${to}:`, err.message);

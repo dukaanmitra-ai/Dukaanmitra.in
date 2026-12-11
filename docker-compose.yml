@@ -20,6 +20,9 @@ services:
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
       - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+      - OPENWA_URL=http://openwa-gateway:2785
+      - OPENWA_API_KEY=${OPENWA_API_KEY:-}
+      - OPENWA_WEBHOOK_SECRET=${OPENWA_WEBHOOK_SECRET:-}
     networks:
       - dukaanmitra-net
     healthcheck:
@@ -83,6 +86,9 @@ services:
       - BIND_HOST=0.0.0.0
       - DATABASE_SYNCHRONIZE=true
       - CORE_WEBHOOK_URL=http://dukaanmitra-enterprise:3000/whatsapp/openwa/webhook
+      - OPENWA_API_KEY=${OPENWA_API_KEY:-}
+      - OPENWA_WEBHOOK_SECRET=${OPENWA_WEBHOOK_SECRET:-}
+      - OPENWA_ALLOWED_ORIGINS=${OPENWA_ALLOWED_ORIGINS:-}
     networks:
       - dukaanmitra-net
     depends_on:

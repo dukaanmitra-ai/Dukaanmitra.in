@@ -1,9 +1,43 @@
+import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
 import { WhatsAppWebhookHandler } from '../../channels/whatsapp/webhook.handler';
 import { WhatsAppMunimService } from '../../core/agents/whatsapp-munim.agent';
 import { OpenWABridge } from '../../channels/whatsapp/openwa.bridge';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
+
+function verifyOpenWaWebhookSignature(req: Request, secret: string): boolean {
+  if (!secret) {
+    return false;
+  }
+
+  const signatureHeader =
+    req.header('x-openwa-signature-256') || req.header('x-hub-signature-256');
+  if (!signatureHeader || typeof signatureHeader !== 'string') {
+    return false;
+  }
+
+  const match = signatureHeader.trim().match(/^sha256=([a-f0-9]{64})$/i);
+  if (!match) {
+    return false;
+  }
+
+  const rawBody: Buffer = Buffer.isBuffer((req as any).rawBody)
+    ? (req as any).rawBody
+    : Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
+
+  const expectedDigest = crypto
+    .createHmac('sha256', secret)
+    .update(rawBody)
+    .digest();
+  const providedDigest = Buffer.from(match[1], 'hex');
+
+  if (providedDigest.length !== expectedDigest.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(providedDigest, expectedDigest);
+}
 
 export function createWhatsAppRoutes(
   webhookHandler: WhatsAppWebhookHandler,
@@ -27,6 +61,11 @@ export function createWhatsAppRoutes(
    * Captures events from OpenWA HTTP gateway (messages, voice notes, bill photos, session updates)
    */
   router.post('/openwa/webhook', async (req: Request, res: Response) => {
+    const webhookSecret = (process.env.OPENWA_WEBHOOK_SECRET || '').trim();
+    if (!verifyOpenWaWebhookSignature(req, webhookSecret)) {
+      return res.status(401).json({ error: 'Invalid or missing webhook signature' });
+    }
+
     try {
       if (!openWaBridge) {
         return res.status(200).json({ status: 'ok', warning: 'OpenWA bridge initialized in standalone mode' });
