@@ -300,7 +300,7 @@ const LandingPage: React.FC = () => {
     },
     {
       q: "Can I import my existing items?",
-      a: "Yes! You can bulk upload your existing inventory from an Excel sheet or CSV directly via the web dashboard.",
+      a: "Yes! Open the Inventory tab in your web dashboard to download a CSV or Excel (.xlsx) starter template—or upload your existing Vyapar or myBillBook item export directly. Columns are auto-mapped with inline row validation, and re-uploading the same file safely updates existing SKUs without duplicates.",
     },
     {
       q: "Who is this software built for?",

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
-import { InventoryService } from '../../core/services/inventory.service';
+import { InventoryService, BulkImportRequestSchema } from '../../core/services/inventory.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
@@ -111,6 +111,22 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       res.json({ success: true, ...result });
     } catch (error) {
       res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  /** Idempotent batch catalog import (CSV / Excel parsed client-side into JSON batches). */
+  router.post('/stores/:storeId/inventory/bulk-import', async (req: Request, res: Response) => {
+    try {
+      const parsed = BulkImportRequestSchema.parse(req.body);
+      const result = await inventory.bulkImportProducts(req.params.storeId, parsed.items, {
+        overwriteStock: parsed.overwriteStock,
+      });
+      res.json({ success: true, ...result });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Invalid bulk import payload',
+      });
     }
   });
 

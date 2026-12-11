@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -18,6 +19,7 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  FileSpreadsheet,
 } from "lucide-react";
 import {
   BarChart,
@@ -40,6 +42,7 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { BulkCatalogImport } from "./BulkCatalogImport";
 
 interface StoreData {
   id: string;
@@ -54,9 +57,40 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [customers, setCustomers] = useState<CustomerType[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [searchParams] = useSearchParams();
+  const initialTab = (() => {
+    const t = searchParams.get("tab");
+    if (
+      t === "overview" ||
+      t === "live-desk" ||
+      t === "inventory" ||
+      t === "alerts" ||
+      t === "marketing" ||
+      t === "qr"
+    ) {
+      return t;
+    }
+    return "overview";
+  })();
+
   const [activeTab, setActiveTab] = useState<
     "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
-  >("overview");
+  >(initialTab);
+  const [inventoryMode, setInventoryMode] = useState<"import" | "scanner">("import");
+
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (
+      t === "overview" ||
+      t === "live-desk" ||
+      t === "inventory" ||
+      t === "alerts" ||
+      t === "marketing" ||
+      t === "qr"
+    ) {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
   const [marketingType, setMarketingType] = useState("Festival Greeting");
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -358,7 +392,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           onClick={() => setActiveTab("inventory")}
           className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "inventory" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
         >
-          Inventory Scanner
+          Inventory
         </button>
         <button
           onClick={() => setActiveTab("alerts")}
@@ -502,7 +536,31 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       )}
 
       {activeTab === "inventory" && (
-        <div className="space-y-8 animate-in fade-in duration-700">
+        inventoryMode === "import" ? (
+          <BulkCatalogImport
+            storeId={storeId}
+            onSwitchToScanner={() => setInventoryMode("scanner")}
+          />
+        ) : (
+        <div className="space-y-6 animate-in fade-in duration-500">
+          <div className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
+                ODIN Edge-AI Shelf Scanner
+              </h2>
+              <p className="text-xs text-slate-500">
+                Visual shelf detection for quick stock checks, or switch back to Bulk Catalog Import for CSV/Excel uploads.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInventoryMode("import")}
+              className="bg-indigo-600 text-white hover:bg-indigo-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Switch to Bulk Import</span>
+            </button>
+          </div>
           <div className="grid lg:grid-cols-2 gap-10">
             <Card className="p-10 space-y-8 bg-slate-900 border-none shadow-2xl relative overflow-hidden">
               <div className="relative z-10 space-y-6">
@@ -634,6 +692,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             </div>
           </div>
         </div>
+        )
       )}
 
       {activeTab === "overview" && (
