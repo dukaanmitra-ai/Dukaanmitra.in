@@ -66,13 +66,53 @@ check("render.yaml defines services and persistent disks", () => {
   if (!content.includes('healthCheckPath: /api/v1/health')) throw new Error("Missing health check path");
 });
 
-// 5. Multi-Service Composition
-check("docker-compose.yml defines multi-service orchestration", () => {
+// 5. Multi-Service Composition & Container Supervisor Checks
+check("docker-compose.yml defines multi-service orchestration without runtime installs or source-masking mounts", () => {
   const file = path.join(ROOT, 'docker-compose.yml');
   const content = fs.readFileSync(file, 'utf8');
   if (!content.includes('dukaanmitra-enterprise:')) throw new Error("Missing enterprise container");
   if (!content.includes('mitra-os-web:')) throw new Error("Missing mitra-os-web container");
   if (!content.includes('dukaan-in-next:')) throw new Error("Missing dukaan-in-next container");
+  if (content.includes('npm install')) throw new Error("docker-compose.yml must not run npm install at container startup");
+  if (content.includes(':/app/apps/ai-services')) throw new Error("docker-compose.yml must not mask /app/apps/ai-services with a volume mount");
+  if (!content.includes('DUKAANMITRA_DB=/app/data/dukaanmitra.db')) throw new Error("Missing DUKAANMITRA_DB=/app/data/dukaanmitra.db environment variable");
+  if (!content.includes('http://localhost:3000/api/v1/health') || !content.includes('http://localhost:8000/api/v1/health')) {
+    throw new Error("docker-compose.yml healthcheck must probe /api/v1/health on both ports 3000 and 8000");
+  }
+});
+
+check("scripts/start-production.js supervises child services in the foreground", () => {
+  const file = path.join(ROOT, 'scripts', 'start-production.js');
+  const content = fs.readFileSync(file, 'utf8');
+  if (content.includes('detached: true')) throw new Error("start-production.js must not spawn detached daemons");
+  if (content.includes('unref()')) throw new Error("start-production.js must not call unref() on child processes");
+  if (content.includes('shell: true')) throw new Error("start-production.js must not use shell: true when spawning services");
+  if (!content.includes('SIGTERM') || !content.includes('SIGINT')) throw new Error("start-production.js must handle SIGTERM and SIGINT");
+  if (!content.includes('process.env.PORT') || !content.includes('process.env.AI_BRAIN_PORT') || !content.includes('process.env.DUKAANMITRA_DB')) {
+    throw new Error("start-production.js must read PORT, AI_BRAIN_PORT, and DUKAANMITRA_DB from environment variables");
+  }
+});
+
+check("infra/docker/docker-compose.prod.yml defines postgres with healthcheck and Nginx uses Compose DNS upstreams", () => {
+  const prodComposeFile = path.join(ROOT, 'infra', 'docker', 'docker-compose.prod.yml');
+  const prodCompose = fs.readFileSync(prodComposeFile, 'utf8');
+  if (!prodCompose.includes('postgres:')) throw new Error("docker-compose.prod.yml must define a postgres service");
+  if (!prodCompose.includes('postgres:16-alpine')) throw new Error("docker-compose.prod.yml must use postgres:16-alpine");
+  if (!prodCompose.includes('pg_isready')) throw new Error("docker-compose.prod.yml postgres service must define a pg_isready healthcheck");
+  if (!prodCompose.includes('condition: service_healthy')) throw new Error("core-engine must wait on postgres healthcheck");
+
+  const nginxFile = path.join(ROOT, 'nginx', 'dukaanmitra.in.conf');
+  const nginxConf = fs.readFileSync(nginxFile, 'utf8');
+  if (!nginxConf.includes('server ai-services:8000')) throw new Error("nginx/dukaanmitra.in.conf must route ai-services via Compose DNS");
+  if (!nginxConf.includes('server core-engine:3000')) throw new Error("nginx/dukaanmitra.in.conf must route core-engine via Compose DNS");
+  if (!nginxConf.includes('server whatsapp-gateway:2785')) throw new Error("nginx/dukaanmitra.in.conf must route whatsapp-gateway via Compose DNS");
+});
+
+check("Core engine exposes /api/v1/health alongside /api/health", () => {
+  const routesFile = path.join(ROOT, 'apps', 'core-engine', 'src', 'api', 'routes', 'app.routes.ts');
+  const content = fs.readFileSync(routesFile, 'utf8');
+  if (!content.includes("router.get('/health'")) throw new Error("Missing GET /health handler");
+  if (!content.includes("router.get('/v1/health'")) throw new Error("Missing GET /v1/health handler");
 });
 
 // 6. WhatsApp Admin Dev Console

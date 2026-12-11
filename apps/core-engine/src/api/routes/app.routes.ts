@@ -172,5 +172,13 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
+  router.get('/v1/health', (req: Request, res: Response) => {
+    res.json({
+      status: 'ok',
+      service: 'dukaanmitra-core-engine',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   return router;
 }
