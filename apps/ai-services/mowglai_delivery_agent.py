@@ -1,4 +1,4 @@
-﻿"""
+"""
 Mowglai Website Delivery Agent v0.1
 ===================================
 Automates AI-assisted website delivery from client brief to reviewed preview.
@@ -15,28 +15,28 @@ import json
 import re
 import uuid
 import pathlib
-from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional
+from datetime import datetime, UTC
+from typing import Any
 from pydantic import BaseModel, Field
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 SANDBOX_BASE_DIR = pathlib.Path(__file__).resolve().parent / "data" / "mowglai-sandboxes"
 
 class ClientBriefIn(BaseModel):
-    project_id: Optional[str] = None
+    project_id: str | None = None
     business_name: str
     business_type: str = "retail"
     owner_name: str
     phone: str
-    email: Optional[str] = "contact@example.com"
-    location: Optional[str] = "India"
-    pages: List[str] = Field(default_factory=lambda: ["home", "services", "about", "contact"])
+    email: str | None = "contact@example.com"
+    location: str | None = "India"
+    pages: list[str] = Field(default_factory=lambda: ["home", "services", "about", "contact"])
     brand_primary_color: str = "#16a34a"
     brand_accent_color: str = "#ea580c"
-    domain_preference: Optional[str] = None
-    acceptance_criteria: List[str] = Field(default_factory=lambda: [
+    domain_preference: str | None = None
+    acceptance_criteria: list[str] = Field(default_factory=lambda: [
         "Mobile responsive layout",
         "WhatsApp quick order button",
         "Fast loading speed (<1.5s)",
@@ -52,9 +52,9 @@ class MowglaiDeliveryService:
         return target
 
     @classmethod
-    def create_project_brief(cls, brief: ClientBriefIn) -> Dict[str, Any]:
+    def create_project_brief(cls, brief: ClientBriefIn) -> dict[str, Any]:
         proj_id = brief.project_id or f"mowglai_{uuid.uuid4().hex[:8]}"
-        brief_data = brief.model_dump() if hasattr(brief, "model_dump") else brief.dict()
+        brief_data = brief.model_dump()
         brief_data["project_id"] = proj_id
         brief_data["created_at"] = utc_now()
         brief_data["status"] = "brief_accepted"
@@ -65,7 +65,7 @@ class MowglaiDeliveryService:
         return brief_data
 
     @classmethod
-    def generate_ai_plan(cls, project_id: str) -> Dict[str, Any]:
+    def generate_ai_plan(cls, project_id: str) -> dict[str, Any]:
         sandbox = cls.ensure_sandbox_dir(project_id)
         brief_file = sandbox / "brief.json"
         if not brief_file.exists():
@@ -137,7 +137,7 @@ class MowglaiDeliveryService:
         return plan_data
 
     @classmethod
-    def build_sandboxed_site(cls, project_id: str) -> Dict[str, Any]:
+    def build_sandboxed_site(cls, project_id: str) -> dict[str, Any]:
         sandbox = cls.ensure_sandbox_dir(project_id)
         brief_file = sandbox / "brief.json"
         plan_file = sandbox / "plan.json"
@@ -321,7 +321,7 @@ class MowglaiDeliveryService:
         return build_res
 
     @classmethod
-    def run_qa_report(cls, project_id: str) -> Dict[str, Any]:
+    def run_qa_report(cls, project_id: str) -> dict[str, Any]:
         sandbox = cls.ensure_sandbox_dir(project_id)
         html_file = sandbox / "index.html"
         if not html_file.exists():
@@ -399,7 +399,7 @@ class MowglaiDeliveryService:
         return qa_result
 
     @classmethod
-    def approve_and_handover(cls, project_id: str, approver_name: str, approver_role: str = "merchant") -> Dict[str, Any]:
+    def approve_and_handover(cls, project_id: str, approver_name: str, approver_role: str = "merchant") -> dict[str, Any]:
         sandbox = cls.ensure_sandbox_dir(project_id)
         qa_file = sandbox / "qa_report.json"
         if not qa_file.exists():

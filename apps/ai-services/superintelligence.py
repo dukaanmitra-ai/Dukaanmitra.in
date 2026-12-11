@@ -8,13 +8,13 @@ Implements:
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
 import os, json, re, sqlite3, uuid, hmac, hashlib
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timedelta, UTC
+from typing import Any
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def parse_iso(ts_str: str) -> datetime:
     return datetime.fromisoformat(ts_str)
@@ -68,7 +68,7 @@ def init_superintelligence_db(db_path: str):
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_webhook_signature(raw_body: bytes, signature_header: str | None, app_secret: str) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API)."""
     if not signature_header or not signature_header.startswith("sha256="):
         return False
@@ -88,7 +88,7 @@ class SecurityPolicyException(Exception):
         self.code = code
         self.message = message
 
-def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
+def verify_token(conn: sqlite3.Connection, auth_header: str | None) -> AuthContext:
     """Verifies Bearer token, checks expiration and returns authenticated user context."""
     if not auth_header or not auth_header.startswith("Bearer "):
         raise SecurityPolicyException(401, "Invalid or missing Bearer token")
@@ -99,12 +99,12 @@ def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthCo
         raise SecurityPolicyException(401, "Invalid or expired token")
 
     exp = parse_iso(row["expires_at"])
-    if datetime.now(timezone.utc) > exp:
+    if datetime.now(UTC) > exp:
         raise SecurityPolicyException(401, "Token has expired")
 
     return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=row["role"])
 
-def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
+def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: str | None) -> str:
     """
     P1 Hardening: Client cannot bypass authorization by just passing an arbitrary shopId.
     Verifies that the authenticated user is an active member of the requested shop.
@@ -140,8 +140,8 @@ class DatabaseWriteGateway:
         amount: float,
         notes: str,
         actor_id: str,
-        idempotency_key: Optional[str] = None
-    ) -> Dict[str, Any]:
+        idempotency_key: str | None = None
+    ) -> dict[str, Any]:
         if amount <= 0:
             raise ValueError("Amount must be greater than zero")
         if entry_type not in ("debit", "credit"):
@@ -235,7 +235,7 @@ class SharedAIBrain:
     Reads live store context without hardcoding. Proposes actions for financial changes.
     """
     @staticmethod
-    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
+    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> dict[str, Any] | None:
         rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
         q = query.lower().strip()
         for r in rows:
@@ -253,7 +253,7 @@ class SharedAIBrain:
         message: str,
         locale: str = "hi-IN",
         channel: str = "web"
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         Guardrails.check_prompt_injection(message)
 
         if Guardrails.check_ambiguous_amount(message):
@@ -305,7 +305,7 @@ class SharedAIBrain:
             # Level 3: AI creates a structured proposal requiring Owner/Manager approval
             proposal_id = "prop_" + str(uuid.uuid4())
             ts = utc_now()
-            expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+            expires_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
             payload = {
                 "action": "record_ledger_entry",
                 "customer_id": cust["id"],
@@ -362,7 +362,7 @@ class SharedAIBrain:
 
 class ProposalEngine:
     @staticmethod
-    def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
+    def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> dict[str, Any]:
         require_role(approver_ctx, {"owner", "manager"})
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
@@ -379,7 +379,7 @@ class ProposalEngine:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
-        if datetime.now(timezone.utc) > parse_iso(p["expires_at"]):
+        if datetime.now(UTC) > parse_iso(p["expires_at"]):
             conn.execute("UPDATE proposals SET status='expired' WHERE id=?", (proposal_id,))
             raise SecurityPolicyException(400, "Proposal has expired and cannot be approved")
 
@@ -415,7 +415,7 @@ class ProposalEngine:
         return {"success": True, "proposal_id": proposal_id, "status": "approved"}
 
     @staticmethod
-    def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
+    def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> dict[str, Any]:
         require_role(actor_ctx, {"owner", "manager"})
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
@@ -448,10 +448,10 @@ class AiCommandIn(BaseModel):
     message: str = Field(min_length=1)
     locale: str = "hi-IN"
     channel: str = "web"
-    shopId: Optional[str] = None
+    shopId: str | None = None
 
 class ProposalRejectIn(BaseModel):
-    reason: Optional[str] = "Rejected by authorized manager"
+    reason: str | None = "Rejected by authorized manager"
 
 def register_superintelligence_routes(app: FastAPI, db_path: str):
     init_superintelligence_db(db_path)
@@ -474,7 +474,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 2. Shared AI Command Endpoint
     @app.post("/api/v1/ai/command")
-    def execute_command(body: AiCommandIn, authorization: Optional[str] = Header(default=None)):
+    def execute_command(body: AiCommandIn, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -494,7 +494,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 3. Pending Proposals List
     @app.get("/api/v1/ai/proposals")
-    def list_proposals(shopId: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    def list_proposals(shopId: str | None = None, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -521,7 +521,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 4. Proposal Approval Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/approve")
-    def approve_proposal(proposal_id: str, authorization: Optional[str] = Header(default=None)):
+    def approve_proposal(proposal_id: str, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -533,7 +533,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 5. Proposal Rejection Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/reject")
-    def reject_proposal(proposal_id: str, body: Optional[ProposalRejectIn] = None, authorization: Optional[str] = Header(default=None)):
+    def reject_proposal(proposal_id: str, body: ProposalRejectIn | None = None, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)

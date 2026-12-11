@@ -4,7 +4,7 @@ Enables private offline development using open-weight models (e.g., Qwen 2.5 7B,
 """
 
 import json
-from typing import Dict, Any, List
+from typing import Any
 import urllib.request
 import urllib.error
 from .base import BaseAIModel
@@ -41,9 +41,9 @@ class OllamaModel(BaseAIModel):
         self,
         agent: str,
         question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        evidence: list[dict[str, Any]],
+        context: dict[str, Any]
+    ) -> dict[str, Any]:
         sys_prompt = (
             f"You are the DukaanMitra '{agent}' retail intelligence agent in sandbox mode. "
             "Analyze the shop problem and output your reasoning concisely with action items. "

@@ -3,7 +3,7 @@ DukaanMitra AI Engineering Sandbox - Abstract AI Provider Interface
 """
 
 from abc import ABC, abstractmethod
-from typing import Dict, Any, List
+from typing import Any
 
 class BaseAIModel(ABC):
     @abstractmethod
@@ -16,8 +16,8 @@ class BaseAIModel(ABC):
         self,
         agent: str,
         question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        evidence: list[dict[str, Any]],
+        context: dict[str, Any]
+    ) -> dict[str, Any]:
         """Generates structured recommendation adhering to DukaanMitra schema."""
         pass

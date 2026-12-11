@@ -3,7 +3,7 @@ DukaanMitra AI Engineering Sandbox - Google Cloud Vertex AI / Gemini Provider
 Uses Google Gen AI SDK for unified enterprise reasoning and multi-modal understanding.
 """
 
-from typing import Dict, Any, List
+from typing import Any
 from .base import BaseAIModel
 from ..config import config
 
@@ -41,9 +41,9 @@ class VertexModel(BaseAIModel):
         self,
         agent: str,
         question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        evidence: list[dict[str, Any]],
+        context: dict[str, Any]
+    ) -> dict[str, Any]:
         sys_prompt = (
             f"You are the DukaanMitra '{agent}' specialized retail AI agent. "
             "You serve small Indian shopkeepers (Kirana/MSME). "

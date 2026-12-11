@@ -38,6 +38,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r apps/ai-services/requirements.txt
 
+      - name: Check Python Deprecation Guardrails (Ruff UP)
+        run: |
+          pip install ruff
+          ruff check apps/ai-services --target-version py311 --select UP
+          ruff check sdks/agent-development-kit packages/agent-mesh apps/dukaan-in-next/services/ai-munim --target-version py39 --select UP
+
       - name: Build TypeScript Core Engine
         run: |
           npm --prefix apps/core-engine run build

@@ -1,6 +1,5 @@
 import os, json, re, sqlite3, uuid, hmac, hashlib
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, UTC
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -30,7 +29,7 @@ if os.path.isdir(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def db():
     conn = sqlite3.connect(DB_PATH)
@@ -105,22 +104,22 @@ class BusinessIn(BaseModel):
 
 class ProductIn(BaseModel):
     name: str = Field(min_length=1, max_length=160)
-    sku: Optional[str] = None
-    category: Optional[str] = None
+    sku: str | None = None
+    category: str | None = None
     unit: str = "pcs"
     quantity: float = 0
     reorder_level: float = 0
-    cost_price: Optional[float] = None
-    selling_price: Optional[float] = None
-    batch: Optional[str] = None
-    expiry_date: Optional[str] = None
+    cost_price: float | None = None
+    selling_price: float | None = None
+    batch: str | None = None
+    expiry_date: str | None = None
     attributes: dict = {}
 
 class StockChange(BaseModel):
     product_id: str
     delta: float
     reason: str = "manual adjustment"
-    actor_id: Optional[str] = None
+    actor_id: str | None = None
 
 class KnowledgeIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
@@ -130,7 +129,7 @@ class KnowledgeIn(BaseModel):
 class CommandIn(BaseModel):
     business_id: str
     command: str
-    actor_id: Optional[str] = None
+    actor_id: str | None = None
 
 class ConfirmIn(BaseModel):
     approve: bool
@@ -166,7 +165,7 @@ def product_dict(r):
 @app.get("/admin", response_class=HTMLResponse)
 @app.get("/admin/whatsapp", response_class=HTMLResponse)
 @app.get("/dev-console", response_class=HTMLResponse)
-def home(shop_id: Optional[str] = None):
+def home(shop_id: str | None = None):
     import pathlib
     base = pathlib.Path(__file__).resolve().parent
     with open(base / "static" / "index.html", encoding="utf-8") as f: return f.read()
@@ -202,7 +201,7 @@ def list_products(business_id: str, q: str = ""):
         return [product_dict(r) for r in rows]
 
 @app.post("/api/businesses/{business_id}/products")
-def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
+def create_product(business_id: str, body: ProductIn, actor_id: str | None = None):
     with db() as c:
         get_business(c,business_id)
         role=require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
@@ -216,7 +215,7 @@ def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = 
         return {"id":pid,"status":"created"}
 
 @app.patch("/api/businesses/{business_id}/products/{product_id}")
-def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: Optional[str] = None):
+def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: str | None = None):
     with db() as c:
         require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
         old=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(product_id,business_id)).fetchone()
@@ -252,7 +251,7 @@ def summary(business_id: str):
         return {"product_count":count,"total_units":qty,"low_stock":[product_dict(x) for x in low]}
 
 @app.post("/api/businesses/{business_id}/knowledge")
-def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: Optional[str] = None):
+def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: str | None = None):
     with db() as c:
         require_role(role_for(c,business_id,actor_id),{"owner","manager"})
         kid=str(uuid.uuid4()); ts=now()
@@ -370,7 +369,7 @@ async def upload(file: UploadFile = File(...)):
             extracted="PDF text extraction is not configured. Install pypdf."
     return {"filename":file.filename,"stored_name":name,"extracted_text":extracted,"note":"Extracted content is untrusted input; review before importing into live records."}
 
-def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
+def verify_whatsapp_signature(raw: bytes, signature: str | None):
     if not WA_APP_SECRET: return False
     if not signature or not signature.startswith("sha256="): return False
     expected=hmac.new(WA_APP_SECRET.encode(),raw,hashlib.sha256).hexdigest()
@@ -387,7 +386,7 @@ def whatsapp_verify(request: Request):
     raise HTTPException(403,"Webhook verification failed")
 
 @app.post("/webhooks/whatsapp")
-async def whatsapp_receive(request: Request, x_hub_signature_256: Optional[str] = Header(default=None)):
+async def whatsapp_receive(request: Request, x_hub_signature_256: str | None = Header(default=None)):
     raw=await request.body()
     if not verify_whatsapp_signature(raw,x_hub_signature_256):
         raise HTTPException(401,"Invalid webhook signature; configure WHATSAPP_APP_SECRET")

@@ -108,13 +108,13 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertTrue(os.path.exists(manifest_path), "manifest.json must exist")
         self.assertTrue(os.path.exists(sw_path), "sw.js must exist")
 
-        with open(manifest_path, "r", encoding="utf-8-sig") as f:
+        with open(manifest_path, encoding="utf-8-sig") as f:
             manifest = json.load(f)
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["theme_color"], "#1068eb")
         self.assertIn("DukaanMitra", manifest["short_name"])
 
-        with open(sw_path, "r", encoding="utf-8-sig") as f:
+        with open(sw_path, encoding="utf-8-sig") as f:
             sw_code = f.read()
         self.assertIn("addEventListener('install'", sw_code)
         self.assertIn("addEventListener('fetch'", sw_code)
@@ -199,7 +199,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         nginx_conf = os.path.join(repo_root, "nginx", "dukaanmitra.in.conf")
         self.assertTrue(os.path.exists(nginx_conf), f"nginx/dukaanmitra.in.conf must exist at {nginx_conf}")
 
-        with open(nginx_conf, "r", encoding="utf-8-sig") as f:
+        with open(nginx_conf, encoding="utf-8-sig") as f:
             conf = f.read()
 
         self.assertIn("server_name dukaanmitra.in", conf)

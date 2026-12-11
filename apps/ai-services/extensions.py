@@ -6,8 +6,7 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
 import json, uuid, os, sqlite3
-from datetime import datetime, timezone
-from typing import Optional, List
+from datetime import datetime, UTC
 from fastapi import FastAPI, Request, HTTPException, Header
 from pydantic import BaseModel, Field
 
@@ -15,7 +14,7 @@ from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def init_extended_db(db_path: str):
     conn = sqlite3.connect(db_path)
@@ -58,20 +57,20 @@ def init_extended_db(db_path: str):
 class SaleItemIn(BaseModel):
     product_id: str
     quantity: float = Field(gt=0)
-    unit_price: Optional[float] = None
+    unit_price: float | None = None
 
 class SaleIn(BaseModel):
-    items: List[SaleItemIn]
-    customer_name: Optional[str] = None
-    customer_phone: Optional[str] = None
+    items: list[SaleItemIn]
+    customer_name: str | None = None
+    customer_phone: str | None = None
     payment_mode: str = 'cash'
-    actor_id: Optional[str] = None
+    actor_id: str | None = None
 
 class McpCallIn(BaseModel):
     tool: str
     arguments: dict
 
-def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str] = None, conn: Optional[sqlite3.Connection] = None):
+def record_sale(business_id: str, body: SaleIn, x_idempotency_key: str | None = None, conn: sqlite3.Connection | None = None):
     if not body.items:
         raise HTTPException(400, "Sale must include at least one item")
     
@@ -169,7 +168,7 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
     init_extended_db(db_path)
 
     @app.post("/api/businesses/{business_id}/sales")
-    def api_record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str] = Header(default=None)):
+    def api_record_sale(business_id: str, body: SaleIn, x_idempotency_key: str | None = Header(default=None)):
         with db_getter() as c:
             return record_sale(business_id, body, x_idempotency_key=x_idempotency_key, conn=c)
 
@@ -185,7 +184,7 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return result
 
     @app.get("/api/businesses/{business_id}/outbox")
-    def list_outbox_events(business_id: str, status: Optional[str] = None):
+    def list_outbox_events(business_id: str, status: str | None = None):
         with db_getter() as c:
             get_biz_func(c, business_id)
             q = "SELECT * FROM outbox_events WHERE business_id=?"

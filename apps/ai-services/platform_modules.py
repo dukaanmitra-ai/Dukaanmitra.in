@@ -8,19 +8,19 @@ Ports and consolidates core capabilities from all ecosystem repositories:
 5. Safety, CallGuard & Business Intelligence (Power-BI-AI-Guru, AmitAI-CallGuard, Sentinel)
 """
 import json, uuid, re
-from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional
+from datetime import datetime, UTC
+from typing import Any
 from pydantic import BaseModel, Field
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 # ==============================================================================
 # 1. AI STUDIO & CREATOR TOOLS
 # ==============================================================================
 class AIStudioService:
     @staticmethod
-    def generate_product_marketing(product_name: str, category: str, price: float, language: str = "hinglish") -> Dict[str, str]:
+    def generate_product_marketing(product_name: str, category: str, price: float, language: str = "hinglish") -> dict[str, str]:
         """Generates punchy, localized marketing copy for WhatsApp status and social channels."""
         if language == "hinglish":
             caption = (
@@ -53,7 +53,7 @@ class AIStudioService:
 # ==============================================================================
 class GrowthCrmService:
     @staticmethod
-    def build_retention_campaign(customer_name: str, days_inactive: int, discount_pct: int = 5) -> Dict[str, Any]:
+    def build_retention_campaign(customer_name: str, days_inactive: int, discount_pct: int = 5) -> dict[str, Any]:
         """Drafts personalized re-engagement WhatsApp message for inactive store patrons."""
         message = (
             f"Namaste {customer_name} ji! DukaanMitra par humne aapko miss kiya. "
@@ -73,7 +73,7 @@ class GrowthCrmService:
 # ==============================================================================
 class QrReputationService:
     @staticmethod
-    def generate_upi_qr_payload(vpa: str, payee_name: str, amount: Optional[float] = None, note: str = "DukaanMitra Payment") -> str:
+    def generate_upi_qr_payload(vpa: str, payee_name: str, amount: float | None = None, note: str = "DukaanMitra Payment") -> str:
         """Standard NPCI UPI intent link format."""
         clean_vpa = vpa.strip()
         clean_name = payee_name.replace(" ", "%20")
@@ -84,7 +84,7 @@ class QrReputationService:
         return link
 
     @staticmethod
-    def route_feedback(rating: int, comment: str, google_review_url: str = "https://g.page/r/example/review") -> Dict[str, Any]:
+    def route_feedback(rating: int, comment: str, google_review_url: str = "https://g.page/r/example/review") -> dict[str, Any]:
         """
         Smart feedback routing:
         Ratings >= 4 are directed to public Google Reviews to boost local SEO.
@@ -113,7 +113,7 @@ class QrReputationService:
 class VerticalsService:
     # 4A. Salon & Studio Appointments (Tulika Saloon)
     @staticmethod
-    def calculate_salon_bill(services: List[Dict[str, Any]], discount_pct: float = 0.0) -> Dict[str, Any]:
+    def calculate_salon_bill(services: list[dict[str, Any]], discount_pct: float = 0.0) -> dict[str, Any]:
         subtotal = sum(s.get("price", 0.0) for s in services)
         total_duration_minutes = sum(s.get("duration_minutes", 30) for s in services)
         discount = round(subtotal * (discount_pct / 100.0), 2)
@@ -128,7 +128,7 @@ class VerticalsService:
 
     # 4B. Pet Profile & Lost Pet QR (Petsjanu / Pets-)
     @staticmethod
-    def generate_pet_tag_payload(pet_name: str, breed: str, owner_phone: str, microchip_id: Optional[str] = None) -> Dict[str, Any]:
+    def generate_pet_tag_payload(pet_name: str, breed: str, owner_phone: str, microchip_id: str | None = None) -> dict[str, Any]:
         return {
             "tag_id": f"PET_{uuid.uuid4().hex[:8].upper()}",
             "pet_name": pet_name,
@@ -140,7 +140,7 @@ class VerticalsService:
 
     # 4C. Construction & Contractor Estimates (Kanha Construction)
     @staticmethod
-    def estimate_civil_work(area_sqft: float, rate_per_sqft: float, include_material: bool = True) -> Dict[str, Any]:
+    def estimate_civil_work(area_sqft: float, rate_per_sqft: float, include_material: bool = True) -> dict[str, Any]:
         base_cost = area_sqft * rate_per_sqft
         # Material breakdown rule of thumb: 60% Material, 40% Labor
         material_cost = round(base_cost * 0.60, 2) if include_material else 0.0
@@ -166,7 +166,7 @@ class SafetyAnalyticsService:
     ]
 
     @classmethod
-    def check_call_or_message_safety(cls, text: str, sender_phone: Optional[str] = None) -> Dict[str, Any]:
+    def check_call_or_message_safety(cls, text: str, sender_phone: str | None = None) -> dict[str, Any]:
         low = text.lower()
         threats = []
         for pat in cls.KNOWN_SCAM_PATTERNS:
@@ -205,10 +205,10 @@ class FeedbackRouteReq(BaseModel):
 
 class SafetyCheckReq(BaseModel):
     text: str
-    sender_phone: Optional[str] = None
+    sender_phone: str | None = None
 
 class SalonEstimateReq(BaseModel):
-    services: List[Dict[str, Any]]
+    services: list[dict[str, Any]]
     discount_pct: float = 0.0
 
 class ConstructionEstimateReq(BaseModel):
@@ -220,7 +220,7 @@ class PetTagReq(BaseModel):
     pet_name: str
     breed: str
     owner_phone: str
-    microchip_id: Optional[str] = None
+    microchip_id: str | None = None
 
 def register_platform_routes(app: FastAPI):
     @app.post("/api/v1/modules/marketing/generate")

@@ -21,8 +21,8 @@ import uuid
 import re
 import urllib.parse
 import sqlite3
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timedelta, UTC
+from typing import Any
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
 from pydantic import BaseModel, Field
 
@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 # ==============================================================================
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def init_core_brain_db(db_path: str):
     """Initializes tables required for the Core Brain and all roadmap phases."""
@@ -138,7 +138,7 @@ class CoreBrainEngine:
     """
 
     @staticmethod
-    def calculate_customer_frequencies(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
+    def calculate_customer_frequencies(conn: sqlite3.Connection, business_id: str) -> list[dict[str, Any]]:
         """
         Analyzes sales_log to determine the purchasing frequency for each customer.
         Calculates:
@@ -162,7 +162,7 @@ class CoreBrainEngine:
             return []
 
         # Group sales by customer
-        customer_sales: Dict[str, List[Dict[str, Any]]] = {}
+        customer_sales: dict[str, list[dict[str, Any]]] = {}
         for r in rows:
             cname = (r["customer_name"] or "").strip()
             if not cname:
@@ -179,7 +179,7 @@ class CoreBrainEngine:
         results = []
         for name, history in customer_sales.items():
             dates = []
-            item_counts: Dict[str, int] = {}
+            item_counts: dict[str, int] = {}
             phone = history[-1]["phone"] or ""
 
             for s in history:
@@ -230,19 +230,19 @@ class CoreBrainEngine:
 
     @staticmethod
     def detect_missed_customers(
-        customer_profiles: List[Dict[str, Any]],
-        reference_date: Optional[datetime] = None
-    ) -> List[Dict[str, Any]]:
+        customer_profiles: list[dict[str, Any]],
+        reference_date: datetime | None = None
+    ) -> list[dict[str, Any]]:
         """
         Identifies inactive or churn-risk customers based on their expected cycle.
         E.g. If Sharma ji usually visits every 20 days and 40 days have passed without a visit.
         """
-        ref = reference_date or datetime.now(timezone.utc)
+        ref = reference_date or datetime.now(UTC)
         missed = []
 
         for p in customer_profiles:
             try:
-                last_dt = datetime.strptime(p["last_visit_date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                last_dt = datetime.strptime(p["last_visit_date"], "%Y-%m-%d").replace(tzinfo=UTC)
             except Exception:
                 continue
 
@@ -270,7 +270,7 @@ class CoreBrainEngine:
         return missed
 
     @staticmethod
-    def detect_urgent_reorders(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
+    def detect_urgent_reorders(conn: sqlite3.Connection, business_id: str) -> list[dict[str, Any]]:
         """
         Scans products inventory for items that have breached reorder thresholds.
         """
@@ -306,9 +306,9 @@ class CoreBrainEngine:
 
     @staticmethod
     def generate_ready_offers(
-        missed_customers: List[Dict[str, Any]],
+        missed_customers: list[dict[str, Any]],
         shop_name: str = "DukaanMitra Kirana Store"
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Drafts hyper-personalized, culturally resonant Hinglish marketing messages
         with direct 1-tap WhatsApp redirect URLs.
@@ -362,7 +362,7 @@ class CsvImporter:
     - Date: Date, Bill Date, Tarikh
     """
     @staticmethod
-    def parse_and_ingest(conn: sqlite3.Connection, business_id: str, csv_content: str) -> Dict[str, Any]:
+    def parse_and_ingest(conn: sqlite3.Connection, business_id: str, csv_content: str) -> dict[str, Any]:
         reader = csv.reader(io.StringIO(csv_content.strip()))
         rows = list(reader)
         if not rows or len(rows) < 2:
@@ -487,7 +487,7 @@ class VoiceBookkeepingParser:
     - 'Gupta ji ko 2 refined oil becha cash me' -> records cash sale in sales_log
     """
     @staticmethod
-    def parse_speech_command(conn: sqlite3.Connection, business_id: str, voice_text: str) -> Dict[str, Any]:
+    def parse_speech_command(conn: sqlite3.Connection, business_id: str, voice_text: str) -> dict[str, Any]:
         text = voice_text.strip()
         low = text.lower()
         now_ts = now_iso()
@@ -618,7 +618,7 @@ class SupplierRateAnalyzer:
     Alerts shopkeeper when their distributor is overcharging.
     """
     @staticmethod
-    def analyze_margins_and_savings(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    def analyze_margins_and_savings(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
         shop_prods = conn.execute(
             "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=?",
             (business_id,)
@@ -695,11 +695,11 @@ TIER_PLANS = {
     }
 }
 
-def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)).fetchone()
     if not row:
         now_ts = now_iso()
-        exp_ts = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
+        exp_ts = (datetime.now(UTC) + timedelta(days=365)).isoformat()
         conn.execute(
             """
             INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
@@ -728,12 +728,12 @@ router = APIRouter(prefix="/api/v1/core-brain", tags=["DukaanMitra Core Brain En
 
 class VoiceInput(BaseModel):
     voice_text: str = Field(min_length=2, max_length=500, description="Hindi/Hinglish speech-to-text transcript")
-    actor_id: Optional[str] = None
+    actor_id: str | None = None
 
 class AutopilotRequest(BaseModel):
-    openwa_url: Optional[str] = "http://localhost:2785"
+    openwa_url: str | None = "http://localhost:2785"
     dry_run: bool = True
-    customer_phone: Optional[str] = None
+    customer_phone: str | None = None
 
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
@@ -906,7 +906,7 @@ def upgrade_subscription(
 ):
     """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599)."""
     now_ts = now_iso()
-    exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    exp_ts = (datetime.now(UTC) + timedelta(days=30)).isoformat()
     plan_info = TIER_PLANS[body.target_tier]
 
     conn.execute(

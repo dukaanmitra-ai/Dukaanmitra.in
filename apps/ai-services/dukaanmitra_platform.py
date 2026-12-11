@@ -6,13 +6,13 @@ DukaanMitra Platform Integration Module:
 4. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker
 """
 import os, sys, sqlite3, uuid, json, hashlib, hmac, re
-from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, List, Optional
+from datetime import datetime, timedelta, UTC
+from typing import Any
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Request, Response, Query
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def hash_sha256(data: str) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
@@ -58,7 +58,7 @@ def init_platform_db(db_path: str):
 # -----------------------------------------------------------------------------
 class PublicVerificationService:
     @staticmethod
-    def get_corporate_verification_record(conn: sqlite3.Connection) -> Dict[str, Any]:
+    def get_corporate_verification_record(conn: sqlite3.Connection) -> dict[str, Any]:
         """Returns public cryptographic corporate credentials for dukaanmitra.in."""
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
@@ -98,7 +98,7 @@ class PublicVerificationService:
         }
 
     @staticmethod
-    def verify_merchant(conn: sqlite3.Connection, query: str) -> Dict[str, Any]:
+    def verify_merchant(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
         """Publicly verifies whether a merchant/shop is registered on DukaanMitra."""
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
@@ -168,7 +168,7 @@ class MerchantProvisionIn(BaseModel):
 
 class AccessService:
     @staticmethod
-    def request_otp(conn: sqlite3.Connection, phone: str) -> Dict[str, Any]:
+    def request_otp(conn: sqlite3.Connection, phone: str) -> dict[str, Any]:
         clean_phone = re.sub(r"[^\d+]", "", phone)
         # Generate predictable OTP for test/staging, or random 6-digit
         otp_code = "998877" if "998877" in clean_phone or clean_phone.endswith("0000") else f"{hash_sha256(clean_phone + utc_now()[:13])[:6]}".upper()
@@ -176,7 +176,7 @@ class AccessService:
             # generate numerical 6-digit
             otp_code = str(100000 + int(hash_sha256(clean_phone + utc_now()[:14]), 16) % 900000)
             
-        now_dt = datetime.now(timezone.utc)
+        now_dt = datetime.now(UTC)
         exp_dt = (now_dt + timedelta(minutes=10)).isoformat()
         now_ts = now_dt.isoformat()
 
@@ -195,13 +195,13 @@ class AccessService:
         }
 
     @staticmethod
-    def verify_otp(conn: sqlite3.Connection, phone: str, otp: str) -> Dict[str, Any]:
+    def verify_otp(conn: sqlite3.Connection, phone: str, otp: str) -> dict[str, Any]:
         clean_phone = re.sub(r"[^\d+]", "", phone)
         row = conn.execute("SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)).fetchone()
         if not row:
             raise HTTPException(400, "No OTP requested for this phone number")
 
-        if datetime.now(timezone.utc).isoformat() > row["expires_at"]:
+        if datetime.now(UTC).isoformat() > row["expires_at"]:
             raise HTTPException(400, "OTP has expired. Please request a new one.")
 
         if row["otp_code"] != otp.strip():
@@ -234,7 +234,7 @@ class AccessService:
         }
 
     @staticmethod
-    def provision_merchant_shop(conn: sqlite3.Connection, req: MerchantProvisionIn) -> Dict[str, Any]:
+    def provision_merchant_shop(conn: sqlite3.Connection, req: MerchantProvisionIn) -> dict[str, Any]:
         clean_phone = re.sub(r"[^\d+]", "", req.phone)
         
         # Verify phone is verified
@@ -261,7 +261,7 @@ class AccessService:
                      (f"mac_{uuid.uuid4().hex[:6]}", bid, clean_phone, api_key, secret_token, now_ts))
 
         # 4. Create Auth Token for Superintelligence Write Gateway
-        exp_auth = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
+        exp_auth = (datetime.now(UTC) + timedelta(days=365)).isoformat()
         conn.execute("INSERT INTO auth_tokens VALUES (?, ?, ?, ?, ?, ?)",
                      (secret_token, uid, bid, "owner", exp_auth, now_ts))
 
@@ -314,9 +314,9 @@ class WhatsAppAiBotGateway:
         conn: sqlite3.Connection,
         sender_phone: str,
         message_text: str,
-        media_kind: Optional[str] = None,
-        media_url: Optional[str] = None
-    ) -> Dict[str, Any]:
+        media_kind: str | None = None,
+        media_url: str | None = None
+    ) -> dict[str, Any]:
         """
         Receives inbound WhatsApp message from merchant/customer, passes to SharedAIBrain,
         and returns interactive response slip or confirmation.
@@ -406,7 +406,7 @@ class WhatsAppAiBotGateway:
                 INSERT INTO proposals (id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at)
                 VALUES (?, ?, ?, 'purchase_invoice', ?, 'pending_approval', ?, ?)
             """, (prop_id, business_id, actor_id, json.dumps({"source": "ocr_bill", "total": 3700.0}),
-                  (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat(), utc_now()))
+                  (datetime.now(UTC) + timedelta(minutes=15)).isoformat(), utc_now()))
             
             cur.execute("""
                 INSERT OR REPLACE INTO whatsapp_bot_sessions (phone, business_id, last_intent, pending_proposal_id, last_interaction_at)
@@ -494,7 +494,7 @@ class WhatsAppAdminDevConsoleService:
     Payload Inspection, Session State Verification, and Maker-Checker Tracing.
     """
     @staticmethod
-    def list_sessions(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    def list_sessions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         cur = conn.cursor()
         rows = cur.execute("""
             SELECT s.phone, s.business_id, s.last_intent, s.pending_proposal_id, s.last_interaction_at,
@@ -519,7 +519,7 @@ class WhatsAppAdminDevConsoleService:
         return result
 
     @staticmethod
-    def get_telemetry(conn: sqlite3.Connection, limit: int = 30) -> Dict[str, Any]:
+    def get_telemetry(conn: sqlite3.Connection, limit: int = 30) -> dict[str, Any]:
         cur = conn.cursor()
         audit_rows = cur.execute("""
             SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
@@ -557,7 +557,7 @@ class WhatsAppAdminDevConsoleService:
         }
 
     @staticmethod
-    def simulate_inbound(conn: sqlite3.Connection, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def simulate_inbound(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
         phone = payload.get("phone", "919988776655")
         message = payload.get("message", "")
         media_kind = payload.get("media_kind")
@@ -585,7 +585,7 @@ class WhatsAppAdminDevConsoleService:
                         "messages": [{
                             "from": phone,
                             "id": f"wamid.{uuid.uuid4()}",
-                            "timestamp": str(int(datetime.now(timezone.utc).timestamp())),
+                            "timestamp": str(int(datetime.now(UTC).timestamp())),
                             "text": {"body": message} if not media_kind else None,
                             "type": media_kind if media_kind else "text"
                         }]
@@ -607,7 +607,7 @@ class WhatsAppAdminDevConsoleService:
         }
 
     @staticmethod
-    def reset_session(conn: sqlite3.Connection, phone: str) -> Dict[str, Any]:
+    def reset_session(conn: sqlite3.Connection, phone: str) -> dict[str, Any]:
         clean_phone = re.sub(r"[^\d+]", "", phone)
         cur = conn.cursor()
         cur.execute("DELETE FROM whatsapp_bot_sessions WHERE phone=?", (clean_phone,))
@@ -615,7 +615,7 @@ class WhatsAppAdminDevConsoleService:
         return {"success": True, "phone": clean_phone, "message": "Session and pending proposals cleared"}
 
     @staticmethod
-    def get_presets() -> List[Dict[str, Any]]:
+    def get_presets() -> list[dict[str, Any]]:
         return [
             {
                 "id": "preset_udhaar",

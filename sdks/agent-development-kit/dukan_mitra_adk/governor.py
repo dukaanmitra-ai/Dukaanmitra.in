@@ -6,14 +6,14 @@ Enforces:
 - Intercepts unsafe actions before execution
 """
 
-from typing import Dict, Any, Tuple
+from typing import Any
 from .base_agent import GovernorAlert
 
 class SandboxGovernor:
     """Evaluates proposed agent tool executions against shop security policy."""
 
     @staticmethod
-    def inspect_action(tenant_id: str, tool_name: str, args: Dict[str, Any], max_auto_spend: float = 1000.0) -> Tuple[bool, str]:
+    def inspect_action(tenant_id: str, tool_name: str, args: dict[str, Any], max_auto_spend: float = 1000.0) -> tuple[bool, str]:
         # 1. Financial check
         amount = float(args.get("amount", 0.0))
         if amount > max_auto_spend:

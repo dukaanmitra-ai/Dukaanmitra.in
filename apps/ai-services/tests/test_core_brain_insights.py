@@ -14,7 +14,7 @@ import sys
 import sqlite3
 import json
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 
 # Ensure import paths
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,7 +57,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.conn = sqlite3.connect(TEST_DB)
         self.conn.row_factory = sqlite3.Row
         self.biz_id = "biz_jaipur_kirana_" + str(uuid.uuid4())[:8]
-        now_ts = datetime.now(timezone.utc).isoformat()
+        now_ts = datetime.now(UTC).isoformat()
         
         # Create test business
         self.conn.execute(
@@ -79,7 +79,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         - Gupta ji used to buy every 15 days, but has not visited for 40 days (Missed / Churn Risk).
         - Verma ji visits every 7 days for milk & bread.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         d_60_days_ago = (now - timedelta(days=60)).strftime("%Y-%m-%d")
         d_40_days_ago = (now - timedelta(days=40)).strftime("%Y-%m-%d")
         d_20_days_ago = (now - timedelta(days=20)).strftime("%Y-%m-%d")
@@ -272,7 +272,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.assertIn("voice_bookkeeping", TIER_PLANS["silver_299"]["features"])
 
 def now_iso():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 if __name__ == '__main__':
     unittest.main()
