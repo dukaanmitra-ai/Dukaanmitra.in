@@ -203,6 +203,23 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     };
   }, [storeId]);
 
+  useEffect(() => {
+    if (!selectedAlert) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSelectedAlert(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedAlert]);
+
+  const chatAvatarBgClasses: Record<string, string> = {
+    indigo: "bg-indigo-600",
+    emerald: "bg-emerald-600",
+    rose: "bg-rose-600",
+  };
+
   const handleAlertAction = async (
     title: string,
     desc: string,
@@ -389,7 +406,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               <h3 className="font-black uppercase text-xs tracking-widest leading-none">
                 Active Channels
               </h3>
-              <span className="bg-emerald-500 text-[8px] font-black px-1.5 py-0.5 rounded leading-none">
+              <span className="bg-emerald-500 text-xs font-black px-1.5 py-0.5 rounded leading-none">
                 4 LIVE
               </span>
             </div>
@@ -422,7 +439,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   className="p-4 hover:bg-slate-50 cursor-pointer flex gap-3 transition-colors"
                 >
                   <div
-                    className={`w-10 h-10 rounded-full bg-${chat.color}-600 flex items-center justify-center text-white font-bold`}
+                    className={`w-10 h-10 rounded-full ${chatAvatarBgClasses[chat.color] ?? "bg-indigo-600"} flex items-center justify-center text-white font-bold`}
                   >
                     {chat.name[0]}
                   </div>
@@ -431,7 +448,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       <h4 className="text-sm font-bold text-slate-800 truncate">
                         {chat.name}
                       </h4>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-xs text-slate-400">
                         {chat.time} ago
                       </span>
                     </div>
@@ -450,14 +467,14 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               <Button
                 size="sm"
                 variant="secondary"
-                className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-[10px] text-white"
+                className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-xs text-white"
               >
                 CONFIRM ORDER
               </Button>
               <Button
                 size="sm"
                 variant="primary"
-                className="bg-indigo-600 h-8 px-3 text-[10px]"
+                className="bg-indigo-600 h-8 px-3 text-xs"
               >
                 PAYMENT LINK
               </Button>
@@ -468,7 +485,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 <h3 className="font-black uppercase text-xs tracking-tight">
                   Rahul Khurana
                 </h3>
-                <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest">
+                <p className="text-xs font-black text-emerald-500 uppercase tracking-widest">
                   Mem0g Context: Prefers Amul Milk
                 </p>
               </div>
@@ -481,7 +498,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 </p>
               </div>
               <div className="bg-indigo-600 p-4 rounded-3xl rounded-tr-none max-w-[80%] ml-auto text-white shadow-lg relative">
-                <div className="absolute -top-6 right-0 bg-indigo-950 text-[8px] font-black uppercase px-2 py-1 rounded-full border border-indigo-500/20">
+                <div className="absolute -top-6 right-0 bg-indigo-950 text-xs font-black uppercase px-2 py-1 rounded-full border border-indigo-500/20">
                   Udhaar Agent Response
                 </div>
                 <p className="text-sm font-medium">
@@ -586,19 +603,19 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                           <p className="text-sm font-black text-slate-800">
                             {res.item}
                           </p>
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">
+                          <p className="text-xs font-bold text-slate-400 uppercase tracking-tight">
                             {res.status}
                           </p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] font-black text-indigo-600">
+                        <p className="text-xs font-black text-indigo-600">
                           {(res.confidence * 100).toFixed(0)}% AI CONF
                         </p>
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 px-2 text-[8px] mt-1 italic"
+                          className="h-6 px-2 text-xs mt-1 italic"
                         >
                           RESTOCK ➔
                         </Button>
@@ -621,7 +638,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 <div className="flex items-center gap-4">
                   <div className="text-2xl">⚡</div>
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400 italic leading-none mb-1">
+                    <p className="text-xs font-black uppercase tracking-widest text-emerald-400 leading-none mb-1">
                       Stock Optimization Path
                     </p>
                     <p className="text-xs font-bold text-indigo-50 leading-tight">
@@ -747,7 +764,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       >
                         {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
                       </p>
-                      <p className="text-[10px] text-slate-400">{tx.date}</p>
+                      <p className="text-xs text-slate-400">{tx.date}</p>
                     </div>
                   </div>
                 ))}
@@ -788,7 +805,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       <Button
                         size="sm"
                         variant="primary"
-                        className="mt-1 h-6 px-2 text-[8px]"
+                        className="mt-1 h-6 px-2 text-xs"
                       >
                         Send Reminder
                       </Button>
@@ -842,7 +859,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               <p className="text-5xl font-black italic tracking-tighter text-indigo-400">
                 ₹2,450
               </p>
-              <p className="text-[10px] font-black uppercase tracking-[0.3em] opacity-60 mt-3 leading-none">
+              <p className="text-xs font-black uppercase tracking-[0.3em] opacity-60 mt-3 leading-none">
                 Potential Recovery
               </p>
             </div>
@@ -883,7 +900,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       </div>
                       <span
                         className={cn(
-                          "px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest shadow-sm",
+                          "px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-widest shadow-sm",
                           alert.priority === "Urgent"
                             ? "bg-rose-100 text-rose-600"
                             : alert.priority === "High"
@@ -970,7 +987,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     variant={marketingType === type ? "primary" : "outline"}
                     className="h-auto py-4"
                   >
-                    <span className="text-[10px] font-black uppercase tracking-widest text-center">
+                    <span className="text-xs font-black uppercase tracking-widest text-center">
                       {type}
                     </span>
                   </Button>
@@ -978,7 +995,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">
+                <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">
                   Campaign Details
                 </label>
                 <textarea
@@ -1021,7 +1038,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     Campaign Output
                   </h4>
                   {generatedPoster && (
-                    <span className="bg-emerald-500 text-[8px] font-black uppercase px-2 py-1 rounded">
+                    <span className="bg-emerald-500 text-xs font-black uppercase px-2 py-1 rounded">
                       Visual Asset Ready
                     </span>
                   )}
@@ -1031,7 +1048,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   {isPosterGenerating ? (
                     <div className="space-y-4">
                       <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                      <p className="text-indigo-400 font-black uppercase text-[10px] tracking-widest animate-pulse">
+                      <p className="text-indigo-400 font-black uppercase text-xs tracking-widest animate-pulse">
                         Rendering...
                       </p>
                     </div>
@@ -1049,7 +1066,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   ) : (
                     <div className="opacity-30 space-y-2">
                       <span className="text-4xl">✨</span>
-                      <p className="text-[10px] font-black uppercase tracking-widest">
+                      <p className="text-xs font-black uppercase tracking-widest">
                         Awaiting Creation
                       </p>
                     </div>
@@ -1093,7 +1110,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             </div>
 
             <Card className="p-8 space-y-6">
-              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">
                 Customize Standee
               </h4>
               <div className="grid sm:grid-cols-2 gap-6">
@@ -1126,7 +1143,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   <h4 className="text-3xl font-black italic tracking-tighter">
                     DukaanMitra
                   </h4>
-                  <p className="text-[8px] font-black uppercase tracking-[0.4em] opacity-80">
+                  <p className="text-xs font-black uppercase tracking-[0.4em] opacity-80">
                     Aapka Digital Munim
                   </p>
                 </div>
@@ -1154,7 +1171,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     {qrShopName}
                   </p>
                   <div className="bg-indigo-800/50 py-2 px-4 rounded-full inline-block">
-                    <p className="text-[10px] font-bold tracking-widest opacity-90">
+                    <p className="text-xs font-bold tracking-widest opacity-90">
                       {qrUpi}
                     </p>
                   </div>
@@ -1167,15 +1184,30 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
       {/* Alert Action Modal */}
       {selectedAlert && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xl z-[150] flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white rounded-[3rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 border border-white/10">
+        <div
+          className="fixed inset-0 bg-slate-950/80 backdrop-blur-xl z-[150] flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedAlert(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="alert-modal-title"
+            className="w-full max-w-xl bg-white rounded-[3rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 border border-white/10"
+          >
             <div className="bg-slate-900 p-8 text-white flex justify-between items-start relative overflow-hidden">
               <div className="relative z-10 space-y-2">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-2xl shadow-lg">
                     🧠
                   </div>
-                  <h4 className="font-black text-2xl uppercase tracking-tighter italic leading-none">
+                  <h4
+                    id="alert-modal-title"
+                    className="font-black text-2xl uppercase tracking-tighter italic leading-none"
+                  >
                     Munim Logic Gate
                   </h4>
                 </div>
@@ -1184,10 +1216,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close alert modal"
                 onClick={() => setSelectedAlert(null)}
                 className="relative z-10 text-slate-500 hover:text-white transition-colors"
               >
-                <span className="text-3xl font-light leading-none">✕</span>
+                <span className="text-3xl font-light leading-none" aria-hidden="true">✕</span>
               </button>
               <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/20 rounded-full blur-[100px] translate-x-1/3 -translate-y-1/3"></div>
             </div>
@@ -1195,10 +1229,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             <div className="p-10 space-y-8">
               <div className="space-y-6">
                 <div className="flex justify-between items-center px-4">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic leading-none">
+                  <p className="text-xs font-black text-slate-400 uppercase tracking-widest leading-none">
                     Optimized for {selectedAlert.count} Contacts
                   </p>
-                  <span className="bg-emerald-500/10 text-emerald-600 text-[8px] font-black px-2 py-1 rounded-full border border-emerald-500/20">
+                  <span className="bg-emerald-500/10 text-emerald-600 text-xs font-black px-2 py-1 rounded-full border border-emerald-500/20">
                     Gemini 3 Pro Inference Cycle
                   </span>
                 </div>
@@ -1210,7 +1244,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-150"></div>
                         <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-300"></div>
                       </div>
-                      <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
+                      <span className="text-xs font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
                         Computing Best Outcome...
                       </span>
                     </div>
@@ -1219,7 +1253,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       <p className="text-xl font-black italic text-slate-800 leading-relaxed tracking-tight">
                         "{alertNudge}"
                       </p>
-                      <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">
+                      <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">
                         Nudge Tone: Persuasive Hinglish
                       </p>
                     </div>

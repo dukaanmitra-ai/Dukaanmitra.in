@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { auth, db } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -75,6 +75,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Dynamic initialization of Google Analytics (GA4)
   useEffect(() => {
@@ -272,8 +273,8 @@ export default function App() {
               <SeoDashboard />
             </ProtectedRoute>
           } />
-          <Route path="/privacy" element={<PrivacyPolicy onBack={() => {}} />} />
-          <Route path="/terms" element={<TermsOfService onBack={() => {}} />} />
+          <Route path="/privacy" element={<PrivacyPolicy onBack={() => navigate("/")} />} />
+          <Route path="/terms" element={<TermsOfService onBack={() => navigate("/")} />} />
           <Route path="/whatsapp-shop-management" element={<WhatsAppShopManagement />} />
           <Route path="/get-more-google-reviews-for-shop" element={<GoogleReviewsShop />} />
           <Route path="/udhaar-management-app" element={<UdhaarManagementApp />} />

@@ -193,13 +193,13 @@ const Layout: React.FC<LayoutProps> = ({
         <div className="bg-indigo-600 text-white px-6 py-3 flex items-center justify-center gap-6 relative z-[110] border-b border-indigo-500/30">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-            <span className="text-[10px] font-black uppercase tracking-[0.3em] italic">
+            <span className="text-xs font-black uppercase tracking-[0.3em]">
               India's AI Business Operating System
             </span>
           </div>
           <Link
             to="/#waitlist"
-            className="px-4 py-1 bg-white text-indigo-600 text-[9px] font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg"
+            className="px-4 py-1 bg-white text-indigo-600 text-xs font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg"
           >
             Claim Exclusive Spot
           </Link>
@@ -252,9 +252,11 @@ const Layout: React.FC<LayoutProps> = ({
             variant="ghost"
             size="icon"
             className="lg:hidden"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileDrawerOpen}
             onClick={() => setMobileDrawerOpen(true)}
           >
-            <Menu size={24} />
+            <Menu size={24} aria-hidden="true" />
           </Button>
         </nav>
 
@@ -271,6 +273,8 @@ const Layout: React.FC<LayoutProps> = ({
           />
           <div className="absolute right-0 top-0 h-full w-4/5 max-w-sm bg-white shadow-2xl flex flex-col items-stretch pt-24 px-6 pb-6 overflow-y-auto">
             <button
+              type="button"
+              aria-label="Close navigation menu"
               className="absolute top-6 right-6 text-slate-500"
               onClick={closeMobileDrawer}
             >
@@ -551,7 +555,7 @@ const Layout: React.FC<LayoutProps> = ({
             WhatsApp First • DukaanMitra • Jahan Inventory, Wahan DukaanMitra •
             AI Business OS • WhatsApp First
           </div>
-          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest opacity-40">
+          <div className="mt-8 text-center text-xs font-black uppercase tracking-widest opacity-40">
             © 2026 DukaanMitra. Aligned with JanSunwai 2.0 Initiative. All
             Rights Reserved.
           </div>
@@ -575,9 +579,11 @@ const Layout: React.FC<LayoutProps> = ({
           variant="ghost"
           size="icon"
           className="text-white hover:bg-white/10"
+          aria-label="Open navigation menu"
+          aria-expanded={mobileDrawerOpen}
           onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
         >
-          <Menu size={24} />
+          <Menu size={24} aria-hidden="true" />
         </Button>
       </div>
 
@@ -598,6 +604,8 @@ const Layout: React.FC<LayoutProps> = ({
               DukaanMitra
             </div>
             <button
+              type="button"
+              aria-label="Close navigation menu"
               className="text-slate-400 p-2"
               onClick={() => setMobileDrawerOpen(false)}
             >
@@ -656,13 +664,13 @@ const Layout: React.FC<LayoutProps> = ({
           <div className="text-3xl font-black tracking-tighter italic text-white">
             DukaanMitra
           </div>
-          <div className="mt-2 inline-flex items-center px-2 py-0.5 bg-indigo-500/20 text-indigo-400 rounded text-[8px] font-black uppercase tracking-[0.2em] border border-indigo-500/30">
+          <div className="mt-2 inline-flex items-center px-2 py-0.5 bg-indigo-500/20 text-indigo-400 rounded text-xs font-black uppercase tracking-[0.2em] border border-indigo-500/30">
             {isAdmin ? "🛡️ Infrastructure Ops" : "⚙️ Retail Merchant"}
           </div>
         </Link>
 
         <nav className="flex-1 p-6 space-y-3 overflow-y-auto no-scrollbar">
-          <div className="px-5 mb-4 mt-2 text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 italic flex items-center justify-between">
+          <div className="px-5 mb-4 mt-2 text-xs font-black uppercase tracking-[0.3em] text-slate-500 flex items-center justify-between">
             <span>Core Navigation</span>
             <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.5)]"></span>
           </div>
@@ -707,7 +715,7 @@ const Layout: React.FC<LayoutProps> = ({
                 <p className="text-xs font-black truncate">
                   {user.displayName || "Merchant"}
                 </p>
-                <p className="text-[10px] text-slate-500 truncate font-medium">
+                <p className="text-xs text-slate-500 truncate font-medium">
                   {user.email}
                 </p>
               </div>
@@ -715,7 +723,7 @@ const Layout: React.FC<LayoutProps> = ({
           )}
           <button
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-3 py-4 bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 rounded-2xl transition-all font-black text-[10px] uppercase tracking-widest border border-transparent hover:border-rose-500/20"
+            className="w-full flex items-center justify-center gap-3 py-4 bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 rounded-2xl transition-all font-black text-xs uppercase tracking-widest border border-transparent hover:border-rose-500/20"
           >
             <LogOut size={16} />
             End Session

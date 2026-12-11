@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { auth } from "../../firebase";
 import {
   signInWithPopup,
@@ -41,20 +41,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  if (!isOpen) return null;
-
-  const resetState = () => {
+  const resetState = useCallback(() => {
     setEmail("");
     setPassword("");
     setFullName("");
     setError(null);
     setSuccessMessage(null);
-  };
+  }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     resetState();
     onClose();
-  };
+  }, [onClose, resetState]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, handleClose]);
+
+  if (!isOpen) return null;
 
   const changeMode = (newMode: AuthMode) => {
     setMode(newMode);
@@ -257,14 +268,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative w-full max-w-lg bg-white rounded-[2.5rem] border-4 border-slate-900 shadow-[16px_16px_0px_0px_rgba(15,23,42,1)] overflow-hidden z-10 animate-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        className="relative w-full max-w-lg bg-white rounded-[2.5rem] border-4 border-slate-900 shadow-[16px_16px_0px_0px_rgba(15,23,42,1)] overflow-hidden z-10 animate-in zoom-in-95 duration-200"
+      >
         {/* Header Header */}
         <div className="px-8 pt-8 pb-4 flex justify-between items-center border-b border-slate-100">
           <div>
-            <span className="text-[9px] font-black uppercase tracking-[0.25em] text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full italic">
+            <span className="text-xs font-black uppercase tracking-[0.25em] text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
               Terminal authentication v2.0
             </span>
-            <h3 className="text-2xl font-black text-slate-900 italic uppercase mt-2 tracking-tight">
+            <h3
+              id="auth-modal-title"
+              className="text-2xl font-black text-slate-900 italic uppercase mt-2 tracking-tight"
+            >
               {mode === "login" && "Merchant Portal Sign In"}
               {mode === "signup" && "Create Partner Account"}
               {mode === "forgot" && "Recover Credentials"}
@@ -272,10 +291,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             </h3>
           </div>
           <button
+            type="button"
+            aria-label="Close authentication modal"
             onClick={handleClose}
             className="p-3 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl transition-all"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
@@ -290,7 +311,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 {error.includes("authorized") && (
                   <button
                     onClick={() => changeMode("instructions")}
-                    className="text-indigo-600 underline font-black uppercase tracking-wider text-[10px] mt-2 block hover:text-indigo-800"
+                    className="text-indigo-600 underline font-black uppercase tracking-wider text-xs mt-2 block hover:text-indigo-800"
                   >
                     View Setup Instructions
                   </button>
@@ -342,13 +363,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     <button
                       onClick={handleGoogleRedirect}
                       disabled={loading}
-                      className="text-[10px] text-slate-400 hover:text-indigo-600 hover:underline uppercase font-black tracking-widest flex items-center gap-1"
+                      className="text-xs text-slate-400 hover:text-indigo-600 hover:underline uppercase font-black tracking-widest flex items-center gap-1"
                     >
                       Google Redirect Fallback
                     </button>
                     <button
                       onClick={() => changeMode("instructions")}
-                      className="text-[10px] text-indigo-500 hover:text-indigo-700 hover:underline uppercase font-black tracking-widest flex items-center gap-1"
+                      className="text-xs text-indigo-500 hover:text-indigo-700 hover:underline uppercase font-black tracking-widest flex items-center gap-1"
                     >
                       <HelpCircle size={12} /> Debug Google Login
                     </button>
@@ -356,7 +377,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
                   <div className="relative flex items-center justify-center my-6">
                     <div className="absolute inset-x-0 h-[3px] bg-slate-100" />
-                    <span className="relative z-10 bg-white px-4 text-[9px] font-black uppercase tracking-[0.3em] text-slate-400 italic">
+                    <span className="relative z-10 bg-white px-4 text-xs font-black uppercase tracking-[0.3em] text-slate-400">
                       Or bypass / use secure credentials
                     </span>
                   </div>
@@ -407,7 +428,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 )}
 
                 {/* Sub-text links */}
-                <div className="flex justify-between items-center px-1 text-[10px] font-black uppercase tracking-widest text-slate-500">
+                <div className="flex justify-between items-center px-1 text-xs font-black uppercase tracking-widest text-slate-500">
                   {mode === "login" ? (
                     <>
                       <button
@@ -472,7 +493,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 <div className="mt-8 pt-6 border-t-[3px] border-dashed border-slate-100 flex flex-col items-center">
                   <div className="flex items-center gap-2 mb-4 bg-emerald-50 text-emerald-700 px-4 py-1.5 rounded-full border border-emerald-200">
                     <Cpu size={14} className="animate-spin" />
-                    <span className="text-[9px] font-black uppercase tracking-[0.2em] italic">
+                    <span className="text-xs font-black uppercase tracking-[0.2em]">
                       Instant Sandbox Environment
                     </span>
                   </div>
@@ -486,7 +507,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   >
                     Quick Sandbox Login (Instant Test)
                   </Button>
-                  <p className="text-[10px] text-slate-400 font-bold text-center mt-3 max-w-sm leading-relaxed">
+                  <p className="text-xs text-slate-400 font-bold text-center mt-3 max-w-sm leading-relaxed">
                     Stuck in pop-ups or deploying on local / Vercel? Bypass auth
                     limitations instantly using Indian Test Merchant sandbox
                     credentials.
@@ -516,7 +537,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               </div>
 
               <div className="space-y-4">
-                <h5 className="font-black uppercase tracking-widest text-[10px] text-slate-900">
+                <h5 className="font-black uppercase tracking-widest text-xs text-slate-900">
                   Step-by-Step Fix:
                 </h5>
                 <ol className="list-decimal list-inside space-y-3 p-1">

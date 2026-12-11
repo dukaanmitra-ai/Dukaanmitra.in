@@ -200,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
           <div className="relative flex py-1 items-center">
             <div className="flex-grow border-t border-slate-800"></div>
-            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-black uppercase tracking-wider">Or</span>
+            <span className="flex-shrink mx-3 text-slate-500 text-xs font-black uppercase tracking-wider">Or</span>
             <div className="flex-grow border-t border-slate-800"></div>
           </div>
 

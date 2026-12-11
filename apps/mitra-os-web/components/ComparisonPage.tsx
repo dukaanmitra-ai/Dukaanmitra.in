@@ -278,7 +278,7 @@ export const ComparisonPage: React.FC = () => {
       <section className="py-32 px-6 bg-slate-900 text-center relative overflow-hidden">
         <div className="absolute inset-0  opacity-10 pointer-events-none" />
         <div className="max-w-4xl mx-auto space-y-12 relative z-10">
-          <div className="inline-flex items-center gap-3 px-4 py-2 bg-indigo-600/20 text-indigo-400 rounded-full text-[10px] font-black uppercase tracking-[0.3em] border border-indigo-600/30 italic">
+          <div className="inline-flex items-center gap-3 px-4 py-2 bg-indigo-600/20 text-indigo-400 rounded-full text-xs font-black uppercase tracking-[0.3em] border border-indigo-600/30">
             Join the 10,000+ Shop Revolution
           </div>
           <h2 className="text-5xl md:text-7xl font-black uppercase italic tracking-tighter text-white leading-none">
@@ -308,16 +308,17 @@ export const ComparisonPage: React.FC = () => {
                   <img
                     loading="lazy"
                     src={`/assets/avatars/user${(i % 3) + 1}.svg`}
-                    alt="User"
+                    alt=""
+                    className="w-full h-full object-cover"
                   />
                 </div>
               ))}
-              <div className="w-10 h-10 rounded-full border-2 border-slate-900 bg-indigo-600 flex items-center justify-center text-[10px] font-black italic">
+              <div className="w-10 h-10 rounded-full border-2 border-slate-900 bg-indigo-600 flex items-center justify-center text-xs font-black">
                 +12k
               </div>
             </div>
           </div>
-          <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500">
+          <p className="text-xs font-black uppercase tracking-[0.4em] text-slate-500">
             Trusted by Bharat's Retailers since 2024
           </p>
         </div>

@@ -72,7 +72,7 @@ const Pricing: React.FC = () => {
             className={`p-10 rounded-[3rem] shadow-xl relative overflow-hidden ${p.color}`}
           >
             {p.popular && (
-              <span className="absolute top-6 right-6 bg-amber-400 text-black text-[10px] font-black px-3 py-1 rounded-full uppercase">
+              <span className="absolute top-6 right-6 bg-amber-400 text-black text-xs font-black px-3 py-1 rounded-full uppercase">
                 Popular
               </span>
             )}

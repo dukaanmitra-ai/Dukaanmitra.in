@@ -279,7 +279,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-black text-lg tracking-tight uppercase">DukaanMitra AI Engineering</span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   Monorepo v2.0
                 </span>
               </div>
@@ -381,7 +381,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   <h2 className="text-2xl font-black uppercase tracking-tight text-white">
                     External AI Gateway (ChatGPT / Gemini / MCP)
                   </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30">
                     Live Protocol
                   </span>
                 </div>
@@ -520,7 +520,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                           <Terminal className="w-3.5 h-3.5" />
                           1. Model Tool Call (MCP Handshake)
                         </span>
-                        <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
+                        <span className="text-xs font-mono text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
                           200 OK (38ms)
                         </span>
                       </div>
@@ -528,7 +528,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         <div className="text-slate-400">Endpoint: <span className="text-white">POST /api/v1/mcp/tools/call</span></div>
                         <div className="text-slate-400">Tool: <span className="text-purple-300 font-bold">{llmOutput.toolCalled}</span></div>
                       </div>
-                      <pre className="bg-slate-900/80 p-2.5 rounded-lg text-[10px] font-mono text-slate-300 overflow-x-auto border border-slate-800">
+                      <pre className="bg-slate-900/80 p-2.5 rounded-lg text-xs font-mono text-slate-300 overflow-x-auto border border-slate-800">
                         {JSON.stringify(llmOutput.payload, null, 2)}
                       </pre>
                     </div>
@@ -540,11 +540,11 @@ export const AiEngineeringEcosystem: React.FC = () => {
                           <Database className="w-3.5 h-3.5" />
                           2. DukaanMitra Core Brain State
                         </span>
-                        <span className="text-[10px] font-mono text-indigo-400 bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-900/40">
+                        <span className="text-xs font-mono text-indigo-400 bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-900/40">
                           Tenant: sharma-kirana-demo
                         </span>
                       </div>
-                      <pre className="bg-slate-900/80 p-2.5 rounded-lg text-[10px] font-mono text-emerald-300 overflow-x-auto border border-slate-800 max-h-32">
+                      <pre className="bg-slate-900/80 p-2.5 rounded-lg text-xs font-mono text-emerald-300 overflow-x-auto border border-slate-800 max-h-32">
                         {JSON.stringify(llmOutput.result, null, 2)}
                       </pre>
                     </div>
@@ -561,7 +561,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                           {selectedLlm} AI Assistant Speech Response
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold text-slate-400">Hinglish / Retail Context</span>
+                      <span className="text-xs font-bold text-slate-400">Hinglish / Retail Context</span>
                     </div>
                     <p className="text-sm text-purple-100 font-medium leading-relaxed bg-slate-950/60 p-3 rounded-lg border border-slate-800/60">
                       {llmOutput.assistantReply}
@@ -659,7 +659,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                 <div className="space-y-2.5">
                   <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1">
-                    <div className="text-[10px] uppercase font-black tracking-wider text-slate-400">
+                    <div className="text-xs uppercase font-black tracking-wider text-slate-400">
                       OpenAPI 3.1 Action URL (ChatGPT):
                     </div>
                     <div className="font-mono text-xs text-emerald-400 flex items-center justify-between">
@@ -668,7 +668,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   </div>
 
                   <div className="p-2.5 bg-slate-950 rounded-xl border border-slate-800 space-y-1">
-                    <div className="text-[10px] uppercase font-black tracking-wider text-slate-400">
+                    <div className="text-xs uppercase font-black tracking-wider text-slate-400">
                       AI Plugin Manifest (ChatGPT / Gemini Discovery):
                     </div>
                     <div className="font-mono text-xs text-purple-300 flex items-center justify-between">
@@ -696,7 +696,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       <h3 className="text-base font-black text-white uppercase tracking-tight">
                         OpenWA WhatsApp Web Hub (Port 2785)
                       </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                         {openwaStatus === "connected" ? "Connected" : "Standby"}
                       </span>
                     </div>
@@ -719,15 +719,15 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
               <div className="grid sm:grid-cols-3 gap-3 pt-2 text-xs">
                 <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Local Docker URL</span>
+                  <span className="text-slate-400 block text-xs uppercase font-bold">Local Docker URL</span>
                   <span className="font-mono text-emerald-400 font-semibold">http://localhost:2785</span>
                 </div>
                 <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Production Reverse Proxy</span>
+                  <span className="text-slate-400 block text-xs uppercase font-bold">Production Reverse Proxy</span>
                   <span className="font-mono text-indigo-300 font-semibold">https://whatsapp.dukaanmitra.in</span>
                 </div>
                 <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Active Sessions</span>
+                  <span className="text-slate-400 block text-xs uppercase font-bold">Active Sessions</span>
                   <span className="text-white font-semibold">1 Store Paired (Sharma Kirana)</span>
                 </div>
               </div>
@@ -1049,7 +1049,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         <AlertTriangle className="w-5 h-5 text-amber-400" />
                         <h3 className="font-black text-sm uppercase tracking-wider text-white">1. Urgent Re-Order</h3>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-400">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-black bg-amber-500/20 text-amber-400">
                         {urgentReorders.length} items low
                       </span>
                     </div>
@@ -1062,7 +1062,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                             <span className="text-[11px] text-slate-400">Stock: <strong className="text-red-400">{item.current_stock} {item.unit}</strong> (Reorder: {item.reorder_level})</span>
                           </div>
                           <div className="text-right">
-                            <span className="text-[10px] font-black uppercase text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded">
+                            <span className="text-xs font-black uppercase text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded">
                               Order +{item.recommended_order_qty}
                             </span>
                           </div>
@@ -1078,7 +1078,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         <TrendingDown className="w-5 h-5 text-red-400" />
                         <h3 className="font-black text-sm uppercase tracking-wider text-white">2. Missed Customers</h3>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-500/20 text-red-400">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-black bg-red-500/20 text-red-400">
                         {missedCustomers.length} at risk
                       </span>
                     </div>
@@ -1088,7 +1088,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         <div key={i} className="p-3 bg-slate-950 rounded-xl border border-red-900/30 text-xs space-y-1.5">
                           <div className="flex items-center justify-between">
                             <strong className="text-white">{c.customer_name}</strong>
-                            <span className="text-[10px] font-black text-red-400 bg-red-950/50 px-2 py-0.5 rounded">
+                            <span className="text-xs font-black text-red-400 bg-red-950/50 px-2 py-0.5 rounded">
                               {c.days_inactive} din se nahi aaye
                             </span>
                           </div>
@@ -1105,7 +1105,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         <MessageSquare className="w-5 h-5 text-emerald-400" />
                         <h3 className="font-black text-sm uppercase tracking-wider text-white">3. Ready Offers (Hinglish)</h3>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400">
+                      <span className="px-2 py-0.5 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-400">
                         1-Tap WhatsApp
                       </span>
                     </div>
@@ -1115,7 +1115,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         <div key={i} className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 space-y-2.5">
                           <div className="flex items-center justify-between">
                             <span className="font-bold text-white text-xs">For: {off.customer_name}</span>
-                            <span className="text-[10px] text-slate-400">{off.phone}</span>
+                            <span className="text-xs text-slate-400">{off.phone}</span>
                           </div>
 
                           <p className="text-[11px] text-slate-300 italic bg-slate-900 p-2.5 rounded-lg border border-slate-800 leading-relaxed whitespace-pre-line line-clamp-3">
@@ -1167,7 +1167,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     </div>
                     <h3 className="font-black text-white text-base">Voice Bookkeeping (Zero Typing)</h3>
                   </div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
+                  <span className="text-xs font-black uppercase tracking-wider text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
                     Live
                   </span>
                 </div>
@@ -1210,13 +1210,13 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                 {/* Live Voice Audit Feed */}
                 <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Recent Voice Ledger Entries:</span>
+                  <span className="text-xs font-black uppercase tracking-wider text-slate-400">Recent Voice Ledger Entries:</span>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {voiceLogs.map((log, idx) => (
                       <div key={idx} className="p-2.5 bg-slate-950 rounded-lg border border-slate-800/80 text-xs space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-semibold text-slate-300">"{log.text}"</span>
-                          <span className="text-slate-500 text-[10px]">{log.timestamp}</span>
+                          <span className="text-slate-500 text-xs">{log.timestamp}</span>
                         </div>
                         <p className="text-emerald-400 font-medium text-[11px]">{log.reply}</p>
                       </div>
@@ -1234,7 +1234,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     </div>
                     <h3 className="font-black text-white text-base">OpenWA Auto-Pilot Marketing</h3>
                   </div>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
+                  <span className="text-xs font-black uppercase tracking-wider text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
                     Port 2785 Ready
                   </span>
                 </div>
@@ -1354,7 +1354,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
               {/* Gold Plan */}
               <div className={`p-6 rounded-2xl border-2 border-amber-500/80 bg-gradient-to-b from-slate-900 to-indigo-950/60 shadow-2xl shadow-amber-500/10 relative`}>
-                <div className="absolute -top-3 right-6 bg-amber-500 text-slate-950 font-black text-[10px] uppercase tracking-wider px-3 py-0.5 rounded-full">
+                <div className="absolute -top-3 right-6 bg-amber-500 text-slate-950 font-black text-xs uppercase tracking-wider px-3 py-0.5 rounded-full">
                   Most Popular
                 </div>
                 <h3 className="font-black text-white text-lg flex items-center gap-2">

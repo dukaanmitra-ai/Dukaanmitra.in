@@ -20,7 +20,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors"
+            className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors"
           >
             {label}
           </label>
@@ -53,7 +53,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <p
             id={errorId}
             role="alert"
-            className="text-[10px] font-black text-rose-500 ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1"
+            className="text-xs font-black text-rose-500 ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1"
           >
             {error}
           </p>
@@ -61,7 +61,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {helperText && !error && (
           <p
             id={helperId}
-            className="text-[10px] font-black text-slate-400 ml-4 uppercase tracking-widest opacity-60"
+            className="text-xs font-black text-slate-400 ml-4 uppercase tracking-widest opacity-60"
           >
             {helperText}
           </p>

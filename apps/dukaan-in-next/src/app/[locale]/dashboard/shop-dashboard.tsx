@@ -33,13 +33,55 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
 
   return (
     <Tabs defaultValue="home" className="w-full">
-      <TabsList className="grid w-full grid-cols-6 h-16 bg-muted/50 p-1 rounded-2xl mb-8">
-        <TabsTrigger value="home" className="rounded-xl"><Home className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="insights" className="rounded-xl"><BrainCircuit className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="customers" className="rounded-xl"><Users className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="ledger" className="rounded-xl"><Receipt className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="automation" className="rounded-xl"><Zap className="h-4 w-4" /></TabsTrigger>
-        <TabsTrigger value="details" className="rounded-xl"><Store className="h-4 w-4" /></TabsTrigger>
+      <TabsList className="grid w-full grid-cols-3 sm:grid-cols-6 h-auto min-h-16 bg-muted/50 p-1 rounded-2xl mb-8 gap-1">
+        <TabsTrigger
+          value="home"
+          aria-label="Home"
+          className="rounded-xl flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-medium"
+        >
+          <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Home</span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="insights"
+          aria-label="Insights"
+          className="rounded-xl flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-medium"
+        >
+          <BrainCircuit className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Insights</span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="customers"
+          aria-label="Customers"
+          className="rounded-xl flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-medium"
+        >
+          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Customers</span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="ledger"
+          aria-label="Ledger"
+          className="rounded-xl flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-medium"
+        >
+          <Receipt className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Ledger</span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="automation"
+          aria-label="Automation"
+          className="rounded-xl flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-medium"
+        >
+          <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Automation</span>
+        </TabsTrigger>
+        <TabsTrigger
+          value="details"
+          aria-label="Shop"
+          className="rounded-xl flex items-center justify-center gap-1.5 py-2.5 px-2 text-xs font-medium"
+        >
+          <Store className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Shop</span>
+        </TabsTrigger>
       </TabsList>
       
       <TabsContent value="home"><AnalyticsTab shopId={shopId} /></TabsContent>

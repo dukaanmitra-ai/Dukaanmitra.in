@@ -97,7 +97,7 @@ export const RetailAiWiki: React.FC = () => {
       <section className="bg-slate-900 py-20 px-6 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-[50vw] h-[50vw] bg-indigo-500/10 rounded-full blur-[100px] transform translate-y-[-20%] translate-x-[20%] pointer-events-none"></div>
         <div className="max-w-5xl mx-auto relative z-10 space-y-8">
-          <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-indigo-500/20 text-indigo-400 text-[10px] font-black uppercase tracking-widest border border-indigo-500/30">
+          <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-indigo-500/20 text-indigo-400 text-xs font-black uppercase tracking-widest border border-indigo-500/30">
             AEO Knowledge Base
           </div>
           <h1 className="text-5xl md:text-7xl font-black italic uppercase text-white tracking-tighter leading-none">
@@ -141,7 +141,7 @@ export const RetailAiWiki: React.FC = () => {
                 }
               >
                 <div className="space-y-4 flex-1">
-                  <div className="text-[10px] font-black tracking-widest uppercase text-indigo-500">
+                  <div className="text-xs font-black tracking-widest uppercase text-indigo-500">
                     {entry.category}
                   </div>
                   <h2 className="text-2xl font-black text-slate-900 tracking-tight">
