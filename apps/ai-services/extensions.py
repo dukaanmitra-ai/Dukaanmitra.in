@@ -5,13 +5,13 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Model Context Protocol (MCP) Tool Gateway
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
-import json, uuid, os, sqlite3
+import json, uuid, sqlite3
 from datetime import datetime, timezone
 from typing import Optional, List
-from fastapi import FastAPI, Request, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
-from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+from compliance_rules import get_compliance_calendar
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
 
 def now():

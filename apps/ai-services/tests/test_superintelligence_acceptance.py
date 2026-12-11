@@ -6,16 +6,15 @@ Implements and verifies all 15 criteria from the Master Acceptance Tracker:
 - Financial Integrity (Tests 8-11)
 - Production Readiness (Tests 12-15)
 """
-import unittest, os, sys, uuid, json, sqlite3, threading
+import unittest, os, sys, uuid, json, sqlite3
 from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence
+import app
 from superintelligence import (
     SharedAIBrain, DatabaseWriteGateway, ProposalEngine,
-    verify_token, verify_shop_membership, SecurityPolicyException, AuthContext,
-    init_superintelligence_db, utc_now
+    verify_token, verify_shop_membership, SecurityPolicyException, init_superintelligence_db, utc_now
 )
 
 class TestSuperintelligenceAcceptance(unittest.TestCase):
