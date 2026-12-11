@@ -1,3 +1,5 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -24,40 +26,48 @@ android {
         create("release") {
             val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
             val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
-            val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
+            val kAlias = System.getenv("ANDROID_KEY_ALIAS")
+            val kPassword = System.getenv("ANDROID_KEY_PASSWORD")
             val isCi = System.getenv("CI").equals("true", ignoreCase = true)
             val allowLocalDebugSigning = findProperty("dukaanmitra.allowDebugReleaseSigning")
                 ?.toString()
                 ?.equals("true", ignoreCase = true) == true
-            val hasReleaseKeystore = !ksPath.isNullOrBlank() &&
-                file(ksPath).exists() &&
-                !ksPassword.isNullOrBlank() &&
-                !keyAliasEnv.isNullOrBlank() &&
-                !keyPasswordEnv.isNullOrBlank()
 
-            if (hasReleaseKeystore) {
+            val missingVars = listOf(
+                "ANDROID_KEYSTORE_PATH" to ksPath,
+                "ANDROID_KEYSTORE_PASSWORD" to ksPassword,
+                "ANDROID_KEY_ALIAS" to kAlias,
+                "ANDROID_KEY_PASSWORD" to kPassword
+            ).filter { (_, value) -> value.isNullOrBlank() }.map { (name, _) -> name }
+
+            val signingError = when {
+                missingVars.isNotEmpty() ->
+                    "Release signing requires environment variables: ${missingVars.joinToString(", ")}. " +
+                        "For local non-CI builds only, pass -Pdukaanmitra.allowDebugReleaseSigning=true."
+                !file(ksPath!!).isFile ->
+                    "Release keystore file not found at ANDROID_KEYSTORE_PATH=$ksPath. " +
+                        "For local non-CI builds only, pass -Pdukaanmitra.allowDebugReleaseSigning=true."
+                else -> null
+            }
+
+            if (signingError == null) {
                 storeFile = file(ksPath!!)
                 storePassword = ksPassword
-                keyAlias = keyAliasEnv
-                keyPassword = keyPasswordEnv
+                keyAlias = kAlias
+                keyPassword = kPassword
             } else if (!isCi && allowLocalDebugSigning) {
                 // Local-only opt-in for non-CI developer sideload builds.
                 initWith(getByName("debug"))
             } else {
-                val isReleaseRequested = gradle.startParameter.taskNames.any {
-                    it.contains("Release", ignoreCase = true)
+                val isReleaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+                    taskName.contains("release", ignoreCase = true)
                 }
-                val signingError = "Android release signing is not configured. " +
-                    "Set ANDROID_KEYSTORE_PATH (to an existing keystore file), ANDROID_KEYSTORE_PASSWORD, " +
-                    "ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD. " +
-                    "For local non-CI builds only, pass -Pdukaanmitra.allowDebugReleaseSigning=true."
-                if (isReleaseRequested) {
-                    throw org.gradle.api.GradleException(signingError)
+                if (isReleaseTaskRequested) {
+                    throw GradleException(signingError)
                 }
                 gradle.taskGraph.whenReady {
-                    if (allTasks.any { it.name.contains("Release", ignoreCase = true) }) {
-                        throw org.gradle.api.GradleException(signingError)
+                    if (allTasks.any { task -> task.name.contains("release", ignoreCase = true) }) {
+                        throw GradleException(signingError)
                     }
                 }
             }
