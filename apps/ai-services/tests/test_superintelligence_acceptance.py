@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence — 15 Go/No-Go Acceptance Tests Suite
 Implements and verifies all 15 criteria from the Master Acceptance Tracker:
 - Authentication (Tests 1-3)
@@ -320,6 +320,72 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         # Clean up backup
         if os.path.isfile(backup_path):
             os.remove(backup_path)
+
+    def test_16_hinglish_jama_payment_creates_credit_proposal_and_reduces_balance(self):
+        """Test 16: 'Ramesh ka 500 jama likho' creates a ledger.credit proposal and subtracts 500 on approval."""
+        # Give Ramesh an initial debit balance of 800
+        DatabaseWriteGateway.record_ledger_entry(
+            self.conn, self.biz_a, self.cust_id, "debit", 800.0, "Initial udhaari", self.user_a
+        )
+        self.conn.commit()
+
+        res = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_a, "Ramesh ka 500 jama likho")
+        self.conn.commit()
+        self.assertEqual(res["type"], "proposal_created")
+        self.assertTrue(res["requires_approval"])
+        self.assertEqual(res["action_type"], "ledger.credit")
+        self.assertEqual(res["entry_type"], "credit")
+        self.assertEqual(res["proposal"]["entry_type"], "credit")
+        self.assertEqual(res["proposal"]["amount"], 500.0)
+        self.assertEqual(res["proposal"]["new_balance"], 300.0)
+
+        # Verify persisted proposal row has action_type='ledger.credit' and entry_type='credit'
+        prop_row = self.conn.execute("SELECT * FROM proposals WHERE id=?", (res["proposal_id"],)).fetchone()
+        self.assertEqual(prop_row["action_type"], "ledger.credit")
+        payload = json.loads(prop_row["payload_json"])
+        self.assertEqual(payload["entry_type"], "credit")
+
+        # Approve as owner and verify current_balance decreases by 500 (800 -> 300)
+        auth_a = verify_token(self.conn, f"Bearer {self.token_a}")
+        approved = ProposalEngine.approve(self.conn, res["proposal_id"], auth_a)
+        self.conn.commit()
+        self.assertTrue(approved["success"])
+        self.assertEqual(approved["execution_result"]["entry_type"], "credit")
+        self.assertEqual(approved["execution_result"]["current_balance"], 300.0)
+
+        bal = self.conn.execute("SELECT current_balance FROM customers WHERE id=?", (self.cust_id,)).fetchone()["current_balance"]
+        self.assertEqual(bal, 300.0)
+
+    def test_17_interpret_command_hinglish_and_english_stock_updates(self):
+        """Test 17: 'Maggi stock 5 badhao' and 'add Maggi by 5' create pending_actions with delta 5.0."""
+        prod_id = f"prod_maggi_{uuid.uuid4().hex[:6]}"
+        now_ts = utc_now()
+        self.conn.execute(
+            """
+            INSERT INTO products (id, business_id, name, sku, category, unit, quantity, reorder_level, cost_price, selling_price, attributes_json, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (prod_id, self.biz_a, "Maggi", "MAG01", "noodles", "pcs", 10.0, 5.0, 10.0, 14.0, "{}", now_ts, now_ts),
+        )
+        self.conn.commit()
+
+        try:
+            for cmd in ("Maggi stock 5 badhao", "add Maggi by 5"):
+                res = app.interpret_command(self.conn, self.biz_a, cmd, self.user_a)
+                self.assertEqual(res["type"], "confirmation_required", f"Failed for command: {cmd}")
+                self.assertIn("pending_action_id", res)
+                pa = self.conn.execute(
+                    "SELECT * FROM pending_actions WHERE id=?", (res["pending_action_id"],)
+                ).fetchone()
+                self.assertIsNotNone(pa)
+                self.assertEqual(pa["action_type"], "stock_change")
+                payload = json.loads(pa["payload_json"])
+                self.assertEqual(payload["product_id"], prod_id)
+                self.assertEqual(payload["delta"], 5.0)
+        finally:
+            self.conn.execute("DELETE FROM pending_actions WHERE business_id=?", (self.biz_a,))
+            self.conn.execute("DELETE FROM products WHERE id=?", (prod_id,))
+            self.conn.commit()
 
 if __name__ == "__main__":
     unittest.main()
