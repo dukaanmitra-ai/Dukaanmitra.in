@@ -1,0 +1,11 @@
+# Default code owners for dukaanmitra-ai/Dukaanmitra.in
+* @1nsharma
+
+/.github/ @1nsharma
+/lefthook.yml @1nsharma
+/scripts/guardrails/ @1nsharma
+/apps/ai-services/ @1nsharma
+/apps/core-engine/ @1nsharma
+/apps/mitra-os-web/ @1nsharma
+/apps/dukaan-in-next/ @1nsharma
+/apps/whatsapp-gateway/ @1nsharma

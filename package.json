@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "DukaanMitra-OS: Universal Business Management & Multi-Modal AI Operating System for MSMEs",
   "scripts": {
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.execSync('lefthook install',{stdio:'inherit'})\"",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
@@ -55,5 +56,10 @@
     "apps/core-engine",
     "packages/*",
     "sdks/*"
-  ]
+  ],
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "lefthook": "^2.3.2"
+  }
 }
