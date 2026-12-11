@@ -29,9 +29,7 @@ jobs:
           cache: 'pip'
 
       - name: Install Core Engine & Workspace Dependencies
-        run: |
-          npm ci
-          npm --prefix apps/core-engine ci
+        run: npm ci
 
       - name: Install Python AI Dependencies
         run: |

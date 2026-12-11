@@ -1,9 +1,10 @@
-﻿# Multi-stage production container for DukaanMitra-OS
+# Multi-stage production container for DukaanMitra-OS
 # Stage 1: Build TypeScript Core Engine
 FROM node:20-alpine AS core-builder
 WORKDIR /app
-COPY apps/core-engine/package*.json ./apps/core-engine/
-RUN npm --prefix apps/core-engine ci
+COPY package.json package-lock.json ./
+COPY apps/core-engine/package.json ./apps/core-engine/
+RUN npm ci --workspace=apps/core-engine
 COPY apps/core-engine ./apps/core-engine
 RUN npm --prefix apps/core-engine run build
 
@@ -25,7 +26,7 @@ RUN pip install --no-cache-dir -r ./apps/ai-services/requirements.txt
 
 # Copy built artifacts and source code
 COPY --from=core-builder /app/apps/core-engine/dist ./apps/core-engine/dist
-COPY --from=core-builder /app/apps/core-engine/node_modules ./apps/core-engine/node_modules
+COPY --from=core-builder /app/node_modules ./node_modules
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/ai-services ./apps/ai-services
 COPY scripts ./scripts
