@@ -48,6 +48,8 @@ import { KeywordsDirectory } from './components/KeywordsDirectory';
 import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
 import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
 import { LoginPage } from './components/LoginPage';
+import { initAnalytics, trackPageView } from './lib/analytics';
+import { getLeadAttribution } from './lib/utm';
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -76,43 +78,14 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const location = useLocation();
 
-  // Dynamic initialization of Google Analytics (GA4)
+  // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      // Check if gtag script is already added to prevent duplicate additions
-      if (!document.querySelector(`script[src*="gtag/js?id=${measurementId}"]`)) {
-        const script1 = document.createElement('script');
-        script1.async = true;
-        script1.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
-        document.head.appendChild(script1);
-
-        const script2 = document.createElement('script');
-        script2.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){window.dataLayer.push(arguments);}
-          window.gtag = gtag;
-          gtag('js', new Date());
-          gtag('config', '${measurementId}', { send_page_view: false });
-        `;
-        document.head.appendChild(script2);
-      }
-    }
+    initAnalytics();
   }, []);
 
-  // Track page views on route changes
+  // Track SPA page views and capture any new UTM query parameters on route changes
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      const gtag = window.gtag || function(...args: any[]) { 
-        (window.dataLayer = window.dataLayer || []).push(args); 
-      };
-      gtag('config', measurementId, {
-        page_path: location.pathname + location.search,
-        page_location: window.location.href,
-        page_title: document.title,
-      });
-    }
+    trackPageView(location.pathname, location.search, document.title);
   }, [location]);
 
   useEffect(() => {
@@ -132,15 +105,20 @@ export default function App() {
               setRole({ uid: u.uid, role: 'merchant', storeId });
             } else {
               // New user, create a default store for demo
+              const acquisition = getLeadAttribution();
               const storeRef = await addDoc(collection(db, 'stores'), {
                 name: `${u.displayName}'s Retail Store`,
                 ownerUid: u.uid,
                 whatsappNumber: "+91 98765 43210",
                 createdAt: serverTimestamp(),
                 totalSales: 45200,
-                totalUdhaar: 12500
+                totalUdhaar: 12500,
+                ...(Object.keys(acquisition).length > 0 ? { acquisition } : {}),
               });
-              await setDoc(doc(db, 'merchants', u.uid), { storeId: storeRef.id });
+              await setDoc(doc(db, 'merchants', u.uid), {
+                storeId: storeRef.id,
+                ...(Object.keys(acquisition).length > 0 ? { acquisition } : {}),
+              });
               setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
               
               // Seed transactions

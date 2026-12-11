@@ -19,6 +19,23 @@ import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { auth } from "../firebase";
 import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from "firebase/auth";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+
+interface FirebaseErrorLike {
+  code?: string;
+  message?: string;
+}
+
+function getFirebaseError(err: unknown): FirebaseErrorLike {
+  if (typeof err === "object" && err !== null) {
+    const candidate = err as { code?: unknown; message?: unknown };
+    return {
+      code: typeof candidate.code === "string" ? candidate.code : undefined,
+      message: typeof candidate.message === "string" ? candidate.message : undefined,
+    };
+  }
+  return {};
+}
 
 interface LoginPageProps {
   onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
@@ -26,13 +43,14 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { trackEvent } = useAnalyticsEvent();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
+    trackEvent("demo_login", { role: roleType, source: "login_page" });
     localStorage.setItem("dm_demo_auth", JSON.stringify({
       authenticated: true,
       role: roleType,
@@ -61,13 +79,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
+      trackEvent("auth_login", { method: "google_popup", source: "login_page" });
       navigate("/dashboard");
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
       console.warn("Google sign in notice:", err);
-      if (err.code === "auth/unauthorized-domain") {
+      trackEvent("auth_error", {
+        method: "google_popup",
+        source: "login_page",
+        error_code: fbErr.code || "unknown",
+      });
+      if (fbErr.code === "auth/unauthorized-domain") {
         setErrorMsg("Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login below.");
       } else {
-        setErrorMsg(err.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
+        setErrorMsg(fbErr.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
       }
     } finally {
       setLoading(false);
@@ -84,9 +109,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setErrorMsg(null);
     try {
       await signInWithEmailAndPassword(auth, email, password);
+      trackEvent("auth_login", { method: "email", source: "login_page" });
       navigate("/dashboard");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Invalid credentials. Use 1-Click Demo Login to preview.");
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
+      trackEvent("auth_error", {
+        method: "email",
+        source: "login_page",
+        error_code: fbErr.code || "unknown",
+      });
+      setErrorMsg(fbErr.message || "Invalid credentials. Use 1-Click Demo Login to preview.");
     } finally {
       setLoading(false);
     }

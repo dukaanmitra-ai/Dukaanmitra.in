@@ -23,6 +23,23 @@ import {
 } from "lucide-react";
 import { Button } from "./Button";
 import { Input } from "./Input";
+import { useAnalyticsEvent } from "../../hooks/useAnalyticsEvent";
+
+interface FirebaseErrorLike {
+  code?: string;
+  message?: string;
+}
+
+function getFirebaseError(err: unknown): FirebaseErrorLike {
+  if (typeof err === "object" && err !== null) {
+    const candidate = err as { code?: unknown; message?: unknown };
+    return {
+      code: typeof candidate.code === "string" ? candidate.code : undefined,
+      message: typeof candidate.message === "string" ? candidate.message : undefined,
+    };
+  }
+  return {};
+}
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -32,6 +49,7 @@ interface AuthModalProps {
 type AuthMode = "login" | "signup" | "forgot" | "instructions";
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
+  const { trackEvent } = useAnalyticsEvent();
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -70,17 +88,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     provider.setCustomParameters({ prompt: "select_account" });
     try {
       await signInWithPopup(auth, provider);
+      if (mode === "signup") {
+        trackEvent("auth_signup", { method: "google_popup", source: "auth_modal" });
+      } else {
+        trackEvent("auth_login", { method: "google_popup", source: "auth_modal" });
+      }
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
       console.error("Google Sign-In Popup error:", err);
-      if (err.code === "auth/popup-closed-by-user") {
+      trackEvent("auth_error", {
+        method: "google_popup",
+        source: "auth_modal",
+        error_code: fbErr.code || "unknown",
+      });
+      if (fbErr.code === "auth/popup-closed-by-user") {
         setError("Sign-in popup was closed before completing.");
-      } else if (err.code === "auth/unauthorized-domain") {
+      } else if (fbErr.code === "auth/unauthorized-domain") {
         setError(
           `Domain not authorized. Please add "${window.location.hostname}" to Authorized Domains in your Firebase console under Authentication > Settings.`,
         );
       } else {
-        setError(err.message || "Google Sign-In failed.");
+        setError(fbErr.message || "Google Sign-In failed.");
       }
     } finally {
       setLoading(false);
@@ -93,10 +122,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setError(null);
     const provider = new GoogleAuthProvider();
     try {
+      trackEvent("button_click", {
+        button_id: "google_redirect_auth",
+        source: "auth_modal",
+      });
       await signInWithRedirect(auth, provider);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
       console.error("Google Redirect error:", err);
-      setError(err.message || "Google Redirect Sign-In failed.");
+      trackEvent("auth_error", {
+        method: "google_redirect",
+        source: "auth_modal",
+        error_code: fbErr.code || "unknown",
+      });
+      setError(fbErr.message || "Google Redirect Sign-In failed.");
       setLoading(false);
     }
   };
@@ -120,6 +159,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     try {
       if (mode === "login") {
         await signInWithEmailAndPassword(auth, email, password);
+        trackEvent("auth_login", { method: "email", source: "auth_modal" });
         onClose();
       } else if (mode === "signup") {
         const userCredential = await createUserWithEmailAndPassword(
@@ -132,6 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             displayName: fullName,
           });
         }
+        trackEvent("auth_signup", { method: "email", source: "auth_modal" });
         setSuccessMessage(
           "Account created successfully! Synchronizing system...",
         );
@@ -139,25 +180,31 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           onClose();
         }, 1500);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
       console.error("Email authentication failed:", err);
+      trackEvent("auth_error", {
+        method: "email",
+        source: "auth_modal",
+        error_code: fbErr.code || "unknown",
+      });
       if (
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password" ||
-        err.code === "auth/user-not-found"
+        fbErr.code === "auth/invalid-credential" ||
+        fbErr.code === "auth/wrong-password" ||
+        fbErr.code === "auth/user-not-found"
       ) {
         setError("Invalid email or password. Please verify your credentials.");
-      } else if (err.code === "auth/email-already-in-use") {
+      } else if (fbErr.code === "auth/email-already-in-use") {
         setError("This email is already registered. Please sign in instead.");
-      } else if (err.code === "auth/weak-password") {
+      } else if (fbErr.code === "auth/weak-password") {
         setError("Password should be at least 6 characters.");
-      } else if (err.code === "auth/operation-not-allowed") {
+      } else if (fbErr.code === "auth/operation-not-allowed") {
         setError(
           "Email/Password provider is disabled. Please enable it in the Firebase console > Authentication > Sign-in method.",
         );
       } else {
         setError(
-          err.message ||
+          fbErr.message ||
             "Authentication failed. Make sure your Firebase credentials are correct.",
         );
       }
@@ -181,9 +228,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     try {
       await sendPasswordResetEmail(auth, email);
       setSuccessMessage("Password reset email sent! Check your inbox.");
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
       console.error("Password reset error:", err);
-      setError(err.message || "Failed to send reset link.");
+      trackEvent("auth_error", {
+        method: "password_reset",
+        source: "auth_modal",
+        error_code: fbErr.code || "unknown",
+      });
+      setError(fbErr.message || "Failed to send reset link.");
     } finally {
       setLoading(false);
     }
@@ -200,16 +253,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
     try {
       await signInWithEmailAndPassword(auth, demoEmail, demoPassword);
+      trackEvent("demo_login", { role: "merchant", source: "auth_modal" });
       setSuccessMessage("Logged in as Demo Merchant!");
       setTimeout(() => {
         onClose();
       }, 1000);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const fbErr = getFirebaseError(err);
       // If user does not exist, auto-create it
       if (
-        err.code === "auth/user-not-found" ||
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password"
+        fbErr.code === "auth/user-not-found" ||
+        fbErr.code === "auth/invalid-credential" ||
+        fbErr.code === "auth/wrong-password"
       ) {
         try {
           const uCred = await createUserWithEmailAndPassword(
@@ -222,15 +277,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               displayName: "Demo Indian Merchant",
             });
           }
+          trackEvent("demo_login", { role: "merchant", source: "auth_modal" });
           setSuccessMessage(
             "Demo profile generated and signed in successfully!",
           );
           setTimeout(() => {
             onClose();
           }, 1500);
-        } catch (createErr: any) {
+        } catch (createErr: unknown) {
+          const createFbErr = getFirebaseError(createErr);
           console.error("Bypass generation failed:", createErr);
-          if (createErr.code === "auth/operation-not-allowed") {
+          trackEvent("auth_error", {
+            method: "demo",
+            source: "auth_modal",
+            error_code: createFbErr.code || "unknown",
+          });
+          if (createFbErr.code === "auth/operation-not-allowed") {
             setError(
               "Email/Password auth is disabled. Enable it in your Firebase console so you can log in.",
             );
@@ -241,7 +303,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           }
         }
       } else {
-        setError(err.message || "Demo login failed.");
+        trackEvent("auth_error", {
+          method: "demo",
+          source: "auth_modal",
+          error_code: fbErr.code || "unknown",
+        });
+        setError(fbErr.message || "Demo login failed.");
       }
     } finally {
       setLoading(false);

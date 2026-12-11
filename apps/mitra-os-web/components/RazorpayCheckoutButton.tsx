@@ -7,6 +7,65 @@ interface RazorpayCheckoutButtonProps {
   className?: string;
 }
 
+interface CreateOrderResponse {
+  order_id?: string;
+  amount: number;
+  currency: string;
+  error?: string;
+}
+
+interface VerifyPaymentResponse {
+  success?: boolean;
+  error?: string;
+}
+
+interface RazorpayPaymentResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error: {
+    code?: string;
+    description?: string;
+  };
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (response: RazorpayPaymentResponse) => Promise<void>;
+  prefill: {
+    name: string;
+    email: string;
+    contact: string;
+  };
+  theme: {
+    color: string;
+  };
+}
+
+interface RazorpayInstance {
+  on: (event: 'payment.failed', callback: (response: RazorpayFailureResponse) => void) => void;
+  open: () => void;
+}
+
+interface WindowWithRazorpay extends Window {
+  Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
+}
+
 export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
   amount,
   planName,
@@ -30,8 +89,8 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         }),
       });
 
-      const order = await res.json();
-      
+      const order = (await res.json()) as CreateOrderResponse;
+
       if (!res.ok) {
         throw new Error(order.error || "Order creation failed");
       }
@@ -41,14 +100,14 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       }
 
       // 2. Open Razorpay checkout modal
-      const options = {
+      const options: RazorpayOptions = {
         key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_dummy", // Enter the Key ID generated from the Dashboard
         amount: order.amount,
         currency: order.currency,
         name: "DukaanMitra",
         description: `Subscription for ${planName}`,
         order_id: order.order_id,
-        handler: async function (response: any) {
+        handler: async function (response: RazorpayPaymentResponse) {
           // 3. Verify signature on backend
           try {
             const verifyRes = await fetch("/api/verify-payment", {
@@ -61,7 +120,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
               }),
             });
 
-            const verifyData = await verifyRes.json();
+            const verifyData = (await verifyRes.json()) as VerifyPaymentResponse;
 
             if (verifyData.success) {
               trackEvent("payment_success", {
@@ -80,13 +139,14 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
               });
               alert("Payment verification failed: " + errMsg);
             }
-          } catch (e: any) {
-             trackEvent("payment_verification_error", {
-               plan_name: planName,
-               amount,
-               error: e.message,
-             });
-             alert("Error during verification: " + e.message);
+          } catch (e: unknown) {
+            const errMsg = getErrorMessage(e, "Verification error");
+            trackEvent("payment_verification_error", {
+              plan_name: planName,
+              amount,
+              error: errMsg,
+            });
+            alert("Error during verification: " + errMsg);
           }
         },
         prefill: {
@@ -99,25 +159,31 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         },
       };
 
-      const rzp = new (window as any).Razorpay(options);
-      rzp.on("payment.failed", function (response: any) {
+      const RazorpayConstructor = (window as WindowWithRazorpay).Razorpay;
+      if (!RazorpayConstructor) {
+        throw new Error("Razorpay checkout SDK failed to load.");
+      }
+
+      const rzp = new RazorpayConstructor(options);
+      rzp.on("payment.failed", function (response: RazorpayFailureResponse) {
         trackEvent("payment_failed", {
           plan_name: planName,
           amount,
           error_code: response.error.code,
           error_description: response.error.description,
         });
-        alert(`Payment Failed: ${response.error.description}`);
+        alert(`Payment Failed: ${response.error.description || "Unknown error"}`);
       });
       rzp.open();
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const errMsg = getErrorMessage(error, "Something went wrong during payment initialization.");
       console.error(error);
       trackEvent("payment_initialization_error", {
         plan_name: planName,
         amount,
-        error: error.message,
+        error: errMsg,
       });
-      alert(error.message || "Something went wrong during payment initialization.");
+      alert(errMsg);
     } finally {
       setLoading(false);
     }

@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
 import HoldVerificationGate from '@/components/security/hold-verification-gate';
+import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import dynamic from 'next/dynamic';
 import {NextIntlClientProvider} from 'next-intl';
 import {getMessages, getTranslations} from 'next-intl/server';
@@ -159,6 +160,7 @@ export default async function RootLayout({
               disableTransitionOnChange
           >
               <FirebaseClientProvider>
+                  <AnalyticsProvider />
                   <HoldVerificationGate>
                     <Header />
                     <main className="flex-1">{children}</main>

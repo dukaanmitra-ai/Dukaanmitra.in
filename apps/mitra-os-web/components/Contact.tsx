@@ -43,8 +43,8 @@ const Contact: React.FC = () => {
     e.preventDefault();
     trackEvent("form_submission", {
       form_id: "contact_form",
-      shop_or_name: formData.name,
-      has_message: !!formData.message,
+      has_message: Boolean(formData.message.trim()),
+      source: "contact_page",
     });
     setSubmitted(true);
     setFormData({ name: "", phone: "", message: "" });
