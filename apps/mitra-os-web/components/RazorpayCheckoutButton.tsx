@@ -4,59 +4,93 @@ import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 interface RazorpayCheckoutButtonProps {
   amount: number; // in INR
   planName: string;
+  planKey?: "merchant_pro" | "growth_supply";
+  storeId?: string;
   className?: string;
+  label?: string;
+  onSuccess?: (data: any) => void;
 }
+
+const CORE_ENGINE_URL =
+  (import.meta as any).env?.VITE_CORE_ENGINE_URL || "";
 
 export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
   amount,
   planName,
+  planKey,
+  storeId = "default-store",
   className,
+  label,
+  onSuccess,
 }) => {
   const [loading, setLoading] = useState(false);
   const { trackEvent } = useAnalyticsEvent();
 
+  const resolvedPlanKey =
+    planKey || (amount >= 800 ? "growth_supply" : "merchant_pro");
+
   const handlePayment = async () => {
     setLoading(true);
-    trackEvent("payment_initiated", { plan_name: planName, amount });
+    trackEvent("subscription_initiated", {
+      plan_name: planName,
+      plan_key: resolvedPlanKey,
+      amount,
+    });
     try {
-      // 1. Create order on backend
-      const res = await fetch("/api/create-order", {
+      // 1. Create recurring Razorpay Subscription via core-engine (or local proxy)
+      const checkoutUrl = CORE_ENGINE_URL
+        ? `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(storeId)}/subscription/checkout`
+        : `/api/create-subscription`;
+
+      const res = await fetch(checkoutUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: amount * 100, // convert to paise
+          storeId,
+          planKey: resolvedPlanKey,
+          planName,
+          amount: amount * 100,
           currency: "INR",
-          receipt: `rcpt_${Date.now()}`,
         }),
       });
 
-      const order = await res.json();
-      
+      const subscription = await res.json();
+
       if (!res.ok) {
-        throw new Error(order.error || "Order creation failed");
+        throw new Error(subscription.error || "Subscription creation failed");
       }
 
-      if (!order || !order.order_id) {
-        throw new Error("Order creation failed: missing order_id");
+      const subscriptionId =
+        subscription.subscription_id || subscription.razorpay_subscription_id;
+      if (!subscriptionId) {
+        throw new Error("Subscription creation failed: missing subscription_id");
       }
 
-      // 2. Open Razorpay checkout modal
+      // 2. Open Razorpay Subscriptions checkout modal
       const options = {
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_dummy", // Enter the Key ID generated from the Dashboard
-        amount: order.amount,
-        currency: order.currency,
+        key:
+          subscription.key_id ||
+          import.meta.env.VITE_RAZORPAY_KEY_ID ||
+          "rzp_test_dummy",
+        subscription_id: subscriptionId,
         name: "DukaanMitra",
-        description: `Subscription for ${planName}`,
-        order_id: order.order_id,
+        description: `${planName} Monthly Subscription (₹${amount}/mo)`,
         handler: async function (response: any) {
-          // 3. Verify signature on backend
+          // 3. Verify subscription HMAC signature on backend and activate immediately
           try {
-            const verifyRes = await fetch("/api/verify-payment", {
+            const verifyUrl = CORE_ENGINE_URL
+              ? `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(storeId)}/subscription/verify`
+              : `/api/verify-payment`;
+
+            const verifyRes = await fetch(verifyUrl, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
+                storeId,
+                planKey: resolvedPlanKey,
                 razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
+                razorpay_subscription_id:
+                  response.razorpay_subscription_id || subscriptionId,
                 razorpay_signature: response.razorpay_signature,
               }),
             });
@@ -64,29 +98,32 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
             const verifyData = await verifyRes.json();
 
             if (verifyData.success) {
-              trackEvent("payment_success", {
+              trackEvent("subscription_activated", {
                 plan_name: planName,
+                plan_key: resolvedPlanKey,
                 amount,
-                order_id: response.razorpay_order_id,
+                subscription_id:
+                  response.razorpay_subscription_id || subscriptionId,
                 payment_id: response.razorpay_payment_id,
               });
-              alert("Payment successful!");
+              onSuccess?.(verifyData);
+              alert(`${planName} subscription activated!`);
             } else {
               const errMsg = verifyData.error || "Unknown error";
-              trackEvent("payment_verification_failed", {
+              trackEvent("subscription_verification_failed", {
                 plan_name: planName,
                 amount,
                 error: errMsg,
               });
-              alert("Payment verification failed: " + errMsg);
+              alert("Subscription verification failed: " + errMsg);
             }
           } catch (e: any) {
-             trackEvent("payment_verification_error", {
-               plan_name: planName,
-               amount,
-               error: e.message,
-             });
-             alert("Error during verification: " + e.message);
+            trackEvent("subscription_verification_error", {
+              plan_name: planName,
+              amount,
+              error: e.message,
+            });
+            alert("Error during subscription verification: " + e.message);
           }
         },
         prefill: {
@@ -95,13 +132,13 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
           contact: "9999999999",
         },
         theme: {
-          color: "#4f46e5", // indigo-600
+          color: "#4f46e5",
         },
       };
 
       const rzp = new (window as any).Razorpay(options);
       rzp.on("payment.failed", function (response: any) {
-        trackEvent("payment_failed", {
+        trackEvent("subscription_payment_failed", {
           plan_name: planName,
           amount,
           error_code: response.error.code,
@@ -112,12 +149,15 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       rzp.open();
     } catch (error: any) {
       console.error(error);
-      trackEvent("payment_initialization_error", {
+      trackEvent("subscription_initialization_error", {
         plan_name: planName,
         amount,
         error: error.message,
       });
-      alert(error.message || "Something went wrong during payment initialization.");
+      alert(
+        error.message ||
+          "Something went wrong during subscription initialization."
+      );
     } finally {
       setLoading(false);
     }
@@ -125,7 +165,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
 
   return (
     <button onClick={handlePayment} disabled={loading} className={className}>
-      {loading ? "Processing..." : `Pay ₹${amount}`}
+      {loading ? "Processing..." : label || `Subscribe ₹${amount}/mo`}
     </button>
   );
 };

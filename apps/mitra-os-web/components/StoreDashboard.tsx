@@ -40,6 +40,7 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { TeamBillingPanel } from "./TeamBillingPanel";
 
 interface StoreData {
   id: string;
@@ -48,15 +49,34 @@ interface StoreData {
   totalUdhaar: number;
 }
 
-export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+export const StoreDashboard: React.FC<{
+  storeId: string;
+  staffRole?: "OWNER" | "MANAGER" | "CASHIER" | "VIEWER";
+}> = ({ storeId, staffRole = "OWNER" }) => {
   const [store, setStore] = useState<StoreData | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [customers, setCustomers] = useState<CustomerType[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const initialTab = (() => {
+    if (typeof window !== "undefined") {
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (tabParam === "team-billing" && staffRole === "OWNER") {
+        return "team-billing" as const;
+      }
+    }
+    return "overview" as const;
+  })();
+
   const [activeTab, setActiveTab] = useState<
-    "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
-  >("overview");
+    | "overview"
+    | "live-desk"
+    | "inventory"
+    | "alerts"
+    | "marketing"
+    | "qr"
+    | "team-billing"
+  >(initialTab);
   const [marketingType, setMarketingType] = useState("Festival Greeting");
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -379,7 +399,19 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         >
           QR Assets
         </button>
+        {staffRole === "OWNER" && (
+          <button
+            onClick={() => setActiveTab("team-billing")}
+            className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "team-billing" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
+          >
+            Team &amp; Billing
+          </button>
+        )}
       </div>
+
+      {activeTab === "team-billing" && staffRole === "OWNER" && (
+        <TeamBillingPanel storeId={storeId} transactions={transactions} />
+      )}
 
       {activeTab === "live-desk" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[700px] animate-in fade-in zoom-in duration-500">
