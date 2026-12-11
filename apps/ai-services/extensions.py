@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Phase 1 Vertical Slice Extensions:
 - Atomic Sales & Inventory Ledger Transactions
 - Transactional Outbox for Reliable Events
@@ -8,9 +8,10 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 import json, uuid, os, sqlite3
 from datetime import datetime, timezone
 from typing import Optional, List
-from fastapi import FastAPI, Request, HTTPException, Header
+from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 
+from auth import AuthenticatedUser, get_current_user, require_business_role, lookup_business_role
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
 
@@ -71,7 +72,14 @@ class McpCallIn(BaseModel):
     tool: str
     arguments: dict
 
-def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str] = None, conn: Optional[sqlite3.Connection] = None):
+def record_sale(
+    business_id: str,
+    body: SaleIn,
+    x_idempotency_key: Optional[str] = None,
+    conn: Optional[sqlite3.Connection] = None,
+    actor_id: Optional[str] = None,
+):
+    effective_actor_id = actor_id if actor_id is not None else body.actor_id
     if not body.items:
         raise HTTPException(400, "Sale must include at least one item")
     
@@ -116,7 +124,7 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
             conn.execute("UPDATE products SET quantity=?, updated_at=? WHERE id=?", (new_stock, ts, item.product_id))
 
             conn.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",
-                (str(uuid.uuid4()), business_id, item.product_id, -item.quantity, f"sale:{sale_id}", body.actor_id, ts))
+                (str(uuid.uuid4()), business_id, item.product_id, -item.quantity, f"sale:{sale_id}", effective_actor_id, ts))
 
             processed_items.append({
                 "id": str(uuid.uuid4()),
@@ -148,7 +156,7 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
             (outbox_id, business_id, "sale.completed", json.dumps(outbox_payload), "pending", ts, None))
 
         conn.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-            (str(uuid.uuid4()), business_id, body.actor_id, "sale.completed", "sale", sale_id,
+            (str(uuid.uuid4()), business_id, effective_actor_id, "sale.completed", "sale", sale_id,
              json.dumps({"total_amount": round(total_sale_amount, 2), "items": len(processed_items)}, ensure_ascii=False), ts))
 
         conn.commit()
@@ -169,12 +177,21 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
     init_extended_db(db_path)
 
     @app.post("/api/businesses/{business_id}/sales")
-    def api_record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str] = Header(default=None)):
+    def api_record_sale(
+        business_id: str,
+        body: SaleIn,
+        x_idempotency_key: Optional[str] = Header(default=None),
+        auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff"})),
+    ):
         with db_getter() as c:
-            return record_sale(business_id, body, x_idempotency_key=x_idempotency_key, conn=c)
+            return record_sale(business_id, body, x_idempotency_key=x_idempotency_key, conn=c, actor_id=auth.user_id)
 
     @app.get("/api/businesses/{business_id}/sales")
-    def list_sales(business_id: str, limit: int = 50):
+    def list_sales(
+        business_id: str,
+        limit: int = 50,
+        _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+    ):
         with db_getter() as c:
             get_biz_func(c, business_id)
             rows = c.execute("SELECT * FROM sales WHERE business_id=? ORDER BY created_at DESC LIMIT ?", (business_id, limit)).fetchall()
@@ -185,7 +202,11 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return result
 
     @app.get("/api/businesses/{business_id}/outbox")
-    def list_outbox_events(business_id: str, status: Optional[str] = None):
+    def list_outbox_events(
+        business_id: str,
+        status: Optional[str] = None,
+        _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+    ):
         with db_getter() as c:
             get_biz_func(c, business_id)
             q = "SELECT * FROM outbox_events WHERE business_id=?"
@@ -198,7 +219,10 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return [{**dict(r), "payload": json.loads(r["payload_json"])} for r in rows]
 
     @app.post("/api/businesses/{business_id}/outbox/dispatch")
-    def dispatch_outbox_events(business_id: str):
+    def dispatch_outbox_events(
+        business_id: str,
+        _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
+    ):
         with db_getter() as c:
             get_biz_func(c, business_id)
             rows = c.execute("SELECT * FROM outbox_events WHERE business_id=? AND status='pending' ORDER BY created_at ASC", (business_id,)).fetchall()
@@ -210,11 +234,15 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return {"dispatched_count": len(dispatched), "event_ids": dispatched}
 
     @app.get("/api/mcp/tools")
-    def mcp_tools():
+    def mcp_tools(_current_user: AuthenticatedUser = Depends(get_current_user)):
         return {"tools": MCP_TOOL_DEFINITIONS}
 
     @app.post("/api/mcp/call")
-    def mcp_call(body: McpCallIn):
+    def mcp_call(body: McpCallIn, current_user: AuthenticatedUser = Depends(get_current_user)):
+        tenant_id = body.arguments.get("tenant_id") or body.arguments.get("business_id")
+        if tenant_id:
+            with db_getter() as c:
+                lookup_business_role(c, str(tenant_id), current_user.user_id)
         try:
             result = execute_mcp_tool(body.tool, body.arguments)
             return {"success": True, "result": result}
@@ -224,13 +252,13 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             raise HTTPException(400, f"MCP execution error: {str(e)}")
 
     @app.post("/api/compliance/validate-invoice")
-    def compliance_validate_invoice(body: dict):
+    def compliance_validate_invoice(body: dict, _current_user: AuthenticatedUser = Depends(get_current_user)):
         return execute_mcp_tool("validate_gst_invoice", body)
 
     @app.post("/api/compliance/reconcile-gstr2b")
-    def compliance_reconcile_2b(body: dict):
+    def compliance_reconcile_2b(body: dict, _current_user: AuthenticatedUser = Depends(get_current_user)):
         return execute_mcp_tool("reconcile_gstr2b", body)
 
     @app.get("/api/compliance/calendar")
-    def compliance_calendar(financial_year: str = "2026-27"):
+    def compliance_calendar(financial_year: str = "2026-27", _current_user: AuthenticatedUser = Depends(get_current_user)):
         return {"financial_year": financial_year, "obligations": get_compliance_calendar(financial_year)}

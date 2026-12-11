@@ -749,8 +749,15 @@ def get_db_conn():
         conn.close()
 
 
+from auth import AuthenticatedUser, require_business_role, require_billing_or_platform_admin
+
+
 @router.get("/magic-insights/{business_id}")
-def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_magic_insights(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """
     The 'Magic Button' (Aaj ki AI Insights) endpoint.
     Aggregates:
@@ -794,7 +801,12 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
 
 
 @router.post("/upload-csv/{business_id}")
-async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
+async def upload_csv(
+    business_id: str,
+    file: UploadFile = File(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
+):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
@@ -810,7 +822,12 @@ async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlit
 
 
 @router.post("/voice-bookkeeping/{business_id}")
-def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
+def voice_bookkeeping(
+    business_id: str,
+    body: VoiceInput,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff"})),
+):
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li')
@@ -822,7 +839,11 @@ def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connecti
 
 
 @router.get("/supplier-arbitrage/{business_id}")
-def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_supplier_arbitrage(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """
     Phase 3: Supplier Rate Analyzer.
     Compares internal cost prices against Mandi benchmark rates.
@@ -834,7 +855,8 @@ def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(
 async def autopilot_marketing(
     business_id: str,
     body: AutopilotRequest,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
 ):
     """
     Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
@@ -893,7 +915,11 @@ async def autopilot_marketing(
 
 
 @router.get("/subscription/{business_id}")
-def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_subscription(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """Phase 4: View active monetization plan."""
     return get_or_create_subscription(conn, business_id)
 
@@ -902,7 +928,8 @@ def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db
 def upgrade_subscription(
     business_id: str,
     body: SubscriptionUpgrade,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_billing_or_platform_admin),
 ):
     """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599)."""
     now_ts = now_iso()
