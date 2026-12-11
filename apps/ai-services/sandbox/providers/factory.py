@@ -4,6 +4,7 @@ Decouples business orchestration from the underlying AI model.
 """
 
 from .base import BaseAIModel
+from .groq import GroqModel
 from .mock import MockModel
 from .ollama import OllamaModel
 from .vertex import VertexModel
@@ -16,6 +17,8 @@ def get_model(provider: str = None) -> BaseAIModel:
         return OllamaModel()
     elif selected_provider == "vertex":
         return VertexModel()
+    elif selected_provider == "groq":
+        return GroqModel()
     else:
         # Default zero-dependency mock model
         return MockModel()
