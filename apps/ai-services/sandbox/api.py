@@ -3,6 +3,8 @@ DukaanMitra AI Engineering Sandbox - Fast-API Router
 Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 """
 
+import os
+import sys
 import uuid
 from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException, Depends
@@ -18,6 +20,17 @@ from .config import config
 from .agents.registry import AGENTS, list_registered_agents, get_agent_info
 from .security.policy import evaluate_request
 from .providers.factory import get_model
+
+_ADK_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "sdks", "agent-development-kit")
+)
+if _ADK_ROOT not in sys.path:
+    sys.path.insert(0, _ADK_ROOT)
+
+from dukan_mitra_adk.recursion_guard import (
+    advance_guard_context,
+    create_guard_context,
+)
 
 router = APIRouter()
 
@@ -47,7 +60,7 @@ def run_agent(req: AgentRunRequest):
     1. Authenticate & validate tenant context
     2. Retrieve evidence (sandbox snapshot)
     3. Generate recommendation via Model Provider (Mock / Ollama / Vertex)
-    4. Validate security policy
+    4. Validate security policy & recursion guard
     5. Evaluate approval gate (maker-checker requirement)
     6. Simulate sandbox action
     7. Generate immutable audit record
@@ -61,14 +74,17 @@ def run_agent(req: AgentRunRequest):
             detail=f"Unknown agent '{req.agent}'. Available: {list_registered_agents()}"
         )
 
+    raw_guard = req.guard_context.model_dump(by_alias=True) if req.guard_context else None
+    guard_ctx = create_guard_context(raw_guard, mode="agent")
+
     # 1 & 2. Retrieve Evidence & Context
     evidence = [
         {"source": "local_pos_snapshot", "key": "query", "value": req.question, "confidence": 1.0},
         {"source": "tenant_context", "key": "tenant_id", "value": req.tenant_id, "confidence": 1.0}
     ]
 
-    # 3. Security Policy Evaluation
-    policy_result = evaluate_request(agent_id, req.question)
+    # 3. Security Policy & Recursion Guard Evaluation
+    policy_result = evaluate_request(agent_id, req.question, guard_context=guard_ctx)
 
     # 4. Check whether action is rejected
     if not policy_result.allowed:
@@ -81,8 +97,16 @@ def run_agent(req: AgentRunRequest):
             policy=policy_result,
             approval_ticket_id=approval_ticket,
             simulated_action_taken=False,
-            audit_logged=True
+            audit_logged=True,
+            guard_context=guard_ctx.to_dict(),
         )
+
+    next_guard = advance_guard_context(
+        guard_ctx,
+        f"sandbox_agent:{agent_id}",
+        causation_id=run_id,
+        mode="agent",
+    )
 
     # 5. Generate Recommendation via Model Provider
     model = get_model()
@@ -112,5 +136,6 @@ def run_agent(req: AgentRunRequest):
         recommendation=recommendation,
         approval_ticket_id=approval_ticket,
         simulated_action_taken=not is_approval_needed,
-        audit_logged=True
+        audit_logged=True,
+        guard_context=next_guard.to_dict(),
     )

@@ -1,4 +1,11 @@
 import Queue from 'bull';
+import {
+  advanceGuardContext,
+  createGuardContext,
+  evaluateGuard,
+  logGuardAudit,
+  type ExecutionGuardContext,
+} from '@dukaanmitra/workflow-guard';
 import { BaseEvent, EventType, EventStatus } from './types';
 import { EventStore } from './event-store';
 
@@ -95,7 +102,40 @@ export class EventRouter {
   }
 
   async route(event: BaseEvent): Promise<void> {
-    const savedEvent = await this.eventStore.save(event);
+    const normalizedGuard = createGuardContext(event.guardContext, { mode: 'event' });
+    const eventNodeSignature = `event:${event.type}`;
+    const routeDecision = evaluateGuard(normalizedGuard, eventNodeSignature, { mode: 'event' });
+
+    if (!routeDecision.allowed) {
+      if (routeDecision.auditEvent) {
+        logGuardAudit(routeDecision.auditEvent);
+      }
+      const failedEvent: BaseEvent = {
+        ...event,
+        guardContext: routeDecision.context,
+        status: EventStatus.FAILED,
+        metadata: {
+          ...(event.metadata || {}),
+          guardBlocked: true,
+          guardReason: routeDecision.reason,
+          guardAudit: routeDecision.auditEvent,
+        },
+      };
+      if (event.id) {
+        await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
+      } else {
+        await this.eventStore.save(failedEvent);
+      }
+      return;
+    }
+
+    const eventWithGuard: BaseEvent = {
+      ...event,
+      guardContext: routeDecision.context,
+    };
+
+    const savedEvent = await this.eventStore.save(eventWithGuard);
+    savedEvent.guardContext = routeDecision.context;
 
     switch (event.type) {
       case EventType.WHATSAPP_MESSAGE_RECEIVED:
@@ -170,7 +210,36 @@ export class EventRouter {
       throw new Error(`Queue ${queueName} not found`);
     }
 
-    await queue.add(event, {
+    const baseGuard = createGuardContext(event.guardContext, { mode: 'event' });
+    const queueNodeSignature = `queue:${queueName}`;
+    const enqueueDecision = evaluateGuard(baseGuard, queueNodeSignature, { mode: 'event' });
+
+    if (!enqueueDecision.allowed) {
+      if (enqueueDecision.auditEvent) {
+        logGuardAudit(enqueueDecision.auditEvent);
+      }
+      if (event.id) {
+        await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
+      }
+      return;
+    }
+
+    const nextGuard: ExecutionGuardContext = advanceGuardContext(
+      enqueueDecision.context,
+      `event:${event.type}`,
+      {
+        causationId: event.id ?? enqueueDecision.context.causationId,
+        mode: 'event',
+        additionalNodes: [queueNodeSignature],
+      },
+    );
+
+    const queuedEvent: BaseEvent = {
+      ...event,
+      guardContext: nextGuard,
+    };
+
+    await queue.add(queuedEvent, {
       jobId: event.id,
     });
 

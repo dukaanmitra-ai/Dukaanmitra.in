@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@dukaanmitra/workflow-guard": "file:../../packages/workflow-guard",
     "@genkit-ai/google-genai": "^1.33.0",
     "@google-cloud/pubsub": "^4.4.0",
     "@hookform/resolvers": "^5.2.2",

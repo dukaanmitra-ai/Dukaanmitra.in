@@ -28,6 +28,7 @@ export class EventStore {
           source: saved.source as any,
           payload: saved.payload as any,
           metadata: saved.metadata as any,
+          guardContext: event.guardContext,
           status: saved.status as any,
           createdAt: saved.createdAt,
         };

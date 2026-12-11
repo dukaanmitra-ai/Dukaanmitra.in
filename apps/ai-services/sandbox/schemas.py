@@ -4,15 +4,28 @@ Enforces strict typing, schema validation, and audit readiness for all agent int
 """
 
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime, timezone
 
+class ExecutionGuardContextModel(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    correlation_id: Optional[str] = Field(default=None, alias="correlationId")
+    causation_id: Optional[str] = Field(default=None, alias="causationId")
+    depth: int = Field(default=0, ge=0)
+    max_depth: int = Field(default=3, alias="maxDepth", ge=1, le=10)
+    visited_nodes: List[str] = Field(default_factory=list, alias="visitedNodes")
+    remaining_budget_usd: Optional[float] = Field(default=None, alias="remainingBudgetUsd", ge=0.0)
+
 class AgentRunRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     agent: str = Field(..., description="Target agent identifier: inventory, procurement, pricing, marketing, shopping, credit_recovery")
     question: str = Field(..., description="User query or business problem to solve")
     tenant_id: Optional[str] = Field("tenant_sandbox_default", description="Multi-tenant shop identifier")
     user_id: Optional[str] = Field("user_sandbox_operator", description="Authenticated user initiating request")
     context: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Optional tenant or runtime context")
+    guard_context: Optional[ExecutionGuardContextModel] = Field(default=None, alias="guardContext", description="Optional recursion guard lineage context")
 
 class PolicyEvaluationResult(BaseModel):
     allowed: bool
@@ -46,6 +59,7 @@ class AgentRunResponse(BaseModel):
     approval_ticket_id: Optional[str] = None
     simulated_action_taken: bool = False
     audit_logged: bool = True
+    guard_context: Optional[Dict[str, Any]] = None
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class HealthStatus(BaseModel):

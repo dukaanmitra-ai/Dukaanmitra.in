@@ -6,6 +6,16 @@ import { MemoryManager } from "./memoryManager";
 import { ai } from "./genkit";
 import { gemini15Flash } from "@genkit-ai/google-genai";
 import { z } from "zod";
+import {
+  DEFAULT_TOOL_LOOP_THRESHOLD,
+  ToolLoopCircuitBreaker,
+  advanceGuardContext,
+  createGuardContext,
+  deductBudget,
+  evaluateGuard,
+  logGuardAudit,
+  type ExecutionGuardContext,
+} from "@dukaanmitra/workflow-guard";
 
 const ThoughtSchema = z.object({
   reasoning: z.string(),
@@ -30,20 +40,82 @@ function logEvent(event: Record<string, any>) {
  * It stops when the LLM returns a final answer (no action) or when limits are hit.
  */
 export class AgentWorker {
-  private config: Required<AgentConfig>;
+  private config: {
+    maxIterations: number;
+    costCapUsd: number;
+    agentId: string;
+    toolLoopThreshold: number;
+    guardContext?: Partial<ExecutionGuardContext>;
+  };
   private memory: MemoryManager;
+  private activeGuardContext: ExecutionGuardContext;
 
   constructor(config?: AgentConfig) {
     this.config = {
       maxIterations: config?.maxIterations ?? 12,
       costCapUsd: config?.costCapUsd ?? 0.01,
       agentId: config?.agentId ?? `agent-${Date.now()}`,
+      toolLoopThreshold: config?.toolLoopThreshold ?? DEFAULT_TOOL_LOOP_THRESHOLD,
+      guardContext: config?.guardContext,
     };
     this.memory = new MemoryManager();
+    this.activeGuardContext = createGuardContext(
+      {
+        ...config?.guardContext,
+        remainingBudgetUsd:
+          config?.guardContext?.remainingBudgetUsd !== undefined
+            ? Math.min(this.config.costCapUsd, config.guardContext.remainingBudgetUsd)
+            : this.config.costCapUsd,
+      },
+      { mode: "agent" },
+    );
+  }
+
+  /** Returns the current execution guard context (e.g. for spawning child workers). */
+  getGuardContext(): ExecutionGuardContext {
+    return {
+      ...this.activeGuardContext,
+      visitedNodes: [...this.activeGuardContext.visitedNodes],
+    };
   }
 
   /** Core entry point */
-  async run(userPrompt: string): Promise<string> {
+  async run(
+    userPrompt: string,
+    parentGuardContext?: Partial<ExecutionGuardContext>,
+  ): Promise<string> {
+    const mergedParent = parentGuardContext ?? this.config.guardContext;
+    const inheritedBudget =
+      mergedParent?.remainingBudgetUsd !== undefined
+        ? Math.min(this.config.costCapUsd, mergedParent.remainingBudgetUsd)
+        : this.config.costCapUsd;
+
+    const initialGuard = createGuardContext(
+      {
+        ...mergedParent,
+        remainingBudgetUsd: inheritedBudget,
+      },
+      { mode: "agent" },
+    );
+
+    const nodeSignature = `agent:${this.config.agentId}`;
+    const decision = evaluateGuard(initialGuard, nodeSignature, { mode: "agent" });
+    if (!decision.allowed) {
+      if (decision.auditEvent) {
+        logGuardAudit(decision.auditEvent);
+      }
+      this.activeGuardContext = decision.context;
+      return `Escalation [${decision.reason}]: ${decision.message ?? "Execution blocked by recursion guard."}`;
+    }
+
+    this.activeGuardContext = advanceGuardContext(decision.context, nodeSignature, {
+      causationId: this.config.agentId,
+      mode: "agent",
+    });
+
+    const effectiveCostCap = this.activeGuardContext.remainingBudgetUsd ?? this.config.costCapUsd;
+    const circuitBreaker = new ToolLoopCircuitBreaker(this.config.toolLoopThreshold);
+
     let iteration = 0;
     let totalCost = 0;
     const context: string[] = [];
@@ -60,9 +132,31 @@ export class AgentWorker {
         const result = await this.invokeLLMWithRetry(context, "thought");
         thought = result.data as Thought;
         totalCost += result.cost;
+        this.activeGuardContext = deductBudget(this.activeGuardContext, result.cost);
       } catch (error: any) {
         logEvent({ type: "error", agentId: this.config.agentId, iteration, message: "Thought generation failed", error: error.message });
         return "Sorry, I encountered an internal error reasoning about your request.";
+      }
+
+      if (
+        totalCost > effectiveCostCap ||
+        (this.activeGuardContext.remainingBudgetUsd !== undefined &&
+          this.activeGuardContext.remainingBudgetUsd <= 0)
+      ) {
+        const limitMsg = `Cost limit reached (${totalCost.toFixed(4)} USD, BUDGET_EXHAUSTED). Stopping execution.`;
+        logGuardAudit({
+          eventType: "CIRCUIT_OPEN",
+          reason: "BUDGET_EXHAUSTED",
+          correlationId: this.activeGuardContext.correlationId,
+          causationId: this.activeGuardContext.causationId,
+          depth: this.activeGuardContext.depth,
+          maxDepth: this.activeGuardContext.maxDepth,
+          nodeSignature,
+          remainingBudgetUsd: this.activeGuardContext.remainingBudgetUsd,
+          timestamp: new Date().toISOString(),
+        });
+        logEvent({ type: "cost_limit", agentId: this.config.agentId, message: limitMsg });
+        return limitMsg;
       }
 
       logEvent({
@@ -88,12 +182,35 @@ export class AgentWorker {
         const result = await this.invokeLLMWithRetry(context, "action");
         action = result.data as Action;
         totalCost += result.cost;
+        this.activeGuardContext = deductBudget(this.activeGuardContext, result.cost);
       } catch (error: any) {
         logEvent({ type: "error", agentId: this.config.agentId, iteration, message: "Action generation failed", error: error.message });
         return "Sorry, I encountered an internal error trying to determine the next action.";
       }
 
       logEvent({ type: "action", agentId: this.config.agentId, iteration, action });
+
+      // Tool-loop circuit breaker check before executing tool
+      const loopCheck = circuitBreaker.recordAndCheck(
+        action.toolName,
+        action.parameters,
+        this.activeGuardContext,
+      );
+      if (loopCheck.tripped) {
+        if (loopCheck.auditEvent) {
+          logGuardAudit(loopCheck.auditEvent);
+        }
+        const escalationMsg = `Escalation [CIRCUIT_OPEN]: Tool "${action.toolName}" repeated with identical parameters ${loopCheck.count} times. Execution halted for human review.`;
+        logEvent({
+          type: "circuit_open",
+          agentId: this.config.agentId,
+          correlationId: this.activeGuardContext.correlationId,
+          iteration,
+          tool: action.toolName,
+          signature: loopCheck.signature,
+        });
+        return escalationMsg;
+      }
 
       const tool = toolRegistry.get(action.toolName);
       if (!tool) {
@@ -117,8 +234,23 @@ export class AgentWorker {
 
       context.push(`Tool ${tool.name} output: ${JSON.stringify(observation)}`);
 
-      if (totalCost > this.config.costCapUsd) {
-        const limitMsg = `Cost limit reached (${totalCost.toFixed(4)} USD). Stopping execution.`;
+      if (
+        totalCost > effectiveCostCap ||
+        (this.activeGuardContext.remainingBudgetUsd !== undefined &&
+          this.activeGuardContext.remainingBudgetUsd <= 0)
+      ) {
+        const limitMsg = `Cost limit reached (${totalCost.toFixed(4)} USD, BUDGET_EXHAUSTED). Stopping execution.`;
+        logGuardAudit({
+          eventType: "CIRCUIT_OPEN",
+          reason: "BUDGET_EXHAUSTED",
+          correlationId: this.activeGuardContext.correlationId,
+          causationId: this.activeGuardContext.causationId,
+          depth: this.activeGuardContext.depth,
+          maxDepth: this.activeGuardContext.maxDepth,
+          nodeSignature,
+          remainingBudgetUsd: this.activeGuardContext.remainingBudgetUsd,
+          timestamp: new Date().toISOString(),
+        });
         logEvent({ type: "cost_limit", agentId: this.config.agentId, message: limitMsg });
         return limitMsg;
       }

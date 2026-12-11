@@ -66,9 +66,19 @@ export const MarketTrendOutputSchema = z.object({
 // ==================================================
 // Agent Orchestration
 // ==================================================
+export const ExecutionGuardContextSchema = z.object({
+  correlationId: z.string(),
+  causationId: z.string().optional(),
+  depth: z.number().int().min(0).default(0),
+  maxDepth: z.number().int().min(1).max(10).default(3),
+  visitedNodes: z.array(z.string()).default([]),
+  remainingBudgetUsd: z.number().min(0).optional(),
+});
+
 export const AgentInputSchema = z.object({
   query: z.string(),
   shopContext: ShopContextSchema,
+  guardContext: ExecutionGuardContextSchema.optional(),
 });
 
 export const AgentOutputSchema = z.object({

@@ -2,6 +2,13 @@
 
 import { AgentWorker } from "./agentWorker";
 import { MemoryManager } from "./memoryManager";
+import {
+  advanceGuardContext,
+  createGuardContext,
+  evaluateGuard,
+  logGuardAudit,
+  type ExecutionGuardContext,
+} from "@dukaanmitra/workflow-guard";
 
 /**
  * AgentSupervisor decides whether a single AgentWorker can solve a request or
@@ -18,13 +25,34 @@ export class AgentSupervisor {
 
   /**
    * Handle a user prompt and return the final answer.
-   * In a full implementation this would first attempt to plan, then possibly
-   * create child agents. Here we just run one AgentWorker.
+   * Propagates inherited guardContext (depth, visitedNodes, remainingBudgetUsd)
+   * into every spawned child AgentWorker.
    */
-  async handle(prompt: string): Promise<string> {
-    const worker = new AgentWorker({ agentId: `supervisor-${Date.now()}` });
+  async handle(
+    prompt: string,
+    parentGuardContext?: Partial<ExecutionGuardContext>,
+  ): Promise<string> {
+    const guardCtx = createGuardContext(parentGuardContext, { mode: "agent" });
+    const decision = evaluateGuard(guardCtx, "supervisor:handle", { mode: "agent" });
+    if (!decision.allowed) {
+      if (decision.auditEvent) {
+        logGuardAudit(decision.auditEvent);
+      }
+      return `Escalation [${decision.reason}]: ${decision.message ?? "Blocked by recursion guard."}`;
+    }
+
+    const childGuard = advanceGuardContext(decision.context, "supervisor:handle", {
+      causationId: `supervisor-${Date.now()}`,
+      mode: "agent",
+    });
+
+    const worker = new AgentWorker({
+      agentId: `supervisor-${Date.now()}`,
+      guardContext: childGuard,
+      costCapUsd: childGuard.remainingBudgetUsd,
+    });
     // Optionally seed the worker with shared memory – omitted for brevity.
-    const answer = await worker.run(prompt);
+    const answer = await worker.run(prompt, childGuard);
     return answer;
   }
 }

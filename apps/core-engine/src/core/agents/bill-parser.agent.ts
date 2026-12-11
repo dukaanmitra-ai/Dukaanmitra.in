@@ -27,6 +27,10 @@ export class BillParserAgent {
     const parsedBill = this.parseBillFromText(message);
 
     if (parsedBill) {
+      const parentGuard = event.guardContext
+        ? { ...event.guardContext, causationId: event.id ?? event.guardContext.causationId }
+        : undefined;
+
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
         source: EventSource.WHATSAPP,
@@ -41,6 +45,7 @@ export class BillParserAgent {
         metadata: {
           parentEventId: event.id,
         },
+        guardContext: parentGuard,
       });
     } else {
       console.log(`Could not parse bill from message: ${message}`);

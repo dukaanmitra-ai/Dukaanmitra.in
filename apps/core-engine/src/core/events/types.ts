@@ -39,12 +39,24 @@ export enum EventStatus {
   FAILED = 'FAILED',
 }
 
+export const ExecutionGuardContextSchema = z.object({
+  correlationId: z.string(),
+  causationId: z.string().optional(),
+  depth: z.number().int().min(0).default(0),
+  maxDepth: z.number().int().min(1).max(10).default(5),
+  visitedNodes: z.array(z.string()).default([]),
+  remainingBudgetUsd: z.number().min(0).optional(),
+});
+
+export type EventGuardContext = z.input<typeof ExecutionGuardContextSchema>;
+
 export const BaseEventSchema = z.object({
   id: z.string().optional(),
   type: z.nativeEnum(EventType),
   source: z.nativeEnum(EventSource),
   payload: z.record(z.any()),
   metadata: z.record(z.any()).optional(),
+  guardContext: ExecutionGuardContextSchema.optional(),
   status: z.nativeEnum(EventStatus).default(EventStatus.PENDING),
   createdAt: z.date().optional(),
 });

@@ -40,6 +40,8 @@ export interface Observation {
   error?: string;
 }
 
+import type { ExecutionGuardContext } from "@dukaanmitra/workflow-guard";
+
 /** Configuration for a worker instance */
 export interface AgentConfig {
   /** Maximum REACT iterations before aborting */
@@ -48,4 +50,8 @@ export interface AgentConfig {
   costCapUsd?: number;
   /** Optional identifier for logging */
   agentId?: string;
+  /** Optional inherited execution guard context */
+  guardContext?: Partial<ExecutionGuardContext>;
+  /** Number of identical (toolName, parametersHash) calls before tripping circuit breaker (default: 3) */
+  toolLoopThreshold?: number;
 }
