@@ -18,6 +18,13 @@ from .config import config
 from .agents.registry import AGENTS, list_registered_agents, get_agent_info
 from .security.policy import evaluate_request
 from .providers.factory import get_model
+from auth_dependencies import (
+    AuthContext,
+    SecurityPolicyException,
+    get_auth_db,
+    get_current_auth,
+    verify_shop_membership,
+)
 
 router = APIRouter()
 
@@ -41,7 +48,7 @@ def list_agents():
     }
 
 @router.post("/v1/agents/run", response_model=AgentRunResponse)
-def run_agent(req: AgentRunRequest):
+def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_current_auth)):
     """
     Executes the controlled 7-step Agent Execution Lifecycle:
     1. Authenticate & validate tenant context
@@ -52,6 +59,12 @@ def run_agent(req: AgentRunRequest):
     6. Simulate sandbox action
     7. Generate immutable audit record
     """
+    with get_auth_db() as conn:
+        try:
+            verified_tenant_id = verify_shop_membership(conn, auth_ctx, req.tenant_id)
+        except SecurityPolicyException as spe:
+            raise HTTPException(status_code=spe.code, detail=spe.message)
+
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     agent_id = req.agent.lower()
 
@@ -64,7 +77,7 @@ def run_agent(req: AgentRunRequest):
     # 1 & 2. Retrieve Evidence & Context
     evidence = [
         {"source": "local_pos_snapshot", "key": "query", "value": req.question, "confidence": 1.0},
-        {"source": "tenant_context", "key": "tenant_id", "value": req.tenant_id, "confidence": 1.0}
+        {"source": "tenant_context", "key": "tenant_id", "value": verified_tenant_id, "confidence": 1.0}
     ]
 
     # 3. Security Policy Evaluation
@@ -76,7 +89,7 @@ def run_agent(req: AgentRunRequest):
         return AgentRunResponse(
             run_id=run_id,
             agent=agent_id,
-            tenant_id=req.tenant_id or "tenant_sandbox_default",
+            tenant_id=verified_tenant_id,
             status="APPROVAL_REQUIRED" if policy_result.approval_required else "REJECTED",
             policy=policy_result,
             approval_ticket_id=approval_ticket,
@@ -106,7 +119,7 @@ def run_agent(req: AgentRunRequest):
     return AgentRunResponse(
         run_id=run_id,
         agent=agent_id,
-        tenant_id=req.tenant_id or "tenant_sandbox_default",
+        tenant_id=verified_tenant_id,
         status=status_str,
         policy=policy_result,
         recommendation=recommendation,

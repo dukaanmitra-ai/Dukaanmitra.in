@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Phase 1 Vertical Slice Extensions:
 - Atomic Sales & Inventory Ledger Transactions
 - Transactional Outbox for Reliable Events
@@ -12,6 +12,8 @@ from fastapi import FastAPI, Request, HTTPException, Header
 from pydantic import BaseModel, Field
 
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+from fastapi import Depends
+from auth_dependencies import AuthContext, get_current_auth
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
 
 def now():
@@ -214,22 +216,28 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
         return {"tools": MCP_TOOL_DEFINITIONS}
 
     @app.post("/api/mcp/call")
-    def mcp_call(body: McpCallIn):
+    def mcp_call(body: McpCallIn, auth_ctx: AuthContext = Depends(get_current_auth)):
         try:
-            result = execute_mcp_tool(body.tool, body.arguments)
+            result = execute_mcp_tool(body.tool, body.arguments, auth_ctx=auth_ctx)
             return {"success": True, "result": result}
         except SecurityPolicyException as spe:
-            raise HTTPException(403, str(spe))
+            raise HTTPException(spe.code, spe.message)
         except Exception as e:
             raise HTTPException(400, f"MCP execution error: {str(e)}")
 
     @app.post("/api/compliance/validate-invoice")
-    def compliance_validate_invoice(body: dict):
-        return execute_mcp_tool("validate_gst_invoice", body)
+    def compliance_validate_invoice(body: dict, auth_ctx: AuthContext = Depends(get_current_auth)):
+        try:
+            return execute_mcp_tool("validate_gst_invoice", body, auth_ctx=auth_ctx)
+        except SecurityPolicyException as spe:
+            raise HTTPException(spe.code, spe.message)
 
     @app.post("/api/compliance/reconcile-gstr2b")
-    def compliance_reconcile_2b(body: dict):
-        return execute_mcp_tool("reconcile_gstr2b", body)
+    def compliance_reconcile_2b(body: dict, auth_ctx: AuthContext = Depends(get_current_auth)):
+        try:
+            return execute_mcp_tool("reconcile_gstr2b", body, auth_ctx=auth_ctx)
+        except SecurityPolicyException as spe:
+            raise HTTPException(spe.code, spe.message)
 
     @app.get("/api/compliance/calendar")
     def compliance_calendar(financial_year: str = "2026-27"):

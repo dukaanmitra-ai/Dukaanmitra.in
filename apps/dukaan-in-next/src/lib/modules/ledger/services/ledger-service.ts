@@ -1,9 +1,10 @@
 
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
-import { LedgerEntry } from '@/docs/backend-types';
+import type { LedgerEntry } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
 import { eventBus } from '@/lib/services/domain-event-bus';
+import { APPROVER_ROLES, type VerifiedActor } from '@/lib/server-auth';
 import crypto from 'crypto';
 
 /**
@@ -14,7 +15,7 @@ import crypto from 'crypto';
  */
 export class LedgerService {
   static async addEntry(
-    actor: { id: string; role: string; shopId?: string },
+    actor: Partial<VerifiedActor> & { id: string; role: string; shopId?: string },
     shopId: string,
     payload: {
       customerPhone: string;
@@ -24,11 +25,22 @@ export class LedgerService {
       type: 'credit' | 'payment';
       source: LedgerEntry['source'];
     },
-    correlationId: string = crypto.randomUUID()
+    correlationId: string = crypto.randomUUID(),
+    options?: { approvedProposalId?: string }
   ) {
-    // Permission check
-    if (actor.role !== 'super_admin' && actor.shopId !== shopId && actor.role !== 'system') {
+    // Reject unverified actors and direct system writes for approval-gated financial mutations
+    if (!actor?.verified) {
+      throw new Error('[LedgerService] Unverified actor rejected.');
+    }
+    if (actor.role === 'system' || !APPROVER_ROLES.includes(actor.role)) {
+      throw new Error('[LedgerService] Direct system or unauthorized role writes are not permitted.');
+    }
+    // Strict tenant isolation against server-verified actor claims
+    if (!actor.shopId || actor.shopId !== shopId) {
       throw new Error('[LedgerService] Tenant isolation violation.');
+    }
+    if (!options?.approvedProposalId || !options.approvedProposalId.trim()) {
+      throw new Error('[LedgerService] Approved proposal ID is required for ledger writes.');
     }
 
     const shopRef = adminDb.collection('shops').doc(shopId);
@@ -54,6 +66,7 @@ export class LedgerService {
         id: entryId,
         shop_id: shopId,
         actorId: actor.id,
+        proposalId: options.approvedProposalId,
         customerPhone: payload.customerPhone,
         customerName: payload.customerName || 'Grahak',
         amount: payload.amount,

@@ -10,8 +10,8 @@ from datetime import datetime, timezone
 class AgentRunRequest(BaseModel):
     agent: str = Field(..., description="Target agent identifier: inventory, procurement, pricing, marketing, shopping, credit_recovery")
     question: str = Field(..., description="User query or business problem to solve")
-    tenant_id: Optional[str] = Field("tenant_sandbox_default", description="Multi-tenant shop identifier")
-    user_id: Optional[str] = Field("user_sandbox_operator", description="Authenticated user initiating request")
+    tenant_id: Optional[str] = Field(None, description="Multi-tenant shop identifier (must match authenticated tenant if provided)")
+    user_id: Optional[str] = Field(None, description="Deprecated: ignored in favor of server-verified token user")
     context: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Optional tenant or runtime context")
 
 class PolicyEvaluationResult(BaseModel):

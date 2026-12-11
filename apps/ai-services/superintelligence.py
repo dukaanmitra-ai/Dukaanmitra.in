@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -68,6 +68,14 @@ def init_superintelligence_db(db_path: str):
 # ==============================================================================
 
 
+from auth_dependencies import (
+    AuthContext,
+    SecurityPolicyException,
+    verify_token,
+    verify_shop_membership,
+    require_role,
+)
+
 def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API)."""
     if not signature_header or not signature_header.startswith("sha256="):
@@ -75,52 +83,6 @@ def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], a
     expected_sig = signature_header.split("sha256=", 1)[1].strip()
     computed = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected_sig, computed)
-
-class AuthContext:
-    def __init__(self, user_id: str, business_id: str, role: str):
-        self.user_id = user_id
-        self.business_id = business_id
-        self.role = role
-
-class SecurityPolicyException(Exception):
-    def __init__(self, code: int, message: str):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-
-def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
-    """Verifies Bearer token, checks expiration and returns authenticated user context."""
-    if not auth_header or not auth_header.startswith("Bearer "):
-        raise SecurityPolicyException(401, "Invalid or missing Bearer token")
-    token = auth_header.split(" ", 1)[1].strip()
-
-    row = conn.execute("SELECT * FROM auth_tokens WHERE token=?", (token,)).fetchone()
-    if not row:
-        raise SecurityPolicyException(401, "Invalid or expired token")
-
-    exp = parse_iso(row["expires_at"])
-    if datetime.now(timezone.utc) > exp:
-        raise SecurityPolicyException(401, "Token has expired")
-
-    return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=row["role"])
-
-def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
-    """
-    P1 Hardening: Client cannot bypass authorization by just passing an arbitrary shopId.
-    Verifies that the authenticated user is an active member of the requested shop.
-    """
-    target_shop = requested_shop_id or auth_ctx.business_id
-
-    # Check database membership
-    row = conn.execute("SELECT role FROM users WHERE business_id=? AND id=?", (target_shop, auth_ctx.user_id)).fetchone()
-    if not row or target_shop != auth_ctx.business_id:
-        raise SecurityPolicyException(403, f"Access denied: User is not authorized for shop '{target_shop}'")
-
-    return target_shop
-
-def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    if auth_ctx.role not in allowed_roles:
-        raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
@@ -362,8 +324,132 @@ class SharedAIBrain:
 
 class ProposalEngine:
     @staticmethod
+    def create_voice_proposal(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        voice_text: str,
+    ) -> Dict[str, Any]:
+        """
+        Parses natural Hindi/Hinglish voice bookkeeping commands read-only and creates a
+        pending_approval proposal in `proposals`. Never mutates `ledger_entries` or `customers`
+        until an authorized owner/manager approves via ProposalEngine.approve.
+        """
+        Guardrails.check_prompt_injection(voice_text)
+        text = voice_text.strip()
+        low = text.lower()
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+
+        entry_type: Optional[str] = None
+        raw_name: Optional[str] = None
+        amount: Optional[float] = None
+        item_desc: Optional[str] = None
+
+        # 1. Jama / Payment received (credit reduces udhaar)
+        m_jama = re.search(
+            r"([a-zA-Z\u0900-\u097F\s]+?)\s+(?:ne|ji\s+ne)\s+(\d+(?:\.\d+)?)\s*(?:rupaye|rs|inr)?\s*(?:jama|diye|paid|chukaaye)",
+            low,
+        )
+        if m_jama:
+            entry_type = "credit"
+            raw_name = m_jama.group(1).replace("ji", "").strip().title()
+            amount = float(m_jama.group(2))
+            item_desc = "Payment Received"
+        else:
+            # 2. Udhaar / Credit taken (debit increases udhaar)
+            m_udhaar = re.search(
+                r"([a-zA-Z\u0900-\u097F\s]+?)\s+(?:ne|ji\s+ne)?\s*(\d+(?:\.\d+)?)\s*(kg|kilo|gram|liter|l|packet|pkt|unit|pcs|rupaye|rs)?\s*([a-zA-Z\u0900-\u097F\s]*?)\s*(?:udhaar|udhari|khata)\s*(?:li|liya|di|diya|le gaye)?",
+                low,
+            )
+            if m_udhaar or "udhaar" in low or "udhari" in low:
+                entry_type = "debit"
+                raw_name = (
+                    (m_udhaar.group(1) if m_udhaar else low.split("udhaar")[0])
+                    .replace("ji", "")
+                    .replace("ne", "")
+                    .strip()
+                    .title()
+                )
+                num_val = float(m_udhaar.group(2)) if (m_udhaar and m_udhaar.group(2)) else 100.0
+                unit_or_rs = (m_udhaar.group(3) or "").strip() if m_udhaar else ""
+                item_cand = (m_udhaar.group(4) or "").strip() if m_udhaar else "Kirana Samaagri"
+                if unit_or_rs in ("rupaye", "rs", "inr") or not unit_or_rs:
+                    amount = num_val
+                    item_desc = item_cand or "Kirana Item"
+                else:
+                    item_desc = f"{num_val:g} {unit_or_rs} {item_cand}".strip()
+                    prod = conn.execute(
+                        "SELECT selling_price FROM products WHERE business_id=? AND name LIKE ?",
+                        (business_id, f"%{item_cand}%"),
+                    ).fetchone()
+                    unit_price = prod["selling_price"] if prod and prod["selling_price"] else 50.0
+                    amount = round(num_val * unit_price, 2)
+
+        if not entry_type or not raw_name or not amount or amount <= 0:
+            return {
+                "type": "clarification_needed",
+                "requires_approval": False,
+                "action": "general_voice_noted",
+                "reply": f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 5kg daal udhaar li' ya 'Sharma ji ne 500 jama kiye' bolein.",
+            }
+
+        # Read-only lookup for existing customer in this business
+        cust = conn.execute(
+            "SELECT * FROM customers WHERE business_id=? AND name LIKE ?",
+            (business_id, f"%{raw_name}%"),
+        ).fetchone()
+        customer_id = cust["id"] if cust else None
+        customer_name = cust["name"] if cust else f"{raw_name} ji"
+        current_balance = cust["current_balance"] if cust else 0.0
+        balance_delta = amount if entry_type == "debit" else -amount
+        projected_balance = round(current_balance + balance_delta, 2)
+
+        proposal_id = "prop_" + str(uuid.uuid4())
+        action_type = f"ledger.{entry_type}"
+        payload = {
+            "action": "record_ledger_entry",
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "entry_type": entry_type,
+            "amount": amount,
+            "item": item_desc,
+            "notes": f"Voice Bookkeeping: {text}",
+        }
+
+        conn.execute(
+            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                proposal_id,
+                business_id,
+                actor_id,
+                action_type,
+                json.dumps(payload, ensure_ascii=False),
+                "pending_approval",
+                expires_at,
+                ts,
+                None,
+                None,
+            ),
+        )
+
+        verb = "jama" if entry_type == "credit" else "udhaar"
+        return {
+            "type": "proposal_created",
+            "proposal_id": proposal_id,
+            "status": "pending_approval",
+            "requires_approval": True,
+            "customer_name": customer_name,
+            "entry_type": entry_type,
+            "amount": amount,
+            "projected_balance": projected_balance,
+            "expires_at": expires_at,
+            "reply": f"Prastav tayyar hai (approval pending): {customer_name} ka ₹{amount:g} {verb} darj karne ke liye owner/manager approval chahiye.",
+        }
+
+    @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
+        require_role(approver_ctx, {"owner", "manager"}, conn=conn)
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
             raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
@@ -395,10 +481,25 @@ class ProposalEngine:
         # Execute write through DatabaseWriteGateway
         payload = json.loads(p["payload_json"])
         if payload.get("action") == "record_ledger_entry":
+            customer_id = payload.get("customer_id")
+            if not customer_id and payload.get("customer_name"):
+                ts = utc_now()
+                existing_cust = conn.execute(
+                    "SELECT id FROM customers WHERE business_id=? AND name=?",
+                    (p["business_id"], payload["customer_name"]),
+                ).fetchone()
+                if existing_cust:
+                    customer_id = existing_cust["id"]
+                else:
+                    customer_id = "cst_" + str(uuid.uuid4())
+                    conn.execute(
+                        "INSERT INTO customers (id, business_id, name, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?)",
+                        (customer_id, p["business_id"], payload["customer_name"], 0.0, ts, ts),
+                    )
             result = DatabaseWriteGateway.record_ledger_entry(
                 conn=conn,
                 business_id=p["business_id"],
-                customer_id=payload["customer_id"],
+                customer_id=customer_id,
                 entry_type=payload["entry_type"],
                 amount=payload["amount"],
                 notes=payload.get("notes", "Approved via proposal"),

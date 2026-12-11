@@ -1,5 +1,5 @@
 
-import { AgentInput, AgentOutput, ParseTransactionOutput } from '../schemas';
+import type { AgentInput, AgentOutput, ParseTransactionOutput } from '../schemas';
 
 /**
  * DeterministicAgent: A model-free agent that uses heuristics and patterns

@@ -1,11 +1,9 @@
 
-import { AgentInput, anigravityAgent } from '@/ai/flows/whatsapp-agent-flow';
+import { type AgentInput, anigravityAgent } from '@/ai/flows/whatsapp-agent-flow';
 import { loadShopAndContextByShopCode } from './context-loader';
 import { sendWhatsAppMessage } from './whatsapp';
 import { executeAction } from './action-engine';
 import { adminDb } from '@/lib/firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
-import { LedgerService } from '@/lib/modules/ledger/services/ledger-service';
 import { DeterministicAgent } from '@/ai/free/deterministic-agent';
 
 interface NormalizedMessage {
@@ -85,23 +83,30 @@ export async function processMessage(message: NormalizedMessage) {
         if (deterministicResult) {
             console.log(`[Processor] Using deterministic path for ${message.messageId}`);
             
+            let proposalMessage: string | undefined;
             if (deterministicResult.action && deterministicResult.action.type === 'ADD_LEDGER_ENTRY') {
                 const tx = deterministicResult.action.payload.transaction;
-                await LedgerService.addEntry({ 
-                    id: 'system', 
-                    role: 'system', 
-                    shopId: shopCode 
-                }, shopCode, {
-                    customerPhone: message.from,
-                    customerName: tx.customer_name || `Customer ${message.from.slice(-4)}`,
-                    amount: tx.amount,
-                    item: tx.items,
-                    type: tx.type,
-                    source: 'whatsapp'
-                }, correlationId);
+                const actionResult = await executeAction(
+                    {
+                        type: 'ADD_LEDGER_ENTRY',
+                        payload: {
+                            shopId: shopCode,
+                            customerPhone: message.from,
+                            transaction: {
+                                customer_name: tx.customer_name || `Customer ${message.from.slice(-4)}`,
+                                amount: tx.amount,
+                                items: tx.items,
+                                type: tx.type,
+                            },
+                        },
+                    },
+                    { id: 'system', role: 'system', shopId: shopCode },
+                    correlationId
+                );
+                proposalMessage = actionResult.message;
             }
 
-            const reply = deterministicResult.response || "Ji Namaste 🙏 Kaam ho gaya hai. ✅";
+            const reply = proposalMessage || deterministicResult.response || "Ji Namaste 🙏 Kaam ho gaya hai. ✅";
             await sendWhatsAppMessage(message.from, reply);
             
             await interactionRef.update({ 
@@ -118,7 +123,15 @@ export async function processMessage(message: NormalizedMessage) {
             const agentOutput = await anigravityAgent(agentInput);
 
             if (agentOutput.action) {
-                await executeAction(agentOutput.action, { id: 'system', role: 'system', shopId: shopCode }, correlationId);
+                const normalizedAction = {
+                    ...agentOutput.action,
+                    payload: {
+                        ...agentOutput.action.payload,
+                        shopId: shopCode,
+                        customerPhone: agentOutput.action.payload?.customerPhone || message.from,
+                    },
+                };
+                await executeAction(normalizedAction, { id: 'system', role: 'system', shopId: shopCode }, correlationId);
             }
 
             const finalReply = agentOutput.response || "Bhaiya, yeh entry samajh nahi aayi. ❌ Kripya dobara likhein.";

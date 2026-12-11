@@ -1,8 +1,8 @@
 
 "use client";
 
-import { collection, query, orderBy, limit, doc, deleteDoc } from "firebase/firestore";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
+import { collection, query, orderBy, limit } from "firebase/firestore";
+import { useCollection, useFirebase, useFirestore, useMemoFirebase } from "@/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, TrendingDown, TrendingUp, AlertCircle, CheckCircle2, Lightbulb, Zap, Check, Shield, Users, Cpu } from "lucide-react";
@@ -18,6 +18,7 @@ interface InsightsTabProps {
 type InsightItem = {
   id: string;
   type?: string;
+  status?: string;
   title?: string;
   message?: string;
   createdAt?: { toDate?: () => Date };
@@ -50,6 +51,7 @@ const renderIcon = (type: string) => {
 
 export default function InsightsTab({ shopId }: InsightsTabProps) {
   const firestore = useFirestore();
+  const { auth } = useFirebase();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [clientError, setClientError] = useState<string | null>(null);
@@ -64,34 +66,44 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
   }, [firestore, shopId]);
 
   const { data: insights, isLoading } = useCollection(insightsQuery);
+  const visibleInsights = (insights as InsightItem[] | null | undefined)?.filter(
+    (insight) => insight.status !== "approved" && insight.status !== "rejected"
+  );
 
   const handleAction = (insight: InsightItem) => {
       startTransition(async () => {
           try {
               setClientError(null);
-              if (!firestore || !shopId || !insight?.id || !insight?.action_type || !insight?.action_payload) {
+              if (!firestore || !shopId || !insight?.id || !insight?.action_type) {
                 const errorMessage = "Action details are incomplete. Please refresh and try again.";
                 console.error('[CLIENT_ERROR] Invalid insight action payload', { insightId: insight?.id });
                 toast({ title: "Failed", description: errorMessage, variant: "destructive" });
                 return;
               }
 
+              const idToken = await auth?.currentUser?.getIdToken();
+              if (!idToken) {
+                const errorMessage = "Authentication required. Please sign in again.";
+                setClientError(errorMessage);
+                toast({ title: "Authentication Required", description: errorMessage, variant: "destructive" });
+                return;
+              }
+
               const response = await fetch('/api/execute-action', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${idToken}`,
+                  },
                   body: JSON.stringify({
-                    action: {
-                      type: insight.action_type,
-                      payload: { ...insight.action_payload, shopId }
-                    },
-                    actor: { id: 'owner', role: 'owner', shopId }
+                    proposalId: insight.id,
+                    shopId,
                   })
               });
               const result: { success?: boolean; message?: string } = await response.json().catch(() => ({}));
 
               if (response.ok && result.success) {
-                  toast({ title: "Action Successful", description: "Ledger updated." });
-                  await deleteDoc(doc(firestore, "shops", shopId, "insights", insight.id));
+                  toast({ title: "Action Successful", description: result.message || "Ledger updated." });
               } else {
                   const message = result.message || "Could not process action.";
                   console.error('[CLIENT_ERROR] Failed to execute proposal action', { insightId: insight.id, status: response.status });
@@ -120,7 +132,7 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
         <p className="text-muted-foreground text-sm">System proposals based on your WhatsApp data.</p>
       </div>
 
-      {!insights?.length ? (
+      {!visibleInsights?.length ? (
         <Card className="bg-secondary/20 border-dashed rounded-[2rem]">
           <CardContent className="flex flex-col items-center justify-center p-12 text-center">
             <Lightbulb className="h-12 w-12 text-muted-foreground/30 mb-4" />
@@ -135,7 +147,7 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
               <CardContent className="p-4 text-xs text-destructive">{clientError}</CardContent>
             </Card>
           )}
-          {insights.map((insight: InsightItem) => (
+          {visibleInsights.map((insight: InsightItem) => (
             <Card key={insight.id} className="rounded-[2rem] border-none shadow-sm relative overflow-hidden bg-card">
               <div className={`absolute top-0 left-0 w-1.5 h-full ${insight.type === 'ACTION_REQUIRED' ? 'bg-accent' : insight.type === 'RISK_ALERT' ? 'bg-destructive' : 'bg-primary'}`} />
               

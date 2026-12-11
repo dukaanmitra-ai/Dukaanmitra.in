@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --experimental-test-module-mocks --import ./tests/register-paths.mjs --test tests/**/*.test.ts"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.33.0",
