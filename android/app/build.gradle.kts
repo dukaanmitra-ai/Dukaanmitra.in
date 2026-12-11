@@ -22,14 +22,30 @@ android {
 
     signingConfigs {
         create("release") {
+            val requireReleaseSigning = System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
             val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val ksAlias = System.getenv("ANDROID_KEY_ALIAS")
+            val ksKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            val hasReleaseKeystore = !ksPath.isNullOrBlank() &&
+                file(ksPath).exists() &&
+                !ksPassword.isNullOrBlank() &&
+                !ksAlias.isNullOrBlank() &&
+                !ksKeyPassword.isNullOrBlank()
+
+            if (hasReleaseKeystore) {
+                storeFile = file(ksPath!!)
+                storePassword = ksPassword
+                keyAlias = ksAlias
+                keyPassword = ksKeyPassword
+            } else if (requireReleaseSigning) {
+                throw GradleException(
+                    "REQUIRE_RELEASE_SIGNING=true but release signing configuration is incomplete. " +
+                        "Provide ANDROID_KEYSTORE_PATH (existing file), ANDROID_KEYSTORE_PASSWORD, " +
+                        "ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD."
+                )
             } else {
-                // Use Android debug certificate when dedicated Play keystore isn't configured so sideload APKs remain installable.
+                // Use Android debug certificate for local/CI verification builds when REQUIRE_RELEASE_SIGNING is unset.
                 initWith(getByName("debug"))
             }
         }

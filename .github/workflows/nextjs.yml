@@ -4,16 +4,15 @@ name: Deploy DukaanMitra Web to Pages
 on:
   push:
     branches: ["main"]
+    paths:
+      - "apps/mitra-os-web/**"
+      - ".github/workflows/nextjs.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -49,6 +48,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+    concurrency:
+      group: "github-pages-mitra-os-web"
+      cancel-in-progress: false
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
