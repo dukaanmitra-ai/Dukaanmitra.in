@@ -168,8 +168,33 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ success: true, docs });
   });
 
-  router.get('/health', (req: Request, res: Response) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  router.get('/health', async (_req: Request, res: Response) => {
+    const dbMemoryMode = process.env.NODE_ENV !== 'production' && process.env.DB_MODE === 'memory';
+    let dbHealthy = true;
+    let dbError: string | undefined;
+
+    if (!dbMemoryMode) {
+      try {
+        await prisma.$queryRaw`SELECT 1`;
+      } catch (err) {
+        dbHealthy = false;
+        dbError = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    const queueHealth = await eventRouter.checkHealth();
+    const healthy = dbHealthy && queueHealth.healthy;
+
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? 'ok' : 'unhealthy',
+      dependencies: {
+        database: dbMemoryMode
+          ? { healthy: true, mode: 'memory' }
+          : { healthy: dbHealthy, mode: 'postgresql', ...(dbError ? { error: dbError } : {}) },
+        queue: queueHealth,
+      },
+      timestamp: new Date().toISOString(),
+    });
   });
 
   return router;

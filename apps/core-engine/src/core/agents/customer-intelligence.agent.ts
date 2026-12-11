@@ -80,6 +80,7 @@ export class CustomerIntelligenceAgent {
         lastOrderAt: updatedCustomer.lastOrderAt || new Date(),
       },
       metadata: {
+        ...(event.metadata || {}),
         parentEventId: event.id,
         saleId: sale.id,
       },

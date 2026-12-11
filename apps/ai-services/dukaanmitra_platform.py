@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -399,33 +399,97 @@ class WhatsAppAiBotGateway:
 
         # --- B. Voice & OCR Multi-Modal Inbound ---
         if media_kind == "image":
-            # Document / Bill OCR simulation
-            proposal_title = "OCR Purchase Invoice: Atta 5kg (x10) @ ₹200, Rice 1kg (x20) @ ₹85"
+            if not media_url:
+                return {
+                    "status": "error",
+                    "error": "Missing bill image URL or file path",
+                    "whatsapp_reply": (
+                        "⚠️ माफ़ कीजिए, बिल की फोटो प्राप्त नहीं हुई। "
+                        "कृपया बिल की साफ़ फोटो दोबारा भेजें।"
+                    ),
+                    "recipient": clean_phone,
+                }
+
+            import v1_multimodal
+            try:
+                if media_url.startswith(("http://", "https://")):
+                    ocr_result = v1_multimodal.extract_bill_from_image_url(media_url)
+                elif os.path.isfile(media_url):
+                    with open(media_url, "rb") as img_f:
+                        img_bytes = img_f.read(v1_multimodal.MAX_MEDIA_BYTES + 1)
+                    if len(img_bytes) > v1_multimodal.MAX_MEDIA_BYTES:
+                        raise ValueError("Image exceeds 8 MB limit")
+                    ocr_result = v1_multimodal.extract_bill_from_image_bytes(img_bytes)
+                else:
+                    raise ValueError("Unsupported or unreadable media_url")
+            except Exception as ocr_err:
+                detail = getattr(ocr_err, "detail", str(ocr_err))
+                return {
+                    "status": "error",
+                    "error": f"OCR extraction failed: {detail}",
+                    "whatsapp_reply": (
+                        "⚠️ माफ़ कीजिए, बिल फोटो स्कैन नहीं हो पाई। "
+                        "कृपया साफ़ फोटो दोबारा भेजें या राशि लिखकर भेजें।"
+                    ),
+                    "recipient": clean_phone,
+                }
+
+            extracted_text = (ocr_result.get("text") or "").strip()
+            extracted_items = ocr_result.get("items") or []
+            extracted_total = ocr_result.get("total")
+
+            if not extracted_text or (not extracted_items and extracted_total is None):
+                return {
+                    "status": "error",
+                    "error": "No readable bill items or total found in image",
+                    "whatsapp_reply": (
+                        "⚠️ बिल फोटो से आइटम या कुल राशि पढ़ी नहीं जा सकी। "
+                        "कृपया साफ़ और सीधी फोटो दोबारा भेजें।"
+                    ),
+                    "recipient": clean_phone,
+                }
+
             prop_id = f"prop_{uuid.uuid4().hex[:8]}"
+            payload_data = {
+                "source": "ocr_bill",
+                "ocr_text": extracted_text,
+                "doc_type": ocr_result.get("doc_type"),
+                "vendor": ocr_result.get("vendor"),
+                "items": extracted_items,
+                "total": extracted_total,
+                "confidence": ocr_result.get("confidence", 0.0),
+            }
             cur.execute("""
                 INSERT INTO proposals (id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at)
                 VALUES (?, ?, ?, 'purchase_invoice', ?, 'pending_approval', ?, ?)
-            """, (prop_id, business_id, actor_id, json.dumps({"source": "ocr_bill", "total": 3700.0}),
+            """, (prop_id, business_id, actor_id, json.dumps(payload_data, ensure_ascii=False),
                   (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat(), utc_now()))
-            
+
             cur.execute("""
                 INSERT OR REPLACE INTO whatsapp_bot_sessions (phone, business_id, last_intent, pending_proposal_id, last_interaction_at)
                 VALUES (?, ?, 'ocr_bill', ?, ?)
             """, (clean_phone, business_id, prop_id, utc_now()))
             conn.commit()
 
+            items_lines = "\n".join(
+                f"• {it['name']}: {it.get('quantity', 1):g} @ ₹{it.get('unit_price', 0):,.2f} = ₹{it.get('line_total', 0):,.2f}"
+                for it in extracted_items
+            )
+            total_line = f"कुल राशि: *₹{extracted_total:,.2f}*" if extracted_total is not None else "कुल राशि: (बिल से नहीं मिली)"
+            body_summary = items_lines if items_lines else extracted_text[:300]
+
             return {
                 "status": "proposal_created",
                 "proposal_id": prop_id,
+                "ocr_result": ocr_result,
                 "whatsapp_reply": (
                     "📸 *बिल फोटो स्कैन हो गया!* (OCR Purchase Bill)\n\n"
-                    "• Atta 5kg: 10 बैग @ ₹200 = ₹2,000\n"
-                    "• Basmati Rice 1kg: 20 पैकेट @ ₹85 = ₹1,700\n"
-                    "कुल स्टॉक इनवॉइस: *₹3,700.00*\n\n"
+                    f"{body_summary}\n"
+                    f"{total_line}\n\n"
                     "स्टॉक में जोड़ने के लिए *1* या *YES* भेजें।\n"
                     "रद्द करने के लिए *2* या *NO* भेजें।"
                 ),
-                "recipient": clean_phone
+                "recipient": clean_phone,
             }
 
         # --- C. Text Natural Language Command via SharedAIBrain ---

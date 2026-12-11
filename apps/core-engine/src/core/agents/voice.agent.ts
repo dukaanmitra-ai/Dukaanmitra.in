@@ -93,17 +93,49 @@ export class VoiceAgent {
     const event = job.data;
     if (event.type !== EventType.MEDIA_RECEIVED || event.payload.kind !== 'audio') return;
 
+    const { url, phone, storeId } = event.payload as { url: string; phone?: string; storeId?: string };
+
     if (!this.stt) {
-      console.warn('VoiceAgent: no STT provider configured; skipping media asset', event.payload.url);
+      console.warn('VoiceAgent: no STT provider configured; skipping media asset', url);
+      if (phone) {
+        await this.sendFailureNotice(
+          phone,
+          '⚠️ Voice transcription abhi available nahi hai. Kripya apna order text mein bhejein.',
+          event
+        );
+      }
       return;
     }
 
-    const { url, phone, storeId } = event.payload as { url: string; phone?: string; storeId?: string };
-    const result = await this.stt.transcribe(url, 'hi');
+    let result: { transcript: string; language: string; confidence: number };
+    try {
+      result = await this.stt.transcribe(url, 'hi');
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          component: 'VoiceAgent',
+          operation: 'transcribe',
+          url,
+          phone,
+          error: err instanceof Error ? err.message : String(err),
+          timestamp: new Date().toISOString(),
+        })
+      );
+      if (phone) {
+        await this.sendFailureNotice(
+          phone,
+          '⚠️ Maaf kijiye, voice note samajh nahi aaya. Kripya dobara bhejein ya text mein likhein.',
+          event
+        );
+      }
+      throw err;
+    }
 
-    const asset = storeId ? await this.prisma.mediaAsset.create({
+    const resolvedStoreId = storeId ?? await this.storeIdForPhone(phone);
+    const asset = resolvedStoreId ? await this.prisma.mediaAsset.create({
       data: {
-        storeId, kind: 'audio', url, source: 'VOICE_NOTE',
+        storeId: resolvedStoreId, kind: 'audio', url, source: 'VOICE_NOTE',
         transcript: result.transcript, confidence: result.confidence, processed: true,
         eventId: event.id,
       },
@@ -119,13 +151,15 @@ export class VoiceAgent {
         language: result.language,
         sttConfidence: result.confidence,
         assetId: asset?.id,
-        storeId,
+        storeId: resolvedStoreId ?? undefined,
       },
-      metadata: { parentEventId: event.id },
+      metadata: {
+        ...(event.metadata || {}),
+        parentEventId: event.id,
+      },
     });
 
     // 2) Merchant-side commands → INVENTORY_INTENT (deterministic grammar first)
-    const resolvedStoreId = storeId ?? await this.storeIdForPhone(phone);
     if (resolvedStoreId) {
       const cmd = classifyVoiceCommand(result.transcript);
       if (cmd) {
@@ -142,7 +176,10 @@ export class VoiceAgent {
             confidence: result.confidence,
             rawText: result.transcript,
           },
-          metadata: { parentEventId: event.id },
+          metadata: {
+            ...(event.metadata || {}),
+            parentEventId: event.id,
+          },
         });
       } else {
         // Not a command → treat useful speech as store knowledge
@@ -156,9 +193,29 @@ export class VoiceAgent {
             content: result.transcript,
             source: 'VOICE',
           },
-          metadata: { parentEventId: event.id },
+          metadata: {
+            ...(event.metadata || {}),
+            parentEventId: event.id,
+          },
         });
       }
+    }
+  }
+
+  private async sendFailureNotice(phone: string, message: string, event: BaseEvent): Promise<void> {
+    try {
+      await this.eventRouter.route({
+        type: EventType.OUTBOUND_MESSAGE_READY,
+        source: EventSource.SYSTEM,
+        payload: { phone, message, confidence: 1 },
+        metadata: {
+          ...(event.metadata || {}),
+          parentEventId: event.id,
+          errorNotice: true,
+        },
+      });
+    } catch (notifyErr) {
+      console.error('VoiceAgent: failed to enqueue failure notice:', notifyErr);
     }
   }
 

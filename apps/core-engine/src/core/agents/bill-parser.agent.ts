@@ -18,11 +18,23 @@ export class BillParserAgent {
   async process(job: Job<BaseEvent>): Promise<void> {
     const event = job.data;
 
-    if (event.type !== EventType.WHATSAPP_MESSAGE_RECEIVED) {
+    if (
+      event.type !== EventType.WHATSAPP_MESSAGE_RECEIVED &&
+      event.type !== EventType.VOICE_TRANSCRIBED
+    ) {
       return;
     }
 
-    const { phone, message, message_id } = event.payload;
+    const phone = event.payload.phone;
+    const message =
+      event.type === EventType.VOICE_TRANSCRIBED
+        ? event.payload.transcript
+        : event.payload.message;
+    const message_id = event.payload.message_id;
+
+    if (!message || typeof message !== 'string') {
+      return;
+    }
 
     const parsedBill = this.parseBillFromText(message);
 
@@ -39,6 +51,7 @@ export class BillParserAgent {
           originalMessageId: message_id,
         },
         metadata: {
+          ...(event.metadata || {}),
           parentEventId: event.id,
         },
       });
@@ -57,6 +70,22 @@ export class BillParserAgent {
         confidence: munimIntent.confidence,
         customerName: munimIntent.customerName,
       };
+    }
+
+    // Shorthand Kirana Khata entry: e.g. "Rahul 500 chini" or "Suresh 250"
+    const khataMatch = text.trim().match(/^([a-zA-Z\u0900-\u097F]{2,})\s+(\d+(?:\.\d{1,2})?)(?:\s+(.+))?$/);
+    if (khataMatch) {
+      const person = khataMatch[1];
+      const amount = parseFloat(khataMatch[2]);
+      const reserved = new Set(['sale', 'cash', 'upi', 'card', 'add', 'stock', 'total', 'bill', 'item', 'qty']);
+      if (amount > 0 && !reserved.has(person.toLowerCase())) {
+        return {
+          amount,
+          mode: 'UDHAAR',
+          confidence: 0.85,
+          customerName: person,
+        };
+      }
     }
 
     // Fallback standard regex

@@ -54,6 +54,7 @@ export class ReplyGeneratorAgent {
         confidence,
       },
       metadata: {
+        ...(event.metadata || {}),
         parentEventId,
         saleId,
       },

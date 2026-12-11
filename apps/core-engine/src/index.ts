@@ -14,6 +14,7 @@ import { VoiceAgent } from './core/agents/voice.agent';
 import { OcrAgent } from './core/agents/ocr.agent';
 import { VisionAgent } from './core/agents/vision.agent';
 import { KnowledgeAgent } from './core/agents/knowledge.agent';
+import { HttpSttProvider, HttpOcrProvider } from './core/providers/ai-services.providers';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
@@ -30,7 +31,9 @@ app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
 const eventStore = new EventStore(prisma);
-const redisUrl = process.env.REDIS_URL || 'memory';
+const redisUrl = process.env.REDIS_URL || (
+  process.env.QUEUE_MODE === 'memory' && process.env.NODE_ENV !== 'production' ? 'memory' : ''
+);
 const eventRouter = new EventRouter(eventStore, redisUrl);
 
 // ─── Agent manager ──────────────────────────────────────────
@@ -44,10 +47,10 @@ const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-// Multi-modal providers are injected adapters; null = "not configured yet"
-// and each agent degrades gracefully with a clear log line.
-const sttProvider = null;        // e.g. new WhisperSttProvider(...)  — voice notes
-const ocrProvider = null;        // e.g. new TesseractOcrProvider(...) — bill/invoice photos
+// Multi-modal providers wired to apps/ai-services HTTP endpoints
+const aiServicesUrl = process.env.AI_SERVICES_URL || 'http://localhost:8000';
+const sttProvider = new HttpSttProvider(aiServicesUrl);
+const ocrProvider = new HttpOcrProvider(aiServicesUrl);
 const detectorProvider = null;   // e.g. new YoloDetectionProvider(...) — shelf detection/annotation
 const voiceAgent = new VoiceAgent(prisma, eventRouter, sttProvider);
 const ocrAgent = new OcrAgent(prisma, eventRouter, ocrProvider);

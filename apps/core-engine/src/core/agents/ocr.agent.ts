@@ -93,22 +93,55 @@ export class OcrAgent {
   async process(job: Job<BaseEvent>): Promise<void> {
     const event = job.data;
     if (event.type !== EventType.MEDIA_RECEIVED || event.payload.kind !== 'image') return;
+
+    const { url, phone, storeId } = event.payload as { url: string; phone?: string; storeId?: string };
+
     if (!this.ocr) {
-      console.warn('OcrAgent: no OCR provider configured; skipping', event.payload.url);
+      console.warn('OcrAgent: no OCR provider configured; skipping', url);
+      if (phone) {
+        await this.sendFailureNotice(
+          phone,
+          '⚠️ Bill scanning abhi available nahi hai. Kripya bill ki details text mein bhejein.',
+          event
+        );
+      }
       return;
     }
 
-    const { url, phone, storeId } = event.payload as { url: string; phone?: string; storeId?: string };
     const resolvedStoreId = storeId ?? await this.storeIdForPhone(phone);
 
-    const result = await this.ocr.recognize(url);
+    let result: { text: string; confidence: number };
+    try {
+      result = await this.ocr.recognize(url);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          component: 'OcrAgent',
+          operation: 'recognize',
+          url,
+          phone,
+          error: err instanceof Error ? err.message : String(err),
+          timestamp: new Date().toISOString(),
+        })
+      );
+      if (phone) {
+        await this.sendFailureNotice(
+          phone,
+          '⚠️ Maaf kijiye, bill photo scan nahi ho paayi. Kripya saaf photo dobara bhejein.',
+          event
+        );
+      }
+      throw err;
+    }
+
     const docType = classifyDocType(result.text);
     const lineItems = ['bill', 'purchase_invoice', 'price_tag'].includes(docType) ? parseLineItems(result.text) : [];
     const total = extractTotal(result.text);
 
-    const asset = await this.prisma.mediaAsset.create({
+    const asset = resolvedStoreId ? await this.prisma.mediaAsset.create({
       data: {
-        storeId: resolvedStoreId ?? '',
+        storeId: resolvedStoreId,
         kind: 'image',
         url,
         source: phone ? 'WHATSAPP' : 'APP',
@@ -118,13 +151,13 @@ export class OcrAgent {
         processed: true,
         eventId: event.id,
       },
-    });
+    }) : null;
 
     await this.eventRouter.route({
       type: EventType.OCR_COMPLETED,
       source: EventSource.SYSTEM,
       payload: {
-        assetId: asset.id,
+        assetId: asset?.id ?? '',
         ocrText: result.text,
         docType,
         lineItems,
@@ -134,17 +167,41 @@ export class OcrAgent {
         storeId: resolvedStoreId,
         phone,
       },
-      metadata: { parentEventId: event.id },
+      metadata: {
+        ...(event.metadata || {}),
+        parentEventId: event.id,
+      },
     });
 
     // A customer-facing bill photo also behaves like the old WHATSAPP bill flow
-    if ((docType === 'bill') && total !== undefined && phone) {
+    if ((docType === 'bill' || docType === 'purchase_invoice') && total !== undefined && phone) {
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
         source: EventSource.WHATSAPP,
         payload: { amount: total, mode: 'UNKNOWN', confidence: result.confidence, phone },
-        metadata: { parentEventId: event.id, fromOcr: true },
+        metadata: {
+          ...(event.metadata || {}),
+          parentEventId: event.id,
+          fromOcr: true,
+        },
       });
+    }
+  }
+
+  private async sendFailureNotice(phone: string, message: string, event: BaseEvent): Promise<void> {
+    try {
+      await this.eventRouter.route({
+        type: EventType.OUTBOUND_MESSAGE_READY,
+        source: EventSource.SYSTEM,
+        payload: { phone, message, confidence: 1 },
+        metadata: {
+          ...(event.metadata || {}),
+          parentEventId: event.id,
+          errorNotice: true,
+        },
+      });
+    } catch (notifyErr) {
+      console.error('OcrAgent: failed to enqueue failure notice:', notifyErr);
     }
   }
 

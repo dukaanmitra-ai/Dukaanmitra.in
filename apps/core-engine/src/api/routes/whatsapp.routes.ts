@@ -29,10 +29,16 @@ export function createWhatsAppRoutes(
   router.post('/openwa/webhook', async (req: Request, res: Response) => {
     try {
       if (!openWaBridge) {
-        return res.status(200).json({ status: 'ok', warning: 'OpenWA bridge initialized in standalone mode' });
+        return res.status(503).json({ error: 'OpenWA bridge is not initialized' });
       }
       const result = await openWaBridge.handleWebhook(req.body);
-      res.status(200).json({ status: 'success', handled: result.handled, reply: result.reply });
+      res.status(200).json({
+        status: 'success',
+        handled: result.handled,
+        deduplicated: result.deduplicated,
+        messageId: result.messageId,
+        eventType: result.eventType,
+      });
     } catch (err: any) {
       console.error('[OpenWA Route] Error handling webhook:', err.message);
       res.status(500).json({ error: err.message || 'Webhook processing failed' });
@@ -47,10 +53,11 @@ export function createWhatsAppRoutes(
     try {
       const session = (req.query.session as string) || 'default';
       if (!openWaBridge) {
-        return res.status(200).json({ status: 'CONNECTED', mock: true, message: 'OpenWA running in simulation mode' });
+        return res.status(503).json({ success: false, status: 'FAILED', error: 'OpenWA bridge is not initialized' });
       }
       const statusData = await openWaBridge.getSessionStatus(session);
-      res.status(200).json({ success: true, ...statusData });
+      const httpCode = statusData.status === 'FAILED' ? 503 : 200;
+      res.status(httpCode).json({ success: statusData.status !== 'FAILED', ...statusData });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to fetch OpenWA status' });
     }
@@ -66,12 +73,12 @@ export function createWhatsAppRoutes(
         return res.status(400).json({ error: 'Fields "to" and "message" are required' });
       }
       if (!openWaBridge) {
-        return res.status(200).json({ success: true, mock: true, sent: { to, message } });
+        return res.status(503).json({ success: false, error: 'OpenWA bridge is not initialized' });
       }
-      const ok = await openWaBridge.sendText(to, message, session);
-      res.status(200).json({ success: ok });
+      const sent = await openWaBridge.sendText(to, message, session);
+      res.status(200).json({ success: true, ...sent });
     } catch (err: any) {
-      res.status(500).json({ error: err.message || 'Failed to send WhatsApp message' });
+      res.status(502).json({ success: false, error: err.message || 'Failed to send WhatsApp message' });
     }
   });
 

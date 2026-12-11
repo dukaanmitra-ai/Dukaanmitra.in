@@ -477,6 +477,10 @@ try:
 except Exception as _e:
     print(f"Warning: Core Brain Engine could not be registered: {_e}")
 
+# Stateless v1 Multi-Modal & NLP Endpoints (/api/v1/interpret, /api/v1/voice/transcribe, /api/v1/ocr/parse-bill)
+import v1_multimodal
+app.include_router(v1_multimodal.router)
+
 # Model Context Protocol (MCP) & ChatGPT/Gemini AI Plugin Router
 try:
     from mcp_server import mcp_router

@@ -41,12 +41,28 @@ export class EventRouter {
   private queues: Map<string, IQueue>;
   private eventStore: EventStore;
   private redisUrl: string;
+  private useMemory: boolean = false;
+  private queueHealthy: boolean = true;
+  private lastQueueError: string | null = null;
 
-  constructor(eventStore: EventStore, redisUrl: string) {
+  constructor(eventStore: EventStore, redisUrl?: string) {
     this.eventStore = eventStore;
-    this.redisUrl = redisUrl;
+    this.redisUrl = redisUrl || '';
     this.queues = new Map();
     this.initializeQueues();
+  }
+
+  private logStructuredError(operation: string, error: unknown, context?: Record<string, unknown>): void {
+    console.error(
+      JSON.stringify({
+        level: 'error',
+        component: 'EventRouter',
+        operation,
+        error: error instanceof Error ? error.message : String(error),
+        ...(context ? { context } : {}),
+        timestamp: new Date().toISOString(),
+      })
+    );
   }
 
   private initializeQueues() {
@@ -65,10 +81,33 @@ export class EventRouter {
       'knowledge_agent',
     ];
 
-    const useMemory = !this.redisUrl || this.redisUrl === 'memory' || process.env.QUEUE_MODE === 'memory';
+    const isProd = process.env.NODE_ENV === 'production';
+    const explicitMemory = process.env.QUEUE_MODE === 'memory';
+
+    if (isProd && (explicitMemory || !this.redisUrl || this.redisUrl === 'memory')) {
+      const err = new Error(
+        'Redis REDIS_URL is required when NODE_ENV=production; in-memory queue fallback is disabled'
+      );
+      this.queueHealthy = false;
+      this.lastQueueError = err.message;
+      this.logStructuredError('initializeQueues', err, { redisUrl: this.redisUrl || '<unset>' });
+      throw err;
+    }
+
+    if (!explicitMemory && (!this.redisUrl || this.redisUrl === 'memory')) {
+      const err = new Error(
+        'REDIS_URL must be configured unless QUEUE_MODE=memory is explicitly set for local tests'
+      );
+      this.queueHealthy = false;
+      this.lastQueueError = err.message;
+      this.logStructuredError('initializeQueues', err);
+      throw err;
+    }
+
+    this.useMemory = explicitMemory && !isProd;
 
     for (const name of queueNames) {
-      if (useMemory) {
+      if (this.useMemory) {
         this.queues.set(name, new InMemoryQueue(name));
       } else {
         try {
@@ -83,14 +122,46 @@ export class EventRouter {
               removeOnFail: false,
             },
           });
-          queue.on('error', (_err) => {
-            // Quietly absorb Redis connection retry errors when Redis is not running
+          queue.on('error', (err) => {
+            this.queueHealthy = false;
+            this.lastQueueError = err instanceof Error ? err.message : String(err);
+            this.logStructuredError('redis_queue_error', err, { queue: name });
+          });
+          queue.on('ready', () => {
+            this.queueHealthy = true;
+            this.lastQueueError = null;
           });
           this.queues.set(name, queue as unknown as IQueue);
-        } catch {
-          this.queues.set(name, new InMemoryQueue(name));
+        } catch (err) {
+          this.queueHealthy = false;
+          this.lastQueueError = err instanceof Error ? err.message : String(err);
+          this.logStructuredError('initializeQueues', err, { queue: name });
+          throw err;
         }
       }
+    }
+  }
+
+  async checkHealth(): Promise<{ healthy: boolean; mode: 'memory' | 'redis'; error?: string }> {
+    if (this.useMemory) {
+      return { healthy: true, mode: 'memory' };
+    }
+    const sampleQueue = this.queues.values().next().value as unknown as Queue.Queue | undefined;
+    if (!sampleQueue || !sampleQueue.client) {
+      return { healthy: false, mode: 'redis', error: this.lastQueueError || 'Redis queue client not initialized' };
+    }
+    try {
+      const pong = await sampleQueue.client.ping();
+      const ok = pong === 'PONG' && this.queueHealthy;
+      return ok
+        ? { healthy: true, mode: 'redis' }
+        : { healthy: false, mode: 'redis', error: this.lastQueueError || `Unexpected Redis ping response: ${pong}` };
+    } catch (err) {
+      this.queueHealthy = false;
+      const msg = err instanceof Error ? err.message : String(err);
+      this.lastQueueError = msg;
+      this.logStructuredError('checkHealth', err);
+      return { healthy: false, mode: 'redis', error: msg };
     }
   }
 
@@ -124,9 +195,13 @@ export class EventRouter {
         break;
 
       case EventType.MEDIA_RECEIVED:
-        // media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
-        await this.enqueue('ocr_agent', savedEvent);
-        await this.enqueue('vision_agent', savedEvent);
+        if (savedEvent.payload?.kind === 'audio') {
+          await this.enqueue('voice_agent', savedEvent);
+        } else {
+          // image media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
+          await this.enqueue('ocr_agent', savedEvent);
+          await this.enqueue('vision_agent', savedEvent);
+        }
         break;
 
       case EventType.OCR_COMPLETED:
@@ -170,9 +245,23 @@ export class EventRouter {
       throw new Error(`Queue ${queueName} not found`);
     }
 
-    await queue.add(event, {
-      jobId: event.id,
-    });
+    try {
+      await queue.add(event, {
+        jobId: event.id,
+      });
+    } catch (err) {
+      this.queueHealthy = false;
+      this.lastQueueError = err instanceof Error ? err.message : String(err);
+      this.logStructuredError('enqueue', err, { queue: queueName, eventId: event.id, eventType: event.type });
+      if (event.id) {
+        try {
+          await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
+        } catch {
+          // Already logged by EventStore
+        }
+      }
+      throw err;
+    }
 
     if (event.id) {
       await this.eventStore.updateStatus(event.id, EventStatus.PROCESSING);
