@@ -21,16 +21,17 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
+          cache-dependency-path: apps/core-engine/package-lock.json
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
+          cache-dependency-path: apps/ai-services/requirements.txt
 
       - name: Install Core Engine & Workspace Dependencies
         run: |
-          npm ci
           npm --prefix apps/core-engine ci
 
       - name: Install Python AI Dependencies
@@ -80,23 +81,25 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
+          cache-dependency-path: apps/core-engine/package-lock.json
 
       - name: Install Core Engine Dependencies
         run: |
-          npm --prefix apps/core-engine install --workspaces=false
+          npm --prefix apps/core-engine ci
 
       - name: Validate Schema, Deploy Migrations, Check Drift & Run Ledger Tests
+        working-directory: apps/core-engine
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dukaanmitra_ci
         run: |
-          npx --prefix apps/core-engine prisma validate
-          npx --prefix apps/core-engine prisma generate
-          npx --prefix apps/core-engine prisma migrate deploy
-          npx --prefix apps/core-engine prisma migrate diff \
+          npx prisma validate
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma migrate diff \
             --from-url "$DATABASE_URL" \
-            --to-schema-datamodel apps/core-engine/prisma/schema.prisma \
+            --to-schema-datamodel prisma/schema.prisma \
             --exit-code
-          npm --prefix apps/core-engine test
+          npm test
 
   docker-composition-check:
     name: Docker & Multi-Service Composition Check
