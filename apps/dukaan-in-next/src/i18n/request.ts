@@ -1,17 +1,29 @@
-import {getRequestConfig} from 'next-intl/server';
-import {notFound} from 'next/navigation';
-import {routing} from './routing';
+import { getRequestConfig } from 'next-intl/server';
+import { notFound } from 'next/navigation';
+import { routing } from './routing';
 
-export default getRequestConfig(async ({locale}) => {
-  console.log('getRequestConfig processing locale:', locale);
-  // Validate that the incoming `locale` parameter is valid
-  if (locale && !routing.locales.includes(locale as any)) {
-    console.log('Invalid locale:', locale);
+const NAMESPACES = ['common', 'landing', 'auth', 'dashboard'] as const;
+
+type AppLocale = (typeof routing.locales)[number];
+
+export async function loadLocaleMessages(locale: AppLocale) {
+  const modules = await Promise.all(
+    NAMESPACES.map((ns) => import(`../../messages/${locale}/${ns}.json`).then((m) => m.default))
+  );
+  return Object.assign({}, ...modules);
+}
+
+export default getRequestConfig(async ({ locale, requestLocale }) => {
+  const requested = locale ?? (await requestLocale);
+
+  if (requested && !routing.locales.includes(requested as AppLocale)) {
     notFound();
   }
 
+  const resolvedLocale = (requested as AppLocale) || routing.defaultLocale;
+
   return {
-    locale: locale || routing.defaultLocale,
-    messages: (await import(`../../messages/${locale || routing.defaultLocale}.json`)).default
+    locale: resolvedLocale,
+    messages: await loadLocaleMessages(resolvedLocale),
   };
 });

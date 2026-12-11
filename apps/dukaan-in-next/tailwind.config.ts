@@ -18,9 +18,10 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
-        headline: ['Space Grotesk', 'sans-serif'],
-        mono: ['monospace'],
+        sans: ['Inter', 'Noto Sans Devanagari', 'sans-serif'],
+        headline: ['Space Grotesk', 'Noto Sans Devanagari', 'sans-serif'],
+        devanagari: ['Noto Sans Devanagari', 'Inter', 'sans-serif'],
+        mono: ['Space Mono', 'monospace'],
       },
       colors: {
         border: "hsl(var(--border))",

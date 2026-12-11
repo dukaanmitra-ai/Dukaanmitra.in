@@ -46,6 +46,10 @@ jobs:
         run: |
           npm test
 
+      - name: Verify Web App i18n Parity & Rich-Text Tags
+        run: |
+          npm --prefix apps/dukaan-in-next run check:i18n
+
       - name: Validate Deployment Configurations
         run: |
           node scripts/validate-deployments.js

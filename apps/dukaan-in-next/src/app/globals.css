@@ -83,10 +83,10 @@
 
 @layer utilities {
   .font-display {
-    font-family: 'Fraunces', serif;
+    font-family: 'Fraunces', 'Noto Sans Devanagari', serif;
   }
   .font-mono-ledger {
-    font-family: 'Space Mono', monospace;
+    font-family: 'Space Mono', 'Noto Sans Devanagari', monospace;
   }
   
   .ledger-card {
@@ -123,4 +123,41 @@ html {
   scroll-behavior: smooth;
   @apply antialiased;
 }
+
+/* Devanagari typography safeguards for Hindi and Marathi locales */
+html[lang="hi"],
+html[lang="mr"] {
+  font-family: 'Noto Sans Devanagari', 'Inter', sans-serif;
+}
+
+html[lang="hi"] body,
+html[lang="mr"] body {
+  font-family: 'Noto Sans Devanagari', 'Inter', sans-serif;
+  line-height: 1.6;
+}
+
+html[lang="hi"] .font-display,
+html[lang="mr"] .font-display,
+html[lang="hi"] .font-headline,
+html[lang="mr"] .font-headline,
+html[lang="hi"] h1,
+html[lang="mr"] h1,
+html[lang="hi"] h2,
+html[lang="mr"] h2,
+html[lang="hi"] h3,
+html[lang="mr"] h3 {
+  font-family: 'Noto Sans Devanagari', 'Fraunces', sans-serif;
+  line-height: 1.35 !important;
+  letter-spacing: -0.01em !important;
+  padding-top: 0.08em;
+  padding-bottom: 0.08em;
+}
+
+/* Prevent uppercase and wide tracking from distorting Devanagari ligatures and shirorekha */
+html[lang="hi"] .uppercase,
+html[lang="mr"] .uppercase {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
 

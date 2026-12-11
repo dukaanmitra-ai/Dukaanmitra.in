@@ -1,48 +1,34 @@
+import { ReactNode } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages } from "next-intl/server";
+import { routing } from "@/i18n/routing";
+import DashboardGuard from "./dashboard-guard";
 
-"use client";
-
-import { ReactNode, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { useUser, useAuth } from "@/firebase";
-import { Loader2 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+type AppLocale = (typeof routing.locales)[number];
 
 /**
- * Main dashboard layout.
- * Handles authentication checks and account status logic.
+ * Main dashboard layout (Server Component).
+ * Scopes Dashboard translation messages to the dashboard route group so they
+ * do not inflate the public landing page client payload.
  */
-export default function DashboardLayout({ children }: { children: ReactNode }) {
-  const { user, isUserLoading } = useUser();
-  const router = useRouter();
-  const { toast } = useToast();
-  const auth = useAuth();
+export default async function DashboardLayout({
+  children,
+  params: { locale },
+}: {
+  children: ReactNode;
+  params: { locale: string };
+}) {
+  const resolvedLocale: AppLocale = routing.locales.includes(locale as AppLocale)
+    ? (locale as AppLocale)
+    : routing.defaultLocale;
+  const allMessages = await getMessages();
+  const dashboardMessages = {
+    Dashboard: allMessages.Dashboard,
+  };
 
-  useEffect(() => {
-    if (isUserLoading) return;
-
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
-
-    if (user.status === "suspended" && auth) {
-      auth.signOut();
-      toast({
-        title: "Account Suspended",
-        description: "Your account has been suspended. Please contact support.",
-        variant: "destructive",
-      });
-      router.replace("/login");
-    }
-  }, [user, isUserLoading, router, auth, toast]);
-
-  if (isUserLoading || !user) {
-    return (
-      <div className="flex min-h-[calc(100vh-theme(spacing.14))] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  return <>{children}</>;
+  return (
+    <NextIntlClientProvider locale={resolvedLocale} messages={dashboardMessages}>
+      <DashboardGuard>{children}</DashboardGuard>
+    </NextIntlClientProvider>
+  );
 }
