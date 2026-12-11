@@ -1,3 +1,5 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -23,14 +25,42 @@ android {
     signingConfigs {
         create("release") {
             val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val kAlias = System.getenv("ANDROID_KEY_ALIAS")
+            val kPassword = System.getenv("ANDROID_KEY_PASSWORD")
+
+            val missingVars = listOf(
+                "ANDROID_KEYSTORE_PATH" to ksPath,
+                "ANDROID_KEYSTORE_PASSWORD" to ksPassword,
+                "ANDROID_KEY_ALIAS" to kAlias,
+                "ANDROID_KEY_PASSWORD" to kPassword
+            ).filter { (_, value) -> value.isNullOrBlank() }.map { (name, _) -> name }
+
+            val signingError = when {
+                missingVars.isNotEmpty() ->
+                    "Release signing requires environment variables: ${missingVars.joinToString(", ")}"
+                !file(ksPath!!).isFile ->
+                    "Release keystore file not found at ANDROID_KEYSTORE_PATH=$ksPath"
+                else -> null
+            }
+
+            if (signingError == null) {
+                storeFile = file(ksPath!!)
+                storePassword = ksPassword
+                keyAlias = kAlias
+                keyPassword = kPassword
             } else {
-                // Use Android debug certificate when dedicated Play keystore isn't configured so sideload APKs remain installable.
-                initWith(getByName("debug"))
+                val isReleaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+                    taskName.contains("release", ignoreCase = true)
+                }
+                if (isReleaseTaskRequested) {
+                    throw GradleException(signingError)
+                }
+                gradle.taskGraph.whenReady {
+                    if (allTasks.any { task -> task.name.contains("Release") }) {
+                        throw GradleException(signingError)
+                    }
+                }
             }
         }
     }
