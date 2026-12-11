@@ -1,8 +1,9 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
+import { requireAdminAuth } from '../middleware/admin-auth';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
@@ -167,6 +168,30 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     });
     res.json({ success: true, docs });
   });
+
+  // ─── Admin dead-letter event replay ───────────────────────────────────────
+
+  router.post(
+    '/admin/events/:id/retry',
+    requireAdminAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const replayed = await eventRouter.replayEvent(req.params.id);
+        res.status(202).json({
+          success: true,
+          message: 'Event queued for replay',
+          event: {
+            id: replayed.id,
+            type: replayed.type,
+            status: replayed.status,
+            metadata: replayed.metadata,
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
 
   router.get('/health', (req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
