@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import Redis from 'ioredis';
+import type Redis from 'ioredis';
 
 export interface SessionState {
   id: string;
@@ -39,15 +39,19 @@ export class PersistentSessionStore {
     const redisUrl = options.redisUrl ?? process.env.REDIS_URL;
     if (redisUrl && redisUrl !== 'memory' && redisUrl !== 'disabled') {
       try {
-        this.redis = new Redis(redisUrl, {
+        // Lazy-load ioredis so disk-only / cross-package tests do not require whatsapp-gateway node_modules
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const ioredisMod = require('ioredis');
+        const RedisCtor = ioredisMod.default || ioredisMod;
+        this.redis = new RedisCtor(redisUrl, {
           lazyConnect: true,
           maxRetriesPerRequest: 1,
           enableOfflineQueue: false,
         });
-        this.redis.on('ready', () => {
+        this.redis?.on('ready', () => {
           this.redisAvailable = true;
         });
-        this.redis.on('error', () => {
+        this.redis?.on('error', () => {
           this.redisAvailable = false;
         });
       } catch {
