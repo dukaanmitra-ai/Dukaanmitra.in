@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/execute-action.security.test.ts"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.33.0",
