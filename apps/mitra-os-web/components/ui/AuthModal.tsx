@@ -271,12 +271,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               {mode === "instructions" && "Configuration Guide"}
             </h3>
           </div>
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Close authentication dialog"
             onClick={handleClose}
-            className="p-3 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl transition-all"
+            className="h-auto w-auto md:h-auto md:w-auto p-3 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl"
           >
-            <X size={18} />
-          </button>
+            <X size={18} aria-hidden="true" />
+          </Button>
         </div>
 
         {/* Scrollable Container */}

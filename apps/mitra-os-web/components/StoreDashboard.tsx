@@ -1183,12 +1183,17 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   Protocol: {selectedAlert.title}
                 </p>
               </div>
-              <button
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close alert dialog"
                 onClick={() => setSelectedAlert(null)}
-                className="relative z-10 text-slate-500 hover:text-white transition-colors"
+                className="relative z-10 h-auto w-auto md:h-auto md:w-auto p-1 text-slate-500 hover:bg-transparent hover:text-white not-italic"
               >
-                <span className="text-3xl font-light leading-none">✕</span>
-              </button>
+                <span className="text-3xl font-light leading-none" aria-hidden="true">
+                  ✕
+                </span>
+              </Button>
               <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/20 rounded-full blur-[100px] translate-x-1/3 -translate-y-1/3"></div>
             </div>
 

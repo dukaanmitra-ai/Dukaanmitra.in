@@ -2,20 +2,77 @@ import React from "react";
 import { cn } from "../../lib/utils";
 import { Loader2 } from "lucide-react";
 
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+type BaseButtonProps = {
+  id?: string;
+  className?: string;
+  style?: Record<string, unknown>;
+  type?: "button" | "submit" | "reset";
+  disabled?: boolean;
+  title?: string;
+  name?: string;
+  value?: string | number | readonly string[];
+  tabIndex?: number;
+  role?: string;
+  children?: unknown;
+  onClick?: (...args: any[]) => void;
+  onFocus?: (...args: any[]) => void;
+  onBlur?: (...args: any[]) => void;
+  onKeyDown?: (...args: any[]) => void;
+  onMouseEnter?: (...args: any[]) => void;
+  onMouseLeave?: (...args: any[]) => void;
+  "aria-expanded"?: boolean | "true" | "false";
+  "aria-controls"?: string;
+  "aria-haspopup"?:
+    | boolean
+    | "menu"
+    | "listbox"
+    | "tree"
+    | "grid"
+    | "dialog"
+    | "true"
+    | "false";
+  "aria-pressed"?: boolean | "mixed" | "true" | "false";
+  "aria-busy"?: boolean | "true" | "false";
+  "aria-hidden"?: boolean | "true" | "false";
+  "aria-describedby"?: string;
+  "data-testid"?: string;
   variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
-  size?: "sm" | "md" | "lg" | "xl" | "icon";
   isLoading?: boolean;
-  leftIcon?: React.ReactNode;
-  rightIcon?: React.ReactNode;
-}
+  leftIcon?: unknown;
+  rightIcon?: unknown;
+};
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+type AccessibleLabelProps =
+  | { "aria-label": string; "aria-labelledby"?: string }
+  | { "aria-label"?: string; "aria-labelledby": string };
+
+type StandardButtonProps = BaseButtonProps & {
+  size?: "sm" | "md" | "lg" | "xl";
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+};
+
+type IconButtonProps = BaseButtonProps & {
+  size: "icon";
+} & AccessibleLabelProps;
+
+export type ButtonProps = StandardButtonProps | IconButtonProps;
+
+type ButtonComponent = {
+  (props: ButtonProps & { ref?: unknown; key?: string | number | null }): any;
+  displayName?: string;
+};
+
+export const Button: ButtonComponent = React.forwardRef<
+  HTMLButtonElement,
+  ButtonProps
+>(
   (
     {
       className,
       variant = "primary",
       size = "md",
+      type = "button",
       isLoading,
       leftIcon,
       rightIcon,
@@ -48,6 +105,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
+        type={type}
         className={cn(
           "inline-flex items-center justify-center gap-3 font-black uppercase tracking-[0.15em] italic transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none select-none",
           variants[variant],
@@ -59,12 +117,20 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {...props}
       >
         {isLoading ? (
-          <Loader2 className="h-5 w-5 animate-spin" />
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
         ) : (
           <>
-            {leftIcon && <span className="shrink-0">{leftIcon}</span>}
+            {leftIcon && (
+              <span className="shrink-0" aria-hidden="true">
+                {leftIcon}
+              </span>
+            )}
             {children}
-            {rightIcon && <span className="shrink-0">{rightIcon}</span>}
+            {rightIcon && (
+              <span className="shrink-0" aria-hidden="true">
+                {rightIcon}
+              </span>
+            )}
           </>
         )}
       </button>

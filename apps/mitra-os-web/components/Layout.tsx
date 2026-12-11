@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
+import { SocialIconLink } from "./ui/SocialIconLink";
 
 interface NavItem {
   id: string;
@@ -252,9 +253,11 @@ const Layout: React.FC<LayoutProps> = ({
             variant="ghost"
             size="icon"
             className="lg:hidden"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileDrawerOpen}
             onClick={() => setMobileDrawerOpen(true)}
           >
-            <Menu size={24} />
+            <Menu size={24} aria-hidden="true" />
           </Button>
         </nav>
 
@@ -270,12 +273,15 @@ const Layout: React.FC<LayoutProps> = ({
             onClick={closeMobileDrawer}
           />
           <div className="absolute right-0 top-0 h-full w-4/5 max-w-sm bg-white shadow-2xl flex flex-col items-stretch pt-24 px-6 pb-6 overflow-y-auto">
-            <button
-              className="absolute top-6 right-6 text-slate-500"
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close navigation menu"
+              className="absolute top-6 right-6 h-auto w-auto md:h-auto md:w-auto p-1 text-slate-500 hover:bg-transparent hover:text-slate-900 font-normal not-italic"
               onClick={closeMobileDrawer}
             >
-              ✕
-            </button>
+              <span aria-hidden="true">✕</span>
+            </Button>
 
             <div className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900">
               {[
@@ -328,44 +334,42 @@ const Layout: React.FC<LayoutProps> = ({
                 Businesses.
               </p>
               <div className="pt-2 flex items-center gap-3">
-                <a
+                <SocialIconLink
                   href="https://www.linkedin.com/company/dukaanmitra/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center p-2 rounded-full bg-slate-800 hover:bg-[#0A66C2] text-slate-300 hover:text-white transition-all hover:-translate-y-1"
-                >
-                  <svg
-                    className="w-5 h-5"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                </a>
-                <a
+                  label="DukaanMitra on LinkedIn"
+                  className="hover:bg-[#0A66C2]"
+                  icon={
+                    <svg
+                      className="w-5 h-5"
+                      fill="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  }
+                />
+                <SocialIconLink
                   href="https://youtube.com/@officialdukaanmitra?si=pqTRln23pvA-9Fdi"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center p-2 rounded-full bg-slate-800 hover:bg-[#FF0000] text-slate-300 hover:text-white transition-all hover:-translate-y-1"
-                >
-                  <svg
-                    className="w-5 h-5"
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                </a>
+                  label="DukaanMitra on YouTube"
+                  className="hover:bg-[#FF0000]"
+                  icon={
+                    <svg
+                      className="w-5 h-5"
+                      fill="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                  }
+                />
               </div>
             </div>
 
@@ -575,9 +579,13 @@ const Layout: React.FC<LayoutProps> = ({
           variant="ghost"
           size="icon"
           className="text-white hover:bg-white/10"
+          aria-label={
+            mobileDrawerOpen ? "Close navigation menu" : "Open navigation menu"
+          }
+          aria-expanded={mobileDrawerOpen}
           onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
         >
-          <Menu size={24} />
+          <Menu size={24} aria-hidden="true" />
         </Button>
       </div>
 
@@ -597,12 +605,15 @@ const Layout: React.FC<LayoutProps> = ({
             <div className="text-2xl font-black italic tracking-tighter">
               DukaanMitra
             </div>
-            <button
-              className="text-slate-400 p-2"
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close navigation menu"
+              className="h-auto w-auto md:h-auto md:w-auto text-slate-400 p-2 hover:bg-white/10 hover:text-white font-normal not-italic"
               onClick={() => setMobileDrawerOpen(false)}
             >
-              ✕
-            </button>
+              <span aria-hidden="true">✕</span>
+            </Button>
           </div>
           <nav className="flex-1 space-y-2">
             {navItems.map((item) => (
