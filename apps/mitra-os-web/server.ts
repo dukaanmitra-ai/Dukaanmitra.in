@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import compression from "compression";
+import { processMunimChat } from "./server/munimChat";
 
 async function startServer() {
   const app = express();
@@ -42,6 +43,11 @@ async function startServer() {
   // API routes
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
+  });
+
+  app.post("/api/munim/chat", async (req, res) => {
+    const result = await processMunimChat(req.body);
+    return res.status(result.status).json(result.body);
   });
 
   app.post("/api/create-order", async (req, res) => {

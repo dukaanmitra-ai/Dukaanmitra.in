@@ -35,6 +35,11 @@ import {
   generateMarketingContent,
   generateMarketingPoster,
 } from "../services/geminiService";
+import {
+  getDemoLedgerSnapshot,
+  isDemoStore,
+  subscribeDemoLedger,
+} from "../services/demoLedgerStore";
 import { Transaction, Customer as CustomerType } from "../types";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
@@ -107,63 +112,19 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [blastProgress, setBlastProgress] = useState(0);
 
   useEffect(() => {
-    if (storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId) {
-      setStore({
-        id: "sharma-kirana-demo",
-        name: "Sharma Kirana & General Store (Live Demo)",
-        totalSales: 45200,
-        totalUdhaar: 12500,
-      });
-      setTransactions([
-        {
-          id: "1",
-          type: "sale",
-          amount: 500,
-          items: "2kg Sugar, Milk",
-          date: "Just now",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-        {
-          id: "2",
-          type: "udhaar",
-          amount: 1500,
-          items: "Flour 10kg, Cooking Oil",
-          date: "2 hours ago",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-        {
-          id: "3",
-          type: "payment",
-          amount: 800,
-          items: "Paid old udhaar",
-          date: "Yesterday",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-      ]);
-      setCustomers([
-        {
-          phone: "9876543210",
-          name: "Ramesh Singh",
-          totalLTV: 4500,
-          balance: 2500,
-          lastSeen: "",
-        },
-        {
-          phone: "9876543211",
-          name: "Suresh Kumar",
-          totalLTV: 1500,
-          balance: 1500,
-          lastSeen: "",
-        },
-      ]);
-      setLoading(false);
-      return;
+    if (isDemoStore(storeId)) {
+      const applyDemoSnapshot = (
+        snapshot: ReturnType<typeof getDemoLedgerSnapshot>,
+      ) => {
+        setStore(snapshot.store);
+        setTransactions(snapshot.transactions);
+        setCustomers(snapshot.customers);
+        setLoading(false);
+      };
+
+      applyDemoSnapshot(getDemoLedgerSnapshot());
+      const unsubscribeDemo = subscribeDemoLedger(applyDemoSnapshot);
+      return () => unsubscribeDemo();
     }
 
     const storeRef = doc(db, "stores", storeId);
@@ -173,6 +134,19 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       }
     });
 
+    const getNumericTimestamp = (ts: unknown): number => {
+      if (typeof ts === "number" && Number.isFinite(ts)) return ts;
+      if (
+        ts &&
+        typeof ts === "object" &&
+        "toMillis" in ts &&
+        typeof (ts as { toMillis: () => number }).toMillis === "function"
+      ) {
+        return (ts as { toMillis: () => number }).toMillis();
+      }
+      return 0;
+    };
+
     const transactionsRef = collection(storeRef, "transactions");
     const qTransactions = query(transactionsRef, limit(10));
     const unsubscribeTransactions = onSnapshot(qTransactions, (snapshot) => {
@@ -180,7 +154,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         (doc) => ({ id: doc.id, ...doc.data() }) as Transaction,
       );
       // Memory sort to prevent index missing errors
-      txs.sort((a, b) => b.timestamp - a.timestamp);
+      txs.sort(
+        (a, b) =>
+          getNumericTimestamp(b.timestamp) - getNumericTimestamp(a.timestamp),
+      );
       setTransactions(txs);
       setLoading(false);
     });
@@ -728,9 +705,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       <div>
                         <p className="text-sm font-bold text-slate-900 capitalize">
                           {tx.type}
+                          {tx.customerName ? ` · ${tx.customerName}` : ""}
                         </p>
                         <p className="text-xs text-slate-500">
-                          {tx.items || "No description"}
+                          {tx.items || tx.description || "No description"}
                         </p>
                       </div>
                     </div>

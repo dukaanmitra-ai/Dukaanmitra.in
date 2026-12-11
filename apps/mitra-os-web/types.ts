@@ -51,12 +51,15 @@ export type TransactionType = 'sale' | 'udhaar' | 'payment';
 
 export interface Transaction {
   id?: string;
-  transId: string;
-  storeId: string;
-  phone: string;
+  transId?: string;
+  storeId?: string;
+  phone?: string;
+  customerPhone?: string;
   amount: number;
   items: string;
+  description?: string;
   date: string;
+  timestamp?: number;
   customerName: string;
   type: TransactionType;
   customerId?: string;
@@ -64,10 +67,25 @@ export interface Transaction {
   runId?: string;
 }
 
+export interface Customer {
+  id?: string;
+  phone: string;
+  name: string;
+  totalLTV: number;
+  balance: number;
+  lastSeen: string;
+}
+
 export type ParsedTransaction =
   | { type: 'sale'; amount: number; customerName?: string; items?: string; description?: string }
   | { type: 'udhaar'; amount: number; customerName: string; items?: string; description?: string }
   | { type: 'payment'; amount: number; customerName: string; description?: string };
+
+export interface MunimChatResponse {
+  reply: string;
+  triage: AgentRoutingResponse;
+  parsedTransaction?: ParsedTransaction;
+}
 
 export interface ProjectHealthData {
   totalTasks: number;
