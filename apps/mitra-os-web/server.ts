@@ -5,6 +5,11 @@ import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import compression from "compression";
+import {
+  extractClientIp,
+  handleLeadSubmission,
+  recordVerifiedPaymentOnLead,
+} from "./lib/leads-service";
 
 async function startServer() {
   const app = express();
@@ -44,6 +49,20 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
+  app.post("/api/leads", async (req, res) => {
+    const clientIp = extractClientIp(
+      req.headers as Record<string, string | string[] | undefined>,
+      req.socket?.remoteAddress
+    );
+    const result = await handleLeadSubmission(req.body, clientIp);
+    if (result.headers) {
+      for (const [key, value] of Object.entries(result.headers)) {
+        res.setHeader(key, value);
+      }
+    }
+    return res.status(result.statusCode).json(result.body);
+  });
+
   app.post("/api/create-order", async (req, res) => {
     try {
       const { amount, currency = "INR", receipt } = req.body;
@@ -74,9 +93,16 @@ async function startServer() {
     }
   });
 
-  app.post("/api/verify-payment", (req, res) => {
+  app.post("/api/verify-payment", async (req, res) => {
     try {
-      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+      const {
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+        lead_id,
+        plan_name,
+        amount,
+      } = req.body;
       if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
         return res.status(400).json({ error: "Missing required fields" });
       }
@@ -88,6 +114,15 @@ async function startServer() {
         .digest("hex");
 
       if (generated_signature === razorpay_signature) {
+        if (typeof lead_id === "string" && lead_id.trim()) {
+          await recordVerifiedPaymentOnLead({
+            leadId: lead_id.trim(),
+            orderId: razorpay_order_id,
+            paymentId: razorpay_payment_id,
+            planName: typeof plan_name === "string" ? plan_name : undefined,
+            amount: typeof amount === "number" ? amount : undefined,
+          });
+        }
         res.json({ success: true, message: "Payment verified successfully" });
       } else {
         res.status(400).json({ success: false, error: "Invalid signature" });

@@ -163,6 +163,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Leads (written exclusively by server-side /api/leads with service account credentials)
+    match /leads/{leadId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Merchants
     match /merchants/{merchantUid} {
       allow read: if isAuthenticated() && (request.auth.uid == merchantUid || isAdmin());
