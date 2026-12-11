@@ -1,4 +1,4 @@
-﻿# Multi-stage production container for DukaanMitra-OS
+# Multi-stage production container for DukaanMitra-OS
 # Stage 1: Build TypeScript Core Engine
 FROM node:20-alpine AS core-builder
 WORKDIR /app
@@ -8,12 +8,14 @@ COPY apps/core-engine ./apps/core-engine
 RUN npm --prefix apps/core-engine run build
 
 # Stage 2: Unified Production Runner (Node.js + Python 3.11)
-FROM python:3.11-slim-bullseye AS runner
+FROM python:3.11-slim-bookworm AS runner
 WORKDIR /app
 
 # Install Node.js, SQLite3 and required build tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     curl \
+    gnupg \
     sqlite3 \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
@@ -28,6 +30,7 @@ COPY --from=core-builder /app/apps/core-engine/dist ./apps/core-engine/dist
 COPY --from=core-builder /app/apps/core-engine/node_modules ./apps/core-engine/node_modules
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/ai-services ./apps/ai-services
+COPY packages/rbac ./packages/rbac
 COPY scripts ./scripts
 COPY package.json ./
 
