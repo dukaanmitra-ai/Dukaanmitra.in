@@ -1,33 +1,24 @@
-import React, { useState, useEffect } from "react";
-import { GoogleGenAI } from "@google/genai";
+import React, { useState } from "react";
+
+const MEDIA_STUDIO_ENABLED =
+  String((import.meta as any)?.env?.VITE_ENABLE_MEDIA_STUDIO || "false").toLowerCase() === "true";
+
+const AI_SERVICE_BASE = String((import.meta as any)?.env?.VITE_AI_SERVICE_URL || "").replace(
+  /\/+$/,
+  "",
+);
 
 const TrainingCenter: React.FC = () => {
   const [isVideoGenerating, setIsVideoGenerating] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [generationStep, setGenerationStep] = useState<string>("");
-  const [hasApiKey, setHasApiKey] = useState(false);
+  const [hasApiKey] = useState(MEDIA_STUDIO_ENABLED);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const checkKey = async () => {
-      // Accessing aistudio from window with type casting to bypass environment-specific type missingness
-      // and avoid conflicting with potentially pre-existing global declarations.
-      const aiStudio = (window as any).aistudio;
-      if (aiStudio) {
-        const selected = await aiStudio.hasSelectedApiKey();
-        setHasApiKey(selected);
-      }
-    };
-    checkKey();
-  }, []);
-
   const handleOpenKeySelector = async () => {
-    const aiStudio = (window as any).aistudio;
-    if (aiStudio) {
-      await aiStudio.openSelectKey();
-      // Assume selection successful as per guidelines to avoid race condition between key selection and verification
-      setHasApiKey(true);
-    }
+    setError(
+      "Media studio video generation is managed server-side. Enable VITE_ENABLE_MEDIA_STUDIO on your backend deployment.",
+    );
   };
 
   const generateTutorialVideo = async () => {
@@ -35,14 +26,13 @@ const TrainingCenter: React.FC = () => {
     setIsVideoGenerating(true);
     setVideoUrl(null);
 
-    // Creative loading states to improve user experience during lengthy video generation
     const steps = [
       "Dreaming up the inventory business environment...",
       "Animating the friendly shopkeeper...",
       "Synthesizing the WhatsApp message workflow...",
       "Adding cinematic lighting and textures...",
       "Polishing the final tutorial flow...",
-      "Baking 1080p pixels with Veo 3.1...",
+      "Rendering 1080p tutorial via server media pipeline...",
     ];
 
     let stepIndex = 0;
@@ -52,57 +42,44 @@ const TrainingCenter: React.FC = () => {
     }, 4000);
 
     try {
-      // Initialize GoogleGenAI immediately before the call to ensure the latest API key is used
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const token =
+        typeof window !== "undefined"
+          ? window.localStorage?.getItem("dukaanmitra_auth_token") ||
+            window.sessionStorage?.getItem("dukaanmitra_auth_token")
+          : null;
 
       const prompt =
-        "A high-quality 3D cinematic animation of a friendly Indian inventory business owner happily using a mobile phone. He types 'Rahul 500 Sugar' into WhatsApp, and a large green confirmation checkmark appears over his phone. The shop is modern, clean, and filled with colorful groceries. The lighting is warm and professional. 4K detail, vibrant colors.";
+        "A high-quality 3D cinematic animation of a friendly Indian inventory business owner happily using a mobile phone. He types 'Rahul 500 Sugar' into WhatsApp, and a large green confirmation checkmark appears over his phone.";
 
-      // Video generation can take a few minutes. Using veo-3.1-fast-generate-preview for general video generation tasks.
-      let operation = await ai.models.generateVideos({
-        model: "veo-3.1-fast-generate-preview",
-        prompt: prompt,
-        config: {
-          numberOfVideos: 1,
-          resolution: "1080p",
-          aspectRatio: "16:9",
-        },
-      });
-
-      // Poll the operation until it's finished
-      while (!operation.done) {
-        await new Promise((resolve) => setTimeout(resolve, 10000));
-        operation = await ai.operations.getVideosOperation({
-          operation: operation,
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15_000);
+      try {
+        const res = await fetch(`${AI_SERVICE_BASE}/api/v1/ai/media/tutorial-video`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ prompt, resolution: "1080p", aspectRatio: "16:9" }),
+          signal: controller.signal,
         });
-      }
 
-      const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
-
-      if (downloadLink) {
-        // Fetch the MP4 bytes using the download link with the API key appended
-        const response = await fetch(
-          `${downloadLink}&key=${process.env.GEMINI_API_KEY}`,
-        );
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        setVideoUrl(url);
-      } else {
-        throw new Error("Video generation failed to return a link.");
+        if (!res.ok) {
+          throw new Error(`Media pipeline returned HTTP ${res.status}`);
+        }
+        const data = (await res.json()) as { videoUrl?: string };
+        if (!data.videoUrl) {
+          throw new Error("Video generation failed to return a media URL.");
+        }
+        setVideoUrl(data.videoUrl);
+      } finally {
+        clearTimeout(timeout);
       }
     } catch (err: any) {
-      console.error("Veo Generation Error:", err);
-      // Handle the specific error indicating an invalid/unpaid project API key
-      if (err.message?.includes("Requested entity was not found")) {
-        setHasApiKey(false);
-        setError(
-          "API Key verification failed. Please re-select a paid project API key.",
-        );
-      } else {
-        setError(
-          "Video generation failed. Please check your project billing status and try again.",
-        );
-      }
+      console.error("Media Pipeline Error:", err);
+      setError(
+        "Server-side video generation is currently unavailable. Please verify your media service configuration.",
+      );
     } finally {
       clearInterval(stepInterval);
       setIsVideoGenerating(false);

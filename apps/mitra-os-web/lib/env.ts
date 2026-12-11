@@ -10,20 +10,16 @@ import { z } from 'zod';
 const envSchema = z.object({
   // Node Environment
   NODE_ENV: z.enum(['development', 'staging', 'production', 'test']).default('development'),
-  
-  // API Keys
-  GEMINI_API_KEY: z.string().min(1, 'GEMINI_API_KEY is required for AI features'),
-  
+
+  // Unified Python Groq Copilot Backend URL (public non-secret endpoint)
+  VITE_AI_SERVICE_URL: z.string().optional().default(''),
+
+  // Optional feature flag for server-side media studio (poster / video)
+  VITE_ENABLE_MEDIA_STUDIO: z.string().optional().default('false'),
+
   // App Settings
   PORT: z.coerce.number().default(3000),
 });
-
-// Parse and validate the environment variables
-// Note: In Vite, client-side env vars are exposed via import.meta.env
-// However, since we are validating process.env (or Vite's loadEnv in vite.config.ts),
-// we need to handle this carefully. 
-// For client-side validation of VITE_ variables, use import.meta.env.
-// For server-side or build-time validation, use process.env.
 
 export const validateEnv = (env: Record<string, any>) => {
   const parsed = envSchema.safeParse(env);
@@ -36,14 +32,9 @@ export const validateEnv = (env: Record<string, any>) => {
   return parsed.data;
 };
 
-// If running in a Node environment (e.g., server or build script), we can validate immediately
 if (typeof process !== 'undefined' && process.env && process.env.NODE_ENV !== 'test') {
   try {
-    // We only validate if GEMINI_API_KEY is present in process.env to avoid crashing client-side
-    // if it's not injected properly yet.
-    if (process.env.GEMINI_API_KEY) {
-      envSchema.parse(process.env);
-    }
+    envSchema.parse(process.env);
   } catch (error) {
     if (error instanceof z.ZodError) {
       console.error('❌ Invalid environment variables:', error.format());
