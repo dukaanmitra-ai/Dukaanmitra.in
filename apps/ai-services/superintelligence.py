@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -7,14 +7,12 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import os, json, re, sqlite3, uuid
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import SecurityPolicyException, ensure_role_allowed, open_db, utc_now, verify_hmac_sha256_signature
 
 def parse_iso(ts_str: str) -> datetime:
     return datetime.fromisoformat(ts_str)
@@ -24,8 +22,7 @@ def parse_iso(ts_str: str) -> datetime:
 # ==============================================================================
 
 def init_superintelligence_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS customers(
@@ -70,23 +67,13 @@ def init_superintelligence_db(db_path: str):
 
 def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API)."""
-    if not signature_header or not signature_header.startswith("sha256="):
-        return False
-    expected_sig = signature_header.split("sha256=", 1)[1].strip()
-    computed = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected_sig, computed)
+    return verify_hmac_sha256_signature(raw_body, signature_header, app_secret)
 
 class AuthContext:
     def __init__(self, user_id: str, business_id: str, role: str):
         self.user_id = user_id
         self.business_id = business_id
         self.role = role
-
-class SecurityPolicyException(Exception):
-    def __init__(self, code: int, message: str):
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
     """Verifies Bearer token, checks expiration and returns authenticated user context."""
@@ -119,8 +106,7 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
     return target_shop
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    if auth_ctx.role not in allowed_roles:
-        raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+    ensure_role_allowed(auth_ctx.role, allowed_roles, lambda: SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"))
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
@@ -457,10 +443,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
     init_superintelligence_db(db_path)
 
     def get_conn():
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys=ON")
-        return conn
+        return open_db(db_path)
 
     # 1. Health Endpoint (Minimal check, no secrets exposed)
     @app.get("/api/v1/health")

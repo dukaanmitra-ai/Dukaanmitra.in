@@ -25,18 +25,15 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
 from pydantic import BaseModel, Field
+from shared_runtime import open_db, utc_now as now_iso
 
 # ==============================================================================
 # 1. DATABASE SCHEMA & INITIALIZATION
 # ==============================================================================
 
-def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
 def init_core_brain_db(db_path: str):
     """Initializes tables required for the Core Brain and all roadmap phases."""
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         conn.executescript("""
         -- Customers (Grahak)
@@ -740,9 +737,7 @@ class SubscriptionUpgrade(BaseModel):
 
 def get_db_conn():
     from app import DB_PATH
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(DB_PATH)
     try:
         yield conn
     finally:

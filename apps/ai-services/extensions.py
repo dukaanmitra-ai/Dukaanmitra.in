@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Phase 1 Vertical Slice Extensions:
 - Atomic Sales & Inventory Ledger Transactions
 - Transactional Outbox for Reliable Events
@@ -6,20 +6,16 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
 import json, uuid, os, sqlite3
-from datetime import datetime, timezone
 from typing import Optional, List
 from fastapi import FastAPI, Request, HTTPException, Header
 from pydantic import BaseModel, Field
 
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import open_db, utc_now as now
 
 def init_extended_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS sales(

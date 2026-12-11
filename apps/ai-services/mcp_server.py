@@ -7,18 +7,12 @@ import json, sqlite3, os
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone, timedelta
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+from shared_runtime import DEFAULT_DB_PATH, SecurityPolicyException, open_db
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
+DB_PATH = DEFAULT_DB_PATH
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
-
-class SecurityPolicyException(Exception):
-    pass
+    return open_db(DB_PATH)
 
 def verify_tenant_access(conn: sqlite3.Connection, tenant_id: str, actor_role: Optional[str] = None):
     row = conn.execute("SELECT id FROM businesses WHERE id=?", (tenant_id,)).fetchone()

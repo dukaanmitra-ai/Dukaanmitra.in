@@ -14,9 +14,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Request, Response, Query
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import utc_now
 
 # ==============================================================================
 # ONDC Beckn v1.2 Protocol Models

@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -10,16 +10,14 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Request, Response, Query
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import open_db, utc_now
 
 def hash_sha256(data: str) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 def init_platform_db(db_path: str):
     """Initializes platform tables for OTPs, merchant access keys, and WhatsApp conversations."""
-    conn = sqlite3.connect(db_path)
+    conn = open_db(db_path)
     cur = conn.cursor()
     cur.executescript("""
     CREATE TABLE IF NOT EXISTS otp_verifications (
@@ -201,7 +199,7 @@ class AccessService:
         if not row:
             raise HTTPException(400, "No OTP requested for this phone number")
 
-        if datetime.now(timezone.utc).isoformat() > row["expires_at"]:
+        if utc_now() > row["expires_at"]:
             raise HTTPException(400, "OTP has expired. Please request a new one.")
 
         if row["otp_code"] != otp.strip():
@@ -670,7 +668,7 @@ def register_platform_integration_routes(app, db_path: str):
     # 1. Canonical Domain & Well-Known Verification
     @app.get("/.well-known/dukaanmitra-verification.json")
     def api_well_known():
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return PublicVerificationService.get_corporate_verification_record(conn)
 
     @app.get("/api/v1/public/domain-info")
@@ -690,28 +688,28 @@ def register_platform_integration_routes(app, db_path: str):
     # 2. Public Verification System
     @app.get("/api/v1/public/verify/corporate")
     def api_verify_corporate():
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return PublicVerificationService.get_corporate_verification_record(conn)
 
     @app.get("/api/v1/public/verify/merchant")
     def api_verify_merchant(q: str = Query(..., description="Business ID, Phone or Shop Name")):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return PublicVerificationService.verify_merchant(conn, q)
 
     # 3. Merchant Access & Self-Serve Onboarding
     @app.post("/api/v1/access/otp-request")
     def api_otp_request(req: OtpRequestIn):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return AccessService.request_otp(conn, req.phone)
 
     @app.post("/api/v1/access/otp-verify")
     def api_otp_verify(req: OtpVerifyIn):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return AccessService.verify_otp(conn, req.phone, req.otp)
 
     @app.post("/api/v1/access/provision")
     def api_provision_merchant(req: MerchantProvisionIn):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return AccessService.provision_merchant_shop(conn, req)
 
     # 4. WhatsApp AI Bot Webhook Handlers
@@ -731,8 +729,7 @@ def register_platform_integration_routes(app, db_path: str):
     @app.post("/webhook")
     async def api_whatsapp_incoming(request: Request):
         body = await request.json()
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with open_db(db_path) as conn:
             
             # Simple format: { "phone": "...", "message": "..." }
             if "phone" in body and "message" in body:
@@ -772,26 +769,22 @@ def register_platform_integration_routes(app, db_path: str):
 
     @app.get("/api/v1/whatsapp/admin/sessions")
     def api_admin_whatsapp_sessions():
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with open_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.list_sessions(conn)
 
     @app.get("/api/v1/whatsapp/admin/telemetry")
     def api_admin_whatsapp_telemetry(limit: int = 30):
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with open_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit)
 
     @app.post("/api/v1/whatsapp/admin/simulate")
     async def api_admin_whatsapp_simulate(request: Request):
         body = await request.json()
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with open_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.simulate_inbound(conn, body)
 
     @app.post("/api/v1/whatsapp/admin/reset-session")
     async def api_admin_whatsapp_reset(request: Request):
         body = await request.json()
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with open_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.reset_session(conn, body.get("phone", ""))

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Mowglai Website Delivery Agent v0.1
 ===================================
 Automates AI-assisted website delivery from client brief to reviewed preview.
@@ -15,12 +15,9 @@ import json
 import re
 import uuid
 import pathlib
-from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import utc_now
 
 SANDBOX_BASE_DIR = pathlib.Path(__file__).resolve().parent / "data" / "mowglai-sandboxes"
 
