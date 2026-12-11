@@ -23,3 +23,5 @@ whatsapp_auth/
 .wwebjs_cache/
 test_write.txt
 *.local
+desktop/src-tauri/target/
+

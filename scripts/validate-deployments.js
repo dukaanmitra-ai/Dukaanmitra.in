@@ -105,6 +105,54 @@ check("WhatsApp Munim Natural Language Billing & Slip Generators configured", ()
   if (!content.includes('generateReminderSlip')) throw new Error("Missing generateReminderSlip");
 });
 
+// 9. Tauri v2 Windows Desktop Installer & Release Pipeline
+check("Tauri v2 Windows desktop project and Authenticode release workflow configured", () => {
+  const tauriConfPath = path.join(ROOT, 'desktop', 'src-tauri', 'tauri.conf.json');
+  if (!fs.existsSync(tauriConfPath)) throw new Error("Missing desktop/src-tauri/tauri.conf.json");
+  const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
+  if (!tauriConf.build || !String(tauriConf.build.frontendDist || '').includes('apps/mitra-os-web/dist')) {
+    throw new Error("Tauri frontendDist must point to apps/mitra-os-web/dist");
+  }
+  const webviewMode = tauriConf.bundle && tauriConf.bundle.windows && tauriConf.bundle.windows.webviewInstallMode;
+  if (!webviewMode || !webviewMode.type) {
+    throw new Error("Missing Windows WebView2 webviewInstallMode in tauri.conf.json");
+  }
+
+  const cargoPath = path.join(ROOT, 'desktop', 'src-tauri', 'Cargo.toml');
+  if (!fs.existsSync(cargoPath)) throw new Error("Missing desktop/src-tauri/Cargo.toml");
+
+  const winWorkflow = path.join(ROOT, '.github', 'workflows', 'desktop-windows.yml');
+  if (!fs.existsSync(winWorkflow)) throw new Error("Missing .github/workflows/desktop-windows.yml");
+  const wfContent = fs.readFileSync(winWorkflow, 'utf8');
+  if (!wfContent.includes('windows-latest')) throw new Error("desktop-windows.yml must run on windows-latest");
+  if (!wfContent.includes('signtool.exe')) throw new Error("desktop-windows.yml missing Authenticode signtool step");
+  if (!wfContent.includes('.sha256')) throw new Error("desktop-windows.yml missing SHA-256 checksum output");
+});
+
+// 10. Groq Llama-3.3-70b Provider Configuration
+check("Groq Llama-3.3-70b provider registered in AI sandbox", () => {
+  const groqFile = path.join(ROOT, 'apps', 'ai-services', 'sandbox', 'providers', 'groq.py');
+  if (!fs.existsSync(groqFile)) throw new Error("Missing apps/ai-services/sandbox/providers/groq.py");
+  const configContent = fs.readFileSync(path.join(ROOT, 'apps', 'ai-services', 'sandbox', 'config.py'), 'utf8');
+  if (!configContent.includes('llama-3.3-70b-versatile')) throw new Error("Missing llama-3.3-70b-versatile default in config.py");
+  const factoryContent = fs.readFileSync(path.join(ROOT, 'apps', 'ai-services', 'sandbox', 'providers', 'factory.py'), 'utf8');
+  if (!factoryContent.includes('GroqModel')) throw new Error("Missing GroqModel registration in factory.py");
+});
+
+// 11. Versioned n8n Workflows & HMAC Webhook Contract Suite
+check("Versioned n8n workflows, payload schema, and CI contract suite configured", () => {
+  const schemaPath = path.join(ROOT, 'workflows', 'n8n', 'schemas', 'ai-recommendation-webhook.v1.schema.json');
+  if (!fs.existsSync(schemaPath)) throw new Error("Missing n8n webhook v1 JSON Schema");
+  const wfPath = path.join(ROOT, 'workflows', 'n8n', 'v1', 'ai-recommendation-dispatch.workflow.json');
+  if (!fs.existsSync(wfPath)) throw new Error("Missing versioned n8n dispatch workflow JSON");
+  const nodeValidator = path.join(ROOT, 'scripts', 'validate-n8n-contracts.js');
+  if (!fs.existsSync(nodeValidator)) throw new Error("Missing scripts/validate-n8n-contracts.js");
+  const pyContractTests = path.join(ROOT, 'apps', 'ai-services', 'tests', 'test_groq_and_n8n_contracts.py');
+  if (!fs.existsSync(pyContractTests)) throw new Error("Missing apps/ai-services/tests/test_groq_and_n8n_contracts.py");
+  const ciContent = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci-cd.yml'), 'utf8');
+  if (!ciContent.includes('ai-n8n-contracts')) throw new Error("Missing ai-n8n-contracts job in ci-cd.yml");
+});
+
 console.log("\n--------------------------------------------------------------");
 if (hasErrors) {
   console.error("❌ Validation FAILED with errors!");
