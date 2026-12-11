@@ -1,11 +1,17 @@
-
 "use client";
 
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, updateDoc, setDoc, writeBatch } from "firebase/firestore";
+import {
+  collection,
+  serverTimestamp,
+  doc,
+  updateDoc,
+  setDoc,
+  writeBatch,
+} from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -57,57 +63,60 @@ export default function CreateShopForm({ onShopCreated }: CreateShopFormProps) {
     }
 
     startTransition(async () => {
-        // Use a batch for atomic writes
-        const batch = writeBatch(firestore);
-        
-        const newShopRef = doc(collection(firestore, "shops"));
-        const shopId = newShopRef.id;
+      // Use a batch for atomic writes
+      const batch = writeBatch(firestore);
 
-        const shopData = {
-            id: shopId,
-            owner_id: user.uid,
-            name: values.name,
-            phone: values.phone,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            plan: 'free',
-            status: 'trial',
-            trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14 days from now
-            settings: {
-                language: "hinglish",
-                currency: "INR",
-                timezone: "Asia/Kolkata",
-                allow_credit: true,
-                credit_limit_per_transaction: 5000,
-            },
-        };
-        batch.set(newShopRef, shopData);
+      const newShopRef = doc(collection(firestore, "shops"));
+      const shopId = newShopRef.id;
 
-        const userProfileRef = doc(firestore, "users", user.uid);
-        const userProfileData = { shopId: shopId };
-        // Use set with merge to create the doc if it doesn't exist or update it if it does.
-        // This is more robust than update() and fixes the permission error.
-        batch.set(userProfileRef, userProfileData, { merge: true });
+      const shopData = {
+        id: shopId,
+        owner_id: user.uid,
+        name: values.name,
+        phone: values.phone,
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+        plan: "free",
+        status: "trial",
+        trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14 days from now
+        settings: {
+          language: "hinglish",
+          currency: "INR",
+          timezone: "Asia/Kolkata",
+          allow_credit: true,
+          credit_limit_per_transaction: 5000,
+        },
+      };
+      batch.set(newShopRef, shopData);
 
-        try {
-             await batch.commit();
+      const userProfileRef = doc(firestore, "users", user.uid);
+      const userProfileData = { shopId: shopId };
+      // Use set with merge to create the doc if it doesn't exist or update it if it does.
+      // This is more robust than update() and fixes the permission error.
+      batch.set(userProfileRef, userProfileData, { merge: true });
 
-             toast({
-                 title: "Shop Created!",
-                 description: "Your shop has been successfully created.",
-             });
-     
-             onShopCreated(shopId);
+      try {
+        await batch.commit();
 
-        } catch(serverError) {
-             const permissionError = new FirestorePermissionError({
-                 path: newShopRef.path, // Report the path of the primary failed operation
-                 operation: 'write', // Generic operation for a batch
-                 requestResourceData: {shop: shopData, userUpdate: userProfileData},
-             });
-             errorEmitter.emit('permission-error', permissionError);
-             toast({ title: "Error", description: "Could not create shop. Please check permissions.", variant: "destructive" });
-        }
+        toast({
+          title: "Shop Created!",
+          description: "Your shop has been successfully created.",
+        });
+
+        onShopCreated(shopId);
+      } catch (serverError) {
+        const permissionError = new FirestorePermissionError({
+          path: newShopRef.path, // Report the path of the primary failed operation
+          operation: "write", // Generic operation for a batch
+          requestResourceData: { shop: shopData, userUpdate: userProfileData },
+        });
+        errorEmitter.emit("permission-error", permissionError);
+        toast({
+          title: "Error",
+          description: "Could not create shop. Please check permissions.",
+          variant: "destructive",
+        });
+      }
     });
   };
 

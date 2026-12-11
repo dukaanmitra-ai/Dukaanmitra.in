@@ -60,9 +60,7 @@ const Contact: React.FC = () => {
           content="Contact DukaanMitra for merchant support, WhatsApp business setup, and Google Business Profile consulting in Kanpur and across India."
         />
         <link rel="canonical" href="https://dukaanmitra.in/contact" />
-        <script type="application/ld+json">
-          {JSON.stringify(localBusinessSchema)}
-        </script>
+        <script type="application/ld+json">{JSON.stringify(localBusinessSchema)}</script>
       </Helmet>
 
       <div className="text-center mb-16 space-y-6">
@@ -71,26 +69,22 @@ const Contact: React.FC = () => {
           <div className="absolute -bottom-4 left-0 w-full h-2 bg-indigo-600 rounded-full"></div>
         </h1>
         <p className="text-xl text-slate-600 font-bold max-w-2xl mx-auto">
-          Need help digitizing your retail shop or setting up your WhatsApp
-          Munim? We are here to help.
+          Need help digitizing your retail shop or setting up your WhatsApp Munim? We are here to
+          help.
         </p>
       </div>
 
       <div className="grid md:grid-cols-2 gap-12">
         {/* Contact info */}
         <div className="bg-white p-10 rounded-[3rem] shadow-xl border border-slate-100 flex flex-col space-y-8">
-          <h2 className="text-3xl font-black text-slate-900 italic uppercase">
-            Reach Out
-          </h2>
+          <h2 className="text-3xl font-black text-slate-900 italic uppercase">Reach Out</h2>
 
           <div className="flex items-start gap-4">
             <div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center text-2xl shrink-0">
               📱
             </div>
             <div>
-              <h3 className="font-black text-lg text-slate-900">
-                WhatsApp Support
-              </h3>
+              <h3 className="font-black text-lg text-slate-900">WhatsApp Support</h3>
               <p className="text-slate-500 font-medium mb-2">
                 Fastest way to reach us for app set up or business queries.
               </p>
@@ -150,9 +144,7 @@ const Contact: React.FC = () => {
             </div>
             <div>
               <h3 className="font-black text-lg text-slate-900">Call Us</h3>
-              <p className="text-slate-500 font-medium mb-2">
-                Direct Founder Contact
-              </p>
+              <p className="text-slate-500 font-medium mb-2">Direct Founder Contact</p>
               <a
                 href="tel:+916393741171"
                 className="text-indigo-600 font-black uppercase tracking-widest text-sm hover:underline"
@@ -168,13 +160,13 @@ const Contact: React.FC = () => {
           <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2"></div>
 
           <div className="relative z-10 space-y-6">
-            <h2 className="text-3xl font-black text-white italic uppercase">
-              Drop a Message
-            </h2>
+            <h2 className="text-3xl font-black text-white italic uppercase">Drop a Message</h2>
             {submitted ? (
               <div className="bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center">
                 <p className="font-black uppercase tracking-wider mb-2">Thank You!</p>
-                <p className="text-sm font-medium">We received your request. We'll connect with you on WhatsApp shortly.</p>
+                <p className="text-sm font-medium">
+                  We received your request. We&apos;ll connect with you on WhatsApp shortly.
+                </p>
               </div>
             ) : (
               <form className="space-y-4" onSubmit={handleSubmit}>
@@ -207,7 +199,7 @@ const Contact: React.FC = () => {
                     className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 resize-none"
                   ></textarea>
                 </div>
-                <button 
+                <button
                   type="submit"
                   className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 transition-all active:scale-95"
                 >

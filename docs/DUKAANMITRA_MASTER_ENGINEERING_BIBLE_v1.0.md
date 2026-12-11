@@ -1,4 +1,5 @@
 # 🇮🇳 DukaanMitra Master Engineering Bible v1.0
+
 ## Complete Product, Historical & AI Engineering Intelligence Archive
 
 > **Status**: Authoritative Master Knowledge Repository  
@@ -32,6 +33,7 @@
 DukaanMitra is not simply a billing software or a basic chatbot. It is a full-stack, AI-native **Business Operating System** tailored for the 80+ small towns and commercial hubs of Bharat (Tier-2, Tier-3, and rural India).
 
 ### The Five Engineering Pillars:
+
 1. **AI Engineering**: LLMs (Gemini / Vertex AI & open-source Qwen/Llama), RAG with `pgvector`, Agentic Multi-Agent Mesh, and Model Context Protocol (MCP).
 2. **Software Engineering**: Next.js 14+ PWA storefront (`dukaanmitra.in`), React 18/Vite merchant portal (`mitra-os-web`), Node.js/Express event core, and Python FastAPI microservices.
 3. **Data Engineering**: Deterministic double-entry financial ledger, SKU normalization, wholesale FMCG Mandi pricing, and business analytics.
@@ -67,42 +69,47 @@ DukaanMitra is not simply a billing software or a basic chatbot. It is a full-st
 
 The DukaanMitra ecosystem coordinates specialized products without diluting their unique commercial identities:
 
-| Product | Brand Role | Technical Stack | Integration with DukaanMitra |
-|---|---|---|---|
-| **DukaanMitra** | Core Kirana & Retail Business OS | React 18, Vite, Next.js, FastAPI, Node | Main customer & merchant product |
-| **MitraOS** | Headless Business Platform Engine | TypeScript, Express, Prisma ORM, PostgreSQL | Reusable backend, APIs, event buses, templates |
-| **Munim AI** | Conversational Accounting Assistant | Whisper STT, Gemini, FastAPI, OpenWA | User-facing intelligence inside WhatsApp & Web |
-| **HireSaathi AI** | Local Retail & MSME Hiring / Workforce | React, Python, ATS Matching Engine | Connected workforce module for Kirana staff |
-| **QRMflow** | QR Ordering & Table Ordering | Mobile Web, Dynamic QR, Redis | Contactless in-store and restaurant ordering |
-| **TruckWala 24×7**| Hyperlocal Logistics & Freight Services | Web, Telematics, Google Maps Platform | Delivery and wholesale transport backbone |
-| **SolarHub / SolarOS** | Solar Installation & CleanTech Business OS | React, IoT Telemetry, Python | Reusable OS core architecture & hardware sync |
-| **Mowglai** | Hyperlocal 30-Minute Dispatch Agent | Python, Geocoding, Dispatch Agent | Instant retail customer order delivery |
+| Product                | Brand Role                                 | Technical Stack                             | Integration with DukaanMitra                   |
+| ---------------------- | ------------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
+| **DukaanMitra**        | Core Kirana & Retail Business OS           | React 18, Vite, Next.js, FastAPI, Node      | Main customer & merchant product               |
+| **MitraOS**            | Headless Business Platform Engine          | TypeScript, Express, Prisma ORM, PostgreSQL | Reusable backend, APIs, event buses, templates |
+| **Munim AI**           | Conversational Accounting Assistant        | Whisper STT, Gemini, FastAPI, OpenWA        | User-facing intelligence inside WhatsApp & Web |
+| **HireSaathi AI**      | Local Retail & MSME Hiring / Workforce     | React, Python, ATS Matching Engine          | Connected workforce module for Kirana staff    |
+| **QRMflow**            | QR Ordering & Table Ordering               | Mobile Web, Dynamic QR, Redis               | Contactless in-store and restaurant ordering   |
+| **TruckWala 24×7**     | Hyperlocal Logistics & Freight Services    | Web, Telematics, Google Maps Platform       | Delivery and wholesale transport backbone      |
+| **SolarHub / SolarOS** | Solar Installation & CleanTech Business OS | React, IoT Telemetry, Python                | Reusable OS core architecture & hardware sync  |
+| **Mowglai**            | Hyperlocal 30-Minute Dispatch Agent        | Python, Geocoding, Dispatch Agent           | Instant retail customer order delivery         |
 
 ---
 
 ## 4. Complete Feature Inventory & Business Logic
 
 ### A. Shop Management & Onboarding
+
 - Multi-tenant tenant registration with unique slugs (`/store/:slug`).
 - Role-based access control (RBAC): `owner`, `manager`, `staff`, `viewer`, `auditor`.
 - Customizable tax slabs (GST 0%, 5%, 12%, 18%, 28%) and invoice prefixes.
 
 ### B. Munim AI (Intelligent Accounting & Digital Udhaar)
+
 - Natural language input: "Ramesh ko 200 ka atta udhaar diya" -> parses customer, amount, line item.
 - Double-entry accounting ledger: Debits and credits maintain deterministic zero-sum balance.
 - Automated payment reminders via WhatsApp with UPI deep-link generation.
 - Daily cash summary (Galla report) generated at store closing.
 
 ### C. Inventory Intelligence
+
 - SKU, barcode scanning, and multi-unit support (kg, litre, packets, dozens).
 - Predictive low-stock alerts based on moving average sales velocity.
 - Dead stock identification (>45 days stagnant inventory) with automated bundling recommendations.
 
 ### D. CRM & Customer Intelligence
+
 - Customer ledger history, repeat purchase intervals, and churn prevention alerts.
 - Automated festival greeting flyers with custom discount vouchers.
 
 ### E. Multi-Modal Procurement & Commerce
+
 - Voice notes transcribed via Whisper STT into draft purchase orders.
 - Handwritten bills & supplier invoices parsed into line items using Vision OCR.
 - ONDC Beckn protocol adapter for interoperable national e-commerce discovery.
@@ -147,6 +154,7 @@ The user interface follows mobile-first, low-bandwidth, voice-first design token
 ```
 
 ### The Controlled 7-Step Agent Lifecycle:
+
 1. **Receive Request**: Validated against authenticated tenant and user context.
 2. **Retrieve Evidence**: Grounded facts pulled from PostgreSQL and approved knowledge bases.
 3. **Generate Recommendation**: LLM produces structured output.
@@ -160,16 +168,18 @@ The user interface follows mobile-first, low-bandwidth, voice-first design token
 ## 7. The 6 Sandbox Agents & 20 Enterprise Swarm Agents
 
 ### The 6 Core Sandbox Agents (`apps/ai-services/sandbox/`):
-| Agent | Role | Read Access | Recommend | Write Permission |
-|---|---|---|---|---|
-| **Inventory** | Stock availability & slow-moving items | Stock levels | Yes | Approval Required |
-| **Procurement** | Wholesale Mandi rates & supplier comparison | Suppliers/PO | Yes | Approval Required |
-| **Pricing** | Margin simulation & price changes | Sales/Costs | Yes | Approval Required |
-| **Marketing** | Customer segments & promotional flyers | Customer CRM | Yes | Draft Only |
-| **Shopping** | Customer discovery & catalog search | Products | Yes | Cart Simulation Only |
-| **Credit Recovery**| Receivables aging & Udhaar collection | Ledgers | Yes | Draft Only |
+
+| Agent               | Role                                        | Read Access  | Recommend | Write Permission     |
+| ------------------- | ------------------------------------------- | ------------ | --------- | -------------------- |
+| **Inventory**       | Stock availability & slow-moving items      | Stock levels | Yes       | Approval Required    |
+| **Procurement**     | Wholesale Mandi rates & supplier comparison | Suppliers/PO | Yes       | Approval Required    |
+| **Pricing**         | Margin simulation & price changes           | Sales/Costs  | Yes       | Approval Required    |
+| **Marketing**       | Customer segments & promotional flyers      | Customer CRM | Yes       | Draft Only           |
+| **Shopping**        | Customer discovery & catalog search         | Products     | Yes       | Cart Simulation Only |
+| **Credit Recovery** | Receivables aging & Udhaar collection       | Ledgers      | Yes       | Draft Only           |
 
 ### The 20 Enterprise Swarm Agents (`packages/enterprise-agents/`):
+
 Strategy, Brand, Product, Engineering, AI, Data, Business, Operations, Legal, Security, Marketing, Customer, Finance, Integrations, Infrastructure, Credentials Vault, Assets, Research, Meeting Notes, and Inventory.
 
 ---
@@ -177,6 +187,7 @@ Strategy, Brand, Product, Engineering, AI, Data, Business, Operations, Legal, Se
 ## 8. MCP (Model Context Protocol) & Connector Catalog
 
 Agents interact with external tools strictly through scoped MCP connectors:
+
 - **`PostgreSQL MCP`**: Scoped tenant queries with Row-Level Security.
 - **`OpenWA MCP`**: WhatsApp text, voice note, and media ingress/egress.
 - **`POS MCP`**: Thermal printer bridges and cash drawer relays.
@@ -191,6 +202,7 @@ Agents interact with external tools strictly through scoped MCP connectors:
 PostgreSQL serves as the immutable transactional source of truth.
 
 ### Row-Level Security (RLS) Implementation:
+
 ```sql
 ALTER TABLE products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE inventory_snapshots ENABLE ROW LEVEL SECURITY;
@@ -201,7 +213,8 @@ CREATE POLICY products_tenant_isolation ON products
     FOR ALL
     USING (tenant_id = current_setting('app.tenant_id', true)::uuid);
 ```
-*Rule*: Under no circumstances can Shop A query, inspect, or modify Shop B's records.
+
+_Rule_: Under no circumstances can Shop A query, inspect, or modify Shop B's records.
 
 ---
 
@@ -232,29 +245,32 @@ CREATE POLICY products_tenant_isolation ON products
 
 ## 12. Historical Truth & Implementation Status Register
 
-| Component | Historical Category | Verification Status | Code Location |
-|---|---|---|---|
-| **Mitra-OS Web Portal** | Implemented | Verified (Passing builds) | `apps/mitra-os-web` |
-| **DukaanMitra Customer Storefront** | Implemented | Verified (Next.js 14) | `apps/dukaan-in-next` |
-| **Core Event Engine** | Implemented | Verified (TypeScript/Prisma) | `apps/core-engine` |
-| **FastAPI Retail AI** | Implemented | Verified (FastAPI) | `apps/ai-services` |
-| **OpenWA WhatsApp Gateway** | Implemented | Verified (Port 2785 Docker/API) | `apps/whatsapp-gateway` |
-| **AI Engineering Sandbox & Policy** | Implemented | Verified (Pytest 9/9 Passed) | `apps/ai-services/sandbox` |
-| **PostgreSQL RLS Schema** | Implemented | Verified (001_init.sql) | `apps/ai-services/sandbox/db` |
-| **20 Enterprise Swarm Agents** | Implemented | Verified (TypeScript Swarm) | `packages/enterprise-agents` |
-| **HireSaathi / TruckWala / SolarHub** | Architecture Concept | Verified Design Documents | `docs/` |
+| Component                             | Historical Category  | Verification Status             | Code Location                 |
+| ------------------------------------- | -------------------- | ------------------------------- | ----------------------------- |
+| **Mitra-OS Web Portal**               | Implemented          | Verified (Passing builds)       | `apps/mitra-os-web`           |
+| **DukaanMitra Customer Storefront**   | Implemented          | Verified (Next.js 14)           | `apps/dukaan-in-next`         |
+| **Core Event Engine**                 | Implemented          | Verified (TypeScript/Prisma)    | `apps/core-engine`            |
+| **FastAPI Retail AI**                 | Implemented          | Verified (FastAPI)              | `apps/ai-services`            |
+| **OpenWA WhatsApp Gateway**           | Implemented          | Verified (Port 2785 Docker/API) | `apps/whatsapp-gateway`       |
+| **AI Engineering Sandbox & Policy**   | Implemented          | Verified (Pytest 9/9 Passed)    | `apps/ai-services/sandbox`    |
+| **PostgreSQL RLS Schema**             | Implemented          | Verified (001_init.sql)         | `apps/ai-services/sandbox/db` |
+| **20 Enterprise Swarm Agents**        | Implemented          | Verified (TypeScript Swarm)     | `packages/enterprise-agents`  |
+| **HireSaathi / TruckWala / SolarHub** | Architecture Concept | Verified Design Documents       | `docs/`                       |
 
 ---
 
 ## 13. Local Sandbox Quickstart & Verification Guide
 
 ### Step 1: Run OpenWA WhatsApp Gateway (Port 2785)
+
 ```bash
 docker compose -f apps/whatsapp-gateway/docker-compose.dev.yml up -d
 ```
+
 Visit dashboard: [http://localhost:2785](http://localhost:2785)
 
 ### Step 2: Run All Microservices in Sandbox Mode
+
 ```bash
 # Windows 1-Click:
 .\start.ps1
@@ -264,6 +280,7 @@ npm run dev
 ```
 
 ### Step 3: Run Automated Verification Tests
+
 ```bash
 # 1. OpenWA WhatsApp Commerce Integration Test:
 npm run test:openwa
@@ -276,4 +293,5 @@ cd apps/ai-services
 python tests/test_sandbox_policy.py
 python tests/test_sandbox_api.py
 ```
-*(All test suites passing 100% in isolated sandbox mode).*
+
+_(All test suites passing 100% in isolated sandbox mode)._

@@ -1,4 +1,3 @@
-
 export const PDF_STATEMENT_TEMPLATE = `
 <!DOCTYPE html>
 <html lang="en">

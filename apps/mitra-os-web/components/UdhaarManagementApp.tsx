@@ -14,10 +14,7 @@ export const UdhaarManagementApp: React.FC = () => {
           name="keywords"
           content="udhaar management app, credit ledger app for shop, bahi khata app alternative, khata book app whatsapp"
         />
-        <link
-          rel="canonical"
-          href="https://dukaanmitra.in/udhaar-management-app"
-        />
+        <link rel="canonical" href="https://dukaanmitra.in/udhaar-management-app" />
       </Helmet>
 
       <section className="py-24 lg:py-32 px-6 lg:px-20 bg-emerald-600 text-white text-center">
@@ -54,11 +51,11 @@ export const UdhaarManagementApp: React.FC = () => {
           <div className="space-y-8">
             <h2 className="text-4xl font-black italic tracking-tighter text-slate-900 uppercase leading-tight">
               Just Type. <br />
-              <span className="text-emerald-600">That's It.</span>
+              <span className="text-emerald-600">That&apos;s It.</span>
             </h2>
             <div className="bg-white p-6 rounded-3xl shadow-xl border-l-[8px] border-emerald-500 transform -rotate-1 hover:rotate-0 transition-transform">
               <p className="text-2xl font-black italic tracking-tight text-slate-700">
-                "Ramesh 300 oil"
+                &quot;Ramesh 300 oil&quot;
               </p>
             </div>
             <div className="space-y-4">
@@ -68,9 +65,7 @@ export const UdhaarManagementApp: React.FC = () => {
               <ul className="space-y-3 text-lg font-bold text-slate-700">
                 <li className="flex items-center gap-3">✅ Save transaction</li>
                 <li className="flex items-center gap-3">✅ Update ledger</li>
-                <li className="flex items-center gap-3">
-                  ✅ Track total udhaar automatically
-                </li>
+                <li className="flex items-center gap-3">✅ Track total udhaar automatically</li>
               </ul>
             </div>
           </div>
@@ -83,8 +78,8 @@ export const UdhaarManagementApp: React.FC = () => {
               Automatic Payment Reminders
             </h2>
             <p className="text-lg font-medium text-slate-300">
-              Customers get polite reminders directly on WhatsApp before the due
-              date. No awkward phone calls.
+              Customers get polite reminders directly on WhatsApp before the due date. No awkward
+              phone calls.
             </p>
             <div className="p-5 bg-white/10 rounded-2xl border border-white/20 mt-6">
               <ul className="space-y-2 font-black italic tracking-wide text-emerald-400">

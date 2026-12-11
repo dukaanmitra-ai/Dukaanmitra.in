@@ -46,12 +46,14 @@ Always:
 ## RENDER STRATEGY
 
 Desktop Render:
+
 - particles = 5000
 - bloom = true
 - volumetricFog = true
 - stars = true
 
 Mobile Render:
+
 - particles = 500
 - bloom = false
 - fog = static
@@ -59,11 +61,12 @@ Mobile Render:
 - dpr = 1
 
 ALWAYS:
+
 ```javascript
 if (isMobile) {
-  reduceParticles()
-  disableBloom()
-  lowerDPR()
+  reduceParticles();
+  disableBloom();
+  lowerDPR();
 }
 ```
 
@@ -96,6 +99,7 @@ public/assets/svg/
 ```
 
 Best AI-Generated SVG Types:
+
 - hologram rings (portals)
 - neon grids (environments)
 - receipt svg (billing)

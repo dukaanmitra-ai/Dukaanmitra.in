@@ -1,37 +1,41 @@
 """
 Unit & Integration Tests for DukaanMitra Core Brain Engine:
-- Phase 1: Products, Customers, SalesLog, Frequency Analysis ("Sharma ji har 20 din me aata lete hain"),
-           Inactive detection ("Gupta ji pichle 40 din se nahi aaye"), 3-Month Kirana Sales Data Simulation.
+- Phase 1: Products, Customers, SalesLog, Frequency Analysis ("Sharma ji har 20 din
+me aata lete hain"),
+           Inactive detection ("Gupta ji pichle 40 din se nahi aaye"), 3-Month Kirana
+           Sales Data Simulation.
 - Phase 2: MVP Magic Button ("Aaj ki AI Insights"), CSV/Vyapar Importer, Manual WhatsApp wa.me Link.
-- Phase 3: MLP Voice Bookkeeping ("Mishra ji ne 5kg daal udhaar li"), Auto-Pilot WhatsApp OpenWA Trigger,
+- Phase 3: MLP Voice Bookkeeping ("Mishra ji ne 5kg daal udhaar li"), Auto-Pilot
+WhatsApp OpenWA Trigger,
            Supplier Mandi Arbitrage Analyzer.
 - Phase 4: MMP Subscription Tiers (Free, Silver ₹299, Gold ₹599).
 """
 
-import unittest
-import os
-import sys
-import sqlite3
 import json
+import os
+import sqlite3
+import sys
+import unittest
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 # Ensure import paths
-AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, AI_SERVICES_DIR)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app
 from core_brain import (
-    init_core_brain_db,
+    TIER_PLANS,
     CoreBrainEngine,
     CsvImporter,
-    VoiceBookkeepingParser,
     SupplierRateAnalyzer,
+    VoiceBookkeepingParser,
     get_or_create_subscription,
-    TIER_PLANS
+    init_core_brain_db,
 )
 
+AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEST_DB = os.path.join(AI_SERVICES_DIR, "test_core_brain.db")
+
 
 class TestCoreBrainSystem(unittest.TestCase):
     @classmethod
@@ -57,12 +61,12 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.conn = sqlite3.connect(TEST_DB)
         self.conn.row_factory = sqlite3.Row
         self.biz_id = "biz_jaipur_kirana_" + str(uuid.uuid4())[:8]
-        now_ts = datetime.now(timezone.utc).isoformat()
-        
+        now_ts = datetime.now(UTC).isoformat()
+
         # Create test business
         self.conn.execute(
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
-            (self.biz_id, "Sharma Kirana & General Store, Jaipur", "retail", "INR", now_ts)
+            (self.biz_id, "Sharma Kirana & General Store, Jaipur", "retail", "INR", now_ts),
         )
         self.conn.commit()
 
@@ -79,7 +83,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         - Gupta ji used to buy every 15 days, but has not visited for 40 days (Missed / Churn Risk).
         - Verma ji visits every 7 days for milk & bread.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         d_60_days_ago = (now - timedelta(days=60)).strftime("%Y-%m-%d")
         d_40_days_ago = (now - timedelta(days=40)).strftime("%Y-%m-%d")
         d_20_days_ago = (now - timedelta(days=20)).strftime("%Y-%m-%d")
@@ -87,35 +91,131 @@ class TestCoreBrainSystem(unittest.TestCase):
 
         # 1. Sharma ji's 20-day cycle records
         sales = [
-            (str(uuid.uuid4()), self.biz_id, "Sharma ji", "9829012345", json.dumps([{"name": "Aashirvaad Aata 10kg", "quantity": 1, "price": 380}]), 380.0, "cash", d_60_days_ago, now.isoformat()),
-            (str(uuid.uuid4()), self.biz_id, "Sharma ji", "9829012345", json.dumps([{"name": "Aashirvaad Aata 10kg", "quantity": 1, "price": 380}]), 380.0, "cash", d_40_days_ago, now.isoformat()),
-            (str(uuid.uuid4()), self.biz_id, "Sharma ji", "9829012345", json.dumps([{"name": "Aashirvaad Aata 10kg", "quantity": 1, "price": 380}, {"name": "Fortune Oil 1L", "quantity": 1, "price": 140}]), 520.0, "cash", d_20_days_ago, now.isoformat()),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Sharma ji",
+                "9829012345",
+                json.dumps([{"name": "Aashirvaad Aata 10kg", "quantity": 1, "price": 380}]),
+                380.0,
+                "cash",
+                d_60_days_ago,
+                now.isoformat(),
+            ),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Sharma ji",
+                "9829012345",
+                json.dumps([{"name": "Aashirvaad Aata 10kg", "quantity": 1, "price": 380}]),
+                380.0,
+                "cash",
+                d_40_days_ago,
+                now.isoformat(),
+            ),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Sharma ji",
+                "9829012345",
+                json.dumps(
+                    [
+                        {"name": "Aashirvaad Aata 10kg", "quantity": 1, "price": 380},
+                        {"name": "Fortune Oil 1L", "quantity": 1, "price": 140},
+                    ]
+                ),
+                520.0,
+                "cash",
+                d_20_days_ago,
+                now.isoformat(),
+            ),
         ]
 
         # 2. Gupta ji's inactive records (Last visit 40 days ago, previous visits 55 & 70 days ago)
         d_70_days_ago = (now - timedelta(days=70)).strftime("%Y-%m-%d")
         d_55_days_ago = (now - timedelta(days=55)).strftime("%Y-%m-%d")
         sales += [
-            (str(uuid.uuid4()), self.biz_id, "Gupta ji", "9829054321", json.dumps([{"name": "India Gate Basmati Rice", "quantity": 1, "price": 450}]), 450.0, "cash", d_70_days_ago, now.isoformat()),
-            (str(uuid.uuid4()), self.biz_id, "Gupta ji", "9829054321", json.dumps([{"name": "India Gate Basmati Rice", "quantity": 1, "price": 450}]), 450.0, "cash", d_55_days_ago, now.isoformat()),
-            (str(uuid.uuid4()), self.biz_id, "Gupta ji", "9829054321", json.dumps([{"name": "India Gate Basmati Rice", "quantity": 1, "price": 450}]), 450.0, "cash", d_40_days_ago, now.isoformat()),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Gupta ji",
+                "9829054321",
+                json.dumps([{"name": "India Gate Basmati Rice", "quantity": 1, "price": 450}]),
+                450.0,
+                "cash",
+                d_70_days_ago,
+                now.isoformat(),
+            ),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Gupta ji",
+                "9829054321",
+                json.dumps([{"name": "India Gate Basmati Rice", "quantity": 1, "price": 450}]),
+                450.0,
+                "cash",
+                d_55_days_ago,
+                now.isoformat(),
+            ),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Gupta ji",
+                "9829054321",
+                json.dumps([{"name": "India Gate Basmati Rice", "quantity": 1, "price": 450}]),
+                450.0,
+                "cash",
+                d_40_days_ago,
+                now.isoformat(),
+            ),
         ]
 
         # 3. Verma ji's frequent 7-day visits
         d_14_days_ago = (now - timedelta(days=14)).strftime("%Y-%m-%d")
         d_7_days_ago = (now - timedelta(days=7)).strftime("%Y-%m-%d")
         sales += [
-            (str(uuid.uuid4()), self.biz_id, "Verma ji", "9829099999", json.dumps([{"name": "Amul Milk", "quantity": 2, "price": 66}]), 132.0, "cash", d_14_days_ago, now.isoformat()),
-            (str(uuid.uuid4()), self.biz_id, "Verma ji", "9829099999", json.dumps([{"name": "Amul Milk", "quantity": 2, "price": 66}]), 132.0, "cash", d_7_days_ago, now.isoformat()),
-            (str(uuid.uuid4()), self.biz_id, "Verma ji", "9829099999", json.dumps([{"name": "Amul Milk", "quantity": 2, "price": 66}]), 132.0, "cash", d_today, now.isoformat()),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Verma ji",
+                "9829099999",
+                json.dumps([{"name": "Amul Milk", "quantity": 2, "price": 66}]),
+                132.0,
+                "cash",
+                d_14_days_ago,
+                now.isoformat(),
+            ),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Verma ji",
+                "9829099999",
+                json.dumps([{"name": "Amul Milk", "quantity": 2, "price": 66}]),
+                132.0,
+                "cash",
+                d_7_days_ago,
+                now.isoformat(),
+            ),
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Verma ji",
+                "9829099999",
+                json.dumps([{"name": "Amul Milk", "quantity": 2, "price": 66}]),
+                132.0,
+                "cash",
+                d_today,
+                now.isoformat(),
+            ),
         ]
 
         self.conn.executemany(
             """
-            INSERT INTO sales_log (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
+            INSERT INTO sales_log (id, business_id, customer_name, customer_phone,
+             items_json, total_amount, payment_mode, sale_date, created_at)
             VALUES(?,?,?,?,?,?,?,?,?)
             """,
-            sales
+            sales,
         )
         self.conn.commit()
 
@@ -165,14 +265,17 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.assertIn("India Gate Basmati Rice", gupta_offer["message_text"])
         self.assertIn("Free Home Delivery", gupta_offer["message_text"])
         # Check WhatsApp redirect URL
-        self.assertTrue(gupta_offer["whatsapp_redirect_url"].startswith("https://wa.me/919829054321?text="))
+        self.assertTrue(
+            gupta_offer["whatsapp_redirect_url"].startswith("https://wa.me/919829054321?text=")
+        )
 
     # ==========================================================================
     # PHASE 2 TESTS: The MVP (CSV Upload & Magic Button Insights)
     # ==========================================================================
     def test_02_csv_importer_and_magic_button_dashboard(self):
         """
-        Tests CSV import simulating Vyapar/Khatabook export and the 'Magic Button' (Aaj ki AI Insights).
+        Tests CSV import simulating Vyapar/Khatabook export and the 'Magic Button'
+        (Aaj ki AI Insights).
         """
         csv_data = """Date,Customer,Phone,Item,Quantity,Amount,Payment
 2026-10-01,Ramesh Patel,9829011111,Tata Salt 1kg,2,52,cash
@@ -191,10 +294,22 @@ class TestCoreBrainSystem(unittest.TestCase):
         prod_id = "prd_" + str(uuid.uuid4())
         self.conn.execute(
             """
-            INSERT INTO products (id, business_id, name, unit, quantity, reorder_level, cost_price, selling_price, created_at, updated_at)
+            INSERT INTO products (id, business_id, name, unit, quantity, reorder_level,
+             cost_price, selling_price, created_at, updated_at)
             VALUES(?,?,?,?,?,?,?,?,?,?)
             """,
-            (prod_id, self.biz_id, "MDH Deggi Mirch 100g", "pkt", 2.0, 10.0, 75.0, 90.0, now_iso(), now_iso())
+            (
+                prod_id,
+                self.biz_id,
+                "MDH Deggi Mirch 100g",
+                "pkt",
+                2.0,
+                10.0,
+                75.0,
+                90.0,
+                now_iso(),
+                now_iso(),
+            ),
         )
         self.conn.commit()
 
@@ -212,12 +327,16 @@ class TestCoreBrainSystem(unittest.TestCase):
     def test_03_voice_bookkeeping_and_supplier_arbitrage(self):
         """
         Tests:
-        1. Voice Bookkeeping: 'Mishra ji ne 5kg daal udhaar li' -> records udhaar debit & updates balance.
-        2. Voice Bookkeeping: 'Sharma ji ne 500 rupaye jama karwaye' -> records credit & reduces balance.
+        1. Voice Bookkeeping: 'Mishra ji ne 5kg daal udhaar li' -> records udhaar
+        debit & updates balance.
+        2. Voice Bookkeeping: 'Sharma ji ne 500 rupaye jama karwaye' -> records credit
+        & reduces balance.
         3. Supplier Arbitrage: Compares shop's cost prices with Mandi rates to find savings.
         """
         # 1. Voice Udhaar Entry
-        res1 = VoiceBookkeepingParser.parse_speech_command(self.conn, self.biz_id, "Mishra ji ne 500 rupaye udhaar li")
+        res1 = VoiceBookkeepingParser.parse_speech_command(
+            self.conn, self.biz_id, "Mishra ji ne 500 rupaye udhaar li"
+        )
         self.conn.commit()
         self.assertEqual(res1["action"], "udhaar_recorded")
         self.assertIn("Mishra", res1["customer_name"])
@@ -225,7 +344,9 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.assertEqual(res1["new_balance"], 500.0)
 
         # 2. Voice Jama Entry (Payment Received)
-        res2 = VoiceBookkeepingParser.parse_speech_command(self.conn, self.biz_id, "Mishra ji ne 200 rupaye jama kiye")
+        res2 = VoiceBookkeepingParser.parse_speech_command(
+            self.conn, self.biz_id, "Mishra ji ne 200 rupaye jama kiye"
+        )
         self.conn.commit()
         self.assertEqual(res2["action"], "payment_received")
         self.assertEqual(res2["amount"], 200.0)
@@ -235,10 +356,22 @@ class TestCoreBrainSystem(unittest.TestCase):
         # Add products with cost higher than Mandi rate
         self.conn.execute(
             """
-            INSERT INTO products (id, business_id, name, unit, quantity, reorder_level, cost_price, selling_price, created_at, updated_at)
+            INSERT INTO products (id, business_id, name, unit, quantity, reorder_level,
+             cost_price, selling_price, created_at, updated_at)
             VALUES(?,?,?,?,?,?,?,?,?,?)
             """,
-            (str(uuid.uuid4()), self.biz_id, "Aashirvaad Aata 10kg", "bag", 20.0, 5.0, 395.0, 430.0, now_iso(), now_iso())
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Aashirvaad Aata 10kg",
+                "bag",
+                20.0,
+                5.0,
+                395.0,
+                430.0,
+                now_iso(),
+                now_iso(),
+            ),
         )
         self.conn.commit()
 
@@ -271,8 +404,10 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.assertIn("openwa_autopilot_marketing", TIER_PLANS["gold_599"]["features"])
         self.assertIn("voice_bookkeeping", TIER_PLANS["silver_299"]["features"])
 
-def now_iso():
-    return datetime.now(timezone.utc).isoformat()
 
-if __name__ == '__main__':
+def now_iso():
+    return datetime.now(UTC).isoformat()
+
+
+if __name__ == "__main__":
     unittest.main()

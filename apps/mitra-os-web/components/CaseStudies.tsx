@@ -37,9 +37,7 @@ const CaseStudies: React.FC = () => {
   return (
     <div className="min-h-screen bg-white">
       <Helmet>
-        <title>
-          Case Studies | DukaanMitra - Real Success Stories of Indian Retailers
-        </title>
+        <title>Case Studies | DukaanMitra - Real Success Stories of Indian Retailers</title>
         <meta
           name="description"
           content="See how Inventory Businesss and small retail shops in India are growing with DukaanMitra. Real results, real growth, real trust."
@@ -55,8 +53,7 @@ const CaseStudies: React.FC = () => {
               <span className="text-slate-900">Real Proof</span>
             </h1>
             <p className="text-2xl font-bold italic opacity-90">
-              How traditional shop owners are beating the competition using
-              DukaanMitra AI.
+              How traditional shop owners are beating the competition using DukaanMitra AI.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -71,9 +68,7 @@ const CaseStudies: React.FC = () => {
                 className="bg-white/10 backdrop-blur-md p-8 rounded-[2rem] border border-white/20"
               >
                 <p className="text-4xl font-black italic mb-1">{stat.value}</p>
-                <p className="text-xs uppercase font-black tracking-widest">
-                  {stat.label}
-                </p>
+                <p className="text-xs uppercase font-black tracking-widest">{stat.label}</p>
               </div>
             ))}
           </div>
@@ -92,9 +87,9 @@ const CaseStudies: React.FC = () => {
               className="bg-slate-50 p-12 rounded-[4rem] border border-slate-100 flex flex-col md:flex-row gap-12 items-start"
             >
               <div className="md:w-1/3 space-y-4">
-                <h3 className="text-3xl font-black italic text-slate-900 uppercase leading-none">
+                <h2 className="text-3xl font-black italic text-slate-900 uppercase leading-none">
                   {story.shop}
-                </h3>
+                </h2>
                 <p className="text-emerald-600 font-bold uppercase tracking-wider text-sm">
                   {story.location}
                 </p>
@@ -113,9 +108,7 @@ const CaseStudies: React.FC = () => {
                 </div>
               </div>
               <div className="md:w-2/3 space-y-8">
-                <div className="text-6xl text-slate-200 font-black italic">
-                  "
-                </div>
+                <div className="text-6xl text-slate-200 font-black italic">&quot;</div>
                 <p className="text-2xl font-black italic text-slate-700 leading-relaxed">
                   {story.story}
                 </p>
@@ -124,9 +117,7 @@ const CaseStudies: React.FC = () => {
                     {story.owner.charAt(0)}
                   </div>
                   <div>
-                    <p className="text-sm font-black italic text-slate-900">
-                      {story.owner}
-                    </p>
+                    <p className="text-sm font-black italic text-slate-900">{story.owner}</p>
                     <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
                       Shop Owner
                     </p>

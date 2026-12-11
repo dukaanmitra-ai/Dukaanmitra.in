@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 // A generic type for a callback function.
 type Callback<T> = (data: T) => void;
@@ -7,8 +7,8 @@ type Callback<T> = (data: T) => void;
  * Defines the shape of all possible events and their corresponding payload types.
  */
 export interface UIEvents {
-  'open-chat': void;
-  'close-chat': void;
+  "open-chat": void;
+  "close-chat": void;
 }
 
 /**
@@ -28,14 +28,14 @@ function createEventEmitter<T extends Record<string, any>>() {
       if (!events[eventName]) {
         return;
       }
-      events[eventName] = events[eventName]?.filter(cb => cb !== callback);
+      events[eventName] = events[eventName]?.filter((cb) => cb !== callback);
     },
     emit<K extends keyof T>(eventName: K, data?: T[K]) {
       if (!events[eventName]) {
         return;
       }
       // Cast data to any to satisfy the callback signature for void payloads
-      events[eventName]?.forEach(callback => callback(data as any));
+      events[eventName]?.forEach((callback) => callback(data as any));
     },
   };
 }

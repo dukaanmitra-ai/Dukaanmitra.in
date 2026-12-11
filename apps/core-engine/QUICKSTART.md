@@ -51,6 +51,7 @@ npm run prisma:migrate
 ```
 
 This creates all necessary tables:
+
 - Event
 - Customer
 - Sale
@@ -63,6 +64,7 @@ npm run dev
 ```
 
 You should see:
+
 ```
 🚀 DukaanMitra server running on port 3000
 📱 WhatsApp webhook: http://localhost:3000/whatsapp/webhook
@@ -78,6 +80,7 @@ curl http://localhost:3000/api/health
 ```
 
 Expected response:
+
 ```json
 {
   "status": "ok",
@@ -98,6 +101,7 @@ curl -X POST http://localhost:3000/api/sales \
 ```
 
 Expected response:
+
 ```json
 {
   "success": true,
@@ -106,6 +110,7 @@ Expected response:
 ```
 
 **What happens internally**:
+
 1. `SALE_ADD` event created
 2. Event stored in database
 3. Event routed to `customer_intelligence` queue
@@ -139,6 +144,7 @@ curl -X POST http://localhost:3000/whatsapp/webhook \
 ```
 
 **What happens internally**:
+
 1. `WHATSAPP_MESSAGE_RECEIVED` event created
 2. Routed to `bill_parser` agent
 3. Bill parser extracts: amount=450, mode=CASH, confidence=0.85
@@ -157,9 +163,9 @@ curl -X POST http://localhost:3000/whatsapp/webhook \
 Query the database to see all events:
 
 ```sql
-SELECT id, type, source, created_at 
-FROM "Event" 
-ORDER BY created_at DESC 
+SELECT id, type, source, created_at
+FROM "Event"
+ORDER BY created_at DESC
 LIMIT 10;
 ```
 
@@ -220,6 +226,7 @@ WhatsApp Sender Agent (delivers message)
 **Error**: `Can't reach database server`
 
 **Solution**:
+
 1. Check PostgreSQL is running: `pg_isready`
 2. Verify DATABASE_URL in `.env`
 3. Ensure database exists: `createdb dukaanmitra`
@@ -229,6 +236,7 @@ WhatsApp Sender Agent (delivers message)
 **Error**: `Error connecting to Redis`
 
 **Solution**:
+
 1. Check Redis is running: `redis-cli ping`
 2. Verify REDIS_URL in `.env`
 3. Start Redis: `redis-server`
@@ -238,6 +246,7 @@ WhatsApp Sender Agent (delivers message)
 **Error**: `Cannot find module '@prisma/client'`
 
 **Solution**:
+
 ```bash
 npm run prisma:generate
 ```
@@ -245,11 +254,13 @@ npm run prisma:generate
 ### Issue 4: Events Not Processing
 
 **Check**:
+
 1. Is Redis running?
 2. Are queue workers started? (They start with the main server)
 3. Check logs for errors
 
 **Debug**:
+
 ```bash
 # Check queue status
 redis-cli
@@ -342,8 +353,8 @@ LLEN bull:bill_parser:failed
 
 ```sql
 -- Events by status
-SELECT status, COUNT(*) 
-FROM "Event" 
+SELECT status, COUNT(*)
+FROM "Event"
 GROUP BY status;
 
 -- Recent failures
@@ -354,7 +365,7 @@ ORDER BY created_at DESC
 LIMIT 10;
 
 -- Processing time
-SELECT type, 
+SELECT type,
        AVG(EXTRACT(EPOCH FROM ("updatedAt" - "createdAt"))) as avg_seconds
 FROM "Event"
 WHERE status = 'COMPLETED'

@@ -1,6 +1,4 @@
-const supabaseUrl =
-  process.env.SUPABASE_URL ??
-  process.env.NEXT_PUBLIC_docs_SUPABASE_URL;
+const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_docs_SUPABASE_URL;
 
 const supabaseServiceRoleKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ??
@@ -10,25 +8,25 @@ const supabaseServiceRoleKey =
 function getSupabaseRestUrl(table: string) {
   if (!supabaseUrl || !supabaseServiceRoleKey) {
     throw new Error(
-      'Missing Supabase configuration. Set SUPABASE_URL/NEXT_PUBLIC_docs_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/docs_SUPABASE_SERVICE_ROLE_KEY.'
+      "Missing Supabase configuration. Set SUPABASE_URL/NEXT_PUBLIC_docs_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY/docs_SUPABASE_SERVICE_ROLE_KEY."
     );
   }
 
-  const baseUrl = supabaseUrl.replace(/\/$/, '');
+  const baseUrl = supabaseUrl.replace(/\/$/, "");
   return `${baseUrl}/rest/v1/${table}`;
 }
 
 export async function insertSupabaseRow(table: string, row: Record<string, unknown>) {
   const response = await fetch(getSupabaseRestUrl(table), {
-    method: 'POST',
+    method: "POST",
     headers: {
       apikey: supabaseServiceRoleKey!,
       Authorization: `Bearer ${supabaseServiceRoleKey!}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
     },
     body: JSON.stringify(row),
-    cache: 'no-store',
+    cache: "no-store",
   });
 
   if (!response.ok) {

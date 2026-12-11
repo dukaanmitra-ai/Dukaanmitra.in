@@ -28,25 +28,23 @@ export const OfficialDomainWarning: React.FC = () => {
             <br />
             <br />
             We want to officially clarify that the{" "}
-            <strong>only authentic and official website</strong> for our AI
-            WhatsApp Munim software is{" "}
-            <span className="font-black text-indigo-600">dukaanmitra.in</span>.
+            <strong>only authentic and official website</strong> for our AI WhatsApp Munim software
+            is <span className="font-black text-indigo-600">dukaanmitra.in</span>.
           </p>
 
           <div className="bg-red-50 text-red-800 p-6 rounded-3xl border border-red-200">
             <p className="font-bold italic">
-              "DukaanMitra ki official website sirf <strong>.in</strong> hai.
-              Kisi bhi <strong>.com</strong> ya dusre domain se savdhan rahein.
-              Woh fraud ya nakli ho sakte hain."
+              &quot;DukaanMitra ki official website sirf <strong>.in</strong> hai. Kisi bhi{" "}
+              <strong>.com</strong> ya dusre domain se savdhan rahein. Woh fraud ya nakli ho sakte
+              hain.&quot;
             </p>
           </div>
 
           <p className="text-lg">
-            If anyone contacts you demanding payment or downloading sketchy
-            applications claiming to be DukaanMitra from a{" "}
-            <code className="text-red-500 bg-red-50 px-2 rounded">.com</code> or
-            other domains, please report them immediately. We operate strictly
-            on WhatsApp and our verified <strong>.in</strong> website.
+            If anyone contacts you demanding payment or downloading sketchy applications claiming to
+            be DukaanMitra from a <code className="text-red-500 bg-red-50 px-2 rounded">.com</code>{" "}
+            or other domains, please report them immediately. We operate strictly on WhatsApp and
+            our verified <strong>.in</strong> website.
           </p>
         </div>
 

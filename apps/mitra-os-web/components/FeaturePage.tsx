@@ -1,18 +1,34 @@
-import { 
-  WhatsAppMockup, 
-  DashboardMockup, 
-  InventoryMockup, 
-  BillingMockup, 
-  UdhaarMockup, 
-  AnalyticsMockup, 
-  CRMMockup, 
-  RetailAiMockup 
+import {
+  WhatsAppMockup,
+  DashboardMockup,
+  InventoryMockup,
+  BillingMockup,
+  UdhaarMockup,
+  AnalyticsMockup,
+  CRMMockup,
+  RetailAiMockup,
 } from "./ui/Mockups";
 import React from "react";
 import { useParams, useLocation } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 
-const featureData: Record<string, any> = {
+interface FeatureFaq {
+  q: string;
+  a: string;
+}
+
+interface FeatureEntry {
+  title: string;
+  h1: string;
+  question: string;
+  answer: string;
+  explanation: string;
+  example: string;
+  screenshot: string;
+  faqs: FeatureFaq[];
+}
+
+const featureData: Record<string, FeatureEntry> = {
   "whatsapp-ai": {
     title: "WhatsApp AI",
     h1: "WhatsApp AI Munim for Indian Retailers",
@@ -183,7 +199,7 @@ const FeaturePage: React.FC = () => {
   const faqSchema = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: data.faqs.map((faq: any) => ({
+    mainEntity: data.faqs.map((faq: FeatureFaq) => ({
       "@type": "Question",
       name: faq.q,
       acceptedAnswer: {
@@ -219,9 +235,7 @@ const FeaturePage: React.FC = () => {
         <title>{data.title} | DukaanMitra AI</title>
         <meta name="description" content={data.answer} />
         <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
-        <script type="application/ld+json">
-          {JSON.stringify(articleSchema)}
-        </script>
+        <script type="application/ld+json">{JSON.stringify(articleSchema)}</script>
       </Helmet>
 
       {/* Hero */}
@@ -248,18 +262,12 @@ const FeaturePage: React.FC = () => {
         </div>
 
         <div className="space-y-6">
-          <h3 className="text-2xl font-black text-slate-900 uppercase">
-            How It Works in Detail
-          </h3>
-          <p className="text-lg text-slate-700 leading-relaxed">
-            {data.explanation}
-          </p>
+          <h3 className="text-2xl font-black text-slate-900 uppercase">How It Works in Detail</h3>
+          <p className="text-lg text-slate-700 leading-relaxed">{data.explanation}</p>
         </div>
 
         <div className="bg-slate-900 text-white p-6 md:p-8 rounded-[2rem] space-y-6">
-          <h3 className="text-xl font-black text-emerald-400 uppercase">
-            Real-World Example
-          </h3>
+          <h3 className="text-xl font-black text-emerald-400 uppercase">Real-World Example</h3>
           <p className="text-lg font-medium">{data.example}</p>
         </div>
 
@@ -291,14 +299,9 @@ const FeaturePage: React.FC = () => {
             Frequently Asked Questions
           </h3>
           <div className="space-y-6">
-            {data.faqs.map((faq: any, idx: number) => (
-              <div
-                key={idx}
-                className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100"
-              >
-                <h4 className="text-xl font-bold text-slate-800 mb-2">
-                  {faq.q}
-                </h4>
+            {data.faqs.map((faq: FeatureFaq, idx: number) => (
+              <div key={idx} className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                <h4 className="text-xl font-bold text-slate-800 mb-2">{faq.q}</h4>
                 <p className="text-slate-600">{faq.a}</p>
               </div>
             ))}

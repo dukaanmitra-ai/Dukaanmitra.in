@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default function GlobalSettingsPage() {
@@ -8,10 +7,14 @@ export default function GlobalSettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Application Settings</CardTitle>
-          <CardDescription>Manage global feature toggles, maintenance mode, and app-wide limits.</CardDescription>
+          <CardDescription>
+            Manage global feature toggles, maintenance mode, and app-wide limits.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-            <p className="text-muted-foreground">A form for managing global application settings will be built here.</p>
+          <p className="text-muted-foreground">
+            A form for managing global application settings will be built here.
+          </p>
         </CardContent>
       </Card>
     </div>

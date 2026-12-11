@@ -6,8 +6,7 @@ import { Link } from "react-router-dom";
 const Blog: React.FC = () => {
   const posts = [
     {
-      title:
-        "WhatsApp se Khata Kaise Likhe — Zero Install AI Business Accounting (2026)",
+      title: "WhatsApp se Khata Kaise Likhe — Zero Install AI Business Accounting (2026)",
       slug: "whatsapp-se-khata-kaise-likhe-guide",
       excerpt:
         "Notebook khone ka darr rehta hai, aur calculations me galti hone par nuksan aapka hi hota hai. Learn how to manage your dukaan easily from WhatsApp.",
@@ -160,9 +159,7 @@ const Blog: React.FC = () => {
               <h2 className="text-2xl font-black text-slate-900 mb-4 italic tracking-tight leading-tight group-hover:text-indigo-600 transition-colors">
                 {post.title}
               </h2>
-              <p className="text-slate-500 font-medium mb-8 flex-1 italic">
-                {post.excerpt}
-              </p>
+              <p className="text-slate-500 font-medium mb-8 flex-1 italic">{post.excerpt}</p>
               <Link
                 to={`/blog/${post.slug}`}
                 className="text-indigo-600 font-black text-sm uppercase tracking-widest border-b-2 border-indigo-600 pb-1 self-start hover:opacity-70 transition-all"
@@ -179,8 +176,7 @@ const Blog: React.FC = () => {
           Subscribe to Insights
         </h2>
         <p className="text-indigo-300 font-bold italic max-w-xl mx-auto">
-          Get the latest retail tips and AI updates delivered directly to your
-          WhatsApp.
+          Get the latest retail tips and AI updates delivered directly to your WhatsApp.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
           <input
@@ -217,9 +213,7 @@ const Blog: React.FC = () => {
               <p className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">
                 {item.day}
               </p>
-              <h4 className="text-xl font-black italic text-slate-900 uppercase">
-                {item.topic}
-              </h4>
+              <h3 className="text-xl font-black italic text-slate-900 uppercase">{item.topic}</h3>
               <span
                 className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${
                   item.status === "Completed"
@@ -242,8 +236,7 @@ const Blog: React.FC = () => {
             Explore Our Tools
           </h2>
           <p className="text-slate-500 font-bold italic max-w-2xl mx-auto">
-            Ready to apply what you've learned? Check out our key solutions
-            below.
+            Ready to apply what you&apos;ve learned? Check out our key solutions below.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-4">

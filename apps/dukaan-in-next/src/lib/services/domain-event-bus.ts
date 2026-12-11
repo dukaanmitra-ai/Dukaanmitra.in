@@ -1,25 +1,21 @@
-
-'use client';
+"use client";
 
 /**
  * DomainEventBus: Decouples the Deterministic Core from side-effects.
  * Implements a standard Event Envelope for enterprise tracing.
  */
 
-import crypto from 'crypto';
+import crypto from "crypto";
 
-export type DomainEvent = 
-  | 'ledger.entry.created'
-  | 'shop.status.updated'
-  | 'auth.role.updated'
-  | 'customer.created';
+export type DomainEvent =
+  "ledger.entry.created" | "shop.status.updated" | "auth.role.updated" | "customer.created";
 
 export interface EventEnvelope {
-    eventId: string;
-    timestamp: number;
-    correlationId: string;
-    sourceModule: string;
-    payload: any;
+  eventId: string;
+  timestamp: number;
+  correlationId: string;
+  sourceModule: string;
+  payload: any;
 }
 
 type Callback = (envelope: EventEnvelope) => void;
@@ -44,17 +40,22 @@ class DomainEventBus {
     this.listeners.get(event)?.push(callback);
   }
 
-  emit(event: DomainEvent, sourceModule: string, payload: any, correlationId: string = crypto.randomUUID()) {
+  emit(
+    event: DomainEvent,
+    sourceModule: string,
+    payload: any,
+    correlationId: string = crypto.randomUUID()
+  ) {
     const envelope: EventEnvelope = {
-        eventId: crypto.randomUUID(),
-        timestamp: Date.now(),
-        correlationId,
-        sourceModule,
-        payload
+      eventId: crypto.randomUUID(),
+      timestamp: Date.now(),
+      correlationId,
+      sourceModule,
+      payload,
     };
-    
+
     console.log(`[DomainEventBus] Emitting: ${event}`, envelope);
-    this.listeners.get(event)?.forEach(cb => cb(envelope));
+    this.listeners.get(event)?.forEach((cb) => cb(envelope));
   }
 }
 

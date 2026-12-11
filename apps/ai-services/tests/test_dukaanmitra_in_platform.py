@@ -8,17 +8,29 @@ Verifies:
 5. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker Flow
 6. Nginx Reverse Proxy Architecture
 """
-import unittest, os, sys, sqlite3, json, uuid
-from datetime import datetime, timezone, timedelta
+
+import json
+import os
+import sqlite3
+import sys
+import unittest
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence, dukaanmitra_platform
+import app
+import superintelligence
 from dukaanmitra_platform import (
-    PublicVerificationService, AccessService, WhatsAppAiBotGateway,
-    MerchantProvisionIn, init_platform_db, utc_now,
-    WhatsAppAdminDevConsoleService
+    AccessService,
+    MerchantProvisionIn,
+    PublicVerificationService,
+    WhatsAppAdminDevConsoleService,
+    WhatsAppAiBotGateway,
+    init_platform_db,
+    utc_now,
 )
+from fastapi import HTTPException
+
 
 class TestDukaanMitraInPlatform(unittest.TestCase):
     @classmethod
@@ -48,7 +60,13 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     # 2. Public Merchant Verification
     def test_02_public_merchant_verification(self):
         # Ensure at least one verified shop
-        self.conn.execute("INSERT OR REPLACE INTO businesses VALUES ('biz_test_verify', 'Kirana Central', 'kirana', 'INR', ?)", (utc_now(),))
+        self.conn.execute(
+            (
+                "INSERT OR REPLACE INTO businesses VALUES ('biz_test_verify',"
+                " 'Kirana Central', 'kirana', 'INR', ?)"
+            ),
+            (utc_now(),),
+        )
         self.conn.commit()
 
         res = PublicVerificationService.verify_merchant(self.conn, "Kirana Central")
@@ -70,7 +88,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         otp_code = req_res["dev_otp"]
 
         # Wrong OTP rejection
-        with self.assertRaises(Exception):
+        with self.assertRaises(HTTPException):
             AccessService.verify_otp(self.conn, phone, "000000")
 
         # Correct OTP verification
@@ -86,35 +104,39 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
             phone=phone,
             shop_name="Balaji Medical Store",
             owner_name="Balaji Rao",
-            business_kind="pharmacy"
+            business_kind="pharmacy",
         )
         prov_res = AccessService.provision_merchant_shop(self.conn, prov_req)
-        
+
         self.assertTrue(prov_res["success"])
         self.assertTrue(prov_res["business_id"].startswith("biz_"))
         self.assertTrue(prov_res["api_key"].startswith("dm_live_"))
         self.assertIn("dukaanmitra.in", prov_res["app_url"])
 
         cur = self.conn.cursor()
-        products = cur.execute("SELECT * FROM products WHERE business_id=?", (prov_res["business_id"],)).fetchall()
+        products = cur.execute(
+            "SELECT * FROM products WHERE business_id=?", (prov_res["business_id"],)
+        ).fetchall()
         self.assertGreaterEqual(len(products), 2)
 
     # 4. PWA Assets (manifest.json & sw.js)
     def test_05_pwa_assets_and_manifest(self):
-        static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+        static_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static"
+        )
         manifest_path = os.path.join(static_dir, "manifest.json")
         sw_path = os.path.join(static_dir, "sw.js")
 
         self.assertTrue(os.path.exists(manifest_path), "manifest.json must exist")
         self.assertTrue(os.path.exists(sw_path), "sw.js must exist")
 
-        with open(manifest_path, "r", encoding="utf-8-sig") as f:
+        with open(manifest_path, encoding="utf-8-sig") as f:
             manifest = json.load(f)
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["theme_color"], "#1068eb")
         self.assertIn("DukaanMitra", manifest["short_name"])
 
-        with open(sw_path, "r", encoding="utf-8-sig") as f:
+        with open(sw_path, encoding="utf-8-sig") as f:
             sw_code = f.read()
         self.assertIn("addEventListener('install'", sw_code)
         self.assertIn("addEventListener('fetch'", sw_code)
@@ -124,23 +146,32 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         phone = f"+91985{uuid.uuid4().hex[:7]}"
         otp_res = AccessService.request_otp(self.conn, phone)
         AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone,
-            shop_name="Kisan Kirana WhatsApp",
-            owner_name="Kisan Lal",
-            business_kind="kirana"
-        ))
+        prov = AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="Kisan Kirana WhatsApp",
+                owner_name="Kisan Lal",
+                business_kind="kirana",
+            ),
+        )
         biz_id = prov["business_id"]
 
         # Seed customer
-        self.conn.execute("INSERT OR REPLACE INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES ('cust_wa_1', ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)",
-                          (biz_id, utc_now(), utc_now()))
+        self.conn.execute(
+            (
+                "INSERT OR REPLACE INTO customers (id, business_id, name, phone,"
+                " current_balance, created_at, updated_at) VALUES ('cust_wa_1',"
+                " ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)"
+            ),
+            (biz_id, utc_now(), utc_now()),
+        )
         self.conn.commit()
 
         # Step A: Inbound natural language command via WhatsApp
         msg1 = "Ramesh Kumar ki 500 udhari likho"
         res1 = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, msg1)
-        
+
         self.assertEqual(res1["status"], "proposal_created")
         self.assertIn("500", res1["whatsapp_reply"])
         self.assertIn("1", res1["whatsapp_reply"])
@@ -157,7 +188,9 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("500", res2["whatsapp_reply"])
 
         # Verify ledger updated atomically
-        updated_prop = cur.execute("SELECT status FROM proposals WHERE id=?", (res1["proposal_id"],)).fetchone()
+        updated_prop = cur.execute(
+            "SELECT status FROM proposals WHERE id=?", (res1["proposal_id"],)
+        ).fetchone()
         self.assertEqual(updated_prop["status"], "approved")
 
         cust = cur.execute("SELECT current_balance FROM customers WHERE id='cust_wa_1'").fetchone()
@@ -167,26 +200,39 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         phone = f"+91984{uuid.uuid4().hex[:7]}"
         otp_res = AccessService.request_otp(self.conn, phone)
         AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone,
-            shop_name="Ganesh Store WhatsApp",
-            owner_name="Ganesh",
-            business_kind="kirana"
-        ))
+        prov = AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="Ganesh Store WhatsApp",
+                owner_name="Ganesh",
+                business_kind="kirana",
+            ),
+        )
         biz_id = prov["business_id"]
 
-        self.conn.execute("INSERT OR REPLACE INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES ('cust_wa_2', ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)",
-                          (biz_id, utc_now(), utc_now()))
+        self.conn.execute(
+            (
+                "INSERT OR REPLACE INTO customers (id, business_id, name, phone,"
+                " current_balance, created_at, updated_at) VALUES ('cust_wa_2',"
+                " ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)"
+            ),
+            (biz_id, utc_now(), utc_now()),
+        )
         self.conn.commit()
 
         # 1. Total sales report query
-        res_query = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, "aaj ki total sales batao")
+        res_query = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
+            self.conn, phone, "aaj ki total sales batao"
+        )
         self.assertEqual(res_query["status"], "answered")
         self.assertIn("sales", res_query["whatsapp_reply"].lower())
 
         # 2. Proposal rejection test
         msg_prop = "Ramesh Kumar ki 200 udhari likho"
-        res_prop = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, msg_prop)
+        res_prop = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
+            self.conn, phone, msg_prop
+        )
         self.assertEqual(res_prop["status"], "proposal_created")
 
         # Merchant cancels by replying "2"
@@ -195,11 +241,15 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     # 6. Nginx Configuration Integrity
     def test_08_nginx_configuration_integrity(self):
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        repo_root = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        )
         nginx_conf = os.path.join(repo_root, "nginx", "dukaanmitra.in.conf")
-        self.assertTrue(os.path.exists(nginx_conf), f"nginx/dukaanmitra.in.conf must exist at {nginx_conf}")
+        self.assertTrue(
+            os.path.exists(nginx_conf), f"nginx/dukaanmitra.in.conf must exist at {nginx_conf}"
+        )
 
-        with open(nginx_conf, "r", encoding="utf-8-sig") as f:
+        with open(nginx_conf, encoding="utf-8-sig") as f:
             conf = f.read()
 
         self.assertIn("server_name dukaanmitra.in", conf)
@@ -207,7 +257,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("proxy_pass http://dukaanmitra_core_engine;", conf)
         self.assertIn("Strict-Transport-Security", conf)
 
-# 7. WhatsApp Admin Testing Dev Console & Telemetry
+    # 7. WhatsApp Admin Testing Dev Console & Telemetry
     def test_09_whatsapp_admin_dev_console_presets(self):
         presets = WhatsAppAdminDevConsoleService.get_presets()
         self.assertGreaterEqual(len(presets), 5)
@@ -221,18 +271,25 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         # Seed merchant
         otp_res = AccessService.request_otp(self.conn, phone)
         AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone, shop_name="DevConsole Shop", owner_name="Dev Tester", business_kind="kirana"
-        ))
-        
+        AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="DevConsole Shop",
+                owner_name="Dev Tester",
+                business_kind="kirana",
+            ),
+        )
+
         # Test simulate inbound
-        sim_res = WhatsAppAdminDevConsoleService.simulate_inbound(self.conn, {
-            "phone": phone,
-            "message": "10 packet bread stock mein daal do"
-        })
+        sim_res = WhatsAppAdminDevConsoleService.simulate_inbound(
+            self.conn, {"phone": phone, "message": "10 packet bread stock mein daal do"}
+        )
         self.assertIn("gateway_result", sim_res)
         self.assertIn("meta_cloud_webhook_payload", sim_res)
-        self.assertEqual(sim_res["meta_cloud_webhook_payload"]["object"], "whatsapp_business_account")
+        self.assertEqual(
+            sim_res["meta_cloud_webhook_payload"]["object"], "whatsapp_business_account"
+        )
         self.assertIn("entry", sim_res["meta_cloud_webhook_payload"])
 
         # Test session reset
@@ -250,5 +307,6 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("recent_audit_logs", telemetry)
         self.assertIn("recent_proposals", telemetry)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

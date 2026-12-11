@@ -16,8 +16,8 @@ contact_person: "Ramesh Gupta"
 phone: "+91 98765 43210"
 email: "guptastores@example.com"
 brand_theme:
-  primary_color: "#16a34a"  # Emerald Green
-  accent_color: "#ea580c"   # Vibrant Tangerine
+  primary_color: "#16a34a" # Emerald Green
+  accent_color: "#ea580c" # Vibrant Tangerine
   font_family: "Inter, sans-serif"
 target_pages:
   - id: "home"
@@ -44,13 +44,13 @@ acceptance_criteria:
 
 ## 2. Automated QA Verification Checklist
 
-| QA Item | Test Criteria | Status | Notes |
-| :--- | :--- | :--- | :--- |
-| **Responsive Viewport** | `<meta name="viewport" content="width=device-width, initial-scale=1.0">` | PASS | Tested 360px (mobile) to 1440px (desktop) |
-| **Broken Link Check** | All internal `href` attributes map to valid page sections | PASS | 0 broken anchors detected |
-| **Interactive Order Form** | Input validation on phone number and item list | PASS | Client-side HTML5 constraints applied |
-| **SEO Meta Tags** | Title (<60 chars), Description (<160 chars), OpenGraph tags | PASS | Schema.org LocalBusiness JSON-LD injected |
-| **Accessibility (a11y)** | High contrast color palette (WCAG AA ratio > 4.5:1), image `alt` tags | PASS | Accessible button roles and landmarks present |
+| QA Item                    | Test Criteria                                                            | Status | Notes                                         |
+| :------------------------- | :----------------------------------------------------------------------- | :----- | :-------------------------------------------- |
+| **Responsive Viewport**    | `<meta name="viewport" content="width=device-width, initial-scale=1.0">` | PASS   | Tested 360px (mobile) to 1440px (desktop)     |
+| **Broken Link Check**      | All internal `href` attributes map to valid page sections                | PASS   | 0 broken anchors detected                     |
+| **Interactive Order Form** | Input validation on phone number and item list                           | PASS   | Client-side HTML5 constraints applied         |
+| **SEO Meta Tags**          | Title (<60 chars), Description (<160 chars), OpenGraph tags              | PASS   | Schema.org LocalBusiness JSON-LD injected     |
+| **Accessibility (a11y)**   | High contrast color palette (WCAG AA ratio > 4.5:1), image `alt` tags    | PASS   | Accessible button roles and landmarks present |
 
 ---
 

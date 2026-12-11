@@ -1,7 +1,10 @@
-import fs from 'fs';
-let content = fs.readFileSync('App.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("App.tsx", "utf8");
 
-content = content.replace("import FeaturePage from './components/FeaturePage';", "import FeaturePage from './components/FeaturePage';\nimport StaticPage from './components/StaticPage';");
+content = content.replace(
+  "import FeaturePage from './components/FeaturePage';",
+  "import FeaturePage from './components/FeaturePage';\nimport StaticPage from './components/StaticPage';"
+);
 
 const staticRoutes = `
           <Route path="/docs" element={<StaticPage />} />
@@ -12,7 +15,10 @@ const staticRoutes = `
           <Route path="/support" element={<StaticPage />} />
 `;
 
-content = content.replace('<Route path="/contact" element={<Contact />} />', '<Route path="/contact" element={<Contact />} />' + staticRoutes);
+content = content.replace(
+  '<Route path="/contact" element={<Contact />} />',
+  '<Route path="/contact" element={<Contact />} />' + staticRoutes
+);
 
-fs.writeFileSync('App.tsx', content);
+fs.writeFileSync("App.tsx", content);
 console.log("Patched App.tsx for static routes!");

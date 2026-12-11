@@ -1,12 +1,19 @@
+"use client";
 
-'use client';
-
-import { doc } from 'firebase/firestore';
-import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { doc } from "firebase/firestore";
+import { useDoc, useFirestore, useMemoFirebase } from "@/firebase";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, DollarSign, TrendingUp, Users, ArrowUpRight, ArrowDownRight, CreditCard } from "lucide-react";
-import type { GlobalMetrics } from '@/docs/backend-types';
+import {
+  Loader2,
+  DollarSign,
+  TrendingUp,
+  Users,
+  ArrowUpRight,
+  ArrowDownRight,
+  CreditCard,
+} from "lucide-react";
+import type { GlobalMetrics } from "@/docs/backend-types";
 
 export default function RevenuePage() {
   const firestore = useFirestore();
@@ -18,7 +25,11 @@ export default function RevenuePage() {
   const { data: metrics, isLoading } = useDoc<GlobalMetrics>(metricsRef);
 
   if (isLoading) {
-    return <div className="flex justify-center py-12"><Loader2 className="animate-spin h-8 w-8 text-primary" /></div>;
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="animate-spin h-8 w-8 text-primary" />
+      </div>
+    );
   }
 
   if (!metrics) {
@@ -27,7 +38,9 @@ export default function RevenuePage() {
         <h1 className="text-3xl font-bold">Revenue Dashboard</h1>
         <Card className="bg-muted/50 border-dashed">
           <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground">Global metrics have not been aggregated yet. Please run the Metrics Aggregator Flow.</p>
+            <p className="text-muted-foreground">
+              Global metrics have not been aggregated yet. Please run the Metrics Aggregator Flow.
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -37,32 +50,32 @@ export default function RevenuePage() {
   const stats = [
     {
       title: "Monthly Recurring Revenue (MRR)",
-      value: `₹${metrics.mrr?.toLocaleString('en-IN')}`,
+      value: `₹${metrics.mrr?.toLocaleString("en-IN")}`,
       description: "Total subscription value of active shops.",
       icon: <DollarSign className="text-success" />,
-      trend: "up"
+      trend: "up",
     },
     {
       title: "Active Subscriptions",
       value: metrics.activeSubscriptions,
       description: "Paying businesses currently on the platform.",
       icon: <CreditCard className="text-primary" />,
-      trend: "up"
+      trend: "up",
     },
     {
       title: "Conversion Rate",
       value: `${metrics.trialToPaidConversionRate?.toFixed(1)}%`,
       description: "Trials successfully converted to paid plans.",
       icon: <TrendingUp className="text-accent" />,
-      trend: "stable"
+      trend: "stable",
     },
     {
       title: "Total Shops",
       value: metrics.totalShops,
       description: "Total registered businesses (Active + Trial + Cancelled).",
       icon: <Users className="text-muted-foreground" />,
-      trend: "up"
-    }
+      trend: "up",
+    },
   ];
 
   return (
@@ -70,9 +83,13 @@ export default function RevenuePage() {
       <div className="flex justify-between items-end">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Revenue Dashboard</h1>
-          <p className="text-muted-foreground">Platform-wide financial health and subscription metrics.</p>
+          <p className="text-muted-foreground">
+            Platform-wide financial health and subscription metrics.
+          </p>
         </div>
-        <Badge variant="outline" className="font-mono">Schema v{metrics.version}</Badge>
+        <Badge variant="outline" className="font-mono">
+          Schema v{metrics.version}
+        </Badge>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -84,14 +101,16 @@ export default function RevenuePage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stat.value}</div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {stat.description}
-              </p>
+              <p className="text-xs text-muted-foreground mt-1">{stat.description}</p>
               <div className="mt-4 flex items-center gap-1 text-xs">
-                {stat.trend === 'up' ? (
-                  <span className="flex items-center text-success"><ArrowUpRight size={14}/> Growth</span>
+                {stat.trend === "up" ? (
+                  <span className="flex items-center text-success">
+                    <ArrowUpRight size={14} /> Growth
+                  </span>
                 ) : (
-                  <span className="flex items-center text-muted-foreground"><TrendingUp size={14}/> Stable</span>
+                  <span className="flex items-center text-muted-foreground">
+                    <TrendingUp size={14} /> Stable
+                  </span>
                 )}
               </div>
             </CardContent>
@@ -112,8 +131,8 @@ export default function RevenuePage() {
                 <span className="font-bold">{metrics.activeSubscriptions}</span>
               </div>
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-primary" 
+                <div
+                  className="h-full bg-primary"
                   style={{ width: `${(metrics.activeSubscriptions / metrics.totalShops) * 100}%` }}
                 />
               </div>
@@ -124,8 +143,8 @@ export default function RevenuePage() {
                 <span className="font-bold">{metrics.activeTrials}</span>
               </div>
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-accent" 
+                <div
+                  className="h-full bg-accent"
                   style={{ width: `${(metrics.activeTrials / metrics.totalShops) * 100}%` }}
                 />
               </div>
@@ -147,15 +166,22 @@ export default function RevenuePage() {
           <CardContent className="space-y-4">
             <div className="p-3 bg-background rounded-lg border text-sm">
               <p className="font-bold text-primary flex items-center gap-2">
-                <TrendingUp size={16}/> Revenue Velocity
+                <TrendingUp size={16} /> Revenue Velocity
               </p>
-              <p className="text-muted-foreground mt-1">MRR is stable. Focus on converting the {metrics.activeTrials} trial users currently in the pipeline.</p>
+              <p className="text-muted-foreground mt-1">
+                MRR is stable. Focus on converting the {metrics.activeTrials} trial users currently
+                in the pipeline.
+              </p>
             </div>
             <div className="p-3 bg-background rounded-lg border text-sm">
               <p className="font-bold text-accent flex items-center gap-2">
-                <CreditCard size={16}/> Churn Alert
+                <CreditCard size={16} /> Churn Alert
               </p>
-              <p className="text-muted-foreground mt-1">Churned shops represent {((metrics.churnedShops / metrics.totalShops) * 100).toFixed(1)}% of total volume. Analyze &apos;At-Risk&apos; customers in the Grahak AI module.</p>
+              <p className="text-muted-foreground mt-1">
+                Churned shops represent{" "}
+                {((metrics.churnedShops / metrics.totalShops) * 100).toFixed(1)}% of total volume.
+                Analyze &apos;At-Risk&apos; customers in the Grahak AI module.
+              </p>
             </div>
           </CardContent>
         </Card>

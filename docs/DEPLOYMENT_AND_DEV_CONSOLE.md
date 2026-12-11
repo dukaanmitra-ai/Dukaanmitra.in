@@ -3,10 +3,12 @@
 ## 1. WhatsApp Admin Testing Dev Console
 
 The **WhatsApp Admin Testing Dev Console** is accessible at:
+
 - **Local Dev**: [http://localhost:8000/admin](http://localhost:8000/admin) or [http://localhost:8000/admin/whatsapp](http://localhost:8000/admin/whatsapp)
 - **Production Domain**: `https://dukaanmitra.in/admin` or `https://dukaanmitra.in/admin/whatsapp`
 
 ### Features & Capabilities:
+
 - **Interactive Mobile Phone Simulator**:
   - Live chat frame styled to mirror WhatsApp Web / Mobile UI.
   - Realistic message bubbles with timestamps and blue double-checkmarks.
@@ -31,6 +33,7 @@ The **WhatsApp Admin Testing Dev Console** is accessible at:
 Location: `.github/workflows/ci-cd.yml`
 
 ### Pipeline Architecture:
+
 ```
 [Push / Pull Request to main]
        │
@@ -50,11 +53,13 @@ Location: `.github/workflows/ci-cd.yml`
 ## 3. Vercel Deployment
 
 Configs:
+
 - Root: `vercel.json` (Proxy & Monorepo routing)
 - Storefront Console: `apps/mitra-os-web/vercel.json` (Vite + React 19 SPA)
 - Commercial Portal: `apps/dukaan-in-next/vercel.json` (Next.js 14)
 
 ### Deploying to Vercel:
+
 1. Connect repository in Vercel dashboard.
 2. For **Mitra-OS Web**:
    - Root Directory: `apps/mitra-os-web`
@@ -70,11 +75,13 @@ Configs:
 ## 4. Railway Deployment
 
 Configs:
+
 - `railway.json`
 - `railway.toml`
 - `Procfile` (`web: node scripts/start-production.js`)
 
 ### Deploying to Railway:
+
 1. Click **New Project** -> **Deploy from GitHub repo**.
 2. Railway detects `Dockerfile` and builds the dual-runtime (Node.js + Python) container.
 3. Health check runs against `/api/v1/health` on port 8000.
@@ -90,11 +97,13 @@ Configs:
 Location: `render.yaml`
 
 Contains definitions for:
+
 1. `dukaanmitra-os-enterprise`: Web Service (Docker runtime), 10GB persistent disk mounted for SQLite WAL database, health check `/api/v1/health`.
 2. `dukaanmitra-mitraos-console`: Static Site for Vite console (`apps/mitra-os-web`).
 3. `dukaanmitra-commercial-portal`: Web Service for Next.js portal (`apps/dukaan-in-next`).
 
 ### Deploying to Render:
+
 1. Go to **Blueprints** on Render dashboard.
 2. Select your repository and select `render.yaml`.
 3. Render automatically provisions all 3 services with connected network and persistent disks.

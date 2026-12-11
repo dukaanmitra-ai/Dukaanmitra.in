@@ -8,4 +8,4 @@
 import {setGlobalOptions} from "firebase-functions";
 
 // Set a global maxInstances to control costs in case of unexpected traffic.
-setGlobalOptions({ maxInstances: 10 });
+setGlobalOptions({maxInstances: 10});

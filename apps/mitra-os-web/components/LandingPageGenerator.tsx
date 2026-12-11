@@ -1,15 +1,6 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  Sparkles,
-  Code,
-  Layout,
-  Rocket,
-  Check,
-  Copy,
-  Wand2,
-  Eye,
-} from "lucide-react";
+import { Sparkles, Code, Layout, Rocket, Check, Copy, Wand2, Eye } from "lucide-react";
 import { generateLandingPage } from "../services/geminiService";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
@@ -32,9 +23,7 @@ export const LandingPageGenerator: React.FC = () => {
   });
 
   const handleInputChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >,
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
   ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -70,8 +59,7 @@ export const LandingPageGenerator: React.FC = () => {
           Landing Page <span className="text-indigo-600">Generator</span>
         </h2>
         <p className="text-xl text-slate-500 font-bold italic">
-          Generate high-converting marketing pages for your shop or product in
-          seconds.
+          Generate high-converting marketing pages for your shop or product in seconds.
         </p>
       </div>
 
@@ -165,9 +153,7 @@ export const LandingPageGenerator: React.FC = () => {
                   className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl p-4 font-bold text-slate-700 focus:border-indigo-600 focus:outline-none transition-all"
                 >
                   <option value="PAS">PAS (Problem-Agitate-Solution)</option>
-                  <option value="AIDA">
-                    AIDA (Attention-Interest-Desire-Action)
-                  </option>
+                  <option value="AIDA">AIDA (Attention-Interest-Desire-Action)</option>
                   <option value="BAB">BAB (Before-After-Bridge)</option>
                   <option value="4PS">4PS (Promise-Picture-Proof-Push)</option>
                 </select>
@@ -220,9 +206,9 @@ export const LandingPageGenerator: React.FC = () => {
             )}
           </Button>
           <div className="pt-8 border-t border-slate-100 space-y-4">
-            <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">
+            <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">
               Style Reference
-            </h4>
+            </h3>
             <div className="grid grid-cols-4 gap-2">
               {[
                 { name: "Dark SaaS", color: "bg-slate-900 border-slate-800" },
@@ -234,12 +220,8 @@ export const LandingPageGenerator: React.FC = () => {
                 { name: "Enterprise", color: "bg-slate-50 border-slate-200" },
               ].map((s, i) => (
                 <div key={i} className="flex flex-col items-center gap-1">
-                  <div
-                    className={`w-full aspect-video rounded-xl border-2 ${s.color}`}
-                  />
-                  <span className="text-[8px] font-black uppercase opacity-40">
-                    {s.name}
-                  </span>
+                  <div className={`w-full aspect-video rounded-xl border-2 ${s.color}`} />
+                  <span className="text-[8px] font-black uppercase opacity-40">{s.name}</span>
                 </div>
               ))}
             </div>
@@ -281,8 +263,8 @@ export const LandingPageGenerator: React.FC = () => {
                     <Rocket className="w-12 h-12 text-slate-300" />
                   </div>
                   <p className="text-slate-400 font-bold italic text-lg leading-relaxed">
-                    Fill the form and hit generate. <br /> Your high-converting
-                    landing page <br /> will appear here instantly.
+                    Fill the form and hit generate. <br /> Your high-converting landing page <br />{" "}
+                    will appear here instantly.
                   </p>
                 </motion.div>
               ) : (
@@ -299,21 +281,12 @@ export const LandingPageGenerator: React.FC = () => {
                           {formData.product} Page Generated
                         </h4>
                         <p className="text-slate-500 font-bold italic">
-                          The visual preview of dynamic components is limited in
-                          sandbox. Please view the code to see the full
-                          structural implementation.
+                          The visual preview of dynamic components is limited in sandbox. Please
+                          view the code to see the full structural implementation.
                         </p>
                       </div>
-                      <Button
-                        onClick={copyToClipboard}
-                        variant="outline"
-                        className="rounded-full"
-                      >
-                        {copied ? (
-                          <Check className="mr-2" />
-                        ) : (
-                          <Copy className="mr-2" />
-                        )}
+                      <Button onClick={copyToClipboard} variant="outline" className="rounded-full">
+                        {copied ? <Check className="mr-2" /> : <Copy className="mr-2" />}
                         {copied ? "Copied" : "Copy Code"}
                       </Button>
                     </div>

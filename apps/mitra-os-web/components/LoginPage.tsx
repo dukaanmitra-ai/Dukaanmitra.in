@@ -1,20 +1,7 @@
 import React, { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import {
-  Sparkles,
-  ShoppingBag,
-  ShieldCheck,
-  ArrowRight,
-  UserCheck,
-  Lock,
-  Mail,
-  Store,
-  CheckCircle2,
-  Crown,
-  KeyRound,
-  AlertCircle
-} from "lucide-react";
+import { Sparkles, ShieldCheck, ArrowRight, Store, Crown, AlertCircle } from "lucide-react";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { auth } from "../firebase";
@@ -26,23 +13,26 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
-    localStorage.setItem("dm_demo_auth", JSON.stringify({
-      authenticated: true,
-      role: roleType,
-      storeId: "sharma-kirana-demo",
-      user: {
-        displayName: roleType === "merchant" ? "Sharma Ji (Kirana Store)" : "DukaanMitra Lead Engineer",
-        email: roleType === "merchant" ? "sharma.kirana@dukaanmitra.in" : "admin@dukaanmitra.in",
-        uid: roleType === "merchant" ? "usr_demo_merchant_1" : "usr_demo_admin_1"
-      }
-    }));
+    localStorage.setItem(
+      "dm_demo_auth",
+      JSON.stringify({
+        authenticated: true,
+        role: roleType,
+        storeId: "sharma-kirana-demo",
+        user: {
+          displayName:
+            roleType === "merchant" ? "Sharma Ji (Kirana Store)" : "DukaanMitra Lead Engineer",
+          email: roleType === "merchant" ? "sharma.kirana@dukaanmitra.in" : "admin@dukaanmitra.in",
+          uid: roleType === "merchant" ? "usr_demo_merchant_1" : "usr_demo_admin_1",
+        },
+      })
+    );
 
     if (onLoginSuccess) {
       onLoginSuccess(roleType, "sharma-kirana-demo");
@@ -62,12 +52,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       navigate("/dashboard");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn("Google sign in notice:", err);
-      if (err.code === "auth/unauthorized-domain") {
-        setErrorMsg("Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login below.");
+      const authErr = err as { code?: string; message?: string };
+      if (authErr?.code === "auth/unauthorized-domain") {
+        setErrorMsg(
+          "Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login below."
+        );
       } else {
-        setErrorMsg(err.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
+        setErrorMsg(authErr?.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
       }
     } finally {
       setLoading(false);
@@ -85,8 +78,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       await signInWithEmailAndPassword(auth, email, password);
       navigate("/dashboard");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Invalid credentials. Use 1-Click Demo Login to preview.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : undefined;
+      setErrorMsg(message || "Invalid credentials. Use 1-Click Demo Login to preview.");
     } finally {
       setLoading(false);
     }
@@ -112,7 +106,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             DukaanMitra Login
           </h1>
           <p className="text-xs text-slate-400 font-medium">
-            Universal AI Business OS for Bharat MSMEs • <span className="text-indigo-400">dukaanmitra.in</span>
+            Universal AI Business OS for Bharat MSMEs •{" "}
+            <span className="text-indigo-400">dukaanmitra.in</span>
           </p>
         </div>
 
@@ -125,7 +120,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </h2>
           </div>
           <p className="text-xs text-slate-300">
-            No signup or password required! Explore the full production merchant console, inventory insights, and digital Khata instantly:
+            No signup or password required! Explore the full production merchant console, inventory
+            insights, and digital Khata instantly:
           </p>
 
           <div className="space-y-2.5 pt-1">
@@ -200,7 +196,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
           <div className="relative flex py-1 items-center">
             <div className="flex-grow border-t border-slate-800"></div>
-            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-black uppercase tracking-wider">Or</span>
+            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-black uppercase tracking-wider">
+              Or
+            </span>
             <div className="flex-grow border-t border-slate-800"></div>
           </div>
 
@@ -235,11 +233,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <div className="text-center text-[11px] text-slate-500 space-y-1">
           <p>DukaanMitra Secure Auth Gateway • End-to-end encrypted</p>
           <div className="flex justify-center gap-4 text-slate-400">
-            <a href="/pricing" className="hover:text-indigo-400">Plans (₹0 / ₹299 / ₹599)</a>
+            <a href="/pricing" className="hover:text-indigo-400">
+              Plans (₹0 / ₹299 / ₹599)
+            </a>
             <span>•</span>
-            <a href="/terms" className="hover:text-indigo-400">Terms of Service</a>
+            <a href="/terms" className="hover:text-indigo-400">
+              Terms of Service
+            </a>
             <span>•</span>
-            <a href="/privacy" className="hover:text-indigo-400">Privacy Policy</a>
+            <a href="/privacy" className="hover:text-indigo-400">
+              Privacy Policy
+            </a>
           </div>
         </div>
       </div>

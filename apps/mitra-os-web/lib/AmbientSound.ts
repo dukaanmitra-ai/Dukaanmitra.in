@@ -15,7 +15,10 @@ export class AmbientSound {
   private init() {
     if (this.ctx) return;
     try {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return;
       this.ctx = new AudioContextClass();
       this.masterVolume = this.ctx.createGain();
       this.masterVolume.gain.setValueAtTime(0, this.ctx.currentTime);
@@ -30,7 +33,7 @@ export class AmbientSound {
       this.masterVolume.connect(this.ctx.destination);
 
       // Create base drone frequencies (C2, G2, C3, E3 - Celestial Major Chord or Drone)
-      const freqs = [65.41, 98.00, 130.81, 164.81];
+      const freqs = [65.41, 98.0, 130.81, 164.81];
       freqs.forEach((freq, idx) => {
         if (!this.ctx || !this.filter) return;
         const osc = this.ctx.createOscillator();
@@ -62,7 +65,6 @@ export class AmbientSound {
         lfoGain.connect(this.filter.frequency);
       }
       this.lfo.start(0);
-
     } catch (e) {
       console.warn("AudioContext not supported or blocked", e);
     }
@@ -71,7 +73,7 @@ export class AmbientSound {
   public setMute(muted: boolean) {
     this.isMuted = muted;
     this.init();
-    
+
     if (this.ctx && this.ctx.state === "suspended") {
       this.ctx.resume();
     }
@@ -96,13 +98,13 @@ export class AmbientSound {
     // Act 4 (Transition: D2, F#2, A2, C3)
     // Act 7 (Sattvic pure major: C2, E2, G2, B2)
     const baseFreqs = [
-      [65.41, 77.78, 98.00, 116.54], // Act 1: Chaotic minor chord
-      [65.41, 77.78, 98.00, 116.54], // Act 2
-      [73.42, 87.31, 110.00, 130.81], // Act 3: Shift
-      [73.42, 92.50, 110.00, 146.83], // Act 4: Resolving to brighter notes
+      [65.41, 77.78, 98.0, 116.54], // Act 1: Chaotic minor chord
+      [65.41, 77.78, 98.0, 116.54], // Act 2
+      [73.42, 87.31, 110.0, 130.81], // Act 3: Shift
+      [73.42, 92.5, 110.0, 146.83], // Act 4: Resolving to brighter notes
       [82.41, 103.83, 123.47, 164.81], // Act 5: Rising major theme
       [82.41, 103.83, 123.47, 164.81], // Act 6
-      [130.81, 164.81, 196.00, 246.94] // Act 7: Celestial High Major
+      [130.81, 164.81, 196.0, 246.94], // Act 7: Celestial High Major
     ];
 
     const currentChord = baseFreqs[Math.min(actIndex, baseFreqs.length - 1)];

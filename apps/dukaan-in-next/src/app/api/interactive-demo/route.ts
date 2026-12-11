@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
-import { interactiveAIDemo } from '@/ai/flows/interactive-ai-demo';
+import { NextResponse } from "next/server";
+import { interactiveAIDemo } from "@/ai/flows/interactive-ai-demo";
 
-export const runtime = 'nodejs';
+export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   try {
@@ -9,15 +9,15 @@ export async function POST(req: Request) {
     const query = body?.query?.trim();
 
     if (!query) {
-      return NextResponse.json({ error: 'Query is required' }, { status: 400 });
+      return NextResponse.json({ error: "Query is required" }, { status: 400 });
     }
 
     const result = await interactiveAIDemo({ query });
     return NextResponse.json(result);
   } catch (error) {
-    console.error('Interactive demo API error:', error);
+    console.error("Interactive demo API error:", error);
     return NextResponse.json(
-      { error: 'Failed to process interactive demo request' },
+      { error: "Failed to process interactive demo request" },
       { status: 500 }
     );
   }

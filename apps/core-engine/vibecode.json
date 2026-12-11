@@ -18,11 +18,7 @@
     "whatsapp": {
       "enabled": true,
       "role": "input_only",
-      "rules": [
-        "No direct DB writes",
-        "No direct replies",
-        "All messages emit events"
-      ],
+      "rules": ["No direct DB writes", "No direct replies", "All messages emit events"],
       "events": [
         {
           "type": "WHATSAPP_MESSAGE_RECEIVED",
@@ -62,11 +58,7 @@
     "event_store": {
       "description": "Immutable log of all events",
       "storage": "PostgreSQL",
-      "features": [
-        "Event sourcing",
-        "Audit trail",
-        "Replay capability"
-      ]
+      "features": ["Event sourcing", "Audit trail", "Replay capability"]
     },
     "event_router": {
       "description": "Central routing system for all events",
@@ -78,12 +70,7 @@
         "OUTBOUND_MESSAGE_READY": ["WHATSAPP_SENDER"],
         "SALE_ADD": ["CUSTOMER_INTELLIGENCE_AGENT"]
       },
-      "benefits": [
-        "Retry safety",
-        "Easy scaling",
-        "Simple testing",
-        "Decoupled components"
-      ]
+      "benefits": ["Retry safety", "Easy scaling", "Simple testing", "Decoupled components"]
     }
   },
   "agents": {
@@ -91,11 +78,7 @@
       "input": "WHATSAPP_MESSAGE_RECEIVED",
       "output": "BILL_PARSED",
       "responsibility": "Extract bill information from text/images",
-      "features": [
-        "Amount parsing",
-        "Payment mode detection",
-        "Confidence scoring"
-      ]
+      "features": ["Amount parsing", "Payment mode detection", "Confidence scoring"]
     },
     "customer_intelligence": {
       "input": ["BILL_PARSED", "SALE_ADD"],
@@ -122,11 +105,7 @@
       "input": "OUTBOUND_MESSAGE_READY",
       "output": "WhatsApp API call",
       "responsibility": "Send messages via WhatsApp API",
-      "features": [
-        "Message delivery",
-        "Status tracking",
-        "Error handling"
-      ]
+      "features": ["Message delivery", "Status tracking", "Error handling"]
     }
   },
   "ux_principles": {

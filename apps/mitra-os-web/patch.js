@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/ProgrammaticSeoPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/ProgrammaticSeoPage.tsx", "utf8");
 
 const roiSection = `
       {/* Traffic & ROI Projection */}
@@ -38,6 +38,6 @@ const roiSection = `
       </section>
 `;
 
-content = content.replace('{/* Final Action */}', roiSection + '\n      {/* Final Action */}');
-fs.writeFileSync('components/ProgrammaticSeoPage.tsx', content);
+content = content.replace("{/* Final Action */}", roiSection + "\n      {/* Final Action */}");
+fs.writeFileSync("components/ProgrammaticSeoPage.tsx", content);
 console.log("Patched!");

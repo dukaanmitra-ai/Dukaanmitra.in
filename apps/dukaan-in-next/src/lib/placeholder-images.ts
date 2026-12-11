@@ -1,4 +1,4 @@
-import data from './placeholder-images.json';
+import data from "./placeholder-images.json";
 
 export type ImagePlaceholder = {
   id: string;
@@ -10,7 +10,7 @@ export type ImagePlaceholder = {
 const placeholderImages: ImagePlaceholder[] = data.placeholderImages;
 
 export function getPlaceholderImage(id: string): ImagePlaceholder | undefined {
-  return placeholderImages.find(img => img.id === id);
+  return placeholderImages.find((img) => img.id === id);
 }
 
 export const allPlaceholderImages = placeholderImages;

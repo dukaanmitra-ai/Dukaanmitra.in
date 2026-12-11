@@ -21,6 +21,7 @@ DukaanMitra is not a monolithic application; it is a coordinated multi-product r
 ```
 
 ### Product Definitions:
+
 1. **DukaanMitra**: Flagship shopkeeper business OS for inventory, POS billing, Khata, and CRM.
 2. **MitraOS**: Headless operating engine providing microservices, business logic, templates, and integration APIs.
 3. **Munim AI**: Conversational accounting model operating inside WhatsApp and Web.

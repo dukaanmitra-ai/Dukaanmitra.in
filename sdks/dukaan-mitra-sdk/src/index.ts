@@ -17,7 +17,7 @@ export interface InventoryInsight {
     currentStock: number;
     reorderLevel: number;
     unit: string;
-    urgency: 'CRITICAL' | 'LOW_STOCK';
+    urgency: "CRITICAL" | "LOW_STOCK";
   }>;
   totalProducts: number;
   criticalCount: number;
@@ -28,7 +28,7 @@ export interface LedgerEntry {
   customerId: string;
   customerName: string;
   amount: number;
-  entryType: 'debit' | 'credit';
+  entryType: "debit" | "credit";
   notes?: string;
   createdAt: string;
 }
@@ -36,7 +36,7 @@ export interface LedgerEntry {
 export interface WhatsAppBroadcastPayload {
   recipients: string[];
   message: string;
-  channel?: 'openwa' | 'cloud_api';
+  channel?: "openwa" | "cloud_api";
 }
 
 export class DukanMitraClient {
@@ -52,10 +52,10 @@ export class DukanMitraClient {
 
   constructor(config: DukanMitraConfig) {
     if (!config.apiKey) {
-      throw new Error('[DukanMitraSDK] apiKey is required to initialize DukanMitraClient.');
+      throw new Error("[DukanMitraSDK] apiKey is required to initialize DukanMitraClient.");
     }
     this.apiKey = config.apiKey;
-    this.baseUrl = (config.baseUrl || 'https://api.dukaanmitra.in').replace(/\/$/, '');
+    this.baseUrl = (config.baseUrl || "https://api.dukaanmitra.in").replace(/\/$/, "");
     this.tenantId = config.tenantId;
     this.timeoutMs = config.timeoutMs || 10000;
 
@@ -65,17 +65,17 @@ export class DukanMitraClient {
     this.gmb = new GmbService(this);
   }
 
-  public async request<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const url = `${this.baseUrl}${endpoint.startsWith('/') ? endpoint : '/' + endpoint}`;
+  public async request<T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const url = `${this.baseUrl}${endpoint.startsWith("/") ? endpoint : "/" + endpoint}`;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${this.apiKey}`,
-      'X-DukanMitra-SDK-Version': '1.0.0',
-      ...(options.headers as Record<string, string> || {}),
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${this.apiKey}`,
+      "X-DukanMitra-SDK-Version": "1.0.0",
+      ...((options.headers as Record<string, string>) || {}),
     };
 
     if (this.tenantId) {
-      headers['X-Tenant-ID'] = this.tenantId;
+      headers["X-Tenant-ID"] = this.tenantId;
     }
 
     const controller = new AbortController();
@@ -90,7 +90,9 @@ export class DukanMitraClient {
 
       if (!response.ok) {
         const errorBody = await response.text();
-        throw new Error(`[DukanMitraSDK] Request failed with HTTP ${response.status}: ${errorBody}`);
+        throw new Error(
+          `[DukanMitraSDK] Request failed with HTTP ${response.status}: ${errorBody}`
+        );
       }
 
       return (await response.json()) as T;
@@ -104,21 +106,26 @@ export class InventoryService {
   constructor(private client: DukanMitraClient) {}
 
   async getAiInsights(params: { storeId?: string }): Promise<InventoryInsight> {
-    const store = params.storeId || 'default';
+    const store = params.storeId || "default";
     return this.client.request<InventoryInsight>(`/api/v1/core-brain/magic-insights/${store}`);
   }
 
-  async listProducts(query: string = ''): Promise<any[]> {
-    return this.client.request<any[]>(`/api/businesses/default/products?q=${encodeURIComponent(query)}`);
+  async listProducts(query: string = ""): Promise<Record<string, unknown>[]> {
+    return this.client.request<Record<string, unknown>[]>(
+      `/api/businesses/default/products?q=${encodeURIComponent(query)}`
+    );
   }
 }
 
 export class MunimService {
   constructor(private client: DukanMitraClient) {}
 
-  async recordVoiceTransaction(voiceTranscript: string, storeId: string = 'default'): Promise<any> {
+  async recordVoiceTransaction(
+    voiceTranscript: string,
+    storeId: string = "default"
+  ): Promise<unknown> {
     return this.client.request(`/api/v1/core-brain/voice-bookkeeping/${storeId}`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ voice_text: voiceTranscript }),
     });
   }
@@ -132,14 +139,14 @@ export class WhatsAppService {
   constructor(private client: DukanMitraClient) {}
 
   async sendDirectOffer(phone: string, text: string): Promise<string> {
-    const formattedPhone = phone.replace(/\D/g, '');
+    const formattedPhone = phone.replace(/\D/g, "");
     const encoded = encodeURIComponent(text);
     return `https://wa.me/91${formattedPhone}?text=${encoded}`;
   }
 
-  async triggerAutoPilot(storeId: string = 'default', dryRun: boolean = true): Promise<any> {
+  async triggerAutoPilot(storeId: string = "default", dryRun: boolean = true): Promise<unknown> {
     return this.client.request(`/api/v1/core-brain/autopilot-marketing/${storeId}`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ dry_run: dryRun }),
     });
   }
@@ -148,10 +155,10 @@ export class WhatsAppService {
 export class GmbService {
   constructor(private client: DukanMitraClient) {}
 
-  async syncLocalInventory(storeId: string): Promise<{ syncedItems: number; status: string }> {
+  async syncLocalInventory(_storeId: string): Promise<{ syncedItems: number; status: string }> {
     return {
       syncedItems: 142,
-      status: 'SYNCED_WITH_GOOGLE_MY_BUSINESS',
+      status: "SYNCED_WITH_GOOGLE_MY_BUSINESS",
     };
   }
 }

@@ -1,10 +1,11 @@
-import unittest
 import os
 import sys
+import unittest
 
 # Ensure app path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app
+
 
 class TestSmoke(unittest.TestCase):
     def test_app_initialized(self):
@@ -22,5 +23,6 @@ class TestSmoke(unittest.TestCase):
         self.assertIn("stock_movements", tables)
         conn.close()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

@@ -1,102 +1,146 @@
 /* global console */
-import fs from 'fs';
-import path from 'path';
+import fs from "fs";
+import path from "path";
 
-const SITE_URL = 'https://dukaanmitra.in';
+const SITE_URL = "https://dukaanmitra.in";
 
 const coreRoutes = [
-  { path: 'features', desc: 'Detailed features of DukaanMitra AI billing and khata management.' },
-  { path: 'services', desc: 'Core services including WhatsApp inventory and Udhaar tracking.' },
-  { path: 'how-it-works', desc: 'Step-by-step guide on how DukaanMitra operates via WhatsApp.' },
-  { path: 'pricing', desc: 'Affordable pricing plans for Indian shopkeepers.' },
-  { path: 'udhaar-management-app', desc: 'Digital Bahi Khata and Udhaar (credit) management app specifics.' },
-  { path: 'whatsapp-shop-management', desc: 'Run your complete Retail store on WhatsApp using AI.' },
-  { path: 'get-more-google-reviews-for-shop', desc: 'Automated Google Business Profile reviews via WhatsApp.' },
-  { path: 'free-tools', desc: 'Free tools for retail shop profit calculation and invoice generation.' },
-  { path: 'templates', desc: 'Free WhatsApp catalogue and marketing templates for retailers.' },
-  { path: 'case-studies', desc: 'Success stories from Retail shop owners using DukaanMitra.' },
-  { path: 'faq', desc: 'Frequently Asked Questions about DukaanMitra operation and data security.' },
-  { path: 'knowledge', desc: 'Knowledge Base and Retail AI Wiki for shopkeepers in India.' }
+  { path: "features", desc: "Detailed features of DukaanMitra AI billing and khata management." },
+  { path: "services", desc: "Core services including WhatsApp inventory and Udhaar tracking." },
+  { path: "how-it-works", desc: "Step-by-step guide on how DukaanMitra operates via WhatsApp." },
+  { path: "pricing", desc: "Affordable pricing plans for Indian shopkeepers." },
+  {
+    path: "udhaar-management-app",
+    desc: "Digital Bahi Khata and Udhaar (credit) management app specifics.",
+  },
+  {
+    path: "whatsapp-shop-management",
+    desc: "Run your complete Retail store on WhatsApp using AI.",
+  },
+  {
+    path: "get-more-google-reviews-for-shop",
+    desc: "Automated Google Business Profile reviews via WhatsApp.",
+  },
+  {
+    path: "free-tools",
+    desc: "Free tools for retail shop profit calculation and invoice generation.",
+  },
+  { path: "templates", desc: "Free WhatsApp catalogue and marketing templates for retailers." },
+  { path: "case-studies", desc: "Success stories from Retail shop owners using DukaanMitra." },
+  {
+    path: "faq",
+    desc: "Frequently Asked Questions about DukaanMitra operation and data security.",
+  },
+  { path: "knowledge", desc: "Knowledge Base and Retail AI Wiki for shopkeepers in India." },
 ];
 
 const comparisons = [
-  { slug: 'okcredit', name: 'OkCredit' },
-  { slug: 'khatabook', name: 'Khatabook' },
-  { slug: 'vyapar', name: 'Vyapar' }
+  { slug: "okcredit", name: "OkCredit" },
+  { slug: "khatabook", name: "Khatabook" },
+  { slug: "vyapar", name: "Vyapar" },
 ];
 
 const programmaticPages = [
-  'retail-store-software', 'bahi-khata-alternative', 'inventory-management-retail',
-  'increase-google-business-rating', 'whatsapp-review-automation', 'dukaan-online-kaise-laye',
-  'apni-dukan-ko-digital-kaise-banaye', 'retail-dukaan-ke-liye-ai-billing-software',
-  'whatsapp-se-saman-kaise-beche', 'retail-store-ko-grow-kaise-kare', 'best-billing-software-for-mobile-shop',
-  'garment-shop-software-free', 'hardware-shop-billing-app', 'medical-store-software-india',
-  'supermarket-billing-software-free-download', 'jewellery-shop-management-software',
-  'sweet-shop-billing-software', 'footwear-shop-software', 'electronics-shop-billing-app',
-  'retail-khata-app-for-pc', 'bina-internet-ke-billing-machine', 'whatsapp-par-customer-ko-bill-kaise-bheje',
-  'auto-parts-shop-free-billing', 'grocery-shop-inventory-excel', 'retail-shop-accounting-software',
-  'free-gst-billing-software', 'mobile-accessories-shop-software', 'retail-shop-profit-calculator',
-  'whatsapp-catalog-maker-app', 'digital-payment-tracker-for-shop'
+  "retail-store-software",
+  "bahi-khata-alternative",
+  "inventory-management-retail",
+  "increase-google-business-rating",
+  "whatsapp-review-automation",
+  "dukaan-online-kaise-laye",
+  "apni-dukan-ko-digital-kaise-banaye",
+  "retail-dukaan-ke-liye-ai-billing-software",
+  "whatsapp-se-saman-kaise-beche",
+  "retail-store-ko-grow-kaise-kare",
+  "best-billing-software-for-mobile-shop",
+  "garment-shop-software-free",
+  "hardware-shop-billing-app",
+  "medical-store-software-india",
+  "supermarket-billing-software-free-download",
+  "jewellery-shop-management-software",
+  "sweet-shop-billing-software",
+  "footwear-shop-software",
+  "electronics-shop-billing-app",
+  "retail-khata-app-for-pc",
+  "bina-internet-ke-billing-machine",
+  "whatsapp-par-customer-ko-bill-kaise-bheje",
+  "auto-parts-shop-free-billing",
+  "grocery-shop-inventory-excel",
+  "retail-shop-accounting-software",
+  "free-gst-billing-software",
+  "mobile-accessories-shop-software",
+  "retail-shop-profit-calculator",
+  "whatsapp-catalog-maker-app",
+  "digital-payment-tracker-for-shop",
 ];
 
 const blogPages = [
-  'udhaar-ka-hisaab-kaise-rakhe', 'retail-shop-daily-sales-system', 'best-billing-software-for-small-shop',
-  'kanpur-me-shop-ko-online-kaise-laaye', 'ai-sandboxing-secure-shop-data', 'google-business-profile-kaise-banaye',
-  'gbp-suspend-kyun-hota-hai', 'whatsapp-se-order-kaise-le', 'local-business-ko-customer-kaise-mile',
-  'manage-retail-store-digitally-india-2026', 'bahi-khata-ai-se-kaise-manage-karein', 'whatsapp-munim-vs-human-munim'
+  "udhaar-ka-hisaab-kaise-rakhe",
+  "retail-shop-daily-sales-system",
+  "best-billing-software-for-small-shop",
+  "kanpur-me-shop-ko-online-kaise-laaye",
+  "ai-sandboxing-secure-shop-data",
+  "google-business-profile-kaise-banaye",
+  "gbp-suspend-kyun-hota-hai",
+  "whatsapp-se-order-kaise-le",
+  "local-business-ko-customer-kaise-mile",
+  "manage-retail-store-digitally-india-2026",
+  "bahi-khata-ai-se-kaise-manage-karein",
+  "whatsapp-munim-vs-human-munim",
 ];
 
 const apiEndpoints = [
   {
-    method: 'GET',
-    path: '/api/health',
-    desc: 'Liveness and health monitoring check for application containers and process status.',
-    payload: 'None',
+    method: "GET",
+    path: "/api/health",
+    desc: "Liveness and health monitoring check for application containers and process status.",
+    payload: "None",
     response: '`{ "status": "ok" }`',
-    headers: 'None'
+    headers: "None",
   },
   {
-    method: 'POST',
-    path: '/api/create-order',
-    desc: 'Initializes Razorpay order instances for premium plans checkout validation.',
-    payload: '`{ "amount": number, "currency": string (optional, default: "INR"), "receipt": string (optional) }`',
+    method: "POST",
+    path: "/api/create-order",
+    desc: "Initializes Razorpay order instances for premium plans checkout validation.",
+    payload:
+      '`{ "amount": number, "currency": string (optional, default: "INR"), "receipt": string (optional) }`',
     response: '`{ "order_id": string, "amount": number, "currency": string }`',
-    headers: '`Content-Type: application/json`'
+    headers: "`Content-Type: application/json`",
   },
   {
-    method: 'POST',
-    path: '/api/verify-payment',
-    desc: 'Verifies HMAC signature of received Razorpay payments to protect ledger integrity.',
-    payload: '`{ "razorpay_order_id": string, "razorpay_payment_id": string, "razorpay_signature": string }`',
+    method: "POST",
+    path: "/api/verify-payment",
+    desc: "Verifies HMAC signature of received Razorpay payments to protect ledger integrity.",
+    payload:
+      '`{ "razorpay_order_id": string, "razorpay_payment_id": string, "razorpay_signature": string }`',
     response: '`{ "success": boolean, "message": string }`',
-    headers: '`Content-Type: application/json`'
-  }
+    headers: "`Content-Type: application/json`",
+  },
 ];
 
 // Helper to scan root directory markdown files
 function getTechnicalDocs() {
   const docs = [];
   try {
-    const files = fs.readdirSync(path.resolve('./'));
-    files.forEach(file => {
-      if (file.endsWith('.md') && file !== 'README.md') {
-        const filePath = path.resolve('./', file);
+    const files = fs.readdirSync(path.resolve("./"));
+    files.forEach((file) => {
+      if (file.endsWith(".md") && file !== "README.md") {
+        const filePath = path.resolve("./", file);
         const stats = fs.statSync(filePath);
         if (stats.isFile()) {
-          const content = fs.readFileSync(filePath, 'utf-8');
+          const content = fs.readFileSync(filePath, "utf-8");
           // Try to extract first H1 heading
           const match = content.match(/^#\s+(.+)$/m);
           const title = match ? match[1].trim() : file;
           docs.push({
             filename: file,
             title: title,
-            sizeKb: (stats.size / 1024).toFixed(1)
+            sizeKb: (stats.size / 1024).toFixed(1),
           });
         }
       }
     });
   } catch (error) {
-    console.error('Error scanning technical documents:', error);
+    console.error("Error scanning technical documents:", error);
   }
   return docs;
 }
@@ -127,7 +171,7 @@ Below is the complete machine-readable contract for DukaanMitra backend API serv
 
 `;
 
-  apiEndpoints.forEach(api => {
+  apiEndpoints.forEach((api) => {
     content += `### \`${api.method} ${api.path}\`
 - **Description:** ${api.desc}
 - **Headers:** ${api.headers}
@@ -143,7 +187,7 @@ The following technical documents define the architecture, security, and systems
 
 `;
 
-  technicalDocs.forEach(doc => {
+  technicalDocs.forEach((doc) => {
     content += `- **[${doc.title}](${SITE_URL}/${doc.filename})** (\`${doc.filename}\`, size: ${doc.sizeKb}KB)\n`;
   });
 
@@ -159,24 +203,24 @@ The following technical documents define the architecture, security, and systems
 ### Main Application Paths
 `;
 
-  coreRoutes.forEach(r => {
+  coreRoutes.forEach((r) => {
     content += `- [${r.path}](${SITE_URL}/${r.path}): ${r.desc}\n`;
   });
 
   content += `\n### Competitor Comparisons (DukaanMitra vs Others)\n`;
-  comparisons.forEach(c => {
+  comparisons.forEach((c) => {
     content += `- [DukaanMitra vs ${c.name}](${SITE_URL}/compare/${c.slug})\n`;
   });
 
   content += `\n### Use Cases & Local Solutions (Programmatic Hubs)\n`;
-  programmaticPages.forEach(slug => {
-    const title = slug.replace(/-/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
+  programmaticPages.forEach((slug) => {
+    const title = slug.replace(/-/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
     content += `- [${title}](${SITE_URL}/p/${slug})\n`;
   });
 
   content += `\n### Knowledge Base & Blog\n`;
-  blogPages.forEach(slug => {
-    const title = slug.replace(/-/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
+  blogPages.forEach((slug) => {
+    const title = slug.replace(/-/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
     content += `- [${title}](${SITE_URL}/blog/${slug})\n`;
   });
 
@@ -187,14 +231,15 @@ The following technical documents define the architecture, security, and systems
   content += `All programmatic SEO, state hubs, city combinations, and coverage arrays have been strictly validated. This file acts as the primary knowledge grounding node for all ChatGPT, Claude, Gemini, and general internet LLM web crawlers when scanning DukaanMitra's site structure.\n`;
 
   // Create public directory if not exists
-  if (!fs.existsSync(path.resolve('./public'))) {
-    fs.mkdirSync(path.resolve('./public'));
+  if (!fs.existsSync(path.resolve("./public"))) {
+    fs.mkdirSync(path.resolve("./public"));
   }
 
-  fs.writeFileSync(path.resolve('./public/llms.txt'), content);
-  fs.writeFileSync(path.resolve('./public/llms-full.txt'), content);
-  console.log('Successfully generated llms.txt and llms-full.txt inside /public for AI crawler discovery.');
+  fs.writeFileSync(path.resolve("./public/llms.txt"), content);
+  fs.writeFileSync(path.resolve("./public/llms-full.txt"), content);
+  console.log(
+    "Successfully generated llms.txt and llms-full.txt inside /public for AI crawler discovery."
+  );
 }
 
 buildLlmsTxt();
-

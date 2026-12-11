@@ -1,13 +1,13 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Send, CheckCheck, MoreVertical, Phone, Video } from 'lucide-react';
+import React, { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Send, CheckCheck, MoreVertical, Phone, Video } from "lucide-react";
 
 interface Message {
   id: number;
   text: string;
-  sender: 'user' | 'ai';
+  sender: "user" | "ai";
   time: string;
 }
 
@@ -16,11 +16,15 @@ export function WhatsAppSimulation() {
   const [isTyping, setIsTyping] = useState(false);
 
   const script = [
-    { text: "Rahul 500 Chini", sender: 'user' as const, delay: 1000 },
-    { text: "Noted! Logged ₹500 for Rahul under 'Chini'.", sender: 'ai' as const, delay: 1500 },
-    { text: "Total udhaar for Rahul: ₹1,200.", sender: 'ai' as const, delay: 500 },
-    { text: "Daily Sale: ₹4,500", sender: 'user' as const, delay: 2000 },
-    { text: "Sales updated! Your EOD report is being generated. 📊", sender: 'ai' as const, delay: 1000 },
+    { text: "Rahul 500 Chini", sender: "user" as const, delay: 1000 },
+    { text: "Noted! Logged ₹500 for Rahul under 'Chini'.", sender: "ai" as const, delay: 1500 },
+    { text: "Total udhaar for Rahul: ₹1,200.", sender: "ai" as const, delay: 500 },
+    { text: "Daily Sale: ₹4,500", sender: "user" as const, delay: 2000 },
+    {
+      text: "Sales updated! Your EOD report is being generated. 📊",
+      sender: "ai" as const,
+      delay: 1000,
+    },
   ];
 
   useEffect(() => {
@@ -30,18 +34,24 @@ export function WhatsAppSimulation() {
     const runScript = () => {
       if (currentIndex < script.length) {
         const item = script[currentIndex];
-        
-        if (item.sender === 'ai') {
+
+        if (item.sender === "ai") {
           setIsTyping(true);
           timeout = setTimeout(() => {
             setIsTyping(false);
-            setMessages(prev => [...prev, { id: Date.now(), text: item.text, sender: item.sender, time: "09:41" }]);
+            setMessages((prev) => [
+              ...prev,
+              { id: Date.now(), text: item.text, sender: item.sender, time: "09:41" },
+            ]);
             currentIndex++;
             runScript();
           }, 1500);
         } else {
           timeout = setTimeout(() => {
-            setMessages(prev => [...prev, { id: Date.now(), text: item.text, sender: item.sender, time: "09:41" }]);
+            setMessages((prev) => [
+              ...prev,
+              { id: Date.now(), text: item.text, sender: item.sender, time: "09:41" },
+            ]);
             currentIndex++;
             runScript();
           }, item.delay);
@@ -88,26 +98,28 @@ export function WhatsAppSimulation() {
               key={msg.id}
               initial={{ opacity: 0, scale: 0.8, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+              className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
             >
-              <div className={`
+              <div
+                className={`
                 max-w-[80%] p-3 rounded-2xl relative
-                ${msg.sender === 'user' ? 'bg-[#005c4b] rounded-tr-none' : 'bg-[#202c33] rounded-tl-none'}
-              `}>
+                ${msg.sender === "user" ? "bg-[#005c4b] rounded-tr-none" : "bg-[#202c33] rounded-tl-none"}
+              `}
+              >
                 <p className="text-sm">{msg.text}</p>
                 <div className="flex items-center justify-end gap-1 mt-1">
                   <span className="text-[9px] opacity-50">{msg.time}</span>
-                  {msg.sender === 'user' && <CheckCheck size={12} className="text-[#53bdeb]" />}
+                  {msg.sender === "user" && <CheckCheck size={12} className="text-[#53bdeb]" />}
                 </div>
               </div>
             </motion.div>
           ))}
         </AnimatePresence>
-        
+
         {isTyping && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             className="flex justify-start"
           >
             <div className="bg-[#202c33] p-3 rounded-2xl rounded-tl-none flex gap-1">

@@ -1,11 +1,17 @@
-
 "use client";
 
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, getDoc, writeBatch, increment } from "firebase/firestore";
+import {
+  collection,
+  serverTimestamp,
+  doc,
+  getDoc,
+  writeBatch,
+  increment,
+} from "firebase/firestore";
 import { Bot, Loader2 } from "lucide-react";
 
 import { useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
@@ -42,91 +48,96 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
       try {
         // 1. Parse the natural language query
         const parsed = await parseTransaction({ query: values.query });
-        
+
         if (parsed.confidence_score < 0.7) {
-            toast({
-                title: "Low Confidence",
-                description: "The AI wasn't sure about that. Please try rephrasing or add the entry manually.",
-                variant: "destructive"
-            });
-            return;
+          toast({
+            title: "Low Confidence",
+            description:
+              "The AI wasn't sure about that. Please try rephrasing or add the entry manually.",
+            variant: "destructive",
+          });
+          return;
         }
 
-        if (!parsed.phone && parsed.customer_name.toLowerCase() === 'customer') {
-            toast({
-                title: "Customer Not Found",
-                description: "Please include the customer's name or 10-digit phone number in the query.",
-                variant: "destructive"
-            });
-            return;
+        if (!parsed.phone && parsed.customer_name.toLowerCase() === "customer") {
+          toast({
+            title: "Customer Not Found",
+            description:
+              "Please include the customer's name or 10-digit phone number in the query.",
+            variant: "destructive",
+          });
+          return;
         }
 
         const batch = writeBatch(firestore);
-        
+
         // 2. Determine Customer and Prepare updates
         const customersCollection = collection(firestore, "shops", shopId, "customers");
-        const customerRef = doc(customersCollection, parsed.phone || parsed.customer_name.toLowerCase().replace(/ /g,'-'));
+        const customerRef = doc(
+          customersCollection,
+          parsed.phone || parsed.customer_name.toLowerCase().replace(/ /g, "-")
+        );
         const customerDoc = await getDoc(customerRef);
 
-        const udhaarAmount = parsed.type === 'credit' ? parsed.amount : -parsed.amount;
+        const udhaarAmount = parsed.type === "credit" ? parsed.amount : -parsed.amount;
 
         if (!customerDoc.exists()) {
-            if (!parsed.phone) {
-                 toast({
-                    title: "Phone Number Required",
-                    description: `To create a new customer '${parsed.customer_name}', please include their 10-digit phone number.`,
-                    variant: "destructive"
-                });
-                return;
-            }
-            // Case 1: NEW CUSTOMER
-            const newCustomerData = {
-                phone: parsed.phone,
-                name: parsed.customer_name,
-                shop_id: shopId,
-                totalUdhaar: udhaarAmount,
-                total_spent: parsed.amount,
-                visit_count: 1,
-                status: 'new',
-                first_visit: serverTimestamp(),
-                last_visit: serverTimestamp(),
-                lastPaymentDate: parsed.type === 'payment' ? serverTimestamp() : null,
-                created_at: serverTimestamp(),
-                updated_at: serverTimestamp(),
-                reminderCount: 0,
-            };
-            batch.set(customerRef, newCustomerData);
+          if (!parsed.phone) {
+            toast({
+              title: "Phone Number Required",
+              description: `To create a new customer '${parsed.customer_name}', please include their 10-digit phone number.`,
+              variant: "destructive",
+            });
+            return;
+          }
+          // Case 1: NEW CUSTOMER
+          const newCustomerData = {
+            phone: parsed.phone,
+            name: parsed.customer_name,
+            shop_id: shopId,
+            totalUdhaar: udhaarAmount,
+            total_spent: parsed.amount,
+            visit_count: 1,
+            status: "new",
+            first_visit: serverTimestamp(),
+            last_visit: serverTimestamp(),
+            lastPaymentDate: parsed.type === "payment" ? serverTimestamp() : null,
+            created_at: serverTimestamp(),
+            updated_at: serverTimestamp(),
+            reminderCount: 0,
+          };
+          batch.set(customerRef, newCustomerData);
         } else {
-            // Case 2: EXISTING CUSTOMER
-            const updatedCustomerData: any = {
-                totalUdhaar: increment(udhaarAmount),
-                total_spent: increment(parsed.amount),
-                visit_count: increment(1),
-                last_visit: serverTimestamp(),
-                updated_at: serverTimestamp(),
-            };
+          // Case 2: EXISTING CUSTOMER
+          const updatedCustomerData: any = {
+            totalUdhaar: increment(udhaarAmount),
+            total_spent: increment(parsed.amount),
+            visit_count: increment(1),
+            last_visit: serverTimestamp(),
+            updated_at: serverTimestamp(),
+          };
 
-            if (parsed.type === 'payment') {
-                updatedCustomerData.lastPaymentDate = serverTimestamp();
-                updatedCustomerData.reminderCount = 0; // Reset on payment
-            }
+          if (parsed.type === "payment") {
+            updatedCustomerData.lastPaymentDate = serverTimestamp();
+            updatedCustomerData.reminderCount = 0; // Reset on payment
+          }
 
-            batch.update(customerRef, updatedCustomerData);
+          batch.update(customerRef, updatedCustomerData);
         }
 
         // 3. Create Ledger Entry
         const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
         const newLedgerRef = doc(ledgerCollection);
         const ledgerData = {
-            id: newLedgerRef.id,
-            shop_id: shopId,
-            customerPhone: parsed.phone || customerDoc.data()?.phone,
-            customerName: parsed.customer_name,
-            amount: parsed.amount,
-            item: parsed.items,
-            type: parsed.type,
-            createdAt: serverTimestamp(),
-            source: 'app-ai',
+          id: newLedgerRef.id,
+          shop_id: shopId,
+          customerPhone: parsed.phone || customerDoc.data()?.phone,
+          customerName: parsed.customer_name,
+          amount: parsed.amount,
+          item: parsed.items,
+          type: parsed.type,
+          createdAt: serverTimestamp(),
+          source: "app-ai",
         };
         batch.set(newLedgerRef, ledgerData);
 
@@ -140,16 +151,16 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
         form.reset();
         onEntryAdded();
-
       } catch (error: any) {
         console.error("Error with AI ledger add: ", error);
-        if (error.code) { // Check if it's a Firestore error
-             const permissionError = new FirestorePermissionError({
-                path: `shops/${shopId}/ (batched AI write)`,
-                operation: 'write',
-                requestResourceData: { query: values.query }
-            });
-            errorEmitter.emit('permission-error', permissionError);
+        if (error.code) {
+          // Check if it's a Firestore error
+          const permissionError = new FirestorePermissionError({
+            path: `shops/${shopId}/ (batched AI write)`,
+            operation: "write",
+            requestResourceData: { query: values.query },
+          });
+          errorEmitter.emit("permission-error", permissionError);
         }
         toast({
           title: "Error",
@@ -162,36 +173,37 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
   return (
     <Card className="mb-6 bg-gradient-to-br from-primary/10 via-card to-primary/5 border-primary/20">
-        <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-                <Bot className="text-primary"/>
-                Quick Add with AI
-            </CardTitle>
-            <CardDescription>
-                Type a transaction in plain English or Hinglish. Try &quot;9876543210 Ravi 150 udhaar&quot; or &quot;Sunita paid 500&quot;.
-            </CardDescription>
-        </CardHeader>
-        <CardContent>
-            <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="flex items-start gap-2">
-                    <FormField
-                      control={form.control}
-                      name="query"
-                      render={({ field }) => (
-                        <FormItem className="flex-1">
-                          <FormControl>
-                            <Input placeholder="Enter transaction..." {...field} disabled={isPending} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <Button type="submit" disabled={isPending}>
-                        {isPending ? <Loader2 className="animate-spin" /> : "Add"}
-                    </Button>
-                </form>
-            </Form>
-        </CardContent>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bot className="text-primary" />
+          Quick Add with AI
+        </CardTitle>
+        <CardDescription>
+          Type a transaction in plain English or Hinglish. Try &quot;9876543210 Ravi 150
+          udhaar&quot; or &quot;Sunita paid 500&quot;.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex items-start gap-2">
+            <FormField
+              control={form.control}
+              name="query"
+              render={({ field }) => (
+                <FormItem className="flex-1">
+                  <FormControl>
+                    <Input placeholder="Enter transaction..." {...field} disabled={isPending} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <Button type="submit" disabled={isPending}>
+              {isPending ? <Loader2 className="animate-spin" /> : "Add"}
+            </Button>
+          </form>
+        </Form>
+      </CardContent>
     </Card>
   );
 }

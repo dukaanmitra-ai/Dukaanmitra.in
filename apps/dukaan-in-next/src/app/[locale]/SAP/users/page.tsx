@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import UsersTable from "./users-table";
 
@@ -9,10 +8,12 @@ export default function UserManagementPage() {
       <Card>
         <CardHeader>
           <CardTitle>All System Users</CardTitle>
-          <CardDescription>View, manage, and assign roles to all users in the system.</CardDescription>
+          <CardDescription>
+            View, manage, and assign roles to all users in the system.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-            <UsersTable />
+          <UsersTable />
         </CardContent>
       </Card>
     </div>

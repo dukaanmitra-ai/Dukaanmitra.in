@@ -24,13 +24,13 @@ export default function ChatAssistant() {
   const openChat = () => setIsOpen(true);
   const closeChat = () => {
     setIsOpen(false);
-    uiEmitter.emit('close-chat');
+    uiEmitter.emit("close-chat");
   };
 
   useEffect(() => {
-    uiEmitter.on('open-chat', openChat);
+    uiEmitter.on("open-chat", openChat);
     return () => {
-      uiEmitter.off('open-chat', openChat);
+      uiEmitter.off("open-chat", openChat);
     };
   }, []);
 
@@ -39,7 +39,7 @@ export default function ChatAssistant() {
       scrollAreaRef.current.scrollTop = scrollAreaRef.current.scrollHeight;
     }
   }, [messages, isOpen]);
-  
+
   const handleSend = async () => {
     if (!input.trim()) return;
 
@@ -49,17 +49,17 @@ export default function ChatAssistant() {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/interactive-demo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/interactive-demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: input }),
       });
 
       if (!response.ok) {
-        throw new Error('Interactive demo request failed');
+        throw new Error("Interactive demo request failed");
       }
 
-      const result = await response.json() as { response: string };
+      const result = (await response.json()) as { response: string };
       const assistantMessage: Message = {
         role: "assistant",
         content: result.response,
@@ -105,7 +105,8 @@ export default function ChatAssistant() {
                       <Bot className="w-5 h-5" />
                     </div>
                     <p className="bg-muted text-muted-foreground p-3 rounded-lg max-w-[80%]">
-                      Hello! I&apos;m the DukaanMitra AI assistant. How can I help you demo our product today?
+                      Hello! I&apos;m the DukaanMitra AI assistant. How can I help you demo our
+                      product today?
                     </p>
                   </div>
                   {messages.map((message, index) => (
@@ -144,8 +145,8 @@ export default function ChatAssistant() {
                         <Bot className="w-5 h-5" />
                       </div>
                       <div className="bg-muted text-muted-foreground p-3 rounded-lg flex items-center gap-2">
-                         <Loader2 className="w-4 h-4 animate-spin"/>
-                         <span>Thinking...</span>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Thinking...</span>
                       </div>
                     </div>
                   )}

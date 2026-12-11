@@ -106,8 +106,8 @@ const FAQ: React.FC = () => {
             <span className="text-indigo-600">Questions</span>
           </h1>
           <p className="text-slate-500 font-bold italic text-xl max-w-2xl mx-auto">
-            Everything you need to know about the product, billing, security,
-            and how to automate your shop.
+            Everything you need to know about the product, billing, security, and how to automate
+            your shop.
           </p>
         </div>
 
@@ -159,8 +159,7 @@ const FAQ: React.FC = () => {
             Still have questions?
           </h3>
           <p className="text-slate-400 font-bold italic max-w-xl mx-auto relative z-10">
-            Our support team is available 24/7 to help you set up your digital
-            shop.
+            Our support team is available 24/7 to help you set up your digital shop.
           </p>
           <button className="bg-emerald-400 text-slate-900 px-10 py-4 rounded-2xl font-black uppercase tracking-widest hover:bg-white transition-all shadow-[6px_6px_0px_0px_rgba(255,255,255,0.2)] relative z-10 italic">
             Contact Support ➔

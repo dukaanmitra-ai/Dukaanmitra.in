@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useDoc, useFirestore, useMemoFirebase } from "@/firebase";
@@ -9,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ShopDetails from "./shop-details";
 import CustomersTab from "./customers-tab";
 import LedgerTab from "./ledger-tab";
-import type { Shop } from '@/docs/backend-types';
+import type { Shop } from "@/docs/backend-types";
 import AnalyticsTab from "./analytics-tab";
 
 interface ShopDashboardProps {
@@ -41,7 +40,9 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
           <CardTitle>Shop Not Found</CardTitle>
         </CardHeader>
         <CardContent>
-          <p>We couldn&apos;t find the details for your shop. Please try again or contact support.</p>
+          <p>
+            We couldn&apos;t find the details for your shop. Please try again or contact support.
+          </p>
         </CardContent>
       </Card>
     );
@@ -50,10 +51,18 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
   return (
     <Tabs defaultValue="details" className="w-full">
       <TabsList className="grid w-full grid-cols-2 md:grid-cols-4">
-        <TabsTrigger value="details"><Store className="mr-2" /> Shop Details</TabsTrigger>
-        <TabsTrigger value="customers"><Users className="mr-2" /> Customers</TabsTrigger>
-        <TabsTrigger value="ledger"><Receipt className="mr-2" /> Ledger</TabsTrigger>
-        <TabsTrigger value="analytics"><LineChart className="mr-2" /> Analytics</TabsTrigger>
+        <TabsTrigger value="details">
+          <Store className="mr-2" /> Shop Details
+        </TabsTrigger>
+        <TabsTrigger value="customers">
+          <Users className="mr-2" /> Customers
+        </TabsTrigger>
+        <TabsTrigger value="ledger">
+          <Receipt className="mr-2" /> Ledger
+        </TabsTrigger>
+        <TabsTrigger value="analytics">
+          <LineChart className="mr-2" /> Analytics
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="details">
         <ShopDetails shop={shop} />

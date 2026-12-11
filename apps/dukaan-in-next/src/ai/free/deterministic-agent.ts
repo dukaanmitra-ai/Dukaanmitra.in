@@ -1,5 +1,4 @@
-
-import { AgentInput, AgentOutput, ParseTransactionOutput } from '../schemas';
+import { AgentInput, AgentOutput, ParseTransactionOutput } from "../schemas";
 
 /**
  * DeterministicAgent: A model-free agent that uses heuristics and patterns
@@ -7,9 +6,11 @@ import { AgentInput, AgentOutput, ParseTransactionOutput } from '../schemas';
  * This saves costs and provides instant responses for standard queries.
  */
 export class DeterministicAgent {
-  private static CREDIT_KEYWORDS = /\b(udhaar|baaki|likh|likhlena|credit|de-baaki|khata|paisa-baaki)\b/i;
+  private static CREDIT_KEYWORDS =
+    /\b(udhaar|baaki|likh|likhlena|credit|de-baaki|khata|paisa-baaki)\b/i;
   private static PAYMENT_KEYWORDS = /\b(paid|jama|diya|payment|dhila|upas|clear|hisaab-saaf)\b/i;
-  private static GREETING_KEYWORDS = /\b(hello|hi|namaste|pranam|ram ram|shubh prabhat|good morning)\b/i;
+  private static GREETING_KEYWORDS =
+    /\b(hello|hi|namaste|pranam|ram ram|shubh prabhat|good morning)\b/i;
 
   public static async process(input: AgentInput): Promise<AgentOutput | null> {
     const { query, shopContext } = input;
@@ -18,10 +19,10 @@ export class DeterministicAgent {
     // 1. Handle Greetings
     if (this.GREETING_KEYWORDS.test(cleanQuery) && cleanQuery.length < 15) {
       return {
-        intent: 'greeting',
+        intent: "greeting",
         confidence: 1.0,
         response: `Namaste! 🙏 Main DukaanMitra hoon, ${shopContext.name} ka digital munim. Kaise madad karu?`,
-        escalate: false
+        escalate: false,
       };
     }
 
@@ -29,20 +30,20 @@ export class DeterministicAgent {
     const transaction = this.parseTransactionHeuristic(cleanQuery);
     if (transaction) {
       return {
-        intent: 'ledger_entry',
+        intent: "ledger_entry",
         confidence: 0.95,
-        response: `Ji Namaste 🙏\n\n₹${transaction.amount} ${transaction.type === 'payment' ? 'jama' : 'udhaar'} record ho gaya hai. ✅`,
+        response: `Ji Namaste 🙏\n\n₹${transaction.amount} ${transaction.type === "payment" ? "jama" : "udhaar"} record ho gaya hai. ✅`,
         action: {
-          type: 'ADD_LEDGER_ENTRY',
+          type: "ADD_LEDGER_ENTRY",
           payload: {
             transaction: {
               ...transaction,
               confidence_score: 0.95,
-              customer_name: 'Customer' // Simplified for deterministic path
-            }
-          }
+              customer_name: "Customer", // Simplified for deterministic path
+            },
+          },
         },
-        escalate: false
+        escalate: false,
       };
     }
 
@@ -64,19 +65,19 @@ export class DeterministicAgent {
       const amount = parseFloat(amountMatch[1]);
       // Extract items by removing amount and keywords
       let items = text
-        .replace(amountMatch[0], '')
-        .replace(this.CREDIT_KEYWORDS, '')
-        .replace(this.PAYMENT_KEYWORDS, '')
+        .replace(amountMatch[0], "")
+        .replace(this.CREDIT_KEYWORDS, "")
+        .replace(this.PAYMENT_KEYWORDS, "")
         .trim();
-      
+
       if (!items) {
-        items = isPayment ? 'Payment Received' : 'General Bill';
+        items = isPayment ? "Payment Received" : "General Bill";
       }
 
       return {
         amount,
         items,
-        type: isPayment ? 'payment' : 'credit'
+        type: isPayment ? "payment" : "credit",
       };
     }
 

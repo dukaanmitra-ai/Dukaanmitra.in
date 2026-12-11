@@ -13,10 +13,7 @@ const Pricing: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto py-12 px-6">
       <Helmet>
-        <title>
-          DukaanMitra Pricing | Free Shop Management App & Affordable AI
-          Business OS
-        </title>
+        <title>DukaanMitra Pricing | Free Shop Management App & Affordable AI Business OS</title>
         <meta
           name="description"
           content="Simple and affordable pricing plans for every small business. Start managing your dukaan today with our free shop management app and AI-powered tools. Dukaan ka hisaab kaise rakhe app?"
@@ -76,14 +73,11 @@ const Pricing: React.FC = () => {
                 Popular
               </span>
             )}
-            <h3 className="text-2xl font-black mb-2">{p.name}</h3>
+            <h2 className="text-2xl font-black mb-2">{p.name}</h2>
             <div className="text-4xl font-black mb-6 italic">{p.price}</div>
             <ul className="space-y-4 mb-10">
               {p.features.map((f, j) => (
-                <li
-                  key={j}
-                  className="flex items-center gap-3 font-bold text-sm"
-                >
+                <li key={j} className="flex items-center gap-3 font-bold text-sm">
                   <span className="opacity-50">✓</span> {f}
                 </li>
               ))}

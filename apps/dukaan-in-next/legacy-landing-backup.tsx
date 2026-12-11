@@ -1,20 +1,19 @@
+"use client";
 
-'use client';
-
-import React, { useEffect, useRef } from 'react';
-import { Button } from '@/components/ui/button';
-import Link from 'next/link';
-import { Card } from '@/components/ui/card';
-import { 
-  Smartphone, 
-  MessageCircle, 
-  Zap, 
-  Bot, 
-  LayoutGrid, 
-  MousePointer2, 
+import React, { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Card } from "@/components/ui/card";
+import {
+  Smartphone,
+  MessageCircle,
+  Zap,
+  Bot,
+  LayoutGrid,
+  MousePointer2,
   Move,
-  ArrowRight
-} from 'lucide-react';
+  ArrowRight,
+} from "lucide-react";
 
 /**
  * DukaanMitra - Senior Engineer Implementation
@@ -30,45 +29,45 @@ export default function LandingPage() {
     const initAnime = async () => {
       try {
         const anime = await (0, eval)('import("https://cdn.jsdelivr.net/npm/animejs/+esm")');
-        const { 
-          animate, 
-          waapi, 
-          stagger, 
-          splitText, 
-          onScroll, 
-          createLayout, 
-          createDraggable, 
-          createAnimatable, 
-          utils, 
-          cubicBezier, 
-          spring, 
-          createScope 
+        const {
+          animate,
+          waapi,
+          stagger,
+          splitText,
+          onScroll,
+          createLayout,
+          createDraggable,
+          createAnimatable,
+          utils,
+          cubicBezier,
+          spring,
+          createScope,
         } = anime;
 
         // --- 1. RESPONSIVE SCOPE ---
         const responsiveScope = createScope({
           mediaQueries: {
-            isSmall: '(max-width: 768px)',
-            reduceMotion: '(prefers-reduced-motion)',
-          }
+            isSmall: "(max-width: 768px)",
+            reduceMotion: "(prefers-reduced-motion)",
+          },
         });
 
         // --- 2. HERO CHARACTER ANIMATION (WAAPI) ---
         // Using character-level split text for the high-energy headline
-        const { chars } = splitText('.hero-headline', { words: false, chars: true });
-        
+        const { chars } = splitText(".hero-headline", { words: false, chars: true });
+
         waapi.animate(chars, {
           y: [0, -25, 0],
           rotate: [0, 10, 0],
           delay: stagger(50),
           duration: 1000,
           loop: true,
-          ease: 'inOut(3)',
+          ease: "inOut(3)",
         });
 
         // --- 3. SCROLL-TRIGGERED SECTIONS ---
         // Feature Cards Entry
-        onScroll('.feature-card', {
+        onScroll(".feature-card", {
           enter: (el: HTMLElement) => {
             animate(el, {
               y: [60, 0],
@@ -76,54 +75,57 @@ export default function LandingPage() {
               scale: [0.9, 1],
               duration: 800,
               delay: stagger(100),
-              ease: cubicBezier(.7, .1, .5, .9)
+              ease: cubicBezier(0.7, 0.1, 0.5, 0.9),
             });
-          }
+          },
         });
 
         // Dashboard Cards Entry
-        onScroll('.dashboard-card', {
+        onScroll(".dashboard-card", {
           enter: (el: HTMLElement) => {
             animate(el, {
               y: [100, 0],
               opacity: [0, 1],
               duration: 1200,
-              ease: spring({ bounce: 0.4 })
+              ease: spring({ bounce: 0.4 }),
             });
-          }
+          },
         });
 
         // --- 4. LAYOUT TRANSFORMATION (createLayout) ---
-        const layout = createLayout('.layout-demo-container');
+        const layout = createLayout(".layout-demo-container");
         let currentGrid = 0;
-        
+
         const morphLayout = () => {
           currentGrid = (currentGrid + 1) % 4;
-          layout.update(({ root }: any) => {
-            root.dataset.grid = currentGrid + 1;
-          }, {
-            duration: 1200,
-            delay: stagger(80),
-            ease: 'out(4)'
-          });
+          layout.update(
+            ({ root }: any) => {
+              root.dataset.grid = currentGrid + 1;
+            },
+            {
+              duration: 1200,
+              delay: stagger(80),
+              ease: "out(4)",
+            }
+          );
         };
 
         const layoutInterval = setInterval(morphLayout, 3000);
 
         // --- 5. DRAGGABLE (createDraggable) ---
-        createDraggable('.draggable-square', {
-          bounds: '.draggable-container'
+        createDraggable(".draggable-square", {
+          bounds: ".draggable-container",
         });
 
         // --- 6. MOUSE FOLLOW (createAnimatable) ---
-        const animatableFollower = createAnimatable('.mouse-follower', {
+        const animatableFollower = createAnimatable(".mouse-follower", {
           x: 0,
           y: 0,
-          ease: 'out(3)'
+          ease: "out(3)",
         });
 
         const handleMouseMove = (e: MouseEvent) => {
-          const container = document.querySelector('.interactive-container');
+          const container = document.querySelector(".interactive-container");
           if (!container) return;
           const rect = container.getBoundingClientRect();
           // Clamping movement within the container
@@ -133,20 +135,38 @@ export default function LandingPage() {
           animatableFollower.y(y);
         };
 
-        window.addEventListener('mousemove', handleMouseMove);
+        window.addEventListener("mousemove", handleMouseMove);
 
         // --- 7. EASING COMPARISON ---
-        onScroll('.easing-demo', {
+        onScroll(".easing-demo", {
           enter: () => {
-            animate('.ease-square-1', { x: ['0%', '85%'], duration: 2000, loop: true, alternate: true, ease: 'out(3)' });
-            animate('.ease-square-2', { x: ['0%', '85%'], duration: 2000, loop: true, alternate: true, ease: cubicBezier(.7, .1, .5, .9) });
-            animate('.ease-square-3', { x: ['0%', '85%'], duration: 2000, loop: true, alternate: true, ease: spring({ bounce: 0.6 }) });
-          }
+            animate(".ease-square-1", {
+              x: ["0%", "85%"],
+              duration: 2000,
+              loop: true,
+              alternate: true,
+              ease: "out(3)",
+            });
+            animate(".ease-square-2", {
+              x: ["0%", "85%"],
+              duration: 2000,
+              loop: true,
+              alternate: true,
+              ease: cubicBezier(0.7, 0.1, 0.5, 0.9),
+            });
+            animate(".ease-square-3", {
+              x: ["0%", "85%"],
+              duration: 2000,
+              loop: true,
+              alternate: true,
+              ease: spring({ bounce: 0.6 }),
+            });
+          },
         });
 
         return () => {
           clearInterval(layoutInterval);
-          window.removeEventListener('mousemove', handleMouseMove);
+          window.removeEventListener("mousemove", handleMouseMove);
         };
       } catch (err) {
         console.error("Failed to load Anime.js v4 modular API:", err);
@@ -162,21 +182,32 @@ export default function LandingPage() {
       <section className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
         <div className="mb-6 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#25D366]/10 border border-[#25D366]/20">
           <Zap size={14} className="text-[#25D366]" />
-          <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#25D366]">Anime.js v4 Modular Engine</span>
+          <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#25D366]">
+            Anime.js v4 Modular Engine
+          </span>
         </div>
         <h1 className="hero-headline font-headline text-6xl md:text-[9rem] font-black tracking-tighter leading-[0.85] uppercase mb-8">
-          BILLBOOK FEKO<br/>
+          BILLBOOK FEKO
+          <br />
           <span className="text-[#25D366]">WHATSAPP CHALAO</span>
         </h1>
         <p className="max-w-xl text-lg md:text-xl text-muted-foreground font-medium mb-10 leading-relaxed">
-          AI-powered WhatsApp Munim for Kirana stores. <br/>
+          AI-powered WhatsApp Munim for Kirana stores. <br />
           Built with high-fidelity deterministic animation.
         </p>
         <div className="flex flex-col sm:flex-row gap-4">
-          <Button size="lg" className="h-16 px-10 rounded-full bg-[#25D366] hover:bg-[#20ba56] text-black font-black uppercase text-lg" asChild>
+          <Button
+            size="lg"
+            className="h-16 px-10 rounded-full bg-[#25D366] hover:bg-[#20ba56] text-black font-black uppercase text-lg"
+            asChild
+          >
             <Link href="/login">Start Free Trial</Link>
           </Button>
-          <Button size="lg" variant="outline" className="h-16 px-10 rounded-full border-white/10 hover:bg-white/5 font-black uppercase text-lg">
+          <Button
+            size="lg"
+            variant="outline"
+            className="h-16 px-10 rounded-full border-white/10 hover:bg-white/5 font-black uppercase text-lg"
+          >
             View Live Demo
           </Button>
         </div>
@@ -189,12 +220,31 @@ export default function LandingPage() {
         </h2>
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
           {[
-            { title: "WhatsApp Entry", icon: <MessageCircle />, desc: "Pure text-to-ledger extraction with 99% accuracy." },
-            { title: "AI Munim", icon: <Bot />, desc: "Context-aware processing for local Hinglish slang." },
-            { title: "Digital Ledger", icon: <LayoutGrid />, desc: "Real-time state updates with deterministic math." },
-            { title: "Smart Reports", icon: <Zap />, desc: "Automated end-of-day analytics via WhatsApp." }
+            {
+              title: "WhatsApp Entry",
+              icon: <MessageCircle />,
+              desc: "Pure text-to-ledger extraction with 99% accuracy.",
+            },
+            {
+              title: "AI Munim",
+              icon: <Bot />,
+              desc: "Context-aware processing for local Hinglish slang.",
+            },
+            {
+              title: "Digital Ledger",
+              icon: <LayoutGrid />,
+              desc: "Real-time state updates with deterministic math.",
+            },
+            {
+              title: "Smart Reports",
+              icon: <Zap />,
+              desc: "Automated end-of-day analytics via WhatsApp.",
+            },
           ].map((f, i) => (
-            <Card key={i} className="feature-card p-10 bg-[#1b1b1b] border-none rounded-[2.5rem] hover:bg-[#222] transition-colors group">
+            <Card
+              key={i}
+              className="feature-card p-10 bg-[#1b1b1b] border-none rounded-[2.5rem] hover:bg-[#222] transition-colors group"
+            >
               <div className="w-14 h-14 rounded-2xl bg-[#25D366]/10 flex items-center justify-center text-[#25D366] mb-6 group-hover:scale-110 transition-transform">
                 {f.icon}
               </div>
@@ -216,10 +266,15 @@ export default function LandingPage() {
               { label: "Today's Revenue", val: "₹12,500", sub: "+12% from yesterday" },
               { label: "Total Udhaar", val: "₹84,350", sub: "14 Pending collections" },
               { label: "Low Stock", val: "5 Items", sub: "Parle-G, Amul Milk" },
-              { label: "Top Grahak", val: "Sunita ji", sub: "VIP Segment" }
+              { label: "Top Grahak", val: "Sunita ji", sub: "VIP Segment" },
             ].map((card, i) => (
-              <div key={i} className="dashboard-card p-8 bg-[#1b1b1b] rounded-[2rem] border border-white/5 space-y-4">
-                <div className="text-[10px] font-black uppercase tracking-widest text-[#25D366]">{card.label}</div>
+              <div
+                key={i}
+                className="dashboard-card p-8 bg-[#1b1b1b] rounded-[2rem] border border-white/5 space-y-4"
+              >
+                <div className="text-[10px] font-black uppercase tracking-widest text-[#25D366]">
+                  {card.label}
+                </div>
                 <div className="text-4xl font-black tracking-tighter">{card.val}</div>
                 <div className="text-xs text-muted-foreground">{card.sub}</div>
               </div>
@@ -233,25 +288,31 @@ export default function LandingPage() {
         <div className="grid lg:grid-cols-2 gap-20 items-center">
           <div className="space-y-8">
             <h2 className="text-5xl md:text-7xl font-black uppercase tracking-tighter leading-none">
-              DYNAMIC <br/> <span className="text-[#25D366]">PROCESSING</span>
+              DYNAMIC <br /> <span className="text-[#25D366]">PROCESSING</span>
             </h2>
             <p className="text-xl text-muted-foreground max-w-md font-medium">
-              Our layout engine adapts to your scale. Watch as Mitra OS morphs data points into intelligence.
+              Our layout engine adapts to your scale. Watch as Mitra OS morphs data points into
+              intelligence.
             </p>
             <div className="flex items-center gap-4 text-xs font-black uppercase tracking-widest text-[#25D366]">
               <div className="w-2 h-2 rounded-full bg-[#25D366] animate-pulse" />
               Live State Reconfiguration
             </div>
           </div>
-          
+
           <div className="layout-demo-container grid-layout h-[500px] w-full" data-grid="1">
             {[...Array(6)].map((_, i) => (
-              <div key={i} className="item bg-[#1b1b1b] border border-white/5 rounded-3xl p-6 flex flex-col justify-end group overflow-hidden relative">
+              <div
+                key={i}
+                className="item bg-[#1b1b1b] border border-white/5 rounded-3xl p-6 flex flex-col justify-end group overflow-hidden relative"
+              >
                 <div className="absolute top-4 right-4 opacity-20 group-hover:opacity-100 transition-opacity">
                   <Zap size={16} className="text-[#25D366]" />
                 </div>
-                <div className="font-black text-2xl tracking-tighter">DATA_{i+1}</div>
-                <div className="text-[10px] uppercase font-bold text-muted-foreground">Processed Segment</div>
+                <div className="font-black text-2xl tracking-tighter">DATA_{i + 1}</div>
+                <div className="text-[10px] uppercase font-bold text-muted-foreground">
+                  Processed Segment
+                </div>
               </div>
             ))}
           </div>
@@ -266,7 +327,9 @@ export default function LandingPage() {
               <Move className="text-[#25D366]" />
               Draggable UI
             </h3>
-            <p className="text-sm text-muted-foreground">Customize your command center by moving modules around.</p>
+            <p className="text-sm text-muted-foreground">
+              Customize your command center by moving modules around.
+            </p>
             <div className="draggable-container h-64 bg-black/40 rounded-2xl border border-white/5 relative flex items-center justify-center p-4">
               <div className="draggable-square w-24 h-24 bg-[#25D366] rounded-2xl shadow-xl shadow-[#25D366]/20 flex items-center justify-center cursor-grab active:cursor-grabbing">
                 <Smartphone className="text-black" />
@@ -279,7 +342,9 @@ export default function LandingPage() {
               <MousePointer2 className="text-[#25D366]" />
               Low Latency
             </h3>
-            <p className="text-sm text-muted-foreground">The UI follows your intent with zero input lag. Powered by animatable offsets.</p>
+            <p className="text-sm text-muted-foreground">
+              The UI follows your intent with zero input lag. Powered by animatable offsets.
+            </p>
             <div className="mouse-follower w-12 h-12 rounded-full border-2 border-[#25D366] flex items-center justify-center absolute z-10 pointer-events-none">
               <div className="w-2 h-2 rounded-full bg-[#25D366]" />
             </div>
@@ -332,15 +397,20 @@ export default function LandingPage() {
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-[#25D366]/10 blur-[120px] rounded-full -z-10" />
         <div className="container relative z-10">
           <h2 className="text-6xl md:text-[10rem] font-black uppercase tracking-tighter leading-[0.85] mb-12">
-            READY TO<br/> <span className="text-[#25D366]">UPGRADE?</span>
+            READY TO
+            <br /> <span className="text-[#25D366]">UPGRADE?</span>
           </h2>
-          <Button size="lg" className="h-24 px-16 rounded-full bg-[#25D366] hover:bg-[#20ba56] text-black font-black uppercase text-3xl shadow-heavy shadow-[#25D366]/20 transition-all active:scale-95" asChild>
-            <Link href="/login">
-              START FREE TRIAL 🚀
-            </Link>
+          <Button
+            size="lg"
+            className="h-24 px-16 rounded-full bg-[#25D366] hover:bg-[#20ba56] text-black font-black uppercase text-3xl shadow-heavy shadow-[#25D366]/20 transition-all active:scale-95"
+            asChild
+          >
+            <Link href="/login">START FREE TRIAL 🚀</Link>
           </Button>
           <div className="mt-12 flex flex-col items-center gap-2">
-            <p className="text-xs font-black uppercase tracking-[0.3em] text-muted-foreground">Secured by Indian Sovereign Infrastructure</p>
+            <p className="text-xs font-black uppercase tracking-[0.3em] text-muted-foreground">
+              Secured by Indian Sovereign Infrastructure
+            </p>
             <div className="flex gap-4 opacity-30 grayscale mt-4">
               <span className="font-bold">UP KIRANA</span>
               <span className="font-bold">DELHI RETAIL</span>

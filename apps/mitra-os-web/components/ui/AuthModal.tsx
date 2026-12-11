@@ -71,16 +71,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     try {
       await signInWithPopup(auth, provider);
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Google Sign-In Popup error:", err);
-      if (err.code === "auth/popup-closed-by-user") {
+      const authErr = err as { code?: string; message?: string };
+      if (authErr?.code === "auth/popup-closed-by-user") {
         setError("Sign-in popup was closed before completing.");
-      } else if (err.code === "auth/unauthorized-domain") {
+      } else if (authErr?.code === "auth/unauthorized-domain") {
         setError(
-          `Domain not authorized. Please add "${window.location.hostname}" to Authorized Domains in your Firebase console under Authentication > Settings.`,
+          `Domain not authorized. Please add "${window.location.hostname}" to Authorized Domains in your Firebase console under Authentication > Settings.`
         );
       } else {
-        setError(err.message || "Google Sign-In failed.");
+        setError(authErr?.message || "Google Sign-In failed.");
       }
     } finally {
       setLoading(false);
@@ -94,9 +95,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithRedirect(auth, provider);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Google Redirect error:", err);
-      setError(err.message || "Google Redirect Sign-In failed.");
+      const message = err instanceof Error ? err.message : undefined;
+      setError(message || "Google Redirect Sign-In failed.");
       setLoading(false);
     }
   };
@@ -122,43 +124,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         await signInWithEmailAndPassword(auth, email, password);
         onClose();
       } else if (mode === "signup") {
-        const userCredential = await createUserWithEmailAndPassword(
-          auth,
-          email,
-          password,
-        );
+        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         if (userCredential.user) {
           await updateProfile(userCredential.user, {
             displayName: fullName,
           });
         }
-        setSuccessMessage(
-          "Account created successfully! Synchronizing system...",
-        );
+        setSuccessMessage("Account created successfully! Synchronizing system...");
         setTimeout(() => {
           onClose();
         }, 1500);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Email authentication failed:", err);
+      const authErr = err as { code?: string; message?: string };
       if (
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password" ||
-        err.code === "auth/user-not-found"
+        authErr?.code === "auth/invalid-credential" ||
+        authErr?.code === "auth/wrong-password" ||
+        authErr?.code === "auth/user-not-found"
       ) {
         setError("Invalid email or password. Please verify your credentials.");
-      } else if (err.code === "auth/email-already-in-use") {
+      } else if (authErr?.code === "auth/email-already-in-use") {
         setError("This email is already registered. Please sign in instead.");
-      } else if (err.code === "auth/weak-password") {
+      } else if (authErr?.code === "auth/weak-password") {
         setError("Password should be at least 6 characters.");
-      } else if (err.code === "auth/operation-not-allowed") {
+      } else if (authErr?.code === "auth/operation-not-allowed") {
         setError(
-          "Email/Password provider is disabled. Please enable it in the Firebase console > Authentication > Sign-in method.",
+          "Email/Password provider is disabled. Please enable it in the Firebase console > Authentication > Sign-in method."
         );
       } else {
         setError(
-          err.message ||
-            "Authentication failed. Make sure your Firebase credentials are correct.",
+          authErr?.message ||
+            "Authentication failed. Make sure your Firebase credentials are correct."
         );
       }
     } finally {
@@ -181,9 +178,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     try {
       await sendPasswordResetEmail(auth, email);
       setSuccessMessage("Password reset email sent! Check your inbox.");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Password reset error:", err);
-      setError(err.message || "Failed to send reset link.");
+      const message = err instanceof Error ? err.message : undefined;
+      setError(message || "Failed to send reset link.");
     } finally {
       setLoading(false);
     }
@@ -204,44 +202,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       setTimeout(() => {
         onClose();
       }, 1000);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const authErr = err as { code?: string; message?: string };
       // If user does not exist, auto-create it
       if (
-        err.code === "auth/user-not-found" ||
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password"
+        authErr?.code === "auth/user-not-found" ||
+        authErr?.code === "auth/invalid-credential" ||
+        authErr?.code === "auth/wrong-password"
       ) {
         try {
-          const uCred = await createUserWithEmailAndPassword(
-            auth,
-            demoEmail,
-            demoPassword,
-          );
+          const uCred = await createUserWithEmailAndPassword(auth, demoEmail, demoPassword);
           if (uCred.user) {
             await updateProfile(uCred.user, {
               displayName: "Demo Indian Merchant",
             });
           }
-          setSuccessMessage(
-            "Demo profile generated and signed in successfully!",
-          );
+          setSuccessMessage("Demo profile generated and signed in successfully!");
           setTimeout(() => {
             onClose();
           }, 1500);
-        } catch (createErr: any) {
+        } catch (createErr: unknown) {
           console.error("Bypass generation failed:", createErr);
-          if (createErr.code === "auth/operation-not-allowed") {
+          const createAuthErr = createErr as { code?: string };
+          if (createAuthErr?.code === "auth/operation-not-allowed") {
             setError(
-              "Email/Password auth is disabled. Enable it in your Firebase console so you can log in.",
+              "Email/Password auth is disabled. Enable it in your Firebase console so you can log in."
             );
           } else {
-            setError(
-              "Could not auto-generate demo user. Please use manual registration.",
-            );
+            setError("Could not auto-generate demo user. Please use manual registration.");
           }
         }
       } else {
-        setError(err.message || "Demo login failed.");
+        setError(authErr?.message || "Demo login failed.");
       }
     } finally {
       setLoading(false);
@@ -365,9 +357,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
               {/* Email / Password Forms */}
               <form
-                onSubmit={
-                  mode === "forgot" ? handlePasswordReset : handleEmailAuth
-                }
+                onSubmit={mode === "forgot" ? handlePasswordReset : handleEmailAuth}
                 className="space-y-4"
               >
                 {mode === "signup" && (
@@ -487,9 +477,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     Quick Sandbox Login (Instant Test)
                   </Button>
                   <p className="text-[10px] text-slate-400 font-bold text-center mt-3 max-w-sm leading-relaxed">
-                    Stuck in pop-ups or deploying on local / Vercel? Bypass auth
-                    limitations instantly using Indian Test Merchant sandbox
-                    credentials.
+                    Stuck in pop-ups or deploying on local / Vercel? Bypass auth limitations
+                    instantly using Indian Test Merchant sandbox credentials.
                   </p>
                 </div>
               )}
@@ -547,11 +536,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     .
                   </li>
                   <li>
-                    Click{" "}
-                    <strong className="text-slate-800 font-black">
-                      Add domain
-                    </strong>{" "}
-                    and insert these URLs:
+                    Click <strong className="text-slate-800 font-black">Add domain</strong> and
+                    insert these URLs:
                     <ul className="list-disc list-inside ml-6 mt-1.5 space-y-1 font-mono text-[11px] text-indigo-600">
                       <li>dukaanmitra.in</li>
                       <li>dukaanmitra.vercel.app</li>
@@ -559,10 +545,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     </ul>
                   </li>
                   <li>
-                    Go to <strong>Authentication &gt; Sign-in method</strong>,
-                    click <strong>Add new provider</strong>, and enable{" "}
-                    <strong>Email/Password</strong> to let users log in without
-                    Google!
+                    Go to <strong>Authentication &gt; Sign-in method</strong>, click{" "}
+                    <strong>Add new provider</strong>, and enable <strong>Email/Password</strong> to
+                    let users log in without Google!
                   </li>
                 </ol>
               </div>
@@ -576,11 +561,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 >
                   Back to Login
                 </Button>
-                <Button
-                  onClick={handleGoogleRedirect}
-                  size="sm"
-                  className="flex-1"
-                >
+                <Button onClick={handleGoogleRedirect} size="sm" className="flex-1">
                   Retry (Redirect)
                 </Button>
               </div>

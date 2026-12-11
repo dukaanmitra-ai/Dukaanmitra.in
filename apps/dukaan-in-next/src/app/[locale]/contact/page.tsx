@@ -1,7 +1,6 @@
-
-import ContactForm from '@/components/landing/contact-form';
-import { Card, CardContent } from '@/components/ui/card';
-import { Phone, MessageSquare, Mail } from 'lucide-react';
+import ContactForm from "@/components/landing/contact-form";
+import { Card, CardContent } from "@/components/ui/card";
+import { Phone, MessageSquare, Mail } from "lucide-react";
 
 export default function ContactPage() {
   return (

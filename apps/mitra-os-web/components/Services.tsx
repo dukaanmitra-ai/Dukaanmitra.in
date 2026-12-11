@@ -29,9 +29,7 @@ const Services: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto py-24 px-6 relative z-10">
       <Helmet>
-        <title>
-          Services | Google Listing & WhatsApp Business | DukaanMitra
-        </title>
+        <title>Services | Google Listing & WhatsApp Business | DukaanMitra</title>
         <meta
           name="description"
           content="We help local shops in Kanpur and India get digital visibility. Expert Google Business Profile recovery, WhatsApp automation, and retail strategy."
@@ -46,8 +44,8 @@ const Services: React.FC = () => {
           <div className="absolute -bottom-4 left-0 w-full h-2 bg-emerald-500 rounded-full"></div>
         </h1>
         <p className="text-xl text-slate-600 font-bold max-w-2xl mx-auto">
-          Beyond our AI tool, we provide hands-on services to build your local
-          digital footprint and drive actual footfall.
+          Beyond our AI tool, we provide hands-on services to build your local digital footprint and
+          drive actual footfall.
         </p>
       </div>
 
@@ -61,9 +59,9 @@ const Services: React.FC = () => {
             Google Business Mastery
           </h2>
           <p className="text-slate-600 font-medium leading-relaxed mb-8 flex-1">
-            Is your shop invisible on Google Maps? Or worse, suspended? We
-            optimize your Google listing to rank #1 locally when people search
-            for "Inventory Business near me".
+            Is your shop invisible on Google Maps? Or worse, suspended? We optimize your Google
+            listing to rank #1 locally when people search for &quot;Inventory Business near
+            me&quot;.
           </p>
           <ul className="space-y-3 mb-8">
             <li className="flex items-center gap-3 text-sm font-bold text-slate-700">
@@ -95,22 +93,18 @@ const Services: React.FC = () => {
               WhatsApp Retail Setup
             </h2>
             <p className="text-slate-300 font-medium leading-relaxed mb-8 flex-1">
-              Move your catalogue, orders, and customer queries to WhatsApp. We
-              set up your entire digital storefront without you needing a
-              website or app.
+              Move your catalogue, orders, and customer queries to WhatsApp. We set up your entire
+              digital storefront without you needing a website or app.
             </p>
             <ul className="space-y-3 mb-8">
               <li className="flex items-center gap-3 text-sm font-bold text-slate-200">
-                <span className="text-emerald-400">✓</span> WhatsApp Business
-                Profile API
+                <span className="text-emerald-400">✓</span> WhatsApp Business Profile API
               </li>
               <li className="flex items-center gap-3 text-sm font-bold text-slate-200">
-                <span className="text-emerald-400">✓</span> Catalogue & Menu
-                Integration
+                <span className="text-emerald-400">✓</span> Catalogue & Menu Integration
               </li>
               <li className="flex items-center gap-3 text-sm font-bold text-slate-200">
-                <span className="text-emerald-400">✓</span> Automated Customer
-                Replies
+                <span className="text-emerald-400">✓</span> Automated Customer Replies
               </li>
             </ul>
             <Link
@@ -131,21 +125,18 @@ const Services: React.FC = () => {
             Digital Visibility Engine
           </h2>
           <p className="text-slate-600 font-medium leading-relaxed mb-8 flex-1">
-            Build strong external trust signals. We ensure your shop is listed
-            consistently across Justdial, IndiaMART, and local directories to
-            boost authority.
+            Build strong external trust signals. We ensure your shop is listed consistently across
+            Justdial, IndiaMART, and local directories to boost authority.
           </p>
           <ul className="space-y-3 mb-8">
             <li className="flex items-center gap-3 text-sm font-bold text-slate-700">
               <span className="text-purple-500">✓</span> Citations & Directories
             </li>
             <li className="flex items-center gap-3 text-sm font-bold text-slate-700">
-              <span className="text-purple-500">✓</span> Cross-platform
-              Validation
+              <span className="text-purple-500">✓</span> Cross-platform Validation
             </li>
             <li className="flex items-center gap-3 text-sm font-bold text-slate-700">
-              <span className="text-purple-500">✓</span> AEO/GEO Optimized
-              Profiles
+              <span className="text-purple-500">✓</span> AEO/GEO Optimized Profiles
             </li>
           </ul>
           <Link

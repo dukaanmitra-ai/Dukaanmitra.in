@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import SystemMetrics from "./system-metrics";
 
@@ -9,10 +8,13 @@ export default function SystemHealthPage() {
       <Card>
         <CardHeader>
           <CardTitle>Live System & Metrics Status</CardTitle>
-          <CardDescription>Monitor the health and uptime of core services and application metrics. (Metrics are currently mock data)</CardDescription>
+          <CardDescription>
+            Monitor the health and uptime of core services and application metrics. (Metrics are
+            currently mock data)
+          </CardDescription>
         </CardHeader>
         <CardContent>
-            <SystemMetrics />
+          <SystemMetrics />
         </CardContent>
       </Card>
     </div>

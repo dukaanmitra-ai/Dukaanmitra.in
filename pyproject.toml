@@ -19,6 +19,15 @@ exclude = [
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "B", "UP"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+  "fastapi.Depends",
+  "fastapi.File",
+  "fastapi.Query",
+  "fastapi.Body",
+  "fastapi.Header",
+]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"

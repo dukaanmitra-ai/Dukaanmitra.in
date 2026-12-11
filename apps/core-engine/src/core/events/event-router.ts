@@ -1,11 +1,11 @@
-import Queue from 'bull';
-import { BaseEvent, EventType, EventStatus } from './types';
-import { EventStore } from './event-store';
+import Queue from "bull";
+import { BaseEvent, EventType, EventStatus } from "./types";
+import { EventStore } from "./event-store";
 
 export interface IQueue {
   name?: string;
   process(handler: (job: Queue.Job<BaseEvent>) => Promise<void>): void;
-  add(data: BaseEvent, opts?: { jobId?: string }): Promise<any>;
+  add(data: BaseEvent, opts?: { jobId?: string }): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -18,7 +18,7 @@ export class InMemoryQueue implements IQueue {
     this.handlers.push(handler);
   }
 
-  async add(data: BaseEvent, opts?: { jobId?: string }): Promise<any> {
+  async add(data: BaseEvent, opts?: { jobId?: string }): Promise<unknown> {
     const job = { id: opts?.jobId || String(Date.now()), data };
     setImmediate(async () => {
       for (const handler of this.handlers) {
@@ -51,21 +51,22 @@ export class EventRouter {
 
   private initializeQueues() {
     const queueNames = [
-      'bill_parser',
-      'customer_intelligence',
-      'reply_generator',
-      'whatsapp_sender',
+      "bill_parser",
+      "customer_intelligence",
+      "reply_generator",
+      "whatsapp_sender",
       // Multi-modal capture agents (voice / photo / OCR / detection)
-      'voice_agent',
-      'ocr_agent',
-      'vision_agent',
+      "voice_agent",
+      "ocr_agent",
+      "vision_agent",
       // Business management agents
-      'inventory_agent',
-      'onboarding_agent',
-      'knowledge_agent',
+      "inventory_agent",
+      "onboarding_agent",
+      "knowledge_agent",
     ];
 
-    const useMemory = !this.redisUrl || this.redisUrl === 'memory' || process.env.QUEUE_MODE === 'memory';
+    const useMemory =
+      !this.redisUrl || this.redisUrl === "memory" || process.env.QUEUE_MODE === "memory";
 
     for (const name of queueNames) {
       if (useMemory) {
@@ -76,14 +77,14 @@ export class EventRouter {
             defaultJobOptions: {
               attempts: 3,
               backoff: {
-                type: 'exponential',
+                type: "exponential",
                 delay: 2000,
               },
               removeOnComplete: true,
               removeOnFail: false,
             },
           });
-          queue.on('error', (_err) => {
+          queue.on("error", (_err) => {
             // Quietly absorb Redis connection retry errors when Redis is not running
           });
           this.queues.set(name, queue as unknown as IQueue);
@@ -99,64 +100,64 @@ export class EventRouter {
 
     switch (event.type) {
       case EventType.WHATSAPP_MESSAGE_RECEIVED:
-        await this.enqueue('bill_parser', savedEvent);
+        await this.enqueue("bill_parser", savedEvent);
         break;
 
       case EventType.BILL_PARSED:
-        await this.enqueue('customer_intelligence', savedEvent);
+        await this.enqueue("customer_intelligence", savedEvent);
         break;
 
       case EventType.CUSTOMER_UPDATED:
-        await this.enqueue('reply_generator', savedEvent);
+        await this.enqueue("reply_generator", savedEvent);
         break;
 
       case EventType.OUTBOUND_MESSAGE_READY:
-        await this.enqueue('whatsapp_sender', savedEvent);
+        await this.enqueue("whatsapp_sender", savedEvent);
         break;
 
       case EventType.SALE_ADD:
-        await this.enqueue('customer_intelligence', savedEvent);
+        await this.enqueue("customer_intelligence", savedEvent);
         break;
 
       // Multi-modal capture channels (voice / photo / OCR / vision)
       case EventType.VOICE_TRANSCRIBED:
-        await this.enqueue('bill_parser', savedEvent);
+        await this.enqueue("bill_parser", savedEvent);
         break;
 
       case EventType.MEDIA_RECEIVED:
         // media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
-        await this.enqueue('ocr_agent', savedEvent);
-        await this.enqueue('vision_agent', savedEvent);
+        await this.enqueue("ocr_agent", savedEvent);
+        await this.enqueue("vision_agent", savedEvent);
         break;
 
       case EventType.OCR_COMPLETED:
-        await this.enqueue('inventory_agent', savedEvent);
+        await this.enqueue("inventory_agent", savedEvent);
         break;
 
       case EventType.DETECTION_COMPLETED:
-        await this.enqueue('inventory_agent', savedEvent);
+        await this.enqueue("inventory_agent", savedEvent);
         break;
 
       // Inventory & onboarding workflows
       case EventType.INVENTORY_INTENT:
-        await this.enqueue('inventory_agent', savedEvent);
+        await this.enqueue("inventory_agent", savedEvent);
         break;
 
       case EventType.STOCK_MOVED:
-        await this.enqueue('reply_generator', savedEvent);
+        await this.enqueue("reply_generator", savedEvent);
         break;
 
       case EventType.ONBOARD_START:
-        await this.enqueue('onboarding_agent', savedEvent);
+        await this.enqueue("onboarding_agent", savedEvent);
         break;
 
       case EventType.STORE_ONBOARDED:
-        await this.enqueue('inventory_agent', savedEvent); // seed template inventory
-        await this.enqueue('reply_generator', savedEvent);
+        await this.enqueue("inventory_agent", savedEvent); // seed template inventory
+        await this.enqueue("reply_generator", savedEvent);
         break;
 
       case EventType.KNOWLEDGE_CAPTURED:
-        await this.enqueue('knowledge_agent', savedEvent);
+        await this.enqueue("knowledge_agent", savedEvent);
         break;
 
       default:

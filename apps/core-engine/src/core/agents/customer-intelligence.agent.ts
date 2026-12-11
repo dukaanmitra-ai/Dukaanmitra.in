@@ -1,7 +1,7 @@
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../events/event-router";
+import { BaseEvent, EventType, EventSource } from "../events/types";
 
 export class CustomerIntelligenceAgent {
   private prisma: PrismaClient;
@@ -56,13 +56,14 @@ export class CustomerIntelligenceAgent {
         totalSales: { increment: amount },
         totalOrders: { increment: 1 },
         lastOrderAt: new Date(),
-        preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
+        preferredMode: mode !== "UNKNOWN" ? mode : customer.preferredMode,
       },
     });
 
-    const averageOrderValue = updatedCustomer.totalOrders > 0
-      ? updatedCustomer.totalSales / updatedCustomer.totalOrders
-      : 0;
+    const averageOrderValue =
+      updatedCustomer.totalOrders > 0
+        ? updatedCustomer.totalSales / updatedCustomer.totalOrders
+        : 0;
 
     await this.prisma.customer.update({
       where: { id: customer.id },
@@ -90,7 +91,7 @@ export class CustomerIntelligenceAgent {
     const { amount, mode, phone } = event.payload;
 
     if (!phone) {
-      console.log('Sale without phone number, skipping customer intelligence');
+      console.log("Sale without phone number, skipping customer intelligence");
       return;
     }
 
@@ -128,9 +129,10 @@ export class CustomerIntelligenceAgent {
       },
     });
 
-    const averageOrderValue = updatedCustomer.totalOrders > 0
-      ? updatedCustomer.totalSales / updatedCustomer.totalOrders
-      : 0;
+    const averageOrderValue =
+      updatedCustomer.totalOrders > 0
+        ? updatedCustomer.totalSales / updatedCustomer.totalOrders
+        : 0;
 
     await this.prisma.customer.update({
       where: { id: customer.id },

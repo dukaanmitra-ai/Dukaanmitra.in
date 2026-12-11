@@ -1,7 +1,7 @@
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../events/event-router";
+import { BaseEvent, EventType, EventSource } from "../events/types";
 
 export class ReplyGeneratorAgent {
   private prisma: PrismaClient;
@@ -67,17 +67,17 @@ export class ReplyGeneratorAgent {
     totalSales: number,
     totalOrders: number
   ): string {
-    let reply = '';
+    let reply = "";
 
     if (confidence < 0.8) {
       reply = `Mujhe lag raha hai ₹${amount.toFixed(2)} ka bill hai`;
-      if (mode !== 'UNKNOWN') {
+      if (mode !== "UNKNOWN") {
         reply += ` (${mode})`;
       }
-      reply += '. Agar galat ho to bata dena 🙏';
+      reply += ". Agar galat ho to bata dena 🙏";
     } else {
       reply = `✅ ₹${amount.toFixed(2)} ka bill save kar liya`;
-      if (mode !== 'UNKNOWN') {
+      if (mode !== "UNKNOWN") {
         reply += ` (${mode})`;
       }
     }
@@ -85,14 +85,14 @@ export class ReplyGeneratorAgent {
     if (totalOrders > 1) {
       const avgOrderValue = totalSales / totalOrders;
       reply += `\n\n📊 Aap tak total ${totalOrders} orders kar chuke hain (₹${totalSales.toFixed(2)})`;
-      
+
       if (totalOrders >= 5 && avgOrderValue > 0) {
         reply += `\nAverage order: ₹${avgOrderValue.toFixed(2)}`;
       }
     }
 
     if (totalOrders === 1) {
-      reply += '\n\n🎉 Pehla order! Dhanyavaad 🙏';
+      reply += "\n\n🎉 Pehla order! Dhanyavaad 🙏";
     }
 
     return reply;
@@ -101,8 +101,15 @@ export class ReplyGeneratorAgent {
   /** Merchant-facing confirmation for stock changes made via any channel. */
   private async handleStockMoved(event: BaseEvent): Promise<void> {
     const p = event.payload as {
-      storeId: string; sku: string; name: string; movementType: string;
-      balance: number; lowStock: boolean; source: string; confidence?: number; phone?: string;
+      storeId: string;
+      sku: string;
+      name: string;
+      movementType: string;
+      balance: number;
+      lowStock: boolean;
+      source: string;
+      confidence?: number;
+      phone?: string;
     };
 
     const store = await this.prisma.store.findUnique({ where: { id: p.storeId } });
@@ -110,12 +117,15 @@ export class ReplyGeneratorAgent {
 
     const soft = (p.confidence ?? 1) < 0.8;
     const typeLabel: Record<string, string> = {
-      PURCHASE_IN: 'stock mein add', SALE_OUT: 'stock se minus', ADJUSTMENT: 'stock update', PRICE_EDIT: 'rate update',
+      PURCHASE_IN: "stock mein add",
+      SALE_OUT: "stock se minus",
+      ADJUSTMENT: "stock update",
+      PRICE_EDIT: "rate update",
     };
 
     let message = soft
-      ? `Mujhe lag raha hai "${p.name}" ka ${typeLabel[p.movementType] ?? 'update'} ho gaya — ab balance ${p.balance}. Galat ho to bata dena 🙏`
-      : `✅ "${p.name}" — ${typeLabel[p.movementType] ?? 'update'} done. Ab stock: ${p.balance}`;
+      ? `Mujhe lag raha hai "${p.name}" ka ${typeLabel[p.movementType] ?? "update"} ho gaya — ab balance ${p.balance}. Galat ho to bata dena 🙏`
+      : `✅ "${p.name}" — ${typeLabel[p.movementType] ?? "update"} done. Ab stock: ${p.balance}`;
 
     if (p.lowStock) {
       message += `\n\n⚠️ "${p.name}" kam pad raha hai — reorder kar lijiye.`;
@@ -140,7 +150,7 @@ export class ReplyGeneratorAgent {
         phone: p.phone,
         message:
           `🎉 Badhaai ho! "${p.storeName}" ready hai — bilkul UPI jaisa easy.\n\n` +
-          `📦 Starter inventory${p.productsSeeded ? ` (${p.productsSeeded} items)` : ''} load ho chuki hai — sab edit/add/delete kar sakte hain:\n` +
+          `📦 Starter inventory${p.productsSeeded ? ` (${p.productsSeeded} items)` : ""} load ho chuki hai — sab edit/add/delete kar sakte hain:\n` +
           `• Voice note bhejiye: "5 kilo atta aa gaya"\n` +
           `• Photo bhejiye: bill / purchase invoice / shelf ki photo\n` +
           `• Ya app mein type kariye\n\n` +

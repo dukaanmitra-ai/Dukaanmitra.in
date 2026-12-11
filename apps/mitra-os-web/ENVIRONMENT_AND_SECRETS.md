@@ -11,12 +11,14 @@ We use a hierarchical environment configuration approach:
 - **`.env.production`**: Production environment variables (used by Docker Compose for local production simulation). **NEVER committed to version control.**
 
 ### Naming Conventions
+
 - Variables exposed to the Vite client bundle MUST be prefixed with `VITE_` (e.g., `VITE_API_URL`).
 - Server-side only variables or build-time variables do not need a prefix (e.g., `GEMINI_API_KEY`).
 
 ## 2. Configuration Validation
 
 We use `zod` to validate environment variables at build and development startup.
+
 - The schema is defined in `src/lib/env.ts`.
 - `vite.config.ts` imports and runs this validation.
 - The application will fail fast or log warnings if required variables are missing.
@@ -26,11 +28,13 @@ We use `zod` to validate environment variables at build and development startup.
 **Rule #1: Never commit secrets (API keys, database passwords, certificates) to version control.**
 
 ### Local Development
+
 1. Copy `.env.example` to `.env`.
 2. Populate the `.env` file with your local development secrets.
 3. The `.gitignore` file is configured to ignore all `.env*` files (except `.env.example`).
 
 ### CI/CD Pipeline Injection
+
 When deploying via CI/CD (e.g., GitHub Actions, GitLab CI, Google Cloud Build):
 
 1. **Store Secrets Securely**: Store secrets in your CI/CD provider's secret manager (e.g., GitHub Secrets, AWS Secrets Manager, Google Secret Manager).

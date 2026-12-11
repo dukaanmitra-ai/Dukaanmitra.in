@@ -5,6 +5,7 @@ This repo is the data/integration layer around the existing DukaanMitra event co
 ## Adapter contract
 
 The BaazarSync client currently expects:
+
 - GET /health
 - POST /api/events
 - POST /api/sales/sync
@@ -13,12 +14,14 @@ The BaazarSync client currently expects:
 Authentication is supplied by environment variables and kept inside the adapter.
 
 ## Environment
+
 BAAZARSYNC_API_URL="http://localhost:4000"
 BAAZARSYNC_API_KEY=""
 BAAZARSYNC_BEARER_TOKEN=""
 BAAZARSYNC_TIMEOUT_MS="10000"
 
 ## Local validation
+
 npm install
 npm test
 npm run build

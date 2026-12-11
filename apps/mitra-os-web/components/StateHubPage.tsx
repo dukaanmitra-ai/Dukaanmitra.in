@@ -4,15 +4,19 @@ import { useParams, Link, Navigate } from "react-router-dom";
 import geoData from "../lib/geoData.json";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
 
+interface GeoLocation {
+  state: string;
+  country: string;
+  city: string;
+  display_name: string;
+  industry?: string;
+}
+
 export const StateHubPage: React.FC = () => {
   const { country, state } = useParams<{ country: string; state: string }>();
 
-  const formattedState = state
-    ? encodeURIComponent(state.replace(/-/g, " "))
-    : "State";
-  const formattedCountry = country
-    ? encodeURIComponent(country.replace(/-/g, " "))
-    : "Country";
+  const formattedState = state ? encodeURIComponent(state.replace(/-/g, " ")) : "State";
+  const formattedCountry = country ? encodeURIComponent(country.replace(/-/g, " ")) : "Country";
 
   const decodedState = decodeURIComponent(formattedState)
     .split(" ")
@@ -24,7 +28,7 @@ export const StateHubPage: React.FC = () => {
     .join(" ");
 
   const stateNodes = useMemo(() => {
-    return (geoData.locations as any[])
+    return (geoData.locations as GeoLocation[])
       .filter((loc) => loc.state === state && loc.country === country)
       .sort((a, b) => a.display_name.localeCompare(b.display_name));
   }, [state, country]);
@@ -79,13 +83,8 @@ export const StateHubPage: React.FC = () => {
           <meta name="twitter:card" content="summary_large_image" />
           <meta name="twitter:title" content={title} />
           <meta name="twitter:description" content={description} />
-          <link
-            rel="canonical"
-            href={`https://dukaanmitra.in/solutions/${country}/${state}`}
-          />
-          <script type="application/ld+json">
-            {JSON.stringify(breadcrumbSchema)}
-          </script>
+          <link rel="canonical" href={`https://dukaanmitra.in/solutions/${country}/${state}`} />
+          <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
         </Helmet>
 
         <div className="max-w-7xl mx-auto space-y-16">
@@ -96,10 +95,7 @@ export const StateHubPage: React.FC = () => {
                 Home
               </Link>
               <span>/</span>
-              <Link
-                to="/coverage"
-                className="hover:text-emerald-400 transition-colors"
-              >
+              <Link to="/coverage" className="hover:text-emerald-400 transition-colors">
                 Coverage
               </Link>
               <span>/</span>
@@ -114,8 +110,8 @@ export const StateHubPage: React.FC = () => {
               <span className="text-emerald-500">{decodedState}</span>
             </h1>
             <p className="text-slate-500 font-bold italic text-xl max-w-2xl mx-auto">
-              DukaanMitra is empowering merchants across {decodedState}. Explore
-              localized AI billing solutions for your city below.
+              DukaanMitra is empowering merchants across {decodedState}. Explore localized AI
+              billing solutions for your city below.
             </p>
           </div>
 
@@ -139,9 +135,9 @@ export const StateHubPage: React.FC = () => {
               </div>
             ) : (
               <div className="text-center py-20">
-                <h3 className="text-2xl font-black text-slate-900 uppercase italic">
+                <h2 className="text-2xl font-black text-slate-900 uppercase italic">
                   No Cities Listed
-                </h3>
+                </h2>
                 <p className="text-slate-500 font-bold mt-2">
                   Check back soon for expansion into {decodedState}.
                 </p>

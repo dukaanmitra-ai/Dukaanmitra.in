@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import AdminsTable from "./admins-table";
 
@@ -9,10 +8,12 @@ export default function AdminControlPage() {
       <Card>
         <CardHeader>
           <CardTitle>Manage Administrators</CardTitle>
-          <CardDescription>View, manage, and demote administrators in the system. Super Admins cannot be modified.</CardDescription>
+          <CardDescription>
+            View, manage, and demote administrators in the system. Super Admins cannot be modified.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-            <AdminsTable />
+          <AdminsTable />
         </CardContent>
       </Card>
     </div>

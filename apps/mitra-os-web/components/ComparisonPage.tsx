@@ -21,52 +21,32 @@ const comparisonLibrary: Record<string, ComparisonData> = {
     title: "DukaanMitra vs Busy | Modern WhatsApp Billing Alternative",
     description:
       "Compare DukaanMitra vs Busy Accounting. See why DukaanMitra's AI-first mobile approach is better for Retailers, Shopkeepers and MSMEs.",
-    keywords:
-      "dukaanmitra vs busy, busy alternative, accounting software for small shop",
-    pros: [
-      "Zero setup time",
-      "Works via WhatsApp",
-      "No desktop required",
-      "Free for basics",
-    ],
+    keywords: "dukaanmitra vs busy, busy alternative, accounting software for small shop",
+    pros: ["Zero setup time", "Works via WhatsApp", "No desktop required", "Free for basics"],
     cons: ["Not for large enterprises", "Mobile-first only"],
   },
   "marg-erp": {
     title: "DukaanMitra vs Marg ERP | Simple AI Billing vs Legacy ERP",
     description:
       "Compare DukaanMitra vs Marg ERP. Find out why modern retailers prefer WhatsApp billing over traditional complex ERPs.",
-    keywords:
-      "dukaanmitra vs marg erp, marg erp alternative, billing software india",
-    pros: [
-      "AI automation",
-      "Instant WhatsApp bills",
-      "No training needed",
-      "Zero hardware cost",
-    ],
+    keywords: "dukaanmitra vs marg erp, marg erp alternative, billing software india",
+    pros: ["AI automation", "Instant WhatsApp bills", "No training needed", "Zero hardware cost"],
     cons: ["Focuses on small/medium shops", "No complex manufacturing modules"],
   },
   tally: {
     title: "DukaanMitra vs Tally | AI Cloud Munim vs Desktop Tally",
     description:
       "DukaanMitra vs Tally Prime. Discover the easiest way to manage shop accounts on WhatsApp without hiring a full-time accountant.",
-    keywords:
-      "dukaanmitra vs tally, tally alternative, tally on mobile, gst billing",
-    pros: [
-      "Cloud-native AI",
-      "No accountant required",
-      "WhatsApp integrated",
-      "Auto-reminders",
-    ],
+    keywords: "dukaanmitra vs tally, tally alternative, tally on mobile, gst billing",
+    pros: ["Cloud-native AI", "No accountant required", "WhatsApp integrated", "Auto-reminders"],
     cons: ["Not for CA audit purposes", "Simpler reporting structure"],
   },
 
   okcredit: {
-    title:
-      "DukaanMitra vs OkCredit | Which is better for Inventory Businesss? (2026)",
+    title: "DukaanMitra vs OkCredit | Which is better for Inventory Businesss? (2026)",
     description:
       "Thinking of using OkCredit? See why modern Indian inventory business owners are choosing DukaanMitra's WhatsApp-only udhaar & inventory management system instead.",
-    keywords:
-      "dukaanmitra vs okcredit, okcredit alternative, okcredit app, best udhaar app india",
+    keywords: "dukaanmitra vs okcredit, okcredit alternative, okcredit app, best udhaar app india",
     competitorName: "OkCredit",
     verdict:
       "OkCredit is a great app for basic udhaar, but DukaanMitra runs entirely on WhatsApp and also helps you capture Google Reviews automatically to grow your shop.",
@@ -157,8 +137,7 @@ const comparisonLibrary: Record<string, ComparisonData> = {
     title: "DukaanMitra vs MyBillBook | Desktop vs WhatsApp Billing",
     description:
       "Compare DukaanMitra and MyBillBook. Find out which app offers the easiest Khata and Billing features for an Indian Inventory Business without needing a computer.",
-    keywords:
-      "dukaanmitra vs mybillbook, mybillbook alternative, free billing app india",
+    keywords: "dukaanmitra vs mybillbook, mybillbook alternative, free billing app india",
     competitorName: "MyBillBook",
     verdict:
       "MyBillBook has great thermal printer integrations, but DukaanMitra goes further by giving you a digital AI Munim right inside WhatsApp, perfect for solo shop owners who don't have time to use a desktop.",
@@ -197,10 +176,7 @@ export const ComparisonPage: React.FC = () => {
         <title>{data.title}</title>
         <meta name="description" content={data.description} />
         <meta name="keywords" content={data.keywords} />
-        <link
-          rel="canonical"
-          href={`https://dukaanmitra.in/compare/${competitor}`}
-        />
+        <link rel="canonical" href={`https://dukaanmitra.in/compare/${competitor}`} />
       </Helmet>
 
       {/* Hero Section */}
@@ -232,7 +208,7 @@ export const ComparisonPage: React.FC = () => {
               The Honest Verdict
             </h2>
             <p className="text-xl text-slate-600 font-medium max-w-3xl leading-relaxed">
-              "{data.verdict}"
+              &quot;{data.verdict}&quot;
             </p>
           </div>
 
@@ -245,23 +221,14 @@ export const ComparisonPage: React.FC = () => {
                     <th className="p-6 opacity-60 line-through decoration-red-500 decoration-4">
                       {data.competitorName}
                     </th>
-                    <th className="p-6 bg-emerald-600 text-white">
-                      DukaanMitra
-                    </th>
+                    <th className="p-6 bg-emerald-600 text-white">DukaanMitra</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-lg">
                   {data.bulletPoints.map((row, idx) => (
-                    <tr
-                      key={idx}
-                      className="hover:bg-slate-50 transition-colors"
-                    >
-                      <td className="p-6 font-bold text-slate-900">
-                        {row.feature}
-                      </td>
-                      <td className="p-6 text-slate-500 font-medium">
-                        {row.competitor}
-                      </td>
+                    <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                      <td className="p-6 font-bold text-slate-900">{row.feature}</td>
+                      <td className="p-6 text-slate-500 font-medium">{row.competitor}</td>
                       <td className="p-6 text-emerald-700 font-black italic tracking-tight">
                         {row.us}
                       </td>
@@ -286,8 +253,8 @@ export const ComparisonPage: React.FC = () => {
             <span className="text-emerald-400">Join the Future.</span>
           </h2>
           <p className="text-xl md:text-2xl font-bold text-slate-400 italic max-w-2xl mx-auto">
-            Experience the "JanSunwai 2.0" codenamed Munim AI. Simply WhatsApp
-            to log, or join our early access list for elite features.
+            Experience the &quot;JanSunwai 2.0&quot; codenamed Munim AI. Simply WhatsApp to log, or
+            join our early access list for elite features.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
             <button
@@ -305,11 +272,7 @@ export const ComparisonPage: React.FC = () => {
                   key={i}
                   className="w-10 h-10 rounded-full border-2 border-slate-900 bg-slate-800 flex items-center justify-center overflow-hidden"
                 >
-                  <img
-                    loading="lazy"
-                    src={`/assets/avatars/user${(i % 3) + 1}.svg`}
-                    alt="User"
-                  />
+                  <img loading="lazy" src={`/assets/avatars/user${(i % 3) + 1}.svg`} alt="User" />
                 </div>
               ))}
               <div className="w-10 h-10 rounded-full border-2 border-slate-900 bg-indigo-600 flex items-center justify-center text-[10px] font-black italic">
@@ -318,7 +281,7 @@ export const ComparisonPage: React.FC = () => {
             </div>
           </div>
           <p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-500">
-            Trusted by Bharat's Retailers since 2024
+            Trusted by Bharat&apos;s Retailers since 2024
           </p>
         </div>
       </section>

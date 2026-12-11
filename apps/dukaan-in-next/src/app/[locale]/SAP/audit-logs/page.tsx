@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import AuditLogsTable from "./audit-logs-table";
 
@@ -9,10 +8,13 @@ export default function AuditLogsPage() {
       <Card>
         <CardHeader>
           <CardTitle>System Audit Trail</CardTitle>
-          <CardDescription>A complete, immutable log of all significant administrative actions performed in the system.</CardDescription>
+          <CardDescription>
+            A complete, immutable log of all significant administrative actions performed in the
+            system.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-            <AuditLogsTable />
+          <AuditLogsTable />
         </CardContent>
       </Card>
     </div>

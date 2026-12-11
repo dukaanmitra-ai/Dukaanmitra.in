@@ -84,9 +84,7 @@ const Templates: React.FC = () => {
                   <h2 className="text-3xl md:text-5xl font-black italic tracking-tighter uppercase text-slate-900 leading-none">
                     {group.title}
                   </h2>
-                  <p className="text-xl text-slate-500 font-bold italic">
-                    {group.description}
-                  </p>
+                  <p className="text-xl text-slate-500 font-bold italic">{group.description}</p>
                 </div>
               </div>
 
@@ -101,15 +99,15 @@ const Templates: React.FC = () => {
                   >
                     <div className="space-y-6">
                       <div className="flex justify-between items-start">
-                        <h4 className="text-2xl font-black italic text-slate-900 uppercase leading-none">
+                        <h3 className="text-2xl font-black italic text-slate-900 uppercase leading-none">
                           {item.name}
-                        </h4>
+                        </h3>
                         <FileText className="w-6 h-6 text-slate-300" />
                       </div>
                       {item.text && (
                         <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100">
                           <p className="text-slate-600 font-bold italic leading-relaxed">
-                            "{item.text}"
+                            &quot;{item.text}&quot;
                           </p>
                         </div>
                       )}
@@ -123,9 +121,7 @@ const Templates: React.FC = () => {
                     </div>
 
                     <button
-                      onClick={() =>
-                        item.text ? handleCopy(item.text, item.id) : null
-                      }
+                      onClick={() => (item.text ? handleCopy(item.text, item.id) : null)}
                       className={`w-full py-5 rounded-2xl font-black italic tracking-tight uppercase flex items-center justify-center gap-3 transition-all ${
                         copied === item.id
                           ? "bg-emerald-500 text-white"

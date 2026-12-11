@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/LandingPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/LandingPage.tsx", "utf8");
 
 const videoSection = `
       {/* Product Demo Video Section */}
@@ -25,7 +25,10 @@ const videoSection = `
       </section>
 `;
 
-content = content.replace('{/* Semantic Content Expansion Section */}', videoSection + '\n      {/* Semantic Content Expansion Section */}');
+content = content.replace(
+  "{/* Semantic Content Expansion Section */}",
+  videoSection + "\n      {/* Semantic Content Expansion Section */}"
+);
 
-fs.writeFileSync('components/LandingPage.tsx', content);
+fs.writeFileSync("components/LandingPage.tsx", content);
 console.log("Patched video section in LandingPage!");

@@ -98,12 +98,10 @@ export const NotFound: React.FC = () => {
         <h1 className="text-8xl font-black text-indigo-600 italic tracking-tighter uppercase mb-6">
           404
         </h1>
-        <h2 className="text-3xl font-black text-slate-900 italic uppercase mb-6">
-          Page Not Found
-        </h2>
+        <h2 className="text-3xl font-black text-slate-900 italic uppercase mb-6">Page Not Found</h2>
         <p className="text-slate-500 font-bold mb-10 max-w-md mx-auto">
-          The page you are looking for might have been removed, had its name
-          changed, or is temporarily unavailable.
+          The page you are looking for might have been removed, had its name changed, or is
+          temporarily unavailable.
         </p>
         <Link
           to="/"

@@ -10,10 +10,7 @@ export const Coverage: React.FC = () => {
   const hierarchy = useMemo(() => {
     const struct: Record<
       string,
-      Record<
-        string,
-        { city: string; state: string; country: string; display_name: string }[]
-      >
+      Record<string, { city: string; state: string; country: string; display_name: string }[]>
     > = {};
 
     geoData.locations.forEach((loc) => {
@@ -38,10 +35,7 @@ export const Coverage: React.FC = () => {
     const term = searchTerm.toLowerCase();
     const filtered: Record<
       string,
-      Record<
-        string,
-        { city: string; state: string; country: string; display_name: string }[]
-      >
+      Record<string, { city: string; state: string; country: string; display_name: string }[]>
     > = {};
 
     Object.keys(hierarchy).forEach((country) => {
@@ -51,7 +45,7 @@ export const Coverage: React.FC = () => {
             loc.city.toLowerCase().includes(term) ||
             loc.display_name.toLowerCase().includes(term) ||
             loc.state.toLowerCase().includes(term) ||
-            loc.country.toLowerCase().includes(term),
+            loc.country.toLowerCase().includes(term)
         );
 
         if (matches.length > 0) {
@@ -75,9 +69,7 @@ export const Coverage: React.FC = () => {
   return (
     <div className="bg-slate-50 min-h-screen py-24 px-6 lg:px-20">
       <Helmet>
-        <title>
-          Global Coverage Directory - AI Retail Solutions | DukaanMitra
-        </title>
+        <title>Global Coverage Directory - AI Retail Solutions | DukaanMitra</title>
         <meta
           name="description"
           content="Explore DukaanMitra's AI-powered retail and billing solutions available across thousands of cities globally. Find your local city and transform your shop today."
@@ -90,12 +82,11 @@ export const Coverage: React.FC = () => {
             Global Presence Matrix
           </div>
           <h1 className="text-5xl md:text-7xl font-black text-slate-900 italic tracking-tighter uppercase leading-none">
-            Empowering Retailers <br />{" "}
-            <span className="text-indigo-600">Worldwide</span>
+            Empowering Retailers <br /> <span className="text-indigo-600">Worldwide</span>
           </h1>
           <p className="text-slate-500 font-bold italic text-xl max-w-2xl mx-auto">
-            From India's Business hubs to Global Retail Centers, DukaanMitra’s
-            Semantic AI engine is modernizing khata and inventory everywhere.
+            From India&apos;s Business hubs to Global Retail Centers, DukaanMitra’s Semantic AI
+            engine is modernizing khata and inventory everywhere.
           </p>
         </div>
 
@@ -145,9 +136,7 @@ export const Coverage: React.FC = () => {
                         </h3>
                         <ul className="space-y-3">
                           {filteredHierarchy[country][state]
-                            .sort((a, b) =>
-                              a.display_name.localeCompare(b.display_name),
-                            )
+                            .sort((a, b) => a.display_name.localeCompare(b.display_name))
                             .map((loc) => (
                               <li key={loc.city}>
                                 <Link
@@ -173,8 +162,8 @@ export const Coverage: React.FC = () => {
                 No Locations Found
               </h3>
               <p className="text-slate-500 font-bold mt-2">
-                DukaanMitra is accessible anywhere via WhatsApp, even if your
-                city isn't listed!
+                DukaanMitra is accessible anywhere via WhatsApp, even if your city isn&apos;t
+                listed!
               </p>
             </div>
           )}

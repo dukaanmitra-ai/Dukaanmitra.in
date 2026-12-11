@@ -4,14 +4,18 @@ Enables private offline development using open-weight models (e.g., Qwen 2.5 7B,
 """
 
 import json
-from typing import Dict, Any, List
-import urllib.request
 import urllib.error
-from .base import BaseAIModel
+import urllib.request
+from typing import Any
+
 from ..config import config
+from .base import BaseAIModel
+
 
 class OllamaModel(BaseAIModel):
-    def __init__(self, base_url: str = config.OLLAMA_BASE_URL, model_name: str = config.OLLAMA_MODEL):
+    def __init__(
+        self, base_url: str = config.OLLAMA_BASE_URL, model_name: str = config.OLLAMA_MODEL
+    ):
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
 
@@ -21,15 +25,15 @@ class OllamaModel(BaseAIModel):
             "model": self.model_name,
             "prompt": prompt,
             "system": system_instruction,
-            "stream": False
+            "stream": False,
         }
-        
+
         req = urllib.request.Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json"},
         )
-        
+
         try:
             with urllib.request.urlopen(req, timeout=30) as response:
                 result = json.loads(response.read().decode("utf-8"))
@@ -38,18 +42,16 @@ class OllamaModel(BaseAIModel):
             return f"[OLLAMA_FALLBACK] Error contacting Ollama ({self.base_url}): {str(e)}"
 
     def generate_recommendation(
-        self,
-        agent: str,
-        question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        self, agent: str, question: str, evidence: list[dict[str, Any]], context: dict[str, Any]
+    ) -> dict[str, Any]:
         sys_prompt = (
             f"You are the DukaanMitra '{agent}' retail intelligence agent in sandbox mode. "
             "Analyze the shop problem and output your reasoning concisely with action items. "
             "Never execute financial transactions directly."
         )
-        user_prompt = f"Problem: {question}\nEvidence: {json.dumps(evidence)}\nContext: {json.dumps(context)}"
+        user_prompt = (
+            f"Problem: {question}\nEvidence: {json.dumps(evidence)}\nContext: {json.dumps(context)}"
+        )
         raw_text = self.generate(user_prompt, sys_prompt)
 
         return {
@@ -59,5 +61,5 @@ class OllamaModel(BaseAIModel):
             "action_type": "RECOMMENDATION_ONLY",
             "structured_payload": {"model": self.model_name},
             "evidence": evidence,
-            "confidence_score": 0.90
+            "confidence_score": 0.90,
         }

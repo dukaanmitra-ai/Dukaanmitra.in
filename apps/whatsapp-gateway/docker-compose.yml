@@ -40,8 +40,8 @@ services:
       POST: 1
       # Everything else is denied by default (AUTH, SECRETS, NETWORKS, PLUGINS, SWARM, TASKS, SERVICES, CONFIGS, NODES, DISTRIBUTIONS)
     labels:
-      - 'com.openwa.service=docker-proxy'
-      - 'com.openwa.core=true'
+      - "com.openwa.service=docker-proxy"
+      - "com.openwa.core=true"
 
   # ===== CORE: OpenWA Backend API =====
   openwa-api:
@@ -73,7 +73,7 @@ services:
     # read_only rootfs (Chromium's profile lives on the writable /app/data volume;
     # HOME=/tmp + tmpfs absorb stray writes). no-new-privileges blocks setuid escalation.
     security_opt:
-      - 'no-new-privileges:true'
+      - "no-new-privileges:true"
     cap_drop:
       - ALL
     cap_add:
@@ -99,9 +99,9 @@ services:
     pids_limit: ${OPENWA_PIDS_LIMIT:-2048}
     mem_limit: ${OPENWA_MEM_LIMIT:-2g} # tune up for many concurrent sessions
     ports:
-      - '127.0.0.1:${API_PORT:-2785}:2785'
+      - "127.0.0.1:${API_PORT:-2785}:2785"
     expose:
-      - '2785'
+      - "2785"
     environment:
       # Core
       - NODE_ENV=${NODE_ENV:-production}
@@ -420,14 +420,14 @@ services:
         condition: service_healthy
         required: false
     healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:2785/api/health/ready']
+      test: ["CMD", "curl", "-f", "http://localhost:2785/api/health/ready"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 30s
     labels:
-      - 'com.openwa.service=api'
-      - 'com.openwa.core=true'
+      - "com.openwa.service=api"
+      - "com.openwa.core=true"
 
   # The dashboard SPA is now bundled into the openwa-api image and served by NestJS on the
   # same port (2785) — there is no separate dashboard container. Reach it at the openwa-api
@@ -437,12 +437,12 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: openwa-postgres
-    profiles: ['postgres', 'full']
+    profiles: ["postgres", "full"]
     restart: unless-stopped
     networks:
       - openwa-network
     security_opt:
-      - 'no-new-privileges:true'
+      - "no-new-privileges:true"
     environment:
       POSTGRES_USER: ${DATABASE_USERNAME:-openwa}
       # No committed default secret. Empty unless the operator sets it; the postgres
@@ -461,37 +461,37 @@ services:
       # on an already-initialized volume (see the note in scripts/postgres-init-schema.sh).
       - ./scripts/postgres-init-schema.sh:/docker-entrypoint-initdb.d/01-create-schema.sh:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${DATABASE_USERNAME:-openwa}']
+      test: ["CMD-SHELL", "pg_isready -U ${DATABASE_USERNAME:-openwa}"]
       interval: 5s
       timeout: 3s
       retries: 5
     labels:
-      - 'com.openwa.service=database'
-      - 'com.openwa.builtin=true'
+      - "com.openwa.service=database"
+      - "com.openwa.builtin=true"
 
   # ===== OPTIONAL: Built-in Redis =====
   redis:
     image: redis:7-alpine
     container_name: openwa-redis
-    profiles: ['redis', 'full']
+    profiles: ["redis", "full"]
     restart: unless-stopped
     networks:
       - openwa-network
     security_opt:
-      - 'no-new-privileges:true'
+      - "no-new-privileges:true"
     # noeviction is required by BullMQ: under any other policy Redis may evict queue keys once
     # maxmemory is reached, silently dropping queued jobs.
     command: redis-server --appendonly yes --maxmemory-policy noeviction
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
     labels:
-      - 'com.openwa.service=cache'
-      - 'com.openwa.builtin=true'
+      - "com.openwa.service=cache"
+      - "com.openwa.builtin=true"
 
   # ===== OPTIONAL: Built-in S3-compatible storage (pgsty/silo, a maintained MinIO fork) =====
   # Pinned by release tag and digest. Same server command, MINIO_ROOT_* variables, /data layout and
@@ -500,12 +500,12 @@ services:
   minio:
     image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z@sha256:635197cb9f36d01bee221d34d1c7d7960f6a95c48b0b6c01d99cd13bdae51a46
     container_name: openwa-minio
-    profiles: ['minio', 'full']
+    profiles: ["minio", "full"]
     restart: unless-stopped
     networks:
       - openwa-network
     security_opt:
-      - 'no-new-privileges:true'
+      - "no-new-privileges:true"
     command: server /data --console-address ":9001"
     environment:
       # No committed default credentials. With both left empty the server would start on its own
@@ -520,16 +520,16 @@ services:
     volumes:
       - minio-data:/data
     ports:
-      - '127.0.0.1:9000:9000'
-      - '127.0.0.1:9001:9001'
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 10s
       timeout: 5s
       retries: 3
     labels:
-      - 'com.openwa.service=storage'
-      - 'com.openwa.builtin=true'
+      - "com.openwa.service=storage"
+      - "com.openwa.builtin=true"
 
 volumes:
   # Pin explicit volume names so the compose path and the Docker-API orchestration path (which uses

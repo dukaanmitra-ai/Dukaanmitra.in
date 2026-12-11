@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/LandingPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/LandingPage.tsx", "utf8");
 
 const newFaqs = `
   const faqs = [
@@ -15,5 +15,5 @@ const newFaqs = `
 
 content = content.replace(/const faqs = \[\s*\{ q: "How do I start.*?\];/s, newFaqs);
 
-fs.writeFileSync('components/LandingPage.tsx', content);
+fs.writeFileSync("components/LandingPage.tsx", content);
 console.log("Patched LandingPage FAQs!");

@@ -29,14 +29,17 @@ This project exposes all core brand data, SEO datasets, features, and AEO FAQs i
 4. **Real-time digital ledger** updates via an event-driven architecture.
 
 ## 🛠 Tech Stack
+
 - Frontend: React + Vite + Tailwind CSS
 - AI: Google Gemini SDK & NLP (Munim AI)
 - Database: Cloud SQL / Firebase Hybrid
 - Infrastructure: Event Bus, WhatsApp API ecosystem
 
 ## 🌍 GEO & SEO Visibility
+
 All features, city-level targeting, and comparisons are fully structured for algorithmic visibility.
 
 ---
-*Built for Bharat. Powered by AI.*
-*Company: DukaanMitra | Platform: DukaanMitra OS*
+
+_Built for Bharat. Powered by AI._
+_Company: DukaanMitra | Platform: DukaanMitra OS_

@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { executeAction } from '@/lib/services/action-engine';
+import { NextRequest, NextResponse } from "next/server";
+import { executeAction } from "@/lib/services/action-engine";
 
 type ExecuteActionBody = {
   action?: {
@@ -11,7 +11,7 @@ type ExecuteActionBody = {
         customer_name?: string;
         amount?: number;
         items?: string;
-        type?: 'credit' | 'payment';
+        type?: "credit" | "payment";
       };
     };
   };
@@ -23,14 +23,15 @@ type ExecuteActionBody = {
 };
 
 const MAX_STRING_LENGTH = 500;
-const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
+const DANGEROUS_INPUT_PATTERN =
+  /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
+  return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function sanitizeText(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== "string") return null;
   const trimmed = value.trim().slice(0, MAX_STRING_LENGTH);
   if (!trimmed || DANGEROUS_INPUT_PATTERN.test(trimmed)) {
     return null;
@@ -38,14 +39,16 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
-function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
+function validateAndNormalizeBody(
+  body: unknown
+): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
   if (!isPlainObject(body)) {
-    return { valid: false, message: 'Payload must be a JSON object.' };
+    return { valid: false, message: "Payload must be a JSON object." };
   }
 
   const parsed = body as ExecuteActionBody;
   if (!isPlainObject(parsed.action) || !isPlainObject(parsed.actor)) {
-    return { valid: false, message: 'Missing action or actor object.' };
+    return { valid: false, message: "Missing action or actor object." };
   }
 
   const actionType = sanitizeText(parsed.action.type);
@@ -55,7 +58,7 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
   const payload = parsed.action.payload;
 
   if (!actionType || !actorId || !actorRole || !isPlainObject(payload)) {
-    return { valid: false, message: 'Invalid required fields in action or actor.' };
+    return { valid: false, message: "Invalid required fields in action or actor." };
   }
 
   const payloadShopId = sanitizeText(payload.shopId);
@@ -70,11 +73,11 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
     !payloadShopId ||
     !customerPhone ||
     !transactionType ||
-    (transactionType !== 'credit' && transactionType !== 'payment') ||
-    typeof amount !== 'number' ||
+    (transactionType !== "credit" && transactionType !== "payment") ||
+    typeof amount !== "number" ||
     !Number.isFinite(amount)
   ) {
-    return { valid: false, message: 'Invalid action payload fields.' };
+    return { valid: false, message: "Invalid action payload fields." };
   }
 
   return {
@@ -89,7 +92,7 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
             customer_name: customerName ?? undefined,
             amount,
             items: items ?? undefined,
-            type: transactionType as 'credit' | 'payment',
+            type: transactionType as "credit" | "payment",
           },
         },
       },
@@ -107,19 +110,16 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => null);
     const validated = validateAndNormalizeBody(body);
     if (!validated.valid) {
-      console.error('[VALIDATION_ERROR] /api/execute-action', validated.message);
-      return NextResponse.json(
-        { success: false, message: validated.message },
-        { status: 400 }
-      );
+      console.error("[VALIDATION_ERROR] /api/execute-action", validated.message);
+      return NextResponse.json({ success: false, message: validated.message }, { status: 400 });
     }
 
     const result = await executeAction(validated.data.action, validated.data.actor);
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
-    console.error('[API_ERROR] /api/execute-action', error);
+    console.error("[API_ERROR] /api/execute-action", error);
     return NextResponse.json(
-      { success: false, message: 'Failed to execute action.' },
+      { success: false, message: "Failed to execute action." },
       { status: 500 }
     );
   }

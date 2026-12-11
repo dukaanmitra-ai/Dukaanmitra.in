@@ -9,12 +9,12 @@ import { z } from "zod";
 
 const ThoughtSchema = z.object({
   reasoning: z.string(),
-  plan: z.array(z.string()).optional()
+  plan: z.array(z.string()).optional(),
 });
 
 const ActionSchema = z.object({
   toolName: z.string(),
-  parameters: z.record(z.any())
+  parameters: z.record(z.any()),
 });
 
 /** Simple JSON logger – in a real project replace with Winston/Loki etc. */
@@ -61,7 +61,13 @@ export class AgentWorker {
         thought = result.data as Thought;
         totalCost += result.cost;
       } catch (error: any) {
-        logEvent({ type: "error", agentId: this.config.agentId, iteration, message: "Thought generation failed", error: error.message });
+        logEvent({
+          type: "error",
+          agentId: this.config.agentId,
+          iteration,
+          message: "Thought generation failed",
+          error: error.message,
+        });
         return "Sorry, I encountered an internal error reasoning about your request.";
       }
 
@@ -76,7 +82,12 @@ export class AgentWorker {
 
       // If the LLM decided to finish, it will not provide an action field.
       if (!thought.plan || thought.plan.length === 0) {
-        logEvent({ type: "final", agentId: this.config.agentId, answer: thought.reasoning, totalCost });
+        logEvent({
+          type: "final",
+          agentId: this.config.agentId,
+          answer: thought.reasoning,
+          totalCost,
+        });
         return thought.reasoning;
       }
 
@@ -89,7 +100,13 @@ export class AgentWorker {
         action = result.data as Action;
         totalCost += result.cost;
       } catch (error: any) {
-        logEvent({ type: "error", agentId: this.config.agentId, iteration, message: "Action generation failed", error: error.message });
+        logEvent({
+          type: "error",
+          agentId: this.config.agentId,
+          iteration,
+          message: "Action generation failed",
+          error: error.message,
+        });
         return "Sorry, I encountered an internal error trying to determine the next action.";
       }
 
@@ -111,9 +128,21 @@ export class AgentWorker {
         observation = { result };
       } catch (e: any) {
         observation = { result: null, error: e.message };
-        logEvent({ type: "tool_error", agentId: this.config.agentId, iteration, tool: tool.name, error: e.message });
+        logEvent({
+          type: "tool_error",
+          agentId: this.config.agentId,
+          iteration,
+          tool: tool.name,
+          error: e.message,
+        });
       }
-      logEvent({ type: "observation", agentId: this.config.agentId, iteration, tool: tool.name, observation });
+      logEvent({
+        type: "observation",
+        agentId: this.config.agentId,
+        iteration,
+        tool: tool.name,
+        observation,
+      });
 
       context.push(`Tool ${tool.name} output: ${JSON.stringify(observation)}`);
 
@@ -132,18 +161,26 @@ export class AgentWorker {
   /**
    * Circuit breaker implementation for LLM invocation
    */
-  private async invokeLLMWithRetry(context: string[], mode: "thought" | "action"): Promise<{ data: any, cost: number }> {
+  private async invokeLLMWithRetry(
+    context: string[],
+    mode: "thought" | "action"
+  ): Promise<{ data: any; cost: number }> {
     let attempts = 0;
     while (attempts < 3) {
       try {
         return await this.invokeLLM(context, mode);
       } catch (error: any) {
         attempts++;
-        logEvent({ type: "llm_retry", agentId: this.config.agentId, attempt: attempts, error: error.message });
+        logEvent({
+          type: "llm_retry",
+          agentId: this.config.agentId,
+          attempt: attempts,
+          error: error.message,
+        });
         if (attempts >= 3) {
           throw new Error(`LLM call failed after 3 attempts: ${error.message}`);
         }
-        await new Promise(res => setTimeout(res, 1000 * attempts));
+        await new Promise((res) => setTimeout(res, 1000 * attempts));
       }
     }
     throw new Error("invokeLLMWithRetry failed");
@@ -152,7 +189,10 @@ export class AgentWorker {
   /**
    * Invokes the LLM using Genkit and records cost/usage.
    */
-  private async invokeLLM(context: string[], mode: "thought" | "action"): Promise<{ data: any, cost: number }> {
+  private async invokeLLM(
+    context: string[],
+    mode: "thought" | "action"
+  ): Promise<{ data: any; cost: number }> {
     const prompt = `You are an autonomous AI agent.
 Available tools: ${toolRegistry.list().join(", ")}.
 
@@ -166,20 +206,25 @@ Respond as a ${mode}.`;
     const response = await ai.generate({
       model: gemini15Flash,
       prompt,
-      output: { schema }
+      output: { schema },
     });
 
     // Estimate cost based on Genkit usage data
     // (Assuming rough Gemini 1.5 Flash pricing: $0.075/1M input, $0.30/1M output tokens)
-    const usage = response.usage || { inputCharacters: 0, outputCharacters: 0, inputTokens: 0, outputTokens: 0 };
-    const cost = ((usage.inputTokens || 0) * 0.000000075) + ((usage.outputTokens || 0) * 0.00000030);
+    const usage = response.usage || {
+      inputCharacters: 0,
+      outputCharacters: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+    };
+    const cost = (usage.inputTokens || 0) * 0.000000075 + (usage.outputTokens || 0) * 0.0000003;
 
     logEvent({
       type: "llm_usage",
       agentId: this.config.agentId,
       model: "gemini15Flash",
       usage,
-      cost
+      cost,
     });
 
     return { data: response.output, cost };

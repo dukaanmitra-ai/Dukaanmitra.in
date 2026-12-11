@@ -1,11 +1,18 @@
+"use client";
 
-'use client';
-
-import { doc } from 'firebase/firestore';
-import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { doc } from "firebase/firestore";
+import { useDoc, useFirestore, useMemoFirebase } from "@/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, MessageSquare, DollarSign, TrendingUp, ShieldCheck, Zap, Bot } from "lucide-react";
-import type { GlobalMetrics } from '@/docs/backend-types';
+import {
+  Loader2,
+  MessageSquare,
+  DollarSign,
+  TrendingUp,
+  ShieldCheck,
+  Zap,
+  Bot,
+} from "lucide-react";
+import type { GlobalMetrics } from "@/docs/backend-types";
 
 export default function DashboardStatCards() {
   const firestore = useFirestore();
@@ -17,7 +24,11 @@ export default function DashboardStatCards() {
   const { data: metrics, isLoading } = useDoc<GlobalMetrics>(metricsRef);
 
   if (isLoading) {
-    return <div className="flex justify-center py-12"><Loader2 className="animate-spin h-8 w-8 text-primary" /></div>;
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="animate-spin h-8 w-8 text-primary" />
+      </div>
+    );
   }
 
   if (!metrics) {
@@ -31,28 +42,28 @@ export default function DashboardStatCards() {
   const stats = [
     {
       title: "Total Revenue (MRR)",
-      value: `₹${metrics.mrr?.toLocaleString('en-IN')}`,
+      value: `₹${metrics.mrr?.toLocaleString("en-IN")}`,
       icon: <DollarSign className="text-success h-4 w-4" />,
-      desc: "Combined platform revenue"
+      desc: "Combined platform revenue",
     },
     {
       title: "Active Shops",
       value: metrics.activeSubscriptions + metrics.activeTrials,
       icon: <ShieldCheck className="text-primary h-4 w-4" />,
-      desc: `${metrics.activeSubscriptions} Paid, ${metrics.activeTrials} Trial`
+      desc: `${metrics.activeSubscriptions} Paid, ${metrics.activeTrials} Trial`,
     },
     {
       title: "Conversion Rate",
       value: `${metrics.trialToPaidConversionRate?.toFixed(1)}%`,
       icon: <TrendingUp className="text-accent h-4 w-4" />,
-      desc: "Trial to Paid conversion"
+      desc: "Trial to Paid conversion",
     },
     {
       title: "Platform Scale",
       value: metrics.totalShops,
       icon: <Zap className="text-yellow-500 h-4 w-4" />,
-      desc: "Total registered businesses"
-    }
+      desc: "Total registered businesses",
+    },
   ];
 
   return (

@@ -27,12 +27,14 @@ DukaanMitra is an event-driven AI business management platform designed for any 
 ## 1. Prerequisites & GCP Setup
 
 1. **GCP Project Setup**:
+
    ```bash
    gcloud config set project <PROJECT_ID>
    gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com sqladmin.googleapis.com vpcaccess.googleapis.com
    ```
 
 2. **Artifact Registry**:
+
    ```bash
    gcloud artifacts repositories create dukaanmitra \
      --repository-format=docker \
@@ -41,6 +43,7 @@ DukaanMitra is an event-driven AI business management platform designed for any 
    ```
 
 3. **Cloud SQL (PostgreSQL)**:
+
    ```bash
    gcloud sql instances create dukaanmitra-db \
      --database-version=POSTGRES_15 \
@@ -59,6 +62,7 @@ DukaanMitra is an event-driven AI business management platform designed for any 
 ## 2. Local Testing & Verification
 
 Run the built-in verification suite:
+
 ```bash
 npm install
 npx prisma generate
@@ -71,11 +75,13 @@ npm run build     # Verifies clean TypeScript compilation to dist/
 ## 3. Pilot Deployment via Cloud Build
 
 Trigger Cloud Build using `cloudbuild.yaml`:
+
 ```bash
 gcloud builds submit --config=cloudbuild.yaml --substitutions=_LOCATION=asia-south1
 ```
 
 Or deploy directly via `gcloud run deploy`:
+
 ```bash
 gcloud run deploy dukaanmitra-api \
   --source . \
@@ -90,6 +96,7 @@ gcloud run deploy dukaanmitra-api \
 ## 4. Key Pilot API Endpoints
 
 ### A. UPI-Style Onboarding & Templates
+
 - `GET /api/templates`: List all available business templates (kirana, salon, pharmacy, restaurant, etc.)
 - `GET /api/templates/:key`: Fetch starter inventory & workflow configuration for a template
 - `POST /api/onboarding/start`: Initiate phone-based onboarding (`{ phone: "+919876543210" }`)
@@ -97,6 +104,7 @@ gcloud run deploy dukaanmitra-api \
 - `POST /api/onboarding/complete`: Finalize setup, select template, and seed starter catalog
 
 ### B. Multi-Modal Capture & Direct Business Management
+
 - `POST /api/voice/intent`: Voice transcript → inventory update / stock change / price edit
 - `POST /api/ocr/bill`: Upload receipt or invoice image → automated line-item stock addition
 - `POST /api/media/upload`: Upload shelf photo or voice note for agent pipeline processing
@@ -105,6 +113,7 @@ gcloud run deploy dukaanmitra-api \
 - `GET /api/stores/:storeId/knowledge`: Retrieve store intelligence base
 
 ### C. Direct Inventory & Sales
+
 - `GET /api/stores/:storeId/products`: Search and list live store catalog
 - `PATCH /api/products/:productId`: Edit SKU name, prices, units, or threshold alerts
 - `POST /api/sales`: Record incoming sale and decrement stock deterministically

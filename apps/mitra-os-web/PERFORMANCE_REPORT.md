@@ -20,17 +20,20 @@ This report details DukaanMitra's client-side performance, page load velocities,
 ## Client-Side Optimization Framework
 
 ### 1. Bundle Sizings & Compression
+
 - **Vite Build Configuration:** Compresses JS and CSS assets using gzip, keeping the baseline framework payload below **120KB**.
 - **Code Splitting:** Lazy-loading heavy dashboards, graphs, and the Engineering Bible component until explicit route invocation.
 
 ### 2. GPU-Safe Rendering Strategy (React Three Fiber)
+
 Since DukaanMitra features beautiful, highly-immersive 3D interactive canvases (e.g., store floor dashboards, network nodes) using React Three Fiber, we enforce strict GPU performance rules:
+
 - **Mobile Optimizations:**
   ```javascript
   if (isMobile) {
-    reduceParticles();  // Keep below 500
-    disableBloom();     // Toggle off post-processing shaders
-    lowerDPR();         // Force Device Pixel Ratio to 1
+    reduceParticles(); // Keep below 500
+    disableBloom(); // Toggle off post-processing shaders
+    lowerDPR(); // Force Device Pixel Ratio to 1
   }
   ```
 - **Instanced Mesh:** Floor-dashboard visualizations render repetitive shelving or inventory assets via a single `instancedMesh` buffer, shrinking GPU draw calls from **150+** down to **1**.

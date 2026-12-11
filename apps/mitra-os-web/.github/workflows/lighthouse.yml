@@ -2,8 +2,8 @@ name: Lighthouse Audit
 
 on:
   schedule:
-    - cron: '0 0 * * *'  # Run daily at midnight to monitor site performance
-  workflow_dispatch:      # Enable manual execution
+    - cron: "0 0 * * *" # Run daily at midnight to monitor site performance
+  workflow_dispatch: # Enable manual execution
 
 jobs:
   audit:
@@ -17,7 +17,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: "npm"
 
       - name: Install Lighthouse CLI
         run: npm install -g lighthouse

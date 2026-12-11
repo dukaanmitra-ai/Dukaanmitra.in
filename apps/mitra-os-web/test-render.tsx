@@ -1,8 +1,8 @@
-import React from 'react';
-import { renderToString } from 'react-dom/server';
-import { StaticRouter } from 'react-router-dom';
-import { HelmetProvider } from 'react-helmet-async';
-import App from './App.tsx';
+import React from "react";
+import { renderToString } from "react-dom/server";
+import { StaticRouter } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
+import App from "./App.tsx";
 
 try {
   const html = renderToString(
@@ -15,6 +15,6 @@ try {
     </React.StrictMode>
   );
   console.log("Render successful. Length:", html.length);
-} catch(e) {
+} catch (e) {
   console.error("Render failed:", e.stack);
 }

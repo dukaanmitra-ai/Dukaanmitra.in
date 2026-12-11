@@ -11,14 +11,7 @@ function getFirebaseConfig() {
   const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
   const measurementId = process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID;
 
-  if (
-    apiKey &&
-    authDomain &&
-    projectId &&
-    storageBucket &&
-    messagingSenderId &&
-    appId
-  ) {
+  if (apiKey && authDomain && projectId && storageBucket && messagingSenderId && appId) {
     return {
       apiKey,
       authDomain,

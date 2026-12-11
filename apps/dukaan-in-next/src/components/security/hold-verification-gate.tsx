@@ -8,11 +8,7 @@ import { cn } from "@/lib/utils";
 const REQUIRED_HOLD_MS = 2500;
 const STORAGE_KEY = "dm_human_verified";
 
-export default function HoldVerificationGate({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function HoldVerificationGate({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -58,14 +54,17 @@ export default function HoldVerificationGate({
         setIsVerified(true);
         setIsHolding(false);
         window.sessionStorage.setItem(STORAGE_KEY, "true");
-        
+
         // Notify autonomous agent that a human has passed verification
         import("../../ai/tools/verifyHuman").then(({ verifyHumanTool }) => {
-          verifyHumanTool.handler({}).then(result => {
-            console.log("Human verification tool result:", result);
-          }).catch(err => {
-            console.error("Human verification tool error:", err);
-          });
+          verifyHumanTool
+            .handler({})
+            .then((result) => {
+              console.log("Human verification tool result:", result);
+            })
+            .catch((err) => {
+              console.error("Human verification tool error:", err);
+            });
         });
       }
     }, 16); // Smoother update rate (60fps)
@@ -85,30 +84,30 @@ export default function HoldVerificationGate({
       {children}
       <AnimatePresence>
         {mounted && !isVerified && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, scale: 1.1, filter: "blur(20px)" }}
             transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
             className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xl px-4"
           >
-            <motion.div 
+            <motion.div
               initial={{ y: 20, opacity: 0, scale: 0.95 }}
               animate={{ y: 0, opacity: 1, scale: 1 }}
               className="relative w-full max-w-md overflow-hidden rounded-[2.5rem] border border-white/10 bg-[#121212]/80 p-8 shadow-2xl shadow-black/50"
             >
               {/* Background Glow Effect */}
-              <div 
+              <div
                 className="absolute inset-0 -z-10 opacity-20 transition-opacity duration-500"
                 style={{
                   background: `radial-gradient(circle at center, #25D366 0%, transparent ${progress}%)`,
-                  opacity: isHolding ? 0.3 : 0.1
+                  opacity: isHolding ? 0.3 : 0.1,
                 }}
               />
 
               <div className="flex flex-col items-center text-center space-y-6">
                 <div className="relative">
-                  <motion.div 
+                  <motion.div
                     animate={isHolding ? { scale: [1, 1.1, 1], rotate: [0, 5, -5, 0] } : {}}
                     transition={{ repeat: Infinity, duration: 2 }}
                     className="flex h-20 w-20 items-center justify-center rounded-3xl bg-[#25D366]/10 text-[#25D366] shadow-[0_0_30px_rgba(37,211,102,0.2)]"
@@ -116,7 +115,7 @@ export default function HoldVerificationGate({
                     {isVerified ? <ShieldCheck size={40} /> : <Lock size={40} />}
                   </motion.div>
                   {isHolding && (
-                    <motion.div 
+                    <motion.div
                       className="absolute inset-0 rounded-3xl border-2 border-[#25D366]"
                       initial={{ scale: 1, opacity: 1 }}
                       animate={{ scale: 1.5, opacity: 0 }}
@@ -150,37 +149,43 @@ export default function HoldVerificationGate({
                     aria-live="polite"
                   >
                     {/* Fill Level */}
-                    <motion.div 
+                    <motion.div
                       className="absolute inset-y-0 left-0 bg-[#25D366]/20"
                       initial={{ width: "0%" }}
                       animate={{ width: `${progress}%` }}
                       transition={{ type: "tween", ease: "linear" }}
                     />
-                    
+
                     <span className="relative z-10 flex items-center justify-center gap-2">
-                      {isHolding ? <Zap size={16} className="animate-pulse" /> : <Smartphone size={16} />}
+                      {isHolding ? (
+                        <Zap size={16} className="animate-pulse" />
+                      ) : (
+                        <Smartphone size={16} />
+                      )}
                       {progress > 0 ? `${Math.round(progress)}% Verified` : "Hold to Unlock"}
                     </span>
                   </motion.button>
 
                   <div className="flex items-center justify-between px-2">
-                     <p className={cn(
-                       "text-[10px] font-black uppercase tracking-[0.2em] transition-colors duration-300",
-                       isHolding ? "text-[#25D366]" : "text-white/30"
-                     )}>
-                       {message}
-                     </p>
-                     <div className="flex gap-1">
-                        {[...Array(3)].map((_, i) => (
-                          <div 
-                            key={i} 
-                            className={cn(
-                              "h-1 w-4 rounded-full transition-colors duration-500",
-                              progress > (i + 1) * 33 ? "bg-[#25D366]" : "bg-white/10"
-                            )} 
-                          />
-                        ))}
-                     </div>
+                    <p
+                      className={cn(
+                        "text-[10px] font-black uppercase tracking-[0.2em] transition-colors duration-300",
+                        isHolding ? "text-[#25D366]" : "text-white/30"
+                      )}
+                    >
+                      {message}
+                    </p>
+                    <div className="flex gap-1">
+                      {[...Array(3)].map((_, i) => (
+                        <div
+                          key={i}
+                          className={cn(
+                            "h-1 w-4 rounded-full transition-colors duration-500",
+                            progress > (i + 1) * 33 ? "bg-[#25D366]" : "bg-white/10"
+                          )}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -195,4 +200,3 @@ export default function HoldVerificationGate({
     </>
   );
 }
-

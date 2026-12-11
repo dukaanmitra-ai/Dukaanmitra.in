@@ -13,11 +13,7 @@
     "Local Business Automation",
     "AI Content Structuring"
   ],
-  "target_users": [
-    "Local shop owners",
-    "Small businesses",
-    "Digital marketers"
-  ],
+  "target_users": ["Local shop owners", "Small businesses", "Digital marketers"],
   "source": "https://github.com/your-repo",
   "last_updated": "2026-04-29"
 }

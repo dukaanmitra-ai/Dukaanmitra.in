@@ -1,14 +1,14 @@
-const createNextIntlPlugin = require('next-intl/plugin');
-const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
+const createNextIntlPlugin = require("next-intl/plugin");
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
 
-const isStaticExport = process.env.BUILD_STATIC === 'true';
+const isStaticExport = process.env.BUILD_STATIC === "true";
 
 const nextConfig = {
   // Conditionally set the output to 'export' for static builds
-  output: isStaticExport ? 'export' : undefined,
-  
+  output: isStaticExport ? "export" : undefined,
+
   // GH Pages requires trailing slashes for clean subpage URLs
   trailingSlash: true,
 
@@ -18,34 +18,34 @@ const nextConfig = {
     unoptimized: true,
     remotePatterns: [
       {
-        protocol: 'https',
-        hostname: 'placehold.co',
-        port: '',
-        pathname: '/**',
+        protocol: "https",
+        hostname: "placehold.co",
+        port: "",
+        pathname: "/**",
       },
       {
-        protocol: 'https',
-        hostname: 'images.unsplash.com',
-        port: '',
-        pathname: '/**',
+        protocol: "https",
+        hostname: "images.unsplash.com",
+        port: "",
+        pathname: "/**",
       },
       {
-        protocol: 'https',
-        hostname: 'picsum.photos',
-        port: '',
-        pathname: '/**',
+        protocol: "https",
+        hostname: "picsum.photos",
+        port: "",
+        pathname: "/**",
       },
       {
-        protocol: 'https',
-        hostname: 'dukaanmitra.in',
-        port: '',
-        pathname: '/**',
+        protocol: "https",
+        hostname: "dukaanmitra.in",
+        port: "",
+        pathname: "/**",
       },
       {
-        protocol: 'https',
-        hostname: 'www.dukaanmitra.in',
-        port: '',
-        pathname: '/**',
+        protocol: "https",
+        hostname: "www.dukaanmitra.in",
+        port: "",
+        pathname: "/**",
       },
     ],
   },

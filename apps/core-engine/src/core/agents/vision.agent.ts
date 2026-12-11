@@ -8,16 +8,16 @@
  *        → auto-annotations persisted on the MediaAsset
  */
 
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../events/event-router";
+import { BaseEvent, EventType, EventSource } from "../events/types";
 
 export interface DetectionProvider {
   detect(imageUrl: string): Promise<{
     scene?: string;
     objects: Array<{
-      label: string;                                  // model-level label
+      label: string; // model-level label
       box: { x: number; y: number; w: number; h: number }; // normalized 0..1
       confidence: number;
     }>;
@@ -30,19 +30,23 @@ export class VisionAgent {
   constructor(
     private prisma: PrismaClient,
     private eventRouter: EventRouter,
-    private detector: DetectionProvider | null,
+    private detector: DetectionProvider | null
   ) {}
 
   async process(job: Job<BaseEvent>): Promise<void> {
     const event = job.data;
-    if (event.type !== EventType.MEDIA_RECEIVED || event.payload.kind !== 'image') return;
+    if (event.type !== EventType.MEDIA_RECEIVED || event.payload.kind !== "image") return;
     if (!this.detector) {
-      console.warn('VisionAgent: no detector provider configured; skipping', event.payload.url);
+      console.warn("VisionAgent: no detector provider configured; skipping", event.payload.url);
       return;
     }
 
-    const { url, phone, storeId } = event.payload as { url: string; phone?: string; storeId?: string };
-    const resolvedStoreId = storeId ?? await this.storeIdForPhone(phone);
+    const { url, phone, storeId } = event.payload as {
+      url: string;
+      phone?: string;
+      storeId?: string;
+    };
+    const resolvedStoreId = storeId ?? (await this.storeIdForPhone(phone));
 
     const result = await this.detector.detect(url);
     const objects = (result.objects ?? []).filter((o) => o.confidence >= MIN_DET_CONFIDENCE);
@@ -70,10 +74,10 @@ export class VisionAgent {
 
     const asset = await this.prisma.mediaAsset.create({
       data: {
-        storeId: resolvedStoreId ?? '',
-        kind: 'image',
+        storeId: resolvedStoreId ?? "",
+        kind: "image",
         url,
-        source: phone ? 'WHATSAPP' : 'APP',
+        source: phone ? "WHATSAPP" : "APP",
         detections: detections as never,
         confidence: detections.length ? Math.min(...detections.map((d) => d.confidence)) : 0,
         processed: true,
@@ -99,20 +103,24 @@ export class VisionAgent {
   /** "maggi-packet" → Product whose name/sku loosely matches. */
   private matchSku(
     label: string,
-    products: Array<{ sku: string; name: string }>,
+    products: Array<{ sku: string; name: string }>
   ): { sku: string; name: string } | null {
-    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
     const target = norm(label);
     let best: { sku: string; name: string } | null = null;
     let bestScore = 0;
 
     for (const p of products) {
-      const pn = norm(p.name), ps = norm(p.sku);
+      const pn = norm(p.name),
+        ps = norm(p.sku);
       let score = 0;
       if (ps === target || pn === target) score = 1;
       else if (pn.includes(target) || target.includes(pn)) score = 0.8;
       else if (ps.includes(target) || target.includes(ps)) score = 0.7;
-      if (score > bestScore) { bestScore = score; best = p; }
+      if (score > bestScore) {
+        bestScore = score;
+        best = p;
+      }
     }
     return bestScore >= 0.7 ? best : null;
   }

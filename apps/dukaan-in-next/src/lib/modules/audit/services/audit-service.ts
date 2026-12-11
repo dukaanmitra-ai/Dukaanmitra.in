@@ -1,7 +1,6 @@
-
-import { adminDb } from '@/lib/firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
-import crypto from 'crypto';
+import { adminDb } from "@/lib/firebase-admin";
+import { FieldValue } from "firebase-admin/firestore";
+import crypto from "crypto";
 
 /**
  * AuditService: Investor-grade compliance logging.
@@ -24,16 +23,16 @@ export class AuditService {
     };
   }) {
     try {
-      const ip = details.metadata?.ipAddress || 'unknown';
-      const ua = details.metadata?.userAgent || 'unknown';
+      const ip = details.metadata?.ipAddress || "unknown";
+      const ua = details.metadata?.userAgent || "unknown";
 
       // Hash the snapshot for tamper detection
       const snapshotHash = crypto
-        .createHash('sha256')
+        .createHash("sha256")
         .update(JSON.stringify({ before: details.before, after: details.after }))
-        .digest('hex');
+        .digest("hex");
 
-      const logRef = adminDb.collection('auditLogs').doc();
+      const logRef = adminDb.collection("auditLogs").doc();
       const logData = {
         id: logRef.id,
         actorId: details.actorId,
@@ -48,14 +47,14 @@ export class AuditService {
         metadata: {
           ipAddress: ip,
           userAgent: ua,
-          snapshotHash: snapshotHash
+          snapshotHash: snapshotHash,
         },
         createdAt: FieldValue.serverTimestamp(),
       };
 
       await logRef.set(logData);
     } catch (error) {
-      console.error('[AuditService] Critical: Audit write failed.', error);
+      console.error("[AuditService] Critical: Audit write failed.", error);
     }
   }
 }

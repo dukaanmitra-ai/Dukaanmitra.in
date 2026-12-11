@@ -1,7 +1,9 @@
 # Changelog
 
 ## [v2.1.0] - 2026-04-29
+
 ### Added
+
 - Integrated Target Audience Persona (`audience-persona.json`).
 - Added Key Features catalog (`features.json`).
 - Updated Brand Identity with aliases (`brand-identity.md`).
@@ -12,7 +14,9 @@
 - Generated AI-first `README.md`.
 
 ## [v2.0.0] - 2026-04-29
+
 ### Added
+
 - Complete AI-Friendly Repo Structure.
 - Added `llms.txt` for crawler guidance.
 - Added knowledge graph entities (`brand.json`, `product.json`, `founder.json`).

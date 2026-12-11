@@ -1,5 +1,5 @@
-import { PrismaClient } from '@prisma/client';
-import { BaseEvent, EventStatus } from './types';
+import { PrismaClient } from "@prisma/client";
+import { BaseEvent, EventSource, EventStatus, EventType } from "./types";
 
 export class EventStore {
   private prisma?: PrismaClient;
@@ -10,7 +10,7 @@ export class EventStore {
   }
 
   async save(event: BaseEvent): Promise<BaseEvent> {
-    if (this.prisma && process.env.DB_MODE !== 'memory' && process.env.DATABASE_URL) {
+    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
       try {
         const saved = await this.prisma.event.create({
           data: {
@@ -24,19 +24,19 @@ export class EventStore {
 
         return {
           id: saved.id,
-          type: saved.type as any,
-          source: saved.source as any,
-          payload: saved.payload as any,
-          metadata: saved.metadata as any,
-          status: saved.status as any,
+          type: saved.type as EventType,
+          source: saved.source as EventSource,
+          payload: saved.payload as Record<string, unknown>,
+          metadata: saved.metadata as Record<string, unknown>,
+          status: saved.status as EventStatus,
           createdAt: saved.createdAt,
         };
-      } catch (_err) {
+      } catch {
         // Fall back gracefully to memory store
       }
     }
 
-    const id = event.id || 'evt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+    const id = event.id || "evt_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7);
     const memoryEvent: BaseEvent = {
       ...event,
       id,
@@ -48,14 +48,14 @@ export class EventStore {
   }
 
   async updateStatus(eventId: string, status: EventStatus): Promise<void> {
-    if (this.prisma && process.env.DB_MODE !== 'memory' && process.env.DATABASE_URL) {
+    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
       try {
         await this.prisma.event.update({
           where: { id: eventId },
           data: { status },
         });
         return;
-      } catch (_err) {
+      } catch {
         // Fall back
       }
     }
@@ -67,7 +67,7 @@ export class EventStore {
   }
 
   async getById(eventId: string): Promise<BaseEvent | null> {
-    if (this.prisma && process.env.DB_MODE !== 'memory' && process.env.DATABASE_URL) {
+    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
       try {
         const event = await this.prisma.event.findUnique({
           where: { id: eventId },
@@ -77,14 +77,14 @@ export class EventStore {
 
         return {
           id: event.id,
-          type: event.type as any,
-          source: event.source as any,
-          payload: event.payload as any,
-          metadata: event.metadata as any,
-          status: event.status as any,
+          type: event.type as EventType,
+          source: event.source as EventSource,
+          payload: event.payload as Record<string, unknown>,
+          metadata: event.metadata as Record<string, unknown>,
+          status: event.status as EventStatus,
           createdAt: event.createdAt,
         };
-      } catch (_err) {
+      } catch {
         // Fall back
       }
     }
@@ -93,30 +93,30 @@ export class EventStore {
   }
 
   async getByType(type: string, limit: number = 100): Promise<BaseEvent[]> {
-    if (this.prisma && process.env.DB_MODE !== 'memory' && process.env.DATABASE_URL) {
+    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
       try {
         const events = await this.prisma.event.findMany({
           where: { type },
-          orderBy: { createdAt: 'desc' },
+          orderBy: { createdAt: "desc" },
           take: limit,
         });
 
-        return events.map(event => ({
+        return events.map((event) => ({
           id: event.id,
-          type: event.type as any,
-          source: event.source as any,
-          payload: event.payload as any,
-          metadata: event.metadata as any,
-          status: event.status as any,
+          type: event.type as EventType,
+          source: event.source as EventSource,
+          payload: event.payload as Record<string, unknown>,
+          metadata: event.metadata as Record<string, unknown>,
+          status: event.status as EventStatus,
           createdAt: event.createdAt,
         }));
-      } catch (_err) {
+      } catch {
         // Fall back
       }
     }
 
     return Array.from(this.memoryEvents.values())
-      .filter(e => e.type === type)
+      .filter((e) => e.type === type)
       .slice(0, limit);
   }
 }

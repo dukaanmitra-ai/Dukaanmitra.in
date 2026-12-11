@@ -14,9 +14,7 @@ import {
 
 const AndroidBuildApp: React.FC = () => {
   const [copiedText, setCopiedText] = useState<string | null>(null);
-  const [targetUrl, setTargetUrl] = useState(
-    window.location.origin || "https://dukaanmitra.in",
-  );
+  const [targetUrl, setTargetUrl] = useState(window.location.origin || "https://dukaanmitra.in");
   const [whatsappMsgType, setWhatsappMsgType] = useState("full-app");
   const [customPhone, setCustomPhone] = useState("+919458276088"); // Amit Sharma's reference or default support
   const [activeTab, setActiveTab] = useState<"kotlin" | "java">("kotlin");
@@ -35,8 +33,7 @@ const AndroidBuildApp: React.FC = () => {
   };
 
   const getWhatsAppLink = () => {
-    const baseMsg =
-      messageTemplates[whatsappMsgType] || messageTemplates["full-app"];
+    const baseMsg = messageTemplates[whatsappMsgType] || messageTemplates["full-app"];
     const encoded = encodeURIComponent(baseMsg);
     // Remove space/special chars from phone for wa.me API
     const cleanPhone = customPhone.replace(/[^0-9+]/g, "");
@@ -254,11 +251,10 @@ public class MainActivity extends AppCompatActivity {
               BUILD WITH <span className="text-indigo-400">ANDROID STUDIO</span>
             </h1>
             <p className="text-xl text-slate-400 font-medium leading-relaxed">
-              Want a fully integrated APK working on your Android smartphone?
-              Build it directly using Android Studio with our optimized
-              low-latency WebView configuration, or contact the Admin
-              immediately to deploy a customized build synced with your real
-              WhatsApp Business automation!
+              Want a fully integrated APK working on your Android smartphone? Build it directly
+              using Android Studio with our optimized low-latency WebView configuration, or contact
+              the Admin immediately to deploy a customized build synced with your real WhatsApp
+              Business automation!
             </p>
             <div className="flex flex-wrap gap-4 pt-4">
               <a
@@ -289,8 +285,7 @@ public class MainActivity extends AppCompatActivity {
               <div className="relative w-full h-full bg-slate-900 rounded-[2.2rem] overflow-hidden flex flex-col pt-4">
                 <div className="bg-slate-800 px-4 py-2 border-b border-slate-700/50 flex justify-between items-center text-[9px] font-mono text-slate-400">
                   <span className="font-bold flex items-center gap-1">
-                    <Cpu className="w-2.5 h-2.5 text-indigo-400 animate-pulse" />{" "}
-                    dukaanmitra.in
+                    <Cpu className="w-2.5 h-2.5 text-indigo-400 animate-pulse" /> dukaanmitra.in
                   </span>
                   <span className="text-emerald-400 font-bold">● ACTIVE</span>
                 </div>
@@ -299,25 +294,21 @@ public class MainActivity extends AppCompatActivity {
                 <div className="flex-1 p-6 space-y-6 flex flex-col justify-between select-none">
                   <div className="space-y-4">
                     <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
-                      <span className="text-white text-lg font-black italic">
-                        D
-                      </span>
+                      <span className="text-white text-lg font-black italic">D</span>
                     </div>
                     <div className="space-y-1">
-                      <h4 className="text-white font-black text-lg tracking-tight uppercase italic">
+                      <h2 className="text-white font-black text-lg tracking-tight uppercase italic">
                         DukaanMitra Mobile
-                      </h4>
+                      </h2>
                       <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-widest leading-none">
-                        Bharat's Ledger Console
+                        Bharat&apos;s Ledger Console
                       </p>
                     </div>
 
                     <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700/50 space-y-3">
                       <div className="flex justify-between text-[10px] text-slate-400">
-                        <span>Today's Total Sales</span>
-                        <span className="text-emerald-400 font-bold">
-                          ₹12,480
-                        </span>
+                        <span>Today&apos;s Total Sales</span>
+                        <span className="text-emerald-400 font-bold">₹12,480</span>
                       </div>
                       <div className="flex justify-between text-[10px] text-slate-400">
                         <span>Pending Udhaars</span>
@@ -331,8 +322,8 @@ public class MainActivity extends AppCompatActivity {
 
                   <div className="space-y-4">
                     <div className="bg-emerald-950/40 border border-emerald-500/20 p-4 rounded-2xl text-[10px] text-emerald-300 font-medium italic">
-                      "Real-time WhatsApp billing triggered successfully on
-                      invoice compilation!"
+                      &quot;Real-time WhatsApp billing triggered successfully on invoice
+                      compilation!&quot;
                     </div>
                     <button className="w-full bg-indigo-600 text-white font-black uppercase text-[10px] tracking-wider py-3 rounded-xl shadow-lg shadow-indigo-600/30">
                       Syncing Mobile Ledger
@@ -363,23 +354,21 @@ public class MainActivity extends AppCompatActivity {
               WhatsApp Admin Protocol
             </span>
             <h2 className="text-4xl md:text-6xl font-black italic tracking-tighter uppercase text-white leading-none">
-              ACCESS FULL REAL{" "}
-              <span className="text-emerald-400">WORKING APP</span> TOOL
+              ACCESS FULL REAL <span className="text-emerald-400">WORKING APP</span> TOOL
             </h2>
             <p className="text-lg text-slate-300 font-medium">
-              Running into code compiler errors in Android Studio or need the
-              premium database connectivity module? Skip the setup! We provide a
-              ready-to-run optimized application package (.apk) complete with a
-              live backend cluster. Connect with the founder & admin **Amit
-              Sharma** directly on WhatsApp below.
+              Running into code compiler errors in Android Studio or need the premium database
+              connectivity module? Skip the setup! We provide a ready-to-run optimized application
+              package (.apk) complete with a live backend cluster. Connect with the founder & admin
+              **Amit Sharma** directly on WhatsApp below.
             </p>
           </div>
 
           {/* Interactive Direct Contact Configurator */}
           <div className="max-w-xl mx-auto p-8 bg-slate-900/60 rounded-[2.5rem] border border-slate-800 space-y-6 text-left relative z-10">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-400">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
               Choose your Request Blueprint:
-            </h4>
+            </h3>
 
             <div className="space-y-3">
               {[
@@ -417,12 +406,10 @@ public class MainActivity extends AppCompatActivity {
                       className="mt-1 accent-emerald-400"
                     />
                     <div>
-                      <h5 className="font-black text-xs text-white uppercase tracking-wider leading-relaxed">
+                      <h4 className="font-black text-xs text-white uppercase tracking-wider leading-relaxed">
                         {item.title}
-                      </h5>
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        {item.desc}
-                      </p>
+                      </h4>
+                      <p className="text-[10px] text-slate-400 mt-1">{item.desc}</p>
                     </div>
                   </div>
                 </label>
@@ -435,7 +422,7 @@ public class MainActivity extends AppCompatActivity {
                 Prefilled Custom WhatsApp Message Preview:
               </label>
               <div className="bg-slate-950 p-4 rounded-xl text-slate-300 font-mono text-[10px] leading-relaxed border border-slate-800 whitespace-pre-wrap">
-                "{messageTemplates[whatsappMsgType]}"
+                &quot;{messageTemplates[whatsappMsgType]}&quot;
               </div>
             </div>
 
@@ -468,45 +455,36 @@ public class MainActivity extends AppCompatActivity {
 
           <div className="flex flex-wrap justify-center gap-10 mt-6 text-xs text-slate-400 font-medium">
             <span className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-500" /> Direct Admin
-              Handover
+              <ShieldCheck className="w-4 h-4 text-emerald-500" /> Direct Admin Handover
             </span>
             <span className="flex items-center gap-2">
-              <Library className="w-4 h-4 text-indigo-400" /> Complete Setup
-              Assured
+              <Library className="w-4 h-4 text-indigo-400" /> Complete Setup Assured
             </span>
             <span className="flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-pink-400" /> Fully Encrypted
-              Tunneling
+              <Cpu className="w-4 h-4 text-pink-400" /> Fully Encrypted Tunneling
             </span>
           </div>
         </div>
       </section>
 
       {/* DETAILED INTERACTIVE STEP-BY-STEP ANDROID STUDIO COMPILING GUIDE */}
-      <section
-        id="developer-steps"
-        className="py-24 px-6 lg:px-20 max-w-7xl mx-auto space-y-16"
-      >
+      <section id="developer-steps" className="py-24 px-6 lg:px-20 max-w-7xl mx-auto space-y-16">
         <div className="text-center space-y-4 max-w-3xl mx-auto">
           <h2 className="text-4xl md:text-6xl font-black italic tracking-tighter uppercase text-white leading-none">
             ANDROID STUDIO <span className="text-indigo-400">BUILD MANUAL</span>
           </h2>
           <p className="text-lg text-slate-400 font-bold italic">
-            Configure, build, and deploy your custom companion APK following our
-            simple 5-step integration protocol.
+            Configure, build, and deploy your custom companion APK following our simple 5-step
+            integration protocol.
           </p>
         </div>
 
         {/* Dynamic target url configurations for developers */}
         <div className="bg-slate-900 p-8 rounded-[2.5rem] border border-slate-800 grid md:grid-cols-12 gap-8 items-center max-w-4xl mx-auto">
           <div className="md:col-span-4 space-y-2">
-            <h4 className="font-black italic text-lg text-white uppercase">
-              Applet Web Endpoint
-            </h4>
+            <h3 className="font-black italic text-lg text-white uppercase">Applet Web Endpoint</h3>
             <p className="text-xs text-slate-400 font-semibold">
-              Customize the WebView URL that the compiled Android app will point
-              to:
+              Customize the WebView URL that the compiled Android app will point to:
             </p>
           </div>
           <div className="md:col-span-8 flex gap-3">
@@ -538,9 +516,9 @@ public class MainActivity extends AppCompatActivity {
                 Create New Project
               </h3>
               <p className="text-sm text-slate-400 leading-relaxed font-semibold">
-                Open Android Studio, select **"Empty Views Activity"** (or Empty
-                Activity), and click Next. Use the configuration properties
-                listed on the right side.
+                Open Android Studio, select **&quot;Empty Views Activity&quot;** (or Empty
+                Activity), and click Next. Use the configuration properties listed on the right
+                side.
               </p>
             </div>
             <div className="lg:col-span-8 p-6 bg-slate-950 rounded-2xl border border-slate-800/80 grid sm:grid-cols-2 gap-4">
@@ -548,17 +526,13 @@ public class MainActivity extends AppCompatActivity {
                 <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
                   Project Name
                 </span>
-                <p className="text-xs font-mono font-bold text-slate-200">
-                  DukaanMitra Companion
-                </p>
+                <p className="text-xs font-mono font-bold text-slate-200">DukaanMitra Companion</p>
               </div>
               <div className="p-4 bg-slate-900 rounded-xl space-y-1">
                 <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
                   Package Name
                 </span>
-                <p className="text-xs font-mono font-bold text-slate-200">
-                  com.dukaanmitra.app
-                </p>
+                <p className="text-xs font-mono font-bold text-slate-200">com.dukaanmitra.app</p>
               </div>
               <div className="p-4 bg-slate-900 rounded-xl space-y-1">
                 <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
@@ -572,9 +546,7 @@ public class MainActivity extends AppCompatActivity {
                 <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
                   Build Language
                 </span>
-                <p className="text-xs font-mono font-bold text-slate-200">
-                  Kotlin DSL / Groovy
-                </p>
+                <p className="text-xs font-mono font-bold text-slate-200">Kotlin DSL / Groovy</p>
               </div>
             </div>
           </div>
@@ -589,17 +561,14 @@ public class MainActivity extends AppCompatActivity {
                 Configure AndroidManifest.xml
               </h3>
               <p className="text-sm text-slate-400 leading-relaxed font-semibold">
-                Declare the required permissions for DukaanMitra. Copy and
-                replace this code inside your AndroidManifest configurations
-                file to authorize secure internet access, camera integration,
-                and internal file rendering.
+                Declare the required permissions for DukaanMitra. Copy and replace this code inside
+                your AndroidManifest configurations file to authorize secure internet access, camera
+                integration, and internal file rendering.
               </p>
             </div>
             <div className="lg:col-span-8 space-y-2">
               <div className="flex justify-between items-center px-4 py-2 bg-slate-950 rounded-t-xl border-t border-x border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400">
-                  AndroidManifest.xml
-                </span>
+                <span className="text-[10px] font-mono text-slate-400">AndroidManifest.xml</span>
                 <button
                   onClick={() => copyToClipboard(manifestXml, "manifest")}
                   className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-black uppercase text-slate-300 flex items-center gap-1.5"
@@ -628,10 +597,9 @@ public class MainActivity extends AppCompatActivity {
                 Write WebView Controller Code
               </h3>
               <p className="text-sm text-slate-400 leading-relaxed font-semibold">
-                Replace your `MainActivity` file inside
-                `/src/main/java/com/dukaanmitra/app/`. This implements
-                customized override settings enabling clean redirects to
-                WhatsApp whenever buttons are tapped.
+                Replace your `MainActivity` file inside `/src/main/java/com/dukaanmitra/app/`. This
+                implements customized override settings enabling clean redirects to WhatsApp
+                whenever buttons are tapped.
               </p>
 
               {/* Tab Selector */}
@@ -662,16 +630,11 @@ public class MainActivity extends AppCompatActivity {
             <div className="lg:col-span-8 space-y-2">
               <div className="flex justify-between items-center px-4 py-2 bg-slate-950 rounded-t-xl border-t border-x border-slate-800">
                 <span className="text-[10px] font-mono text-slate-400">
-                  {activeTab === "kotlin"
-                    ? "MainActivity.kt"
-                    : "MainActivity.java"}
+                  {activeTab === "kotlin" ? "MainActivity.kt" : "MainActivity.java"}
                 </span>
                 <button
                   onClick={() =>
-                    copyToClipboard(
-                      activeTab === "kotlin" ? kotlinCode : javaCode,
-                      "activityCode",
-                    )
+                    copyToClipboard(activeTab === "kotlin" ? kotlinCode : javaCode, "activityCode")
                   }
                   className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-black uppercase text-slate-300 flex items-center gap-1.5"
                 >
@@ -700,9 +663,9 @@ public class MainActivity extends AppCompatActivity {
                 Generate Launch Icons
               </h3>
               <p className="text-xs text-slate-400 leading-relaxed font-semibold font-mono">
-                Right-click the res/mipmap resource directory in Android Studio,
-                select "New - Image Asset". Choose an elegant icon for
-                DukaanMitra, align margins as needed, and hit Compile.
+                Right-click the res/mipmap resource directory in Android Studio, select &quot;New -
+                Image Asset&quot;. Choose an elegant icon for DukaanMitra, align margins as needed,
+                and hit Compile.
               </p>
             </div>
 
@@ -715,10 +678,9 @@ public class MainActivity extends AppCompatActivity {
                 Compile Release APK
               </h3>
               <p className="text-xs text-slate-400 leading-relaxed font-semibold font-mono">
-                Go to "Build - Generate Signed Bundle / APK" inside the Android
-                Studio top menu. Export your release APK using standard keystore
-                variables, run the APK installer package on your target Android
-                device, and instantly enjoy DukaanMitra!
+                Go to &quot;Build - Generate Signed Bundle / APK&quot; inside the Android Studio top
+                menu. Export your release APK using standard keystore variables, run the APK
+                installer package on your target Android device, and instantly enjoy DukaanMitra!
               </p>
             </div>
           </div>
@@ -735,9 +697,8 @@ public class MainActivity extends AppCompatActivity {
             Get Complete Admin Setup Support Now
           </h2>
           <p className="text-xl font-bold italic opacity-90 max-w-2xl mx-auto">
-            Need WhatsApp API automation synced directly with your stock
-            updates, or custom android hardware printing solutions? Tell the
-            Admin immediately.
+            Need WhatsApp API automation synced directly with your stock updates, or custom android
+            hardware printing solutions? Tell the Admin immediately.
           </p>
           <a
             href={getWhatsAppLink()}

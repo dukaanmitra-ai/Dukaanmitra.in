@@ -5,9 +5,7 @@ const Features: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto py-12 px-6">
       <Helmet>
-        <title>
-          Features | Best Inventory Management App India | DukaanMitra
-        </title>
+        <title>Features | Best Inventory Management App India | DukaanMitra</title>
         <meta
           name="description"
           content="Explore powerful features like AI retail analytics, sales management tools, and the best inventory software for small shops in India. Designed for Indian दुकानदार."
@@ -59,9 +57,7 @@ const Features: React.FC = () => {
             className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 hover:shadow-xl transition-all"
           >
             <div className="text-4xl mb-4">{f.icon}</div>
-            <h3 className="text-xl font-black text-slate-900 mb-2">
-              {f.title}
-            </h3>
+            <h2 className="text-xl font-black text-slate-900 mb-2">{f.title}</h2>
             <p className="text-slate-500 font-medium">{f.desc}</p>
           </div>
         ))}

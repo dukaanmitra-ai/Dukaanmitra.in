@@ -36,7 +36,7 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
         <div
           className={cn(
             "w-20 h-20 rounded-[2rem] flex items-center justify-center text-3xl shadow-inner shrink-0 transform -rotate-3 hover:rotate-0 transition-transform duration-500",
-            colors[color],
+            colors[color]
           )}
         >
           {icon}
@@ -53,9 +53,7 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
               <div
                 className={cn(
                   "flex items-center gap-1 text-[10px] font-black uppercase tracking-tight px-3 py-1 rounded-full shadow-sm",
-                  trend.isUp
-                    ? "bg-emerald-50 text-emerald-600"
-                    : "bg-rose-50 text-rose-600",
+                  trend.isUp ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"
                 )}
               >
                 {trend.isUp ? (

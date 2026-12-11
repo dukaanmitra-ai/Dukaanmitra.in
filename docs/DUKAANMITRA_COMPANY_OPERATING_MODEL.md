@@ -10,12 +10,12 @@
 
 Inside a unified monorepo, engineering teams are organized by **domain capability** rather than repository silos:
 
-| Team / Pod | Scope & Responsibilities | Core Monorepo Ownership |
-|---|---|---|
-| **Platform & Platform-Ops Team** | Monorepo health, CI/CD speed (Turborepo), dependency versions, Vercel & Nginx ingress, shared tooling | `package.json`, `vercel.json`, `nginx/`, `infra/` |
-| **AI Engine & Sandbox Team** | Core agent architectures, LLM prompts/RAG, Agent Development Kit (ADK), gVisor/Docker isolated runtimes | `apps/ai-services/`, `sdks/agent-development-kit/`, `packages/agent-mesh/` |
-| **Product Feature Pods (Cross-Functional)** | Micro-frontends, Khata bookkeeping, billing POS, catalog management, customer storefront | `apps/mitra-os-web/`, `apps/dukaan-in-next/`, `apps/core-engine/` |
-| **Security & Compliance Team** | Sandbox isolation boundaries, DPDP Act 2023 compliance, Maker-Checker proposal approval gates, audit trails | `packages/sandbox-governor/`, `apps/ai-services/sandbox/security/` |
+| Team / Pod                                  | Scope & Responsibilities                                                                                    | Core Monorepo Ownership                                                    |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Platform & Platform-Ops Team**            | Monorepo health, CI/CD speed (Turborepo), dependency versions, Vercel & Nginx ingress, shared tooling       | `package.json`, `vercel.json`, `nginx/`, `infra/`                          |
+| **AI Engine & Sandbox Team**                | Core agent architectures, LLM prompts/RAG, Agent Development Kit (ADK), gVisor/Docker isolated runtimes     | `apps/ai-services/`, `sdks/agent-development-kit/`, `packages/agent-mesh/` |
+| **Product Feature Pods (Cross-Functional)** | Micro-frontends, Khata bookkeeping, billing POS, catalog management, customer storefront                    | `apps/mitra-os-web/`, `apps/dukaan-in-next/`, `apps/core-engine/`          |
+| **Security & Compliance Team**              | Sandbox isolation boundaries, DPDP Act 2023 compliance, Maker-Checker proposal approval gates, audit trails | `packages/sandbox-governor/`, `apps/ai-services/sandbox/security/`         |
 
 ---
 
@@ -70,19 +70,20 @@ DukaanMitra-OS/
 DukaanMitra does not force shopkeepers to abandon their habits; it operates omnipresently:
 
 1. **WhatsApp Channel (OpenWA Port 2785 & Meta Cloud API)**:
-   - Voice note bookkeeping: *"Mishra ji ne 5kg daal udhaar li"* ➔ recorded instantly.
+   - Voice note bookkeeping: _"Mishra ji ne 5kg daal udhaar li"_ ➔ recorded instantly.
    - 1-click catalog browsing, UPI checkout, automated missed customer win-back offers.
 2. **Integration Hub (Google My Business & Custom Domains)**:
-   - Real-time inventory sync to GMB local search listings (*"Aashirvaad Aata in stock near you"*).
+   - Real-time inventory sync to GMB local search listings (_"Aashirvaad Aata in stock near you"_).
    - Custom domain instant PWA provisioning.
 3. **On-Device Gemini Nano / Android Assistant**:
-   - SDK webhook bridge: *"Gemini, mera aaj ka galla aur low stock batao"* ➔ zero-cloud local latency response.
+   - SDK webhook bridge: _"Gemini, mera aaj ka galla aur low stock batao"_ ➔ zero-cloud local latency response.
 
 ---
 
 ## 🌐 5. Production Vercel Configuration Reference
 
 Both root `vercel.json` and `apps/mitra-os-web/vercel.json` are tuned for production:
+
 - **Build Command**: `cd apps/mitra-os-web && npm install && npm run build`
 - **Output Directory**: `apps/mitra-os-web/dist`
 - **Framework**: `vite`

@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/SeoDashboard.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/SeoDashboard.tsx", "utf8");
 
 const mathSection = `
                 {/* Math Verification Section */}
@@ -37,7 +37,10 @@ const mathSection = `
 `;
 
 // Insert it right after the grid of the Overview tab
-content = content.replace('</div>\n              </div>\n              <div className="space-y-8">', '</div>\n' + mathSection + '\n              </div>\n              <div className="space-y-8">');
+content = content.replace(
+  '</div>\n              </div>\n              <div className="space-y-8">',
+  "</div>\n" + mathSection + '\n              </div>\n              <div className="space-y-8">'
+);
 
-fs.writeFileSync('components/SeoDashboard.tsx', content);
+fs.writeFileSync("components/SeoDashboard.tsx", content);
 console.log("Patched SeoDashboard!");

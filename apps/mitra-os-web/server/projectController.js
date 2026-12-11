@@ -1,17 +1,16 @@
-
 /**
  * Project Health Controller
  * Handles aggregation of project/store metrics from PostgreSQL
  */
 
-const db = require('../db'); // Assume pg-promise or similar initialized elsewhere
+const db = require("../db"); // Assume pg-promise or similar initialized elsewhere
 
 /**
  * GET /api/projects/:projectId/health
  * Aggregates health metrics for a specific store/project
- * 
- * @param {import('express').Request} req 
- * @param {import('express').Response} res 
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
  */
 exports.getProjectHealth = async (req, res) => {
   const { projectId } = req.params;
@@ -58,10 +57,10 @@ exports.getProjectHealth = async (req, res) => {
       completedTasks: parseInt(result.completed_tasks),
       overdueTasks: parseInt(result.overdue_tasks),
       avgCompletionTime: parseFloat(result.avg_completion_time || 0).toFixed(2),
-      history: result.history || []
+      history: result.history || [],
     });
   } catch (error) {
-    console.error('Database aggregation failed:', error);
-    res.status(500).json({ error: 'Failed to retrieve project health data.' });
+    console.error("Database aggregation failed:", error);
+    res.status(500).json({ error: "Failed to retrieve project health data." });
   }
 };

@@ -16,6 +16,7 @@ This system treats WhatsApp the same way you would treat a keyboard or a touch s
 ### Why Events?
 
 Events provide:
+
 1. **Single Source of Truth**: All state changes are recorded
 2. **Audit Trail**: Complete history of what happened
 3. **Replay Capability**: Can reconstruct state from events
@@ -30,6 +31,7 @@ Input Channel → Event Store → Event Router → Agent Queue → Agent Process
 ```
 
 Every component:
+
 - Receives events
 - Processes them
 - Emits new events
@@ -45,11 +47,12 @@ Every component:
 await eventStore.save({
   type: EventType.WHATSAPP_MESSAGE_RECEIVED,
   source: EventSource.WHATSAPP,
-  payload: { phone, message, message_id }
+  payload: { phone, message, message_id },
 });
 ```
 
 **Features**:
+
 - Immutable event log
 - Query by type, status, time
 - Event replay capability
@@ -59,11 +62,13 @@ await eventStore.save({
 **Responsibility**: Route events to appropriate agents
 
 The router knows:
+
 - Which events exist
 - Which agents handle which events
 - How to queue jobs safely
 
 **Routing Rules**:
+
 ```typescript
 WHATSAPP_MESSAGE_RECEIVED → bill_parser queue
 BILL_PARSED → customer_intelligence queue
@@ -72,6 +77,7 @@ OUTBOUND_MESSAGE_READY → whatsapp_sender queue
 ```
 
 **Benefits**:
+
 - Automatic retry with exponential backoff
 - Job deduplication
 - Parallel processing
@@ -85,17 +91,20 @@ OUTBOUND_MESSAGE_READY → whatsapp_sender queue
 **Responsibility**: Extract structured bill data from unstructured text
 
 **Current Implementation**:
+
 - Regex-based amount extraction
 - Payment mode detection (cash/UPI/card)
 - Confidence scoring
 
 **Future Enhancements**:
+
 - Image OCR support
 - ML-based parsing
 - Multi-item bills
 - Tax calculation
 
 **Example**:
+
 ```
 Input: "Aaj 450 rupees cash mila"
 Output: {
@@ -113,6 +122,7 @@ Output: {
 **Responsibility**: Update customer records and compute analytics
 
 **What it tracks**:
+
 - Total sales per customer
 - Total orders
 - Last order date
@@ -120,6 +130,7 @@ Output: {
 - Average order value
 
 **Smart Features**:
+
 - Auto-create customers on first sale
 - Real-time analytics computation
 - Cross-channel customer unification (same phone = same customer)
@@ -133,12 +144,13 @@ Output: {
 
 **Reply Strategy**:
 
-| Confidence | Message Style | Example |
-|------------|---------------|---------|
-| < 0.8 | Soft, tentative | "Mujhe lag raha hai ₹450 ka bill hai. Agar galat ho to bata dena 🙏" |
-| ≥ 0.8 | Confident | "✅ ₹450 ka bill save kar liya (CASH)" |
+| Confidence | Message Style   | Example                                                              |
+| ---------- | --------------- | -------------------------------------------------------------------- |
+| < 0.8      | Soft, tentative | "Mujhe lag raha hai ₹450 ka bill hai. Agar galat ho to bata dena 🙏" |
+| ≥ 0.8      | Confident       | "✅ ₹450 ka bill save kar liya (CASH)"                               |
 
 **Personalization**:
+
 - First order: Welcome message
 - Repeat customer: Show total stats
 - High-value customer: Extra gratitude
@@ -151,6 +163,7 @@ Output: {
 **Responsibility**: Deliver messages via WhatsApp Business API
 
 **Features**:
+
 - API call handling
 - Message status tracking
 - Error handling and retry
@@ -161,17 +174,20 @@ Output: {
 ### WhatsApp Channel (`src/channels/whatsapp/`)
 
 **Rules**:
+
 1. ❌ No direct DB writes
 2. ❌ No business logic
 3. ✅ Only emit events
 
 **webhook.handler.ts**:
+
 - Receives webhooks from WhatsApp
 - Validates and deduplicates messages
 - Emits `WHATSAPP_MESSAGE_RECEIVED` event
 - Returns 200 immediately (no blocking)
 
 **sender.ts**:
+
 - Only called via `OUTBOUND_MESSAGE_READY` event
 - Makes WhatsApp API call
 - Tracks delivery status
@@ -179,11 +195,13 @@ Output: {
 ### App Channel (`src/api/routes/app.routes.ts`)
 
 **Same principles**:
+
 - No direct DB writes
 - Emit events only
 - Let agents handle business logic
 
 **Example - Add Sale**:
+
 ```typescript
 POST /api/sales
 {
@@ -200,43 +218,49 @@ POST /api/sales
 ## Data Models
 
 ### Event Schema
+
 ```typescript
 {
-  id: string           // Unique event ID
-  type: EventType      // WHATSAPP_MESSAGE_RECEIVED, BILL_PARSED, etc
-  source: EventSource  // APP, WHATSAPP, POS, SYSTEM
-  payload: JSON        // Event-specific data
-  metadata: JSON       // Context (parent event, confidence, etc)
-  status: EventStatus  // PENDING, PROCESSING, COMPLETED, FAILED
-  createdAt: DateTime  // Timestamp
+  id: string; // Unique event ID
+  type: EventType; // WHATSAPP_MESSAGE_RECEIVED, BILL_PARSED, etc
+  source: EventSource; // APP, WHATSAPP, POS, SYSTEM
+  payload: JSON; // Event-specific data
+  metadata: JSON; // Context (parent event, confidence, etc)
+  status: EventStatus; // PENDING, PROCESSING, COMPLETED, FAILED
+  createdAt: DateTime; // Timestamp
 }
 ```
 
 ### Customer Schema
+
 ```typescript
 {
-  id: string
-  phone: string              // Unique identifier
-  name: string?
-  totalSales: float          // Lifetime value
-  totalOrders: int           // Order count
-  lastOrderAt: DateTime?     // Last purchase
-  preferredMode: string?     // CASH, UPI, CARD
-  averageOrderValue: float   // totalSales / totalOrders
+  id: string;
+  phone: string; // Unique identifier
+  name: string ? totalSales : float; // Lifetime value
+  totalOrders: int; // Order count
+  lastOrderAt: DateTime // Last purchase
+    ? preferredMode
+    : string // CASH, UPI, CARD
+      ? averageOrderValue
+      : float; // totalSales / totalOrders
 }
 ```
 
 ### Sale Schema
+
 ```typescript
 {
-  id: string
-  customerId: string
-  amount: float
-  mode: string               // CASH, UPI, CARD, UNKNOWN
-  source: EventSource        // Where it came from
-  confidence: float?         // How sure we are (0-1)
-  eventId: string?           // Source event
-  createdAt: DateTime
+  id: string;
+  customerId: string;
+  amount: float;
+  mode: string; // CASH, UPI, CARD, UNKNOWN
+  source: EventSource; // Where it came from
+  confidence: float // How sure we are (0-1)
+    ? eventId
+    : string // Source event
+      ? createdAt
+      : DateTime;
 }
 ```
 
@@ -246,11 +270,11 @@ POST /api/sales
 
 Different input channels have different reliability:
 
-| Source | Confidence | Reason |
-|--------|------------|--------|
-| App | 1.0 | User intentionally clicked |
-| POS | 1.0 | Hardware-verified transaction |
-| WhatsApp | 0.7-0.95 | AI-parsed, may have errors |
+| Source   | Confidence | Reason                        |
+| -------- | ---------- | ----------------------------- |
+| App      | 1.0        | User intentionally clicked    |
+| POS      | 1.0        | Hardware-verified transaction |
+| WhatsApp | 0.7-0.95   | AI-parsed, may have errors    |
 
 ### Confidence Rules
 
@@ -321,16 +345,19 @@ Failed jobs after all retries go here for manual inspection.
 ## Testing Strategy
 
 ### Unit Tests
+
 - Test each agent in isolation
 - Mock event router
 - Verify event emission
 
 ### Integration Tests
+
 - End-to-end event flow
 - Real queue processing
 - Database interactions
 
 ### Test Events
+
 ```typescript
 const testEvent: WhatsAppMessageReceived = {
   type: EventType.WHATSAPP_MESSAGE_RECEIVED,
@@ -338,8 +365,8 @@ const testEvent: WhatsAppMessageReceived = {
   payload: {
     phone: "919876543210",
     message: "₹450 cash",
-    message_id: "test_msg_123"
-  }
+    message_id: "test_msg_123",
+  },
 };
 ```
 
@@ -363,23 +390,27 @@ const testEvent: WhatsAppMessageReceived = {
 ## Future Enhancements
 
 ### 1. Advanced Confidence Scoring
+
 - ML model trained on historical data
 - Context-aware scoring (time, customer history)
 - Multi-modal confidence (text + image)
 
 ### 2. Abuse Prevention
+
 - Rate limiting per phone number
 - Fake bill detection (amount patterns)
 - Spam filtering
 - Data poisoning protection
 
 ### 3. Multi-Channel Support
+
 - POS integration
 - Voice calls (IVR)
 - SMS fallback
 - Email receipts
 
 ### 4. Advanced Analytics
+
 - Customer segmentation
 - Churn prediction
 - Inventory tracking
@@ -414,6 +445,7 @@ const testEvent: WhatsAppMessageReceived = {
 ## Summary
 
 This architecture ensures:
+
 - ✅ Single source of truth (events)
 - ✅ No duplicate logic
 - ✅ Easy scaling

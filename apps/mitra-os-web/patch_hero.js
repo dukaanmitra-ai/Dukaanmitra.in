@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/LandingPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/LandingPage.tsx", "utf8");
 
 content = content.replace(
   `            <h1 className="hero-text text-5xl sm:text-6xl md:text-7xl lg:text-[6rem] xl:text-[7rem] font-black text-white leading-[0.9] tracking-tighter italic break-words">
@@ -19,8 +19,8 @@ content = content.replace(
 );
 
 // Replace button texts
-content = content.replace('START FREE ON WHATSAPP ➔', 'Start Free ➔');
-content = content.replace('SEE HOW IT WORKS', 'Book Live Demo');
+content = content.replace("START FREE ON WHATSAPP ➔", "Start Free ➔");
+content = content.replace("SEE HOW IT WORKS", "Book Live Demo");
 
-fs.writeFileSync('components/LandingPage.tsx', content);
+fs.writeFileSync("components/LandingPage.tsx", content);
 console.log("Patched LandingPage hero!");

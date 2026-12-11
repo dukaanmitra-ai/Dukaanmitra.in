@@ -1,8 +1,8 @@
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import axios from 'axios';
-import { BaseEvent, EventType, EventStatus } from '../../core/events/types';
-import { EventStore } from '../../core/events/event-store';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import axios from "axios";
+import { BaseEvent, EventType, EventStatus } from "../../core/events/types";
+import { EventStore } from "../../core/events/event-store";
 
 export class WhatsAppSender {
   private prisma: PrismaClient;
@@ -38,17 +38,17 @@ export class WhatsAppSender {
       const response = await axios.post(
         `${this.apiUrl}/${this.phoneNumberId}/messages`,
         {
-          messaging_product: 'whatsapp',
+          messaging_product: "whatsapp",
           to: phone,
-          type: 'text',
+          type: "text",
           text: {
             body: message,
           },
         },
         {
           headers: {
-            'Authorization': `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json',
+            Authorization: `Bearer ${this.accessToken}`,
+            "Content-Type": "application/json",
           },
         }
       );
@@ -59,10 +59,10 @@ export class WhatsAppSender {
         data: {
           messageId,
           phone,
-          direction: 'OUTBOUND',
+          direction: "OUTBOUND",
           content: message,
-          contentType: 'text',
-          status: 'SENT',
+          contentType: "text",
+          status: "SENT",
           eventId: event.id,
         },
       });
@@ -73,12 +73,12 @@ export class WhatsAppSender {
 
       console.log(`Message sent to ${phone}: ${messageId}`);
     } catch (error) {
-      console.error('Error sending WhatsApp message:', error);
-      
+      console.error("Error sending WhatsApp message:", error);
+
       if (event.id) {
         await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
       }
-      
+
       throw error;
     }
   }

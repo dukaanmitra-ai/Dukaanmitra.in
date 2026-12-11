@@ -14,7 +14,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const secret = process.env.RAZORPAY_KEY_SECRET || "";
-    
+
     const generated_signature = crypto
       .createHmac("sha256", secret)
       .update(razorpay_order_id + "|" + razorpay_payment_id)

@@ -3,7 +3,8 @@
 ## 1. Executive Overview
 
 Per founder mandate:
-> *"tumhe sabhi trh ke kaam isme karne hai (1nsharma Dukaanmitra.in) aur jo abhi public live hai wo ye hai 1nsharma Dukaanmitra-MitraOS tumhe sabhi ko hata ke ek jagah"*
+
+> _"tumhe sabhi trh ke kaam isme karne hai (1nsharma Dukaanmitra.in) aur jo abhi public live hai wo ye hai 1nsharma Dukaanmitra-MitraOS tumhe sabhi ko hata ke ek jagah"_
 
 All previously fragmented repositories across the DukaanMitra enterprise have been consolidated into **one single repository (`DukaanMitra-OS`)**:
 
@@ -48,24 +49,24 @@ DukaanMitra-OS/
 
 ## 3. Unified Workspace Commands (`package.json`)
 
-| Command | Target Module | Description |
-| :--- | :--- | :--- |
-| `npm run dev` | Core + AI | Launches Core Engine (:3000) and AI Brain (:8000) |
-| `npm run dev:mitraos` | `apps/mitra-os-web` | Starts Vite React Frontend (:5173 / :3001) |
-| `npm run dev:dukaanin` | `apps/dukaan-in-next` | Starts Next.js Dev Server (:3002) |
-| `npm run build` | Core Engine | Compiles TypeScript Core POS |
-| `npm run build:mitraos` | `apps/mitra-os-web` | Builds Vite / React production bundle |
-| `npm run build:dukaanin`| `apps/dukaan-in-next` | Builds Next.js production artifacts |
-| `npm test` | Complete Stack | Runs complete automated 56-test regression suite |
+| Command                  | Target Module         | Description                                       |
+| :----------------------- | :-------------------- | :------------------------------------------------ |
+| `npm run dev`            | Core + AI             | Launches Core Engine (:3000) and AI Brain (:8000) |
+| `npm run dev:mitraos`    | `apps/mitra-os-web`   | Starts Vite React Frontend (:5173 / :3001)        |
+| `npm run dev:dukaanin`   | `apps/dukaan-in-next` | Starts Next.js Dev Server (:3002)                 |
+| `npm run build`          | Core Engine           | Compiles TypeScript Core POS                      |
+| `npm run build:mitraos`  | `apps/mitra-os-web`   | Builds Vite / React production bundle             |
+| `npm run build:dukaanin` | `apps/dukaan-in-next` | Builds Next.js production artifacts               |
+| `npm test`               | Complete Stack        | Runs complete automated 56-test regression suite  |
 
 ---
 
 ## 4. Multi-Service Port Matrix
 
-| Port | Service | Tech Stack | Responsibility |
-| :--- | :--- | :--- | :--- |
-| `80 / 443` | Nginx Reverse Proxy | Nginx / SSL | Domain routing for `dukaanmitra.in` & `api.dukaanmitra.in` |
-| `8000` | AI Services | FastAPI / Python | Shared AI Brain, Maker-Checker, WhatsApp Gateway, Verification |
-| `3000` | Core Engine | Node.js / TS | Barcode scanning, offline SQLite WAL, GST Compliance OS |
-| `3001` | Mitra-OS Web | Vite / React 19 | Live retail dashboard & web console |
-| `3002` | Dukaanmitra.in | Next.js 14 | Landing portal, Supabase injection, merchant commerce |
+| Port       | Service             | Tech Stack       | Responsibility                                                 |
+| :--------- | :------------------ | :--------------- | :------------------------------------------------------------- |
+| `80 / 443` | Nginx Reverse Proxy | Nginx / SSL      | Domain routing for `dukaanmitra.in` & `api.dukaanmitra.in`     |
+| `8000`     | AI Services         | FastAPI / Python | Shared AI Brain, Maker-Checker, WhatsApp Gateway, Verification |
+| `3000`     | Core Engine         | Node.js / TS     | Barcode scanning, offline SQLite WAL, GST Compliance OS        |
+| `3001`     | Mitra-OS Web        | Vite / React 19  | Live retail dashboard & web console                            |
+| `3002`     | Dukaanmitra.in      | Next.js 14       | Landing portal, Supabase injection, merchant commerce          |

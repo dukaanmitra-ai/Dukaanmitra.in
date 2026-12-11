@@ -19,12 +19,14 @@
 ## 🚀 Quick Start with Docker (Single-Container)
 
 Run the exact single-container quick start:
+
 ```bash
 # Inside apps/whatsapp-gateway:
 docker compose -f docker-compose.dev.yml up -d
 ```
 
 To stop:
+
 ```bash
 docker compose -f docker-compose.dev.yml down
 ```
@@ -34,6 +36,7 @@ docker compose -f docker-compose.dev.yml down
 ## 🌐 Full Stack Docker (All DukaanMitra Services)
 
 From the repository root (`DukaanMitra-OS`):
+
 ```bash
 # Starts Core Engine (:3000), AI Services (:8000), Mitra-OS (:5173), Dukaan-in (:3001), and OpenWA (:2785):
 docker compose up -d
@@ -50,6 +53,7 @@ npm run dev
 ```
 
 Or from the root repository:
+
 ```bash
 npm run dev:whatsapp
 ```

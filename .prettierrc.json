@@ -5,5 +5,15 @@
   "tabWidth": 2,
   "printWidth": 100,
   "arrowParens": "always",
-  "endOfLine": "lf"
+  "endOfLine": "lf",
+  "overrides": [
+    {
+      "files": "apps/dukaan-in-next/functions/**/*.{js,ts}",
+      "options": {
+        "bracketSpacing": false,
+        "quoteProps": "preserve",
+        "printWidth": 80
+      }
+    }
+  ]
 }

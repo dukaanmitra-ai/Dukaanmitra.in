@@ -3,9 +3,11 @@ DukaanMitra AI Engineering Sandbox - Google Cloud Vertex AI / Gemini Provider
 Uses Google Gen AI SDK for unified enterprise reasoning and multi-modal understanding.
 """
 
-from typing import Dict, Any, List
-from .base import BaseAIModel
+from typing import Any
+
 from ..config import config
+from .base import BaseAIModel
+
 
 class VertexModel(BaseAIModel):
     def __init__(self, model_name: str = config.MODEL_NAME):
@@ -16,6 +18,7 @@ class VertexModel(BaseAIModel):
     def _init_client(self):
         try:
             from google import genai
+
             self.client = genai.Client()
         except ImportError:
             # Degrades gracefully if google-genai is not installed in the current environment
@@ -31,19 +34,15 @@ class VertexModel(BaseAIModel):
             response = self.client.models.generate_content(
                 model=self.model_name,
                 contents=prompt,
-                config={"system_instruction": system_instruction} if system_instruction else None
+                config={"system_instruction": system_instruction} if system_instruction else None,
             )
             return response.text
         except Exception as e:
             return f"[VERTEX_ERROR] Failed to query Vertex AI ({self.model_name}): {str(e)}"
 
     def generate_recommendation(
-        self,
-        agent: str,
-        question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        self, agent: str, question: str, evidence: list[dict[str, Any]], context: dict[str, Any]
+    ) -> dict[str, Any]:
         sys_prompt = (
             f"You are the DukaanMitra '{agent}' specialized retail AI agent. "
             "You serve small Indian shopkeepers (Kirana/MSME). "
@@ -60,5 +59,5 @@ class VertexModel(BaseAIModel):
             "action_type": "RECOMMENDATION_ONLY",
             "structured_payload": {"model": self.model_name, "provider": "vertex_ai"},
             "evidence": evidence,
-            "confidence_score": 0.96
+            "confidence_score": 0.96,
         }

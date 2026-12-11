@@ -11,21 +11,26 @@
  * Internal in-process agent — managed by the core system, not an MCP server.
  */
 
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
-import { BUSINESS_TEMPLATES, getTemplate } from '../templates/business-templates';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../events/event-router";
+import { BaseEvent, EventType, EventSource } from "../events/types";
+import { BUSINESS_TEMPLATES, getTemplate } from "../templates/business-templates";
 
 export class OnboardingAgent {
-  constructor(private prisma: PrismaClient, private eventRouter: EventRouter) {}
+  constructor(
+    private prisma: PrismaClient,
+    private eventRouter: EventRouter
+  ) {}
 
   async process(job: Job<BaseEvent>): Promise<void> {
     const event = job.data;
     if (event.type !== EventType.ONBOARD_START) return;
 
     const { phone, storeName, templateKey } = event.payload as {
-      phone: string; storeName?: string; templateKey?: string;
+      phone: string;
+      storeName?: string;
+      templateKey?: string;
     };
 
     // Idempotent: already onboarded?
@@ -55,12 +60,12 @@ export class OnboardingAgent {
           phone,
           message:
             `Namaste 🙏 DukaanMitra mein swagat hai!\n\n` +
-            (storeName ? `"${storeName}" ke liye — ` : '') +
-            `Apni dukaan ka type chuniye (bas number bhejiye, ya bolein):\n\n${lines.join('\n')}\n\n` +
+            (storeName ? `"${storeName}" ke liye — ` : "") +
+            `Apni dukaan ka type chuniye (bas number bhejiye, ya bolein):\n\n${lines.join("\n")}\n\n` +
             `Chunne ke baad inventory khud ready ho jayegi — sab kuch edit kar sakte hain. Bilkul UPI jaisa easy!`,
           confidence: 1,
         },
-        metadata: { parentEventId: event.id, awaiting: 'TEMPLATE_CHOICE' },
+        metadata: { parentEventId: event.id, awaiting: "TEMPLATE_CHOICE" },
       });
       return;
     }
@@ -73,11 +78,17 @@ export class OnboardingAgent {
     const template = getTemplate(templateKey);
     if (!template) throw new Error(`Unknown template: ${templateKey}`);
     await this.createStore(phone, storeName ?? template.name, templateKey, {
-      id: undefined, metadata: undefined,
+      id: undefined,
+      metadata: undefined,
     } as unknown as BaseEvent);
   }
 
-  private async createStore(phone: string, storeName: string, templateKey: string, parent: BaseEvent): Promise<void> {
+  private async createStore(
+    phone: string,
+    storeName: string,
+    templateKey: string,
+    parent: BaseEvent
+  ): Promise<void> {
     const template = getTemplate(templateKey)!;
 
     const store = await this.prisma.store.create({

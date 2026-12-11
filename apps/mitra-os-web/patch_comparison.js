@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/ComparisonPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/ComparisonPage.tsx", "utf8");
 
 const newComparisons = `
   busy: {
@@ -25,7 +25,10 @@ const newComparisons = `
   },
 `;
 
-content = content.replace('const comparisonLibrary: Record<string, ComparisonData> = {', 'const comparisonLibrary: Record<string, ComparisonData> = {\n' + newComparisons);
+content = content.replace(
+  "const comparisonLibrary: Record<string, ComparisonData> = {",
+  "const comparisonLibrary: Record<string, ComparisonData> = {\n" + newComparisons
+);
 
-fs.writeFileSync('components/ComparisonPage.tsx', content);
+fs.writeFileSync("components/ComparisonPage.tsx", content);
 console.log("Patched ComparisonPage.tsx!");

@@ -107,22 +107,24 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    
+
     // Serve static files with intelligent cache control
-    app.use(express.static(distPath, {
-      maxAge: "1y",
-      immutable: true,
-      setHeaders: (res, filePath) => {
-        // Force revalidation for HTML, XML sitemaps, and robots.txt files
-        const ext = path.extname(filePath);
-        if (ext === ".html" || ext === ".xml" || filePath.endsWith("robots.txt")) {
-          res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-        } else {
-          // Cache fingerprinted and static assets (images, js, css, etc.) immutably
-          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        }
-      }
-    }));
+    app.use(
+      express.static(distPath, {
+        maxAge: "1y",
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          // Force revalidation for HTML, XML sitemaps, and robots.txt files
+          const ext = path.extname(filePath);
+          if (ext === ".html" || ext === ".xml" || filePath.endsWith("robots.txt")) {
+            res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+          } else {
+            // Cache fingerprinted and static assets (images, js, css, etc.) immutably
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          }
+        },
+      })
+    );
 
     // Handle SPA fallback. Prevent files with file extensions (e.g. .png, .js, .css, .json)
     // that don't exist from falling back to index.html with a 200 OK status.

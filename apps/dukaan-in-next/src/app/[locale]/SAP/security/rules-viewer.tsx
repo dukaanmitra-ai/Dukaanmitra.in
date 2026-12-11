@@ -1,5 +1,4 @@
-
-'use client';
+"use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -173,19 +172,23 @@ service cloud.firestore {
 `;
 
 export default function RulesViewer() {
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2"><ShieldCheck /> Firestore Security Rules</CardTitle>
-                <CardDescription>A read-only view of your currently deployed Firestore security rules.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <ScrollArea className="h-[60vh] w-full bg-muted/50 rounded-md border p-4 font-mono">
-                    <pre className="text-xs">
-                        <code>{rulesContent}</code>
-                    </pre>
-                </ScrollArea>
-            </CardContent>
-        </Card>
-    );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ShieldCheck /> Firestore Security Rules
+        </CardTitle>
+        <CardDescription>
+          A read-only view of your currently deployed Firestore security rules.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ScrollArea className="h-[60vh] w-full bg-muted/50 rounded-md border p-4 font-mono">
+          <pre className="text-xs">
+            <code>{rulesContent}</code>
+          </pre>
+        </ScrollArea>
+      </CardContent>
+    </Card>
+  );
 }

@@ -14,10 +14,7 @@ export const GoogleReviewsShop: React.FC = () => {
           name="keywords"
           content="get more google reviews for shop, google my business reviews, google review link generator, how to get more google reviews"
         />
-        <link
-          rel="canonical"
-          href="https://dukaanmitra.in/get-more-google-reviews-for-shop"
-        />
+        <link rel="canonical" href="https://dukaanmitra.in/get-more-google-reviews-for-shop" />
       </Helmet>
 
       <section className="py-24 lg:py-32 px-6 lg:px-20 bg-indigo-600 text-white text-center">
@@ -29,8 +26,8 @@ export const GoogleReviewsShop: React.FC = () => {
             More reviews = more visibility = more sales.
           </p>
           <p className="text-xl font-medium pt-4 max-w-2xl mx-auto opacity-80">
-            DukaanMitra helps you collect Google reviews automatically, improve
-            your shop rating, and rank higher on Google Maps natively.
+            DukaanMitra helps you collect Google reviews automatically, improve your shop rating,
+            and rank higher on Google Maps natively.
           </p>
           <a
             href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
@@ -55,12 +52,9 @@ export const GoogleReviewsShop: React.FC = () => {
                   1
                 </div>
                 <div>
-                  <p className="font-bold text-slate-800 text-lg">
-                    After every sale
-                  </p>
+                  <p className="font-bold text-slate-800 text-lg">After every sale</p>
                   <p className="text-slate-500">
-                    The customer gets an automated WhatsApp message thanking
-                    them.
+                    The customer gets an automated WhatsApp message thanking them.
                   </p>
                 </div>
               </div>
@@ -69,12 +63,9 @@ export const GoogleReviewsShop: React.FC = () => {
                   2
                 </div>
                 <div>
-                  <p className="font-bold text-slate-800 text-lg">
-                    They click review link
-                  </p>
+                  <p className="font-bold text-slate-800 text-lg">They click review link</p>
                   <p className="text-slate-500">
-                    A direct link to your shop's Google My Business page is
-                    provided.
+                    A direct link to your shop&apos;s Google My Business page is provided.
                   </p>
                 </div>
               </div>
@@ -83,12 +74,8 @@ export const GoogleReviewsShop: React.FC = () => {
                   3
                 </div>
                 <div>
-                  <p className="font-bold text-slate-800 text-lg">
-                    They leave a rating
-                  </p>
-                  <p className="text-slate-500">
-                    Done. You gain a 5-star review effortlessly.
-                  </p>
+                  <p className="font-bold text-slate-800 text-lg">They leave a rating</p>
+                  <p className="text-slate-500">Done. You gain a 5-star review effortlessly.</p>
                 </div>
               </div>
             </div>
@@ -100,16 +87,16 @@ export const GoogleReviewsShop: React.FC = () => {
             </h2>
             <ul className="space-y-6 text-xl font-bold text-slate-600">
               <li className="flex items-center gap-4">
-                <span className="text-emerald-500 text-3xl">🚀</span> Shops with
-                more reviews get more customers
+                <span className="text-emerald-500 text-3xl">🚀</span> Shops with more reviews get
+                more customers
               </li>
               <li className="flex items-center gap-4">
-                <span className="text-emerald-500 text-3xl">⚖️</span> Higher
-                rating builds absolute trust
+                <span className="text-emerald-500 text-3xl">⚖️</span> Higher rating builds absolute
+                trust
               </li>
               <li className="flex items-center gap-4">
-                <span className="text-emerald-500 text-3xl">🗺️</span> Google
-                shows top-rated shops first locally
+                <span className="text-emerald-500 text-3xl">🗺️</span> Google shows top-rated shops
+                first locally
               </li>
             </ul>
           </div>

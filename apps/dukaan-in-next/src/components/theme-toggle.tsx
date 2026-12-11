@@ -1,27 +1,27 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Moon, Sun, ZapOff } from "lucide-react"
-import { useTheme } from "next-themes"
+import * as React from "react";
+import { Moon, Sun, ZapOff } from "lucide-react";
+import { useTheme } from "next-themes";
 
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function ThemeToggle() {
-  const [mounted, setMounted] = React.useState(false)
-  const { theme, resolvedTheme, setTheme } = useTheme()
-  const [lastTheme, setLastTheme] = React.useState<'light' | 'dark'>('light');
+  const [mounted, setMounted] = React.useState(false);
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const [lastTheme, setLastTheme] = React.useState<"light" | "dark">("light");
 
   // When mounted on client, now we can show the UI
   React.useEffect(() => {
-    setMounted(true)
-  }, [])
+    setMounted(true);
+  }, []);
 
   // Keep track of the last non-eco theme
   React.useEffect(() => {
-    if (resolvedTheme && resolvedTheme !== 'eco') {
-      setLastTheme(resolvedTheme as 'light' | 'dark');
+    if (resolvedTheme && resolvedTheme !== "eco") {
+      setLastTheme(resolvedTheme as "light" | "dark");
     }
   }, [resolvedTheme]);
 
@@ -32,29 +32,29 @@ export function ThemeToggle() {
         <Skeleton className="h-8 w-24 rounded-full" />
         <Skeleton className="h-8 w-24 rounded-full" />
       </div>
-    )
+    );
   }
 
   const themes = [
-    { name: 'light', icon: Sun, label: 'Light' },
-    { name: 'dark', icon: Moon, label: 'Dark' },
-    { name: 'eco', icon: ZapOff, label: 'Eco' },
-  ]
+    { name: "light", icon: Sun, label: "Light" },
+    { name: "dark", icon: Moon, label: "Dark" },
+    { name: "eco", icon: ZapOff, label: "Eco" },
+  ];
 
   const handleEcoClick = () => {
-    if (theme === 'eco') {
+    if (theme === "eco") {
       setTheme(lastTheme);
     } else {
-      setTheme('eco');
+      setTheme("eco");
     }
   };
 
   return (
     <div className="flex gap-1 bg-secondary p-1 rounded-full border">
       {themes.map((item) => {
-        const Icon = item.icon
-        const isEcoButton = item.name === 'eco';
-        
+        const Icon = item.icon;
+        const isEcoButton = item.name === "eco";
+
         return (
           <Button
             key={item.name}
@@ -71,8 +71,8 @@ export function ThemeToggle() {
             <Icon className="h-[1.2rem] w-[1.2rem] mr-2" />
             <span className="capitalize">{item.label}</span>
           </Button>
-        )
+        );
       })}
     </div>
-  )
+  );
 }

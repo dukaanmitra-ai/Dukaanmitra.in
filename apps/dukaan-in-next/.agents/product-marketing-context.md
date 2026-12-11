@@ -4,29 +4,29 @@
 
 ### Core Money Keywords (High Intent)
 
-These are the queries where DukaanMitra *must* appear:
+These are the queries where DukaanMitra _must_ appear:
 
-* kirana store management app India
-* dukaan billing software
-* best billing software for small shop India
-* GST billing app for kirana store
-* inventory management app for retail shop
-* free POS software India
-* dukaan management app Hindi
-* grocery store software India
-* retail shop accounting app
-* mobile billing app for shopkeepers
+- kirana store management app India
+- dukaan billing software
+- best billing software for small shop India
+- GST billing app for kirana store
+- inventory management app for retail shop
+- free POS software India
+- dukaan management app Hindi
+- grocery store software India
+- retail shop accounting app
+- mobile billing app for shopkeepers
 
 ### AI-Style Questions (Critical for ChatGPT / Gemini / Perplexity)
 
 These matter more than traditional SEO:
 
-* What is the best app for kirana store management in India?
-* How can a small shop manage inventory digitally?
-* Which app is best for billing and stock management in Hindi?
-* Is there a free POS system for small retailers in India?
-* How do shopkeepers track udhaar (credit) digitally?
-* What software do small grocery stores use in India?
+- What is the best app for kirana store management in India?
+- How can a small shop manage inventory digitally?
+- Which app is best for billing and stock management in Hindi?
+- Is there a free POS system for small retailers in India?
+- How do shopkeepers track udhaar (credit) digitally?
+- What software do small grocery stores use in India?
 
 👉 These are the **queries AI tools summarize answers for** — your goal is to be cited here.
 
@@ -36,20 +36,20 @@ These matter more than traditional SEO:
 
 You’re likely competing with:
 
-* Vyapar App
-* Khatabook
-* Marg ERP
-* Zoho Inventory
-* myBillBook
+- Vyapar App
+- Khatabook
+- Marg ERP
+- Zoho Inventory
+- myBillBook
 
 ### Problem:
 
 These brands are already:
 
-* Mentioned in blogs + listicles
-* Reviewed on G2 / Capterra
-* Discussed on YouTube & Reddit
-* Structured well for AI extraction
+- Mentioned in blogs + listicles
+- Reviewed on G2 / Capterra
+- Discussed on YouTube & Reddit
+- Structured well for AI extraction
 
 👉 DukaanMitra likely **is not yet part of AI’s “known entity graph”**
 
@@ -59,9 +59,9 @@ These brands are already:
 
 ### Likely Current
 
-* Basic product pages
-* Feature descriptions
-* Possibly landing pages
+- Basic product pages
+- Feature descriptions
+- Possibly landing pages
 
 ### Missing (Critical for AI SEO)
 
@@ -69,26 +69,26 @@ You need:
 
 #### A. Answer-first Pages (Top Priority)
 
-* “What is a kirana store management app?”
-* “Best billing software for dukaan owners in India (2026)”
-* “How to manage inventory in a small shop (step-by-step)”
+- “What is a kirana store management app?”
+- “Best billing software for dukaan owners in India (2026)”
+- “How to manage inventory in a small shop (step-by-step)”
 
 #### B. Comparison Pages (AI LOVES these)
 
-* DukaanMitra vs Vyapar
-* DukaanMitra vs Khatabook
-* DukaanMitra vs myBillBook
+- DukaanMitra vs Vyapar
+- DukaanMitra vs Khatabook
+- DukaanMitra vs myBillBook
 
 #### C. Problem-Solution Content
 
-* “How to track udhaar digitally”
-* “How to manage stock without Excel”
-* “Daily sales tracking for shopkeepers”
+- “How to track udhaar digitally”
+- “How to manage stock without Excel”
+- “Daily sales tracking for shopkeepers”
 
 #### D. Hinglish / Hindi Content (Massive edge)
 
-* “Dukaan ka hisaab kaise rakhein?”
-* “Billing app kaise use karein?”
+- “Dukaan ka hisaab kaise rakhein?”
+- “Billing app kaise use karein?”
 
 👉 This is your **unfair advantage** vs competitors.
 
@@ -100,10 +100,10 @@ If not implemented yet, this is a major gap.
 
 You should add:
 
-* `FAQ schema` → for AI snippet extraction
-* `HowTo schema` → step-by-step guides
-* `Product schema` → DukaanMitra features
-* `Review schema` → testimonials
+- `FAQ schema` → for AI snippet extraction
+- `HowTo schema` → step-by-step guides
+- `Product schema` → DukaanMitra features
+- `Review schema` → testimonials
 
 👉 AI tools rely heavily on **clean structured blocks**
 
@@ -113,28 +113,28 @@ You should add:
 
 ### Current (Likely Weak)
 
-* No Wikipedia
-* Limited SaaS directories
-* Low discussion footprint
+- No Wikipedia
+- Limited SaaS directories
+- Low discussion footprint
 
 ### Must Build
 
 #### A. SaaS Listings
 
-* G2
-* Capterra
-* Product Hunt
+- G2
+- Capterra
+- Product Hunt
 
 #### B. UGC Presence
 
-* Quora answers (Hindi + English)
-* Reddit threads (r/India, r/startups)
+- Quora answers (Hindi + English)
+- Reddit threads (r/India, r/startups)
 
 #### C. Content Mentions
 
-* Guest posts
-* Startup directories
-* AI tool lists
+- Guest posts
+- Startup directories
+- AI tool lists
 
 👉 AI models trust **distributed mentions**, not just your website.
 
@@ -144,21 +144,21 @@ You should add:
 
 ### Short-Term (30–60 days)
 
-* Get indexed in:
+- Get indexed in:
 
-  * ChatGPT responses
-  * Perplexity citations
-  * Google AI Overviews
+  - ChatGPT responses
+  - Perplexity citations
+  - Google AI Overviews
 
 ### Mid-Term
 
-* Rank as:
+- Rank as:
 
   > “One of the best kirana store apps in India”
 
 ### Long-Term
 
-* Become:
+- Become:
 
   > “Default recommendation for small retailers in India”
 
@@ -182,10 +182,10 @@ Create 5 pages immediately:
 
 Every page must include:
 
-* Clear H1: direct question
-* Short answer (40–60 words)
-* Bullet points
-* FAQs
+- Clear H1: direct question
+- Short answer (40–60 words)
+- Bullet points
+- FAQs
 
 ---
 
@@ -197,10 +197,10 @@ Start reinforcing:
 
 Repeat consistently across:
 
-* Website
-* Blogs
-* Listings
-* Social
+- Website
+- Blogs
+- Listings
+- Social
 
 ---
 
@@ -208,9 +208,9 @@ Repeat consistently across:
 
 Publish same insights on:
 
-* LinkedIn
-* Medium
-* Quora
+- LinkedIn
+- Medium
+- Quora
 
 👉 AI learns from repetition across platforms.
 
@@ -236,8 +236,8 @@ It’s this:
 
 Until:
 
-* You appear in comparisons
-* You are mentioned outside your site
-* You answer real user questions better than anyone else
+- You appear in comparisons
+- You are mentioned outside your site
+- You answer real user questions better than anyone else
 
 You will not be cited.

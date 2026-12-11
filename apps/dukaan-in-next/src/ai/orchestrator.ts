@@ -1,4 +1,3 @@
-
 import { AgentWorker } from "./agentWorker";
 import { DeterministicAgent } from "./free/deterministic-agent";
 import { AgentInput, AgentOutput } from "./schemas";
@@ -30,10 +29,10 @@ export class Orchestrator {
 
     // Convert worker string response to AgentOutput structure
     return {
-      intent: 'unknown',
+      intent: "unknown",
       confidence: 0.8,
       response: aiResponse,
-      escalate: aiResponse.includes("error") || aiResponse.includes("limit")
+      escalate: aiResponse.includes("error") || aiResponse.includes("limit"),
     };
   }
 }

@@ -1,8 +1,8 @@
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
-import { WhatsAppMunimService } from './whatsapp-munim.agent';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../events/event-router";
+import { BaseEvent, EventType, EventSource } from "../events/types";
+import { WhatsAppMunimService } from "./whatsapp-munim.agent";
 
 export class BillParserAgent {
   private prisma: PrismaClient;
@@ -47,10 +47,12 @@ export class BillParserAgent {
     }
   }
 
-  public parseBillFromText(text: string): { amount: number; mode: string; confidence: number; customerName?: string } | null {
+  public parseBillFromText(
+    text: string
+  ): { amount: number; mode: string; confidence: number; customerName?: string } | null {
     // First, check with comprehensive WhatsApp Munim parser (handles Udhaar, Jama, Cash, UPI, Hindi/Hinglish)
     const munimIntent = this.munimService.parseMunimMessage(text);
-    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== 'UNKNOWN') {
+    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== "UNKNOWN") {
       return {
         amount: munimIntent.amount,
         mode: munimIntent.mode,
@@ -64,24 +66,28 @@ export class BillParserAgent {
     const match = text.match(amountRegex);
 
     if (match) {
-      const amount = parseFloat(match[1].replace(/,/g, ''));
-      
-      let mode = 'UNKNOWN';
+      const amount = parseFloat(match[1].replace(/,/g, ""));
+
+      let mode = "UNKNOWN";
       let confidence = 0.7;
 
       const lowerText = text.toLowerCase();
-      if (lowerText.includes('cash')) {
-        mode = 'CASH';
+      if (lowerText.includes("cash")) {
+        mode = "CASH";
         confidence = 0.85;
-      } else if (lowerText.includes('upi') || lowerText.includes('online')) {
-        mode = 'UPI';
+      } else if (lowerText.includes("upi") || lowerText.includes("online")) {
+        mode = "UPI";
         confidence = 0.85;
-      } else if (lowerText.includes('card')) {
-        mode = 'CARD';
+      } else if (lowerText.includes("card")) {
+        mode = "CARD";
         confidence = 0.85;
       }
 
-      if (lowerText.includes('sale') || lowerText.includes('sold') || lowerText.includes('payment')) {
+      if (
+        lowerText.includes("sale") ||
+        lowerText.includes("sold") ||
+        lowerText.includes("payment")
+      ) {
         confidence += 0.1;
       }
 

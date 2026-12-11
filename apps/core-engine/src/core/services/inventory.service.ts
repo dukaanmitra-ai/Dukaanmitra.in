@@ -6,16 +6,16 @@
  * this service applies it deterministically and emits events.
  */
 
-import { PrismaClient } from '@prisma/client';
-import { getTemplate, BusinessTemplateDef } from '../templates/business-templates';
+import { Prisma, PrismaClient } from "@prisma/client";
+import { getTemplate } from "../templates/business-templates";
 
 export interface StockOpInput {
   storeId: string;
   productId?: string;
-  sku?: string;               // alternative lookup key
-  quantity: number;           // signed: + in, - out
-  type: 'PURCHASE_IN' | 'SALE_OUT' | 'ADJUSTMENT' | 'RETURN' | 'OPENING';
-  source?: string;            // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
+  sku?: string; // alternative lookup key
+  quantity: number; // signed: + in, - out
+  type: "PURCHASE_IN" | "SALE_OUT" | "ADJUSTMENT" | "RETURN" | "OPENING";
+  source?: string; // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
   confidence?: number;
   eventId?: string;
   refType?: string;
@@ -34,7 +34,7 @@ export interface ProductEditInput {
   barcode?: string;
   imageUrl?: string;
   isActive?: boolean;
-  metadata?: any;
+  metadata?: Prisma.InputJsonValue;
 }
 
 export class InventoryService {
@@ -44,7 +44,10 @@ export class InventoryService {
    * Seed a store's catalog from a business template. Idempotent per SKU:
    * re-running will not duplicate or overwrite merchant edits.
    */
-  async seedFromTemplate(storeId: string, templateKey: string): Promise<{ created: number; skipped: number }> {
+  async seedFromTemplate(
+    storeId: string,
+    templateKey: string
+  ): Promise<{ created: number; skipped: number }> {
     const template = getTemplate(templateKey);
     if (!template) throw new Error(`Unknown template: ${templateKey}`);
 
@@ -55,7 +58,10 @@ export class InventoryService {
       const existing = await this.prisma.product.findUnique({
         where: { storeId_sku: { storeId, sku: sku.sku } },
       });
-      if (existing) { skipped++; continue; }
+      if (existing) {
+        skipped++;
+        continue;
+      }
 
       const product = await this.prisma.product.create({
         data: {
@@ -71,7 +77,7 @@ export class InventoryService {
           currentStock: sku.openingStock,
           lowStockAlert: sku.lowStockAlert,
           isService: sku.isService ?? false,
-          source: 'TEMPLATE',
+          source: "TEMPLATE",
           metadata: { templateKey: template.key, editable: true },
         },
       });
@@ -81,10 +87,10 @@ export class InventoryService {
           data: {
             storeId,
             productId: product.id,
-            type: 'OPENING',
+            type: "OPENING",
             quantity: sku.openingStock,
             balance: sku.openingStock,
-            source: 'SYSTEM',
+            source: "SYSTEM",
             note: `Opening stock from template "${template.name}"`,
           },
         });
@@ -96,13 +102,18 @@ export class InventoryService {
   }
 
   /** Apply one stock operation atomically and record the movement. */
-  async applyStockOp(input: StockOpInput): Promise<{ productId: string; balance: number; lowStock: boolean }> {
-    if (!input.quantity || input.quantity === 0) throw new Error('quantity must be non-zero');
+  async applyStockOp(
+    input: StockOpInput
+  ): Promise<{ productId: string; balance: number; lowStock: boolean }> {
+    if (!input.quantity || input.quantity === 0) throw new Error("quantity must be non-zero");
 
     const product = await this.resolveProduct(input.storeId, input.productId, input.sku);
-    if (!product) throw new Error(`Product not found (storeId=${input.storeId}, sku=${input.sku ?? input.productId})`);
+    if (!product)
+      throw new Error(
+        `Product not found (storeId=${input.storeId}, sku=${input.sku ?? input.productId})`
+      );
 
-    const delta = input.type === 'SALE_OUT' ? -Math.abs(input.quantity) : input.quantity;
+    const delta = input.type === "SALE_OUT" ? -Math.abs(input.quantity) : input.quantity;
 
     const updated = await this.prisma.product.update({
       where: { id: product.id },
@@ -113,10 +124,10 @@ export class InventoryService {
       data: {
         storeId: input.storeId,
         productId: product.id,
-                type: input.type,
+        type: input.type,
         quantity: delta,
         balance: updated.currentStock,
-        source: input.source ?? 'SYSTEM',
+        source: input.source ?? "SYSTEM",
         confidence: input.confidence,
         eventId: input.eventId,
         refType: input.refType,
@@ -125,16 +136,33 @@ export class InventoryService {
       },
     });
 
-    return { productId: product.id, balance: updated.currentStock, lowStock: updated.currentStock <= updated.lowStockAlert && !updated.isService };
+    return {
+      productId: product.id,
+      balance: updated.currentStock,
+      lowStock: updated.currentStock <= updated.lowStockAlert && !updated.isService,
+    };
   }
 
   /** Create a product from any channel (merchant form, voice note, OCR line item). */
-  async createProduct(storeId: string, data: {
-    sku: string; name: string; unit?: string; category?: string;
-    costPrice?: number; sellPrice?: number; taxRate?: number;
-    openingStock?: number; lowStockAlert?: number; isService?: boolean;
-    source?: string; confidence?: number; imageUrl?: string; barcode?: string;
-  }) {
+  async createProduct(
+    storeId: string,
+    data: {
+      sku: string;
+      name: string;
+      unit?: string;
+      category?: string;
+      costPrice?: number;
+      sellPrice?: number;
+      taxRate?: number;
+      openingStock?: number;
+      lowStockAlert?: number;
+      isService?: boolean;
+      source?: string;
+      confidence?: number;
+      imageUrl?: string;
+      barcode?: string;
+    }
+  ) {
     const product = await this.prisma.product.upsert({
       where: { storeId_sku: { storeId, sku: data.sku } },
       update: { ...data, storeId: undefined as never },
@@ -142,7 +170,7 @@ export class InventoryService {
         storeId,
         sku: data.sku,
         name: data.name,
-        unit: data.unit ?? 'pcs',
+        unit: data.unit ?? "pcs",
         category: data.category,
         costPrice: data.costPrice ?? 0,
         sellPrice: data.sellPrice ?? 0,
@@ -151,7 +179,7 @@ export class InventoryService {
         currentStock: data.openingStock ?? 0,
         lowStockAlert: data.lowStockAlert ?? 5,
         isService: data.isService ?? false,
-        source: data.source ?? 'MANUAL',
+        source: data.source ?? "MANUAL",
         confidence: data.confidence,
         imageUrl: data.imageUrl,
         barcode: data.barcode,
@@ -162,7 +190,10 @@ export class InventoryService {
 
   /** Edit any product field — used by app UI and by AI "edit" intents. */
   async editProduct(productId: string, patch: ProductEditInput) {
-    return this.prisma.product.update({ where: { id: productId }, data: patch as any });
+    return this.prisma.product.update({
+      where: { id: productId },
+      data: patch as Prisma.ProductUpdateInput,
+    });
   }
 
   /** Soft-delete (keeps ledger history intact). */
@@ -176,14 +207,19 @@ export class InventoryService {
       return this.prisma.product.findFirst({ where: { id: productId, storeId } });
     }
     if (sku) {
-      const exact = await this.prisma.product.findUnique({ where: { storeId_sku: { storeId, sku } } });
+      const exact = await this.prisma.product.findUnique({
+        where: { storeId_sku: { storeId, sku } },
+      });
       if (exact) return exact;
-      const normalized = sku.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const normalized = sku.toLowerCase().replace(/[^a-z0-9]/g, "");
       const candidates = await this.prisma.product.findMany({ where: { storeId, isActive: true } });
-      return candidates.find(
-        (p) => p.sku.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized ||
-               p.name.toLowerCase().includes(sku.toLowerCase())
-      ) ?? null;
+      return (
+        candidates.find(
+          (p) =>
+            p.sku.toLowerCase().replace(/[^a-z0-9]/g, "") === normalized ||
+            p.name.toLowerCase().includes(sku.toLowerCase())
+        ) ?? null
+      );
     }
     return null;
   }
@@ -200,7 +236,7 @@ export class InventoryService {
   async stockSnapshot(storeId: string) {
     return this.prisma.product.findMany({
       where: { storeId, isActive: true },
-      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      orderBy: [{ category: "asc" }, { name: "asc" }],
     });
   }
 }

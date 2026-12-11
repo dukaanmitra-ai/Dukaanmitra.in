@@ -1,7 +1,8 @@
-const fs = require('fs');
-let content = fs.readFileSync('components/Layout.tsx', 'utf8');
+const fs = require("fs");
+let content = fs.readFileSync("components/Layout.tsx", "utf8");
 
-const regex = /<aside className="w-72 bg-slate-900 text-white flex flex-col shrink-0 border-r border-white\/5 sticky top-0 h-\[100dvh\]">[\s\S]*?<\/aside>/;
+const regex =
+  /<aside className="w-72 bg-slate-900 text-white flex flex-col shrink-0 border-r border-white\/5 sticky top-0 h-\[100dvh\]">[\s\S]*?<\/aside>/;
 
 const replacement = `
       {/* Mobile Topbar */}
@@ -124,7 +125,10 @@ const replacement = `
 content = content.replace(regex, replacement);
 
 // Also fix main layout wrapper from `flex` to `flex flex-col md:flex-row`
-content = content.replace(/<div className="flex min-h-screen bg-slate-50 font-sans">/, `<div className="flex flex-col md:flex-row min-h-screen bg-slate-50 font-sans">`);
+content = content.replace(
+  /<div className="flex min-h-screen bg-slate-50 font-sans">/,
+  `<div className="flex flex-col md:flex-row min-h-screen bg-slate-50 font-sans">`
+);
 
-fs.writeFileSync('components/Layout.tsx', content);
+fs.writeFileSync("components/Layout.tsx", content);
 console.log("Patched Layout.tsx authenticated responsive");

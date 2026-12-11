@@ -36,9 +36,7 @@ export const AdminDashboard: React.FC = () => {
     const storesRef = collection(db, "stores");
     const q = query(storesRef);
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      let storesList = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-      );
+      let storesList = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as StoreData);
 
       // Memory sort to avoid missing index errors
       storesList.sort((a, b) => {
@@ -102,7 +100,7 @@ export const AdminDashboard: React.FC = () => {
   const filteredStores = stores.filter(
     (s) =>
       s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.whatsappNumber.includes(searchTerm),
+      s.whatsappNumber.includes(searchTerm)
   );
 
   const chartData = stores.slice(0, 5).map((s) => ({
@@ -112,11 +110,7 @@ export const AdminDashboard: React.FC = () => {
   }));
 
   if (loading)
-    return (
-      <div className="p-8 text-center text-gray-500">
-        Loading Admin Dashboard...
-      </div>
-    );
+    return <div className="p-8 text-center text-gray-500">Loading Admin Dashboard...</div>;
 
   return (
     <div className="p-8 space-y-10 max-w-7xl mx-auto">
@@ -127,12 +121,8 @@ export const AdminDashboard: React.FC = () => {
             <ShieldCheck size={28} />
           </div>
           <div>
-            <h1 className="text-3xl font-black text-gray-900 tracking-tight">
-              Super Admin
-            </h1>
-            <p className="text-gray-500 font-medium">
-              DukaanMitra Platform Overview
-            </p>
+            <h1 className="text-3xl font-black text-gray-900 tracking-tight">Super Admin</h1>
+            <p className="text-gray-500 font-medium">DukaanMitra Platform Overview</p>
           </div>
         </div>
         <div className="flex items-center gap-3 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
@@ -202,10 +192,7 @@ export const AdminDashboard: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {filteredStores.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="hover:bg-slate-50/50 transition-colors group"
-                    >
+                    <tr key={s.id} className="hover:bg-slate-50/50 transition-colors group">
                       <td className="px-8 py-6">
                         <div className="flex items-center gap-4">
                           <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner italic">
@@ -235,11 +222,7 @@ export const AdminDashboard: React.FC = () => {
                         </span>
                       </td>
                       <td className="px-8 py-6 text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-10 w-10"
-                        >
+                        <Button variant="ghost" size="icon" className="h-10 w-10">
                           <MoreVertical size={20} />
                         </Button>
                       </td>
@@ -283,23 +266,19 @@ export const AdminDashboard: React.FC = () => {
                 <BarChart data={chartData}>
                   <Tooltip cursor={{ fill: "transparent" }} />
                   <Bar dataKey="sales" fill="#4f46e5" radius={[12, 12, 0, 0]} />
-                  <Bar
-                    dataKey="udhaar"
-                    fill="#e11d48"
-                    radius={[12, 12, 0, 0]}
-                  />
+                  <Bar dataKey="udhaar" fill="#e11d48" radius={[12, 12, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
             <Card className="bg-indigo-600 text-white border-none shadow-2xl relative overflow-hidden group p-8 -mx-2 mb-2">
               <div className="relative z-10 space-y-3">
-                <h4 className="font-black text-xl italic tracking-tighter uppercase leading-none">
+                <h2 className="font-black text-xl italic tracking-tighter uppercase leading-none">
                   Munim AI v2.0
-                </h4>
+                </h2>
                 <p className="text-xs text-indigo-50 font-bold italic leading-relaxed opacity-90">
-                  Automatic voice-to-ledger parsing is now live for all stores.
-                  High intent detected across Tier-2 cities.
+                  Automatic voice-to-ledger parsing is now live for all stores. High intent detected
+                  across Tier-2 cities.
                 </p>
               </div>
               <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl group-hover:scale-110 transition-transform duration-500" />

@@ -1,6 +1,7 @@
 # UI Architecture Plan: DukaanMitra
 
 ### Context
+
 - **Target framework and version**: React 18, TypeScript, Vite
 - **Existing design system**: None currently formalized. Moving towards a Tailwind-based atomic design system.
 - **Design token source**: Tailwind CSS configuration serving as the single source of truth for colors, spacing, and typography.
@@ -104,11 +105,14 @@ const buttonVariants = {
     md: "h-11 px-6 text-sm",
     lg: "h-14 px-8 text-lg",
     icon: "h-10 w-10",
-  }
+  },
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "primary", size = "md", isLoading, children, disabled, ...props }, ref) => {
+  (
+    { className, variant = "primary", size = "md", isLoading, children, disabled, ...props },
+    ref
+  ) => {
     return (
       <button
         ref={ref}

@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useLocale, useTranslations } from 'next-intl';
-import { useRouter, usePathname, routing } from '@/i18n/routing';
+import { useLocale, useTranslations } from "next-intl";
+import { useRouter, usePathname, routing } from "@/i18n/routing";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Languages } from "lucide-react";
 
 export default function LocaleSwitcher() {
-  const t = useTranslations('LocaleSwitcher');
+  const t = useTranslations("LocaleSwitcher");
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -22,9 +22,9 @@ export default function LocaleSwitcher() {
   }
 
   const languages = [
-    { code: 'en', name: 'English' },
-    { code: 'hi', name: 'हिंदी' },
-    { code: 'mr', name: 'मराठी' }
+    { code: "en", name: "English" },
+    { code: "hi", name: "हिंदी" },
+    { code: "mr", name: "मराठी" },
   ];
 
   return (
@@ -32,7 +32,7 @@ export default function LocaleSwitcher() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="w-9 h-9 rounded-full">
           <Languages className="h-4 w-4" />
-          <span className="sr-only">{t('label')}</span>
+          <span className="sr-only">{t("label")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

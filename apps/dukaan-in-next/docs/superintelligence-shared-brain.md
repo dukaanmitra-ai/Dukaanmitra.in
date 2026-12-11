@@ -45,11 +45,13 @@ All routes are same-origin Next.js route handlers initially. If an existing rout
 Purpose: submit a natural-language request from the authenticated mobile web app or extension.
 
 Headers:
+
 - `Authorization: Bearer <Firebase ID token>`
 - `Content-Type: application/json`
 - `Idempotency-Key: <unique request key>`
 
 Request:
+
 ```json
 {
   "message": "Aaj ki total sales batao",
@@ -62,6 +64,7 @@ Request:
 Do not accept `shopId` as an authorization source. Resolve active shop from verified claims/membership or require a shop selector whose membership is re-checked server-side.
 
 Success response:
+
 ```json
 {
   "requestId": "server-generated-id",
@@ -94,12 +97,14 @@ Return minimal service health only; never disclose secrets, project IDs, tokens,
 ## 5. Shared command and action model
 
 Initial read-only intents:
+
 - `sales.summary`
 - `inventory.lookup`
 - `ledger.customer_statement`
 - `help`
 
 Initial proposal-only intents:
+
 - `ledger.add_entry`
 - `inventory.adjust_stock`
 - `reminder.send`
@@ -107,6 +112,7 @@ Initial proposal-only intents:
 Use typed Zod schemas for model output and each tool input. Reject unknown action types and extra fields. Amounts must be finite positive numbers in integer paise where possible (or use the repository's existing currency representation consistently). Never derive financial truth from the assistant's prose.
 
 Suggested internal envelope:
+
 ```ts
 type CommandStatus = "completed" | "approval_required" | "needs_clarification" | "rejected";
 type Channel = "web" | "whatsapp" | "extension";
@@ -144,18 +150,21 @@ interface CommandContext {
 ## 8. Acceptance tests
 
 ### Authentication and tenancy
+
 1. Missing, invalid, or expired Firebase token returns 401.
 2. Authenticated user without shop membership cannot read or mutate that shop (403).
 3. A client-supplied shop ID cannot override server-resolved membership.
 4. Cross-tenant IDs in proposal, ledger, customer, and inventory requests reveal no data.
 
 ### AI and schema validation
+
 5. Hindi, Hinglish, and English read-only requests return schema-valid results.
 6. Ambiguous amount/customer requests return `needs_clarification`; no write occurs.
 7. Prompt-injection text cannot add tools, bypass approval, or change tenant context.
 8. Invalid action types, negative/non-finite amounts, unknown fields, and malformed model output are rejected.
 
 ### Transaction integrity
+
 9. Replaying the same idempotency key creates at most one ledger entry.
 10. Concurrent approval attempts execute at most once.
 11. Ledger entry and customer aggregate update are atomic; injected failure leaves no partial update.
@@ -164,6 +173,7 @@ interface CommandContext {
 14. Rejected proposals never mutate data.
 
 ### Operations and UI
+
 15. WhatsApp retries and duplicate webhook events are acknowledged safely and processed once.
 16. AI provider timeout returns a safe retryable error without partial mutation.
 17. Health endpoint leaks no sensitive configuration.
@@ -174,28 +184,34 @@ interface CommandContext {
 ## 9. Implementation sequence
 
 Phase 0 — Baseline and compatibility
+
 - Confirm active branch/deployment, current auth model, Firestore rules, active Genkit flow, and existing API route inventory.
 - Trace current write paths; identify and remove unsafe duplicate writes only after tests exist.
 - Replace hardcoded fallback catalogue/region context with explicit unknown state or authoritative shop data.
 
 Phase 1 — Shared contracts and policy
+
 - Add typed command/result schemas, intent/action allowlist, policy decision type, request IDs, and idempotency contract.
 - Reuse current Action Engine and LedgerService; no parallel ledger implementation.
 
 Phase 2 — API adapter
+
 - Implement or adapt `/api/v1/ai/command` and proposal endpoints using Next.js route handlers.
 - Add Firebase token verification, server-side membership resolution, rate limits, and audit events.
 - Keep all mutation intents proposal-only until tests prove policy and transaction integrity.
 
 Phase 3 — Mobile web
+
 - Add responsive AI command UI and approval queue using the shared API.
 - Add accessible error/loading/offline states and session handling.
 
 Phase 4 — Channel adapters
+
 - Refactor WhatsApp Agent Runner to call the same command service without breaking the existing webhook contract.
 - Add browser extension only after the shared API and auth model stabilize.
 
 Phase 5 — Release
+
 - Run acceptance tests in emulator/staging, restore a backup, rehearse rollback, and enable production traffic gradually.
 
 ## 10. Definition of done

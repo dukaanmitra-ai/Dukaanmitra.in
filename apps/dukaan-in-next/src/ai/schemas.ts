@@ -4,19 +4,19 @@
  * and prevents Next.js 15 build errors.
  */
 
-import { z } from 'zod';
+import { z } from "zod";
 
 // ==================================================
 // Common Types
 // ==================================================
 export const SupportedIntentSchema = z.enum([
-  'price_query',
-  'availability_query',
-  'payment_query',
-  'ledger_entry',
-  'shop_timing',
-  'greeting',
-  'unknown',
+  "price_query",
+  "availability_query",
+  "payment_query",
+  "ledger_entry",
+  "shop_timing",
+  "greeting",
+  "unknown",
 ]);
 
 export const ShopContextSchema = z.object({
@@ -36,15 +36,15 @@ export const ShopContextSchema = z.object({
 // Munim AI (Finance & Billing)
 // ==================================================
 export const ParseTransactionInputSchema = z.object({
-  query: z.string().describe('Hinglish/English billing query.'),
+  query: z.string().describe("Hinglish/English billing query."),
 });
 
 export const ParseTransactionOutputSchema = z.object({
   phone: z.string().optional(),
-  customer_name: z.string().default('Customer'),
+  customer_name: z.string().default("Customer"),
   amount: z.number(),
   items: z.string(),
-  type: z.enum(['credit', 'payment']),
+  type: z.enum(["credit", "payment"]),
   confidence_score: z.number(),
 });
 
@@ -58,7 +58,7 @@ export const MarketTrendInputSchema = z.object({
 
 export const MarketTrendOutputSchema = z.object({
   demand_score: z.number(),
-  trend_direction: z.enum(['up', 'down', 'stable']),
+  trend_direction: z.enum(["up", "down", "stable"]),
   trend_duration_days: z.number(),
   seasonal_factor: z.number(),
 });
@@ -75,17 +75,18 @@ export const AgentOutputSchema = z.object({
   intent: SupportedIntentSchema,
   confidence: z.number(),
   response: z.string().optional(),
-  action: z.object({
-    type: z.string(),
-    payload: z.any(),
-  }).optional(),
+  action: z
+    .object({
+      type: z.string(),
+      payload: z.any(),
+    })
+    .optional(),
   escalate: z.boolean().default(false),
 });
 
 export type ShopContext = z.infer<typeof ShopContextSchema>;
 export type AgentOutput = z.infer<typeof AgentOutputSchema>;
 export type ParseTransactionOutput = z.infer<typeof ParseTransactionOutputSchema>;
-
 
 export const OrchestratorInputSchema = z.object({
   message: z.string(),

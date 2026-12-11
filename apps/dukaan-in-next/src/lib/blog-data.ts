@@ -1,10 +1,9 @@
-
-import type { Post, Comment } from '@/docs/backend-types';
+import type { Post, Comment } from "@/docs/backend-types";
 
 // This file contains mock data for the blog to display when the database is empty.
 
 export const mockPost: Post = {
-  id: 'mock-post-1',
+  id: "mock-post-1",
   title: "UPI Lite: The Game Changer for Small Kiranas",
   slug: "upi-lite-kirana",
   category: "Tech",
@@ -22,22 +21,22 @@ export const mockPost: Post = {
     <p class="mt-4">For a small shop owner, these benefits are not small. They translate to better customer experience, more reliable cash flow, and less administrative headache. Adopting UPI Lite is a small step that can make a big difference in the efficiency of your daily operations.</p>
   `,
   author: "DukaanMitra Team",
-  createdAt: new Date('2024-07-28T10:00:00Z'),
+  createdAt: new Date("2024-07-28T10:00:00Z"),
   views: 134,
-  likes: 23
+  likes: 23,
 };
 
 export const mockComment: Comment = {
-  id: 'mock-comment-1',
-  postSlug: 'upi-lite-kirana',
-  name: 'Ravi Kumar',
-  message: 'Bahut useful article, UPI Lite try karunga.',
-  createdAt: new Date('2024-07-28T11:30:00Z'),
+  id: "mock-comment-1",
+  postSlug: "upi-lite-kirana",
+  name: "Ravi Kumar",
+  message: "Bahut useful article, UPI Lite try karunga.",
+  createdAt: new Date("2024-07-28T11:30:00Z"),
 };
 
 export function getMockBlogData() {
-    return {
-        mockPost,
-        mockComment
-    }
+  return {
+    mockPost,
+    mockComment,
+  };
 }

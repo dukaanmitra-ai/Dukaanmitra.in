@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useForm } from "react-hook-form";
@@ -44,41 +43,41 @@ export default function AddCustomerForm({ shopId, onFinished }: AddCustomerFormP
 
   const onSubmit = (values: FormValues) => {
     startTransition(() => {
-        const customerRef = doc(firestore, "shops", shopId, "customers", values.phone);
-        
-        const customerData = {
-            shop_id: shopId,
-            name: values.name,
-            phone: values.phone,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            status: 'new',
-            visit_count: 0,
-            total_spent: 0,
-            totalUdhaar: 0,
-        };
+      const customerRef = doc(firestore, "shops", shopId, "customers", values.phone);
 
-        setDoc(customerRef, customerData)
-            .then(() => {
-                toast({
-                    title: "Customer Added!",
-                    description: `${values.name} has been added to your customer list.`,
-                });
-                onFinished();
-            })
-            .catch(serverError => {
-                const permissionError = new FirestorePermissionError({
-                    path: customerRef.path,
-                    operation: 'create',
-                    requestResourceData: customerData,
-                });
-                errorEmitter.emit('permission-error', permissionError);
-                toast({
-                    title: "Error",
-                    description: "Failed to add customer. Please try again.",
-                    variant: "destructive",
-                });
-            });
+      const customerData = {
+        shop_id: shopId,
+        name: values.name,
+        phone: values.phone,
+        created_at: serverTimestamp(),
+        updated_at: serverTimestamp(),
+        status: "new",
+        visit_count: 0,
+        total_spent: 0,
+        totalUdhaar: 0,
+      };
+
+      setDoc(customerRef, customerData)
+        .then(() => {
+          toast({
+            title: "Customer Added!",
+            description: `${values.name} has been added to your customer list.`,
+          });
+          onFinished();
+        })
+        .catch((serverError) => {
+          const permissionError = new FirestorePermissionError({
+            path: customerRef.path,
+            operation: "create",
+            requestResourceData: customerData,
+          });
+          errorEmitter.emit("permission-error", permissionError);
+          toast({
+            title: "Error",
+            description: "Failed to add customer. Please try again.",
+            variant: "destructive",
+          });
+        });
     });
   };
 
@@ -112,9 +111,9 @@ export default function AddCustomerForm({ shopId, onFinished }: AddCustomerFormP
           )}
         />
         <div className="flex justify-end pt-4">
-            <Button type="submit" disabled={isPending}>
-                {isPending ? "Adding Customer..." : "Add Customer"}
-            </Button>
+          <Button type="submit" disabled={isPending}>
+            {isPending ? "Adding Customer..." : "Add Customer"}
+          </Button>
         </div>
       </form>
     </Form>

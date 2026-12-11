@@ -14,10 +14,7 @@ export const WhatsAppShopManagement: React.FC = () => {
           name="keywords"
           content="whatsapp shop management, whatsapp billing system india, sell on whatsapp business, manage shop on whatsapp"
         />
-        <link
-          rel="canonical"
-          href="https://dukaanmitra.in/whatsapp-shop-management"
-        />
+        <link rel="canonical" href="https://dukaanmitra.in/whatsapp-shop-management" />
       </Helmet>
 
       <section className="py-24 lg:py-32 px-6 lg:px-20 bg-slate-900 text-white text-center">
@@ -35,8 +32,8 @@ export const WhatsAppShopManagement: React.FC = () => {
             <p className="text-2xl font-bold italic">👉 “Rahul 500 chini”</p>
           </div>
           <p className="text-lg font-medium opacity-80 mt-6 max-w-2xl mx-auto">
-            And your AI Munim will record the sale, update udhaar, and track
-            inventory automatically.
+            And your AI Munim will record the sale, update udhaar, and track inventory
+            automatically.
           </p>
         </div>
       </section>
@@ -62,7 +59,7 @@ export const WhatsAppShopManagement: React.FC = () => {
               </li>
             </ul>
             <p className="text-xl font-black text-red-600 italic pt-4">
-              You're losing money every day.
+              You&apos;re losing money every day.
             </p>
           </div>
 
@@ -72,20 +69,17 @@ export const WhatsAppShopManagement: React.FC = () => {
             </h2>
             <ul className="space-y-4 text-lg font-bold text-slate-700">
               <li className="flex items-center gap-3">
-                <span className="text-emerald-500 text-2xl">✔</span> Tracks
-                every udhaar automatically
+                <span className="text-emerald-500 text-2xl">✔</span> Tracks every udhaar
+                automatically
               </li>
               <li className="flex items-center gap-3">
-                <span className="text-emerald-500 text-2xl">✔</span> Sends
-                payment reminders
+                <span className="text-emerald-500 text-2xl">✔</span> Sends payment reminders
               </li>
               <li className="flex items-center gap-3">
-                <span className="text-emerald-500 text-2xl">✔</span> Alerts when
-                stock is low
+                <span className="text-emerald-500 text-2xl">✔</span> Alerts when stock is low
               </li>
               <li className="flex items-center gap-3">
-                <span className="text-emerald-500 text-2xl">✔</span> Gives daily
-                sales reports
+                <span className="text-emerald-500 text-2xl">✔</span> Gives daily sales reports
               </li>
             </ul>
             <p className="text-lg font-black italic text-slate-400 uppercase tracking-wide pt-4">
@@ -103,9 +97,7 @@ export const WhatsAppShopManagement: React.FC = () => {
           <div className="grid sm:grid-cols-3 gap-6">
             <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100">
               <span className="text-4xl block mb-4">🇮🇳</span>
-              <p className="font-bold text-slate-700">
-                Works in Hindi & Hinglish
-              </p>
+              <p className="font-bold text-slate-700">Works in Hindi & Hinglish</p>
             </div>
             <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100">
               <span className="text-4xl block mb-4">🚫</span>

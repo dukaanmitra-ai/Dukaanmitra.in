@@ -49,8 +49,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     title: "Best Bahi Khata App Alternative | DukaanMitra",
     metaDesc:
       "Throw away the red notebook. DukaanMitra is the smartest bahi khata alternative that lives entirely on WhatsApp with automatic reminders.",
-    keywords:
-      "bahi khata app alternative, khata book app whatsapp, udhaar ledger app india",
+    keywords: "bahi khata app alternative, khata book app whatsapp, udhaar ledger app india",
     h1: "Replace Your Bahi Khata with WhatsApp",
     subtitle: "Digital ledger with automated Udhaar recovery.",
     problemHeading: "The Red Notebook is Costing You Money",
@@ -128,8 +127,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     keywords:
       "whatsapp review automation, generate google review link, google review link generator",
     h1: "Automate Your Google Reviews via WhatsApp",
-    subtitle:
-      "Turn happy customers into 5-star Google promoters without asking.",
+    subtitle: "Turn happy customers into 5-star Google promoters without asking.",
     problemHeading: "Asking for Reviews is Awkward & Manual",
     problems: [
       "Staff forgets to actually ask",
@@ -181,8 +179,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     keywords:
       "Business dukaan ke liye ai billing software, best billing software for Inventory Business india, whatsapp munim, hindi bahi khata app",
     h1: "Business Dukaan Ke Liye Number #1 AI Billing Software",
-    subtitle:
-      "Ab ginti mein koi galti nahi. Bolte jayen, aur bill bante jayenge.",
+    subtitle: "Ab ginti mein koi galti nahi. Bolte jayen, aur bill bante jayenge.",
     problemHeading: "Bheed Bhaad mein Bill Banane ki Tension",
     problems: [
       "Customer lamba bill dekh kar wait karta hai",
@@ -259,8 +256,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     keywords:
       "Inventory Business ko grow kaise kare, how to increase shop sales, local business promotion ideas india",
     h1: "Apne Inventory Business Ko Agle Level Par Kaise Le Jayein",
-    subtitle:
-      "Dukaan wahi, Graahak Naye. AI ki madad se badhayein apna business practically.",
+    subtitle: "Dukaan wahi, Graahak Naye. AI ki madad se badhayein apna business practically.",
     problemHeading: "Sales Badhane Me Aane Wali Pareshaniya",
     problems: [
       "Bade corporate supermarts se competition",
@@ -282,8 +278,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     title: "WhatsApp Commerce for Inventory Businesss | DukaanMitra",
     metaDesc:
       "Turn your WhatsApp into a complete commerce platform. Take orders, send bills, and manage inventory automatically.",
-    keywords:
-      "whatsapp commerce, whatsapp business automation, whatsapp erp, whatsapp crm",
+    keywords: "whatsapp commerce, whatsapp business automation, whatsapp erp, whatsapp crm",
     h1: "WhatsApp First Commerce Platform",
     subtitle: "Your customers are on WhatsApp. Your business should be too.",
     problemHeading: "Building Apps is a Waste of Time",
@@ -307,8 +302,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     title: "AI Munim - Your Automated Digital Accountant",
     metaDesc:
       "Meet your AI Munim. Automate your bahi khata, send udhaar reminders, and track every rupee without lifting a finger.",
-    keywords:
-      "ai munim, digital munim, ai accounting assistant, ai ledger management",
+    keywords: "ai munim, digital munim, ai accounting assistant, ai ledger management",
     h1: "Meet Your New AI Munim",
     subtitle: "The smartest digital accountant for Bharat's retailers.",
     problemHeading: "Accounting is Boring and Error-Prone",
@@ -332,8 +326,7 @@ const seoPagesDatabase: Record<string, SeoPageData> = {
     title: "Bharat Commerce OS | AI Platform for India",
     metaDesc:
       "The ultimate Bharat Commerce OS. Operating system designed specifically for Indian MSMEs, Businesses, and local retail.",
-    keywords:
-      "bharat commerce os, bharat retail os, Business tech, india retail tech",
+    keywords: "bharat commerce os, bharat retail os, Business tech, india retail tech",
     h1: "The Operating System for Bharat",
     subtitle: "Built specifically for the unique needs of Indian local retail.",
     problemHeading: "Western Software Doesn't Understand India",
@@ -432,8 +425,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
       metaDesc: `Discover the best automated solutions for ${formattedTitle} using DukaanMitra's  WhatsApp-first AI engine. Apni dukan ko digital kaise banaye, sikhiye.`,
       keywords: `${slug.replace(/-/g, " ")}, small business tools india, retail shop software, ai billing software, apne business ko grow karein`,
       h1: formattedTitle,
-      subtitle:
-        "Transform your dukaan business practically with AI automation.",
+      subtitle: "Transform your dukaan business practically with AI automation.",
       problemHeading: "The Traditional Hassle (Purane Tarike ki Pareshani)",
       problems: [
         "Manual tracking takes up to 3 hours daily",
@@ -539,9 +531,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
             <div className="absolute inset-0 bg-gradient-to-tr from-slate-200 to-white rounded-[3rem] shadow-inner border border-slate-200 transform rotate-3"></div>
             <div className="relative z-10 text-center space-y-6">
               <div className="text-8xl">🤦</div>
-              <h3 className="text-2xl font-black text-slate-400 italic uppercase">
-                The Old Way
-              </h3>
+              <h3 className="text-2xl font-black text-slate-400 italic uppercase">The Old Way</h3>
             </div>
           </div>
         </div>
@@ -569,10 +559,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
                   key={idx}
                   className="flex items-center gap-4 p-4 rounded-2xl border-l-[6px] border-emerald-500 bg-emerald-50/50 hover:bg-emerald-50 transition-colors"
                 >
-                  <CheckCircle2
-                    className="text-emerald-500 shrink-0"
-                    size={28}
-                  />
+                  <CheckCircle2 className="text-emerald-500 shrink-0" size={28} />
                   <p className="font-black italic text-slate-800 text-lg tracking-tight">
                     {solution}
                   </p>
@@ -613,18 +600,14 @@ export const ProgrammaticSeoPage: React.FC = () => {
               <div className="text-sm font-bold text-slate-500 uppercase tracking-widest">
                 Annual Traffic
               </div>
-              <div className="text-[10px] text-slate-400 font-medium">
-                (156 * 50 * 365)
-              </div>
+              <div className="text-[10px] text-slate-400 font-medium">(156 * 50 * 365)</div>
             </div>
             <div className="bg-white p-8 rounded-3xl border-2 border-emerald-500 shadow-xl shadow-emerald-500/10 text-center space-y-4 transform hover:-translate-y-2 transition-transform">
               <div className="text-4xl font-black text-emerald-600">28,000</div>
               <div className="text-sm font-bold text-slate-700 uppercase tracking-widest">
                 New Customers
               </div>
-              <div className="text-[10px] text-slate-400 font-medium">
-                (at 1% conversion)
-              </div>
+              <div className="text-[10px] text-slate-400 font-medium">(at 1% conversion)</div>
             </div>
           </div>
         </div>
@@ -637,8 +620,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
             Join Thousands of Smart Shopkeepers
           </h2>
           <p className="text-xl font-bold text-slate-400 pb-8">
-            DukaanMitra lets you operate natively via WhatsApp. Free to start,
-            entirely AI powered.
+            DukaanMitra lets you operate natively via WhatsApp. Free to start, entirely AI powered.
           </p>
           <a
             href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
@@ -646,7 +628,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
             rel="noopener noreferrer"
             className="inline-flex mt-8 items-center gap-3 px-12 py-6 bg-emerald-500 text-slate-900 rounded-[2rem] font-black text-xl tracking-widest uppercase hover:bg-emerald-400 transition-all shadow-[0_0_40px_rgba(16,185,129,0.3)] hover:scale-105"
           >
-            <span>Send "START" Now</span>
+            <span>Send &quot;START&quot; Now</span>
             <ChevronRight size={24} />
           </a>
         </div>

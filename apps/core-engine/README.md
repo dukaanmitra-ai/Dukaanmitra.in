@@ -6,14 +6,14 @@ DukaanMitra is an engineering project focused on turning everyday retail workflo
 
 ## Product Status
 
-| Metric | Current status |
-|---|---|
-| Stage | Pilot / Pre-revenue |
-| Active Stores | Not yet measured |
-| Paying Stores | Not yet measured |
-| MRR | Not yet measured |
-| Monthly Transactions | Not yet measured |
-| Retention | Not yet measured |
+| Metric               | Current status      |
+| -------------------- | ------------------- |
+| Stage                | Pilot / Pre-revenue |
+| Active Stores        | Not yet measured    |
+| Paying Stores        | Not yet measured    |
+| MRR                  | Not yet measured    |
+| Monthly Transactions | Not yet measured    |
+| Retention            | Not yet measured    |
 
 Numbers are intentionally not estimated here. Product and business metrics will be updated when they are measured from real usage.
 
@@ -67,6 +67,7 @@ AI is used where language understanding or assistance adds value. Core business 
 ### 5. Evidence before claims
 
 This repository separates:
+
 - implemented functionality
 - deployed functionality
 - pilot usage

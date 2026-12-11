@@ -1,24 +1,23 @@
-
 "use client";
 
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import LoginForm from './login-form';
-import { getPlaceholderImage } from '@/lib/placeholder-images';
-import { useUser } from '@/firebase';
-import { Loader2 } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import LoginForm from "./login-form";
+import { getPlaceholderImage } from "@/lib/placeholder-images";
+import { useUser } from "@/firebase";
+import { Loader2 } from "lucide-react";
 
 export default function LoginPage() {
-  const bgImage = getPlaceholderImage('login-background');
+  const bgImage = getPlaceholderImage("login-background");
   const router = useRouter();
   const { user, isUserLoading } = useUser();
 
   useEffect(() => {
     if (!isUserLoading && user) {
-      router.push('/dashboard');
+      router.push("/dashboard");
     }
   }, [user, isUserLoading, router]);
 
@@ -32,7 +31,7 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-[calc(100vh-theme(spacing.14))] items-center justify-center p-4">
-       {bgImage && (
+      {bgImage && (
         <Image
           src={bgImage.imageUrl}
           alt={bgImage.description}

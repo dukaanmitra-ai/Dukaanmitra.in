@@ -7,7 +7,14 @@
   "scripts": {
     "build": "tsc"
   },
-  "keywords": ["dukaanmitra", "retail", "pos", "kirana", "sdk", "whatsapp"],
+  "keywords": [
+    "dukaanmitra",
+    "retail",
+    "pos",
+    "kirana",
+    "sdk",
+    "whatsapp"
+  ],
   "author": "DukaanMitra AI Engineering",
   "license": "Apache-2.0"
 }

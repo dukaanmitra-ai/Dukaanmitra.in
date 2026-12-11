@@ -2,13 +2,18 @@
 DukaanMitra AI Technologies Private Limited
 Corporate Entity, Cap Table, Multi-Branch Franchise & Statutory Compliance Module
 """
-import sqlite3, uuid, json, re
-from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
+
+import sqlite3
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel
+
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
+
 
 def init_company_db(db_path: str):
     """Initializes corporate entity and governance tables."""
@@ -74,114 +79,225 @@ def init_company_db(db_path: str):
     conn.commit()
     conn.close()
 
+
 class CompanyProfileRequest(BaseModel):
     legal_name: str = "DukaanMitra AI Technologies Private Limited"
     trade_name: str = "DukaanMitra OS"
-    cin: Optional[str] = "U72900DL2026PTC998877"
-    gstin: Optional[str] = "07AAAAA0000A1Z5"
-    pan: Optional[str] = "AAAAA0000A"
-    tan: Optional[str] = "DELA00000A"
-    udyam_registration: Optional[str] = "UDYAM-DL-01-0012345"
-    dpiit_recognition: Optional[str] = "DIPP98765"
+    cin: str | None = "U72900DL2026PTC998877"
+    gstin: str | None = "07AAAAA0000A1Z5"
+    pan: str | None = "AAAAA0000A"
+    tan: str | None = "DELA00000A"
+    udyam_registration: str | None = "UDYAM-DL-01-0012345"
+    dpiit_recognition: str | None = "DIPP98765"
     registered_address: str = "New Delhi, India"
     state: str = "Delhi"
-    incorporation_date: Optional[str] = None
+    incorporation_date: str | None = None
+
 
 class CapTableEntry(BaseModel):
     shareholder_name: str
-    role: str # founder, investor, esop_pool
+    role: str  # founder, investor, esop_pool
     shares_count: int
     equity_pct: float
     vesting_months: int = 48
     cliff_months: int = 12
 
+
 class CompanyService:
     @staticmethod
-    def register_or_update_company(conn: sqlite3.Connection, req: CompanyProfileRequest) -> Dict[str, Any]:
+    def register_or_update_company(
+        conn: sqlite3.Connection, req: CompanyProfileRequest
+    ) -> dict[str, Any]:
         cur = conn.cursor()
         now_ts = utc_now()
         inc_date = req.incorporation_date or now_ts[:10]
 
-        row = cur.execute("SELECT id FROM company_profiles WHERE trade_name=? OR legal_name=?",
-                          (req.trade_name, req.legal_name)).fetchone()
+        row = cur.execute(
+            "SELECT id FROM company_profiles WHERE trade_name=? OR legal_name=?",
+            (req.trade_name, req.legal_name),
+        ).fetchone()
 
         if row:
             cid = row[0]
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE company_profiles SET
                     legal_name=?, trade_name=?, cin=?, gstin=?, pan=?, tan=?,
                     udyam_registration=?, dpiit_recognition=?, registered_address=?,
                     state=?, updated_at=?
                 WHERE id=?
-            """, (req.legal_name, req.trade_name, req.cin, req.gstin, req.pan, req.tan,
-                  req.udyam_registration, req.dpiit_recognition, req.registered_address,
-                  req.state, now_ts, cid))
+            """,
+                (
+                    req.legal_name,
+                    req.trade_name,
+                    req.cin,
+                    req.gstin,
+                    req.pan,
+                    req.tan,
+                    req.udyam_registration,
+                    req.dpiit_recognition,
+                    req.registered_address,
+                    req.state,
+                    now_ts,
+                    cid,
+                ),
+            )
         else:
             cid = f"comp_{uuid.uuid4().hex[:8]}"
-            cur.execute("""
+            cur.execute(
+                """
                 INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """, (cid, req.legal_name, req.trade_name, req.cin, req.gstin, req.pan, req.tan,
-                  req.udyam_registration, req.dpiit_recognition, req.registered_address,
-                  req.state, inc_date, 'active', now_ts, now_ts))
+            """,
+                (
+                    cid,
+                    req.legal_name,
+                    req.trade_name,
+                    req.cin,
+                    req.gstin,
+                    req.pan,
+                    req.tan,
+                    req.udyam_registration,
+                    req.dpiit_recognition,
+                    req.registered_address,
+                    req.state,
+                    inc_date,
+                    "active",
+                    now_ts,
+                    now_ts,
+                ),
+            )
 
             # Default Founding Cap Table if new company
-            cur.executemany("""
+            cur.executemany(
+                """
                 INSERT INTO cap_table VALUES (?,?,?,?,?,?,?,?,?)
-            """, [
-                (f"cap_{uuid.uuid4().hex[:6]}", cid, "Amit Sharma", "founder", 8500000, 85.0, 48, 12, now_ts),
-                (f"cap_{uuid.uuid4().hex[:6]}", cid, "Employee Stock Option Pool (ESOP)", "esop_pool", 1500000, 15.0, 48, 0, now_ts)
-            ])
+            """,
+                [
+                    (
+                        f"cap_{uuid.uuid4().hex[:6]}",
+                        cid,
+                        "Amit Sharma",
+                        "founder",
+                        8500000,
+                        85.0,
+                        48,
+                        12,
+                        now_ts,
+                    ),
+                    (
+                        f"cap_{uuid.uuid4().hex[:6]}",
+                        cid,
+                        "Employee Stock Option Pool (ESOP)",
+                        "esop_pool",
+                        1500000,
+                        15.0,
+                        48,
+                        0,
+                        now_ts,
+                    ),
+                ],
+            )
 
             # Seed standard annual and quarterly statutory calendar
-            cur.executemany("""
-                INSERT INTO statutory_compliance_tasks (id, company_id, title, compliance_type, due_date, status)
+            cur.executemany(
+                """
+                INSERT INTO statutory_compliance_tasks (id, company_id, title, compliance_type,
+                 due_date, status)
                 VALUES (?,?,?,?,?,?)
-            """, [
-                (f"stat_{uuid.uuid4().hex[:6]}", cid, "Monthly GSTR-1 Return", "GST", f"{now_ts[:7]}-11", "pending"),
-                (f"stat_{uuid.uuid4().hex[:6]}", cid, "Monthly GSTR-3B Summary Return", "GST", f"{now_ts[:7]}-20", "pending"),
-                (f"stat_{uuid.uuid4().hex[:6]}", cid, "Quarterly TDS Deposit (Challan 281)", "TDS", f"{now_ts[:7]}-07", "pending"),
-                (f"stat_{uuid.uuid4().hex[:6]}", cid, "ROC Annual Return (AOC-4 & MGT-7)", "ROC", "2026-10-30", "pending")
-            ])
+            """,
+                [
+                    (
+                        f"stat_{uuid.uuid4().hex[:6]}",
+                        cid,
+                        "Monthly GSTR-1 Return",
+                        "GST",
+                        f"{now_ts[:7]}-11",
+                        "pending",
+                    ),
+                    (
+                        f"stat_{uuid.uuid4().hex[:6]}",
+                        cid,
+                        "Monthly GSTR-3B Summary Return",
+                        "GST",
+                        f"{now_ts[:7]}-20",
+                        "pending",
+                    ),
+                    (
+                        f"stat_{uuid.uuid4().hex[:6]}",
+                        cid,
+                        "Quarterly TDS Deposit (Challan 281)",
+                        "TDS",
+                        f"{now_ts[:7]}-07",
+                        "pending",
+                    ),
+                    (
+                        f"stat_{uuid.uuid4().hex[:6]}",
+                        cid,
+                        "ROC Annual Return (AOC-4 & MGT-7)",
+                        "ROC",
+                        "2026-10-30",
+                        "pending",
+                    ),
+                ],
+            )
 
         conn.commit()
         return CompanyService.get_company_profile(conn, cid)
 
     @staticmethod
-    def get_company_profile(conn: sqlite3.Connection, company_id: Optional[str] = None) -> Dict[str, Any]:
+    def get_company_profile(
+        conn: sqlite3.Connection, company_id: str | None = None
+    ) -> dict[str, Any]:
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         if company_id:
             c = cur.execute("SELECT * FROM company_profiles WHERE id=?", (company_id,)).fetchone()
         else:
-            c = cur.execute("SELECT * FROM company_profiles ORDER BY created_at DESC LIMIT 1").fetchone()
+            c = cur.execute(
+                "SELECT * FROM company_profiles ORDER BY created_at DESC LIMIT 1"
+            ).fetchone()
 
         if not c:
             return {"error": "Company profile not found"}
 
         cid = c["id"]
         cap_rows = cur.execute("SELECT * FROM cap_table WHERE company_id=?", (cid,)).fetchall()
-        branches = cur.execute("SELECT * FROM company_branches WHERE company_id=?", (cid,)).fetchall()
-        stat_tasks = cur.execute("SELECT * FROM statutory_compliance_tasks WHERE company_id=?", (cid,)).fetchall()
+        branches = cur.execute(
+            "SELECT * FROM company_branches WHERE company_id=?", (cid,)
+        ).fetchall()
+        stat_tasks = cur.execute(
+            "SELECT * FROM statutory_compliance_tasks WHERE company_id=?", (cid,)
+        ).fetchall()
 
         return {
             "company": dict(c),
             "cap_table": [dict(r) for r in cap_rows],
             "branches": [dict(b) for b in branches],
-            "statutory_calendar": [dict(s) for s in stat_tasks]
+            "statutory_calendar": [dict(s) for s in stat_tasks],
         }
 
     @staticmethod
-    def add_branch_outlet(conn: sqlite3.Connection, company_id: str, business_id: str, branch_name: str, city: str, pincode: str) -> Dict[str, Any]:
+    def add_branch_outlet(
+        conn: sqlite3.Connection,
+        company_id: str,
+        business_id: str,
+        branch_name: str,
+        city: str,
+        pincode: str,
+    ) -> dict[str, Any]:
         bid = f"br_{uuid.uuid4().hex[:6]}"
         now_ts = utc_now()
-        conn.execute("""
+        conn.execute(
+            """
             INSERT INTO company_branches VALUES (?,?,?,?,?,?,?,?)
-        """, (bid, company_id, business_id, branch_name, "retail_store", city, pincode, now_ts))
+        """,
+            (bid, company_id, business_id, branch_name, "retail_store", city, pincode, now_ts),
+        )
         conn.commit()
         return {"branch_id": bid, "branch_name": branch_name, "status": "active"}
 
+
 def register_company_routes(app, db_path: str):
-    from fastapi import HTTPException
 
     @app.post("/api/v1/company/profile")
     def api_create_or_update_company(req: CompanyProfileRequest):
@@ -198,6 +314,10 @@ def register_company_routes(app, db_path: str):
             return res
 
     @app.post("/api/v1/company/branches")
-    def api_add_branch(company_id: str, business_id: str, branch_name: str, city: str, pincode: str):
+    def api_add_branch(
+        company_id: str, business_id: str, branch_name: str, city: str, pincode: str
+    ):
         with sqlite3.connect(db_path) as conn:
-            return CompanyService.add_branch_outlet(conn, company_id, business_id, branch_name, city, pincode)
+            return CompanyService.add_branch_outlet(
+                conn, company_id, business_id, branch_name, city, pincode
+            )

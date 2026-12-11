@@ -12,9 +12,8 @@ export const GenericPage = ({ title }: { title: string }) => {
           {title}
         </h1>
         <p className="text-lg text-slate-500 font-medium leading-relaxed">
-          This page is currently being updated for DukaanMitra OS v3.0 Beta.
-          Please check back later for detailed information regarding{" "}
-          {title.toLowerCase()}.
+          This page is currently being updated for DukaanMitra OS v3.0 Beta. Please check back later
+          for detailed information regarding {title.toLowerCase()}.
         </p>
       </div>
     </div>

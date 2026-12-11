@@ -1,12 +1,19 @@
-﻿"""
+"""
 Unit and Integration Tests for Company Entity, Cap Table & Launch Modules
 DukaanMitra AI Technologies Private Limited
 """
-import unittest, os, sys, sqlite3, uuid
+
+import os
+import sqlite3
+import sys
+import unittest
+import uuid
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, company_entity
-from company_entity import CompanyService, CompanyProfileRequest, init_company_db
+import app
+from company_entity import CompanyProfileRequest, CompanyService, init_company_db
+
 
 class TestCompanyAndLaunch(unittest.TestCase):
     @classmethod
@@ -31,11 +38,13 @@ class TestCompanyAndLaunch(unittest.TestCase):
             pan="AAAAA0000A",
             tan="DELA00000A",
             udyam_registration="UDYAM-DL-01-0012345",
-            dpiit_recognition="DIPP98765"
+            dpiit_recognition="DIPP98765",
         )
         res = CompanyService.register_or_update_company(self.conn, req)
         self.assertIn("company", res)
-        self.assertEqual(res["company"]["legal_name"], "DukaanMitra AI Technologies Private Limited")
+        self.assertEqual(
+            res["company"]["legal_name"], "DukaanMitra AI Technologies Private Limited"
+        )
         self.assertEqual(res["company"]["cin"], "U72900DL2026PTC998877")
 
         # Cap Table check
@@ -65,8 +74,10 @@ class TestCompanyAndLaunch(unittest.TestCase):
 
         # Create dummy business store
         biz_id = f"store_delhi_{uuid.uuid4().hex[:6]}"
-        self.conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
-                          (biz_id, "Sharma Kirana Connaught Place", "retail", "INR", "2026-10-13T00:00:00Z"))
+        self.conn.execute(
+            "INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
+            (biz_id, "Sharma Kirana Connaught Place", "retail", "INR", "2026-10-13T00:00:00Z"),
+        )
         self.conn.commit()
 
         branch = CompanyService.add_branch_outlet(
@@ -77,12 +88,18 @@ class TestCompanyAndLaunch(unittest.TestCase):
 
         # Verify branch in profile
         updated_prof = CompanyService.get_company_profile(self.conn, company_id)
-        self.assertTrue(any(b["branch_name"] == "Central Connaught Place Outlet" for b in updated_prof["branches"]))
+        self.assertTrue(
+            any(
+                b["branch_name"] == "Central Connaught Place Outlet"
+                for b in updated_prof["branches"]
+            )
+        )
 
         # Cleanup dummy business
         self.conn.execute("DELETE FROM company_branches WHERE business_id=?", (biz_id,))
         self.conn.execute("DELETE FROM businesses WHERE id=?", (biz_id,))
         self.conn.commit()
+
 
 if __name__ == "__main__":
     unittest.main()

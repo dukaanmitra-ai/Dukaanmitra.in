@@ -1,16 +1,16 @@
-'use client';
+"use client";
 
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Button } from '@/components/ui/button';
-import { Link } from '@/i18n/routing';
-import { HelpCircle, ArrowRight } from 'lucide-react';
+import React from "react";
+import { motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Link } from "@/i18n/routing";
+import { HelpCircle, ArrowRight } from "lucide-react";
 
 export function ProblemSolver() {
   const problems = [
     { problem: "Udhaar ka hisaab kaise rakhe?", icon: "01", cta: "Manage Khaata" },
     { problem: "Daily Sales record nahi ho rahi?", icon: "02", cta: "Setup Sales Tracker" },
-    { problem: "WhatsApp se order kaise le?", icon: "03", cta: "Start WhatsApp Shop" }
+    { problem: "WhatsApp se order kaise le?", icon: "03", cta: "Start WhatsApp Shop" },
   ];
 
   return (
@@ -23,7 +23,7 @@ export function ProblemSolver() {
           </span>
         </div>
         <h2 className="text-5xl md:text-8xl font-display font-medium tracking-tight leading-[0.85] mb-8 text-foreground max-w-4xl">
-          What problem can we <br/>
+          What problem can we <br />
           <span className="text-secondary italic">solve</span> for you today?
         </h2>
       </div>
@@ -41,8 +41,10 @@ export function ProblemSolver() {
             <div className="font-mono-ledger text-[10px] font-bold text-muted-foreground/30 group-hover:text-secondary transition-colors">
               QUERY_UID_{p.icon}
             </div>
-            <h3 className="text-3xl font-display font-medium leading-tight group-hover:translate-x-2 transition-transform">{p.problem}</h3>
-            <Button 
+            <h3 className="text-3xl font-display font-medium leading-tight group-hover:translate-x-2 transition-transform">
+              {p.problem}
+            </h3>
+            <Button
               variant="link"
               className="px-0 text-secondary font-mono-ledger font-bold uppercase tracking-widest text-[10px] group-hover:gap-4 transition-all"
               asChild
@@ -51,7 +53,7 @@ export function ProblemSolver() {
                 {p.cta} <ArrowRight size={14} />
               </Link>
             </Button>
-            
+
             {/* Corner Detail */}
             <div className="absolute bottom-4 right-4 w-2 h-2 border-r border-b border-zinc-200 dark:border-zinc-800 opacity-0 group-hover:opacity-100 transition-opacity" />
           </motion.div>

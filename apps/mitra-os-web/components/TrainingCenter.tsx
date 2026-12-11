@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { GoogleGenAI } from "@google/genai";
 
+interface AiStudioBridge {
+  hasSelectedApiKey: () => Promise<boolean>;
+  openSelectKey: () => Promise<void>;
+}
+
+type WindowWithAiStudio = Window & {
+  aistudio?: AiStudioBridge;
+};
+
 const TrainingCenter: React.FC = () => {
   const [isVideoGenerating, setIsVideoGenerating] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -12,7 +21,7 @@ const TrainingCenter: React.FC = () => {
     const checkKey = async () => {
       // Accessing aistudio from window with type casting to bypass environment-specific type missingness
       // and avoid conflicting with potentially pre-existing global declarations.
-      const aiStudio = (window as any).aistudio;
+      const aiStudio = (window as WindowWithAiStudio).aistudio;
       if (aiStudio) {
         const selected = await aiStudio.hasSelectedApiKey();
         setHasApiKey(selected);
@@ -22,7 +31,7 @@ const TrainingCenter: React.FC = () => {
   }, []);
 
   const handleOpenKeySelector = async () => {
-    const aiStudio = (window as any).aistudio;
+    const aiStudio = (window as WindowWithAiStudio).aistudio;
     if (aiStudio) {
       await aiStudio.openSelectKey();
       // Assume selection successful as per guidelines to avoid race condition between key selection and verification
@@ -81,26 +90,23 @@ const TrainingCenter: React.FC = () => {
 
       if (downloadLink) {
         // Fetch the MP4 bytes using the download link with the API key appended
-        const response = await fetch(
-          `${downloadLink}&key=${process.env.GEMINI_API_KEY}`,
-        );
+        const response = await fetch(`${downloadLink}&key=${process.env.GEMINI_API_KEY}`);
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
         setVideoUrl(url);
       } else {
         throw new Error("Video generation failed to return a link.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Veo Generation Error:", err);
+      const errMessage = err instanceof Error ? err.message : "";
       // Handle the specific error indicating an invalid/unpaid project API key
-      if (err.message?.includes("Requested entity was not found")) {
+      if (errMessage.includes("Requested entity was not found")) {
         setHasApiKey(false);
-        setError(
-          "API Key verification failed. Please re-select a paid project API key.",
-        );
+        setError("API Key verification failed. Please re-select a paid project API key.");
       } else {
         setError(
-          "Video generation failed. Please check your project billing status and try again.",
+          "Video generation failed. Please check your project billing status and try again."
         );
       }
     } finally {
@@ -139,15 +145,15 @@ const TrainingCenter: React.FC = () => {
               Premium Feature Access
             </h3>
             <p className="text-slate-500 leading-relaxed font-medium">
-              To use Veo Video Generation, you must select an API key from a
-              paid GCP project. This ensures high-quality processing and
-              dedicated resource allocation.
+              To use Veo Video Generation, you must select an API key from a paid GCP project. This
+              ensures high-quality processing and dedicated resource allocation.
             </p>
             <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">
               Visit{" "}
               <a
                 href="https://ai.google.dev/gemini-api/docs/billing"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="text-indigo-600 underline"
               >
                 Billing Documentation
@@ -170,9 +176,8 @@ const TrainingCenter: React.FC = () => {
                 AI Tutorial Generator
               </h3>
               <p className="text-slate-500 text-sm leading-relaxed font-medium">
-                Use Google Veo to create a personalized training video. These
-                videos help owners understand that DukaanMitra is as simple as
-                sending a WhatsApp message.
+                Use Google Veo to create a personalized training video. These videos help owners
+                understand that DukaanMitra is as simple as sending a WhatsApp message.
               </p>
             </div>
 
@@ -303,9 +308,9 @@ const TrainingCenter: React.FC = () => {
               Why AI Training?
             </h3>
             <p className="text-indigo-100 opacity-80 leading-relaxed font-medium">
-              Video-based education increases retention by 65%. For inventory
-              business owners, seeing is believing. Use these videos in your
-              onboarding WhatsApp blast to reduce CAC and increase LTV.
+              Video-based education increases retention by 65%. For inventory business owners,
+              seeing is believing. Use these videos in your onboarding WhatsApp blast to reduce CAC
+              and increase LTV.
             </p>
           </div>
           <div className="md:w-1/2 grid grid-cols-2 gap-6 w-full">
@@ -334,9 +339,7 @@ const TrainingCenter: React.FC = () => {
                 <p className="text-[10px] font-black text-indigo-300 uppercase mb-1 tracking-widest">
                   {item.l}
                 </p>
-                <p className="text-[10px] opacity-80 font-medium leading-tight">
-                  {item.v}
-                </p>
+                <p className="text-[10px] opacity-80 font-medium leading-tight">{item.v}</p>
               </div>
             ))}
           </div>

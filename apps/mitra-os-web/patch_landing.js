@@ -1,8 +1,8 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/LandingPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/LandingPage.tsx", "utf8");
 
 // Remove duplicate canonical
-content = content.replace('<link rel="canonical" href="https://dukaanmitra.in/" />', '');
+content = content.replace('<link rel="canonical" href="https://dukaanmitra.in/" />', "");
 
 // Update H1
 content = content.replace(
@@ -88,7 +88,10 @@ const additionalSchemas = `
   };
 `;
 
-content = content.replace('const organizationSchema = {', additionalSchemas + '\n  const organizationSchema = {');
+content = content.replace(
+  "const organizationSchema = {",
+  additionalSchemas + "\n  const organizationSchema = {"
+);
 
 content = content.replace(
   '<script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>',
@@ -98,5 +101,5 @@ content = content.replace(
             <script type="application/ld+json">{JSON.stringify(videoSchema)}</script>`
 );
 
-fs.writeFileSync('components/LandingPage.tsx', content);
+fs.writeFileSync("components/LandingPage.tsx", content);
 console.log("Patched LandingPage.tsx!");

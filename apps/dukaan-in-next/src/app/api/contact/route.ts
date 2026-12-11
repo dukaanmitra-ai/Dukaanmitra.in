@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
-import Mailgun from 'mailgun.js';
-import formData from 'form-data';
-import { z } from 'zod';
+import { NextResponse } from "next/server";
+import Mailgun from "mailgun.js";
+import formData from "form-data";
+import { z } from "zod";
 
 const contactSchema = z.object({
   name: z.string().min(2).max(100),
@@ -11,12 +11,13 @@ const contactSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const { MAILGUN_API_KEY, MAILGUN_DOMAIN, CONTACT_EMAIL_RECIPIENT, MAILGUN_FROM_EMAIL } = process.env;
+  const { MAILGUN_API_KEY, MAILGUN_DOMAIN, CONTACT_EMAIL_RECIPIENT, MAILGUN_FROM_EMAIL } =
+    process.env;
 
   if (!MAILGUN_API_KEY || !MAILGUN_DOMAIN || !CONTACT_EMAIL_RECIPIENT || !MAILGUN_FROM_EMAIL) {
-    console.error('Missing required environment variables for email sending with Mailgun.');
+    console.error("Missing required environment variables for email sending with Mailgun.");
     return NextResponse.json(
-      { message: 'Server is not configured for sending emails.' },
+      { message: "Server is not configured for sending emails." },
       { status: 500 }
     );
   }
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     const { name, email, subject, message } = validatedData;
 
     const mailgun = new Mailgun(formData);
-    const mg = mailgun.client({ username: 'api', key: MAILGUN_API_KEY });
+    const mg = mailgun.client({ username: "api", key: MAILGUN_API_KEY });
 
     const data = {
       from: MAILGUN_FROM_EMAIL,
@@ -42,26 +43,20 @@ export async function POST(request: Request) {
           <p><strong>Subject:</strong> ${subject}</p>
           <hr>
           <h3>Message:</h3>
-          <p>${message.replace(/\n/g, '<br>')}</p>
+          <p>${message.replace(/\n/g, "<br>")}</p>
         </div>
       `,
-      'h:Reply-To': email,
+      "h:Reply-To": email,
     };
 
     await mg.messages.create(MAILGUN_DOMAIN, data);
 
-    return NextResponse.json(
-      { message: 'Message sent successfully' },
-      { status: 200 }
-    );
+    return NextResponse.json({ message: "Message sent successfully" }, { status: 200 });
   } catch (error: any) {
     if (error instanceof z.ZodError) {
-        return NextResponse.json({ message: 'Invalid input', errors: error.errors }, { status: 400 });
+      return NextResponse.json({ message: "Invalid input", errors: error.errors }, { status: 400 });
     }
-    console.error('Email sending error:', error);
-    return NextResponse.json(
-      { message: 'Failed to send message' },
-      { status: 500 }
-    );
+    console.error("Email sending error:", error);
+    return NextResponse.json({ message: "Failed to send message" }, { status: 500 });
   }
 }

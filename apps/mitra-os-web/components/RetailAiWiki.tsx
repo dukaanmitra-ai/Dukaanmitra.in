@@ -80,7 +80,7 @@ export const RetailAiWiki: React.FC = () => {
   const filteredData = wikiData.filter(
     (entry) =>
       entry.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      entry.shortAnswer.toLowerCase().includes(searchQuery.toLowerCase()),
+      entry.shortAnswer.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -104,9 +104,8 @@ export const RetailAiWiki: React.FC = () => {
             Retail AI <span className="text-indigo-400">Wiki</span>
           </h1>
           <p className="text-xl font-bold text-slate-400 max-w-2xl">
-            We are building the definitive source of truth for how Artificial
-            Intelligence is transforming local retail, khata, and commerce in
-            India.
+            We are building the definitive source of truth for how Artificial Intelligence is
+            transforming local retail, khata, and commerce in India.
           </p>
 
           <div className="relative max-w-2xl mt-8">
@@ -117,10 +116,7 @@ export const RetailAiWiki: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-slate-800/50 border-2 border-slate-700 text-white px-6 py-5 pl-14 rounded-2xl font-bold placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
             />
-            <Search
-              className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500"
-              size={24}
-            />
+            <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500" size={24} />
           </div>
         </div>
       </section>
@@ -136,9 +132,7 @@ export const RetailAiWiki: React.FC = () => {
             >
               <div
                 className="p-8 cursor-pointer flex justify-between items-start gap-4"
-                onClick={() =>
-                  setActiveSlug(activeSlug === entry.slug ? null : entry.slug)
-                }
+                onClick={() => setActiveSlug(activeSlug === entry.slug ? null : entry.slug)}
               >
                 <div className="space-y-4 flex-1">
                   <div className="text-[10px] font-black tracking-widest uppercase text-indigo-500">
@@ -148,9 +142,7 @@ export const RetailAiWiki: React.FC = () => {
                     {entry.question}
                   </h2>
                   <p className="text-slate-600 font-medium leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100 italic">
-                    <strong className="text-slate-900 font-bold not-italic">
-                      Quick Answer:{" "}
-                    </strong>
+                    <strong className="text-slate-900 font-bold not-italic">Quick Answer: </strong>
                     {entry.shortAnswer}
                   </p>
                 </div>
@@ -185,9 +177,7 @@ export const RetailAiWiki: React.FC = () => {
               <h3 className="text-2xl font-black text-slate-900 uppercase italic">
                 No answers found
               </h3>
-              <p className="text-slate-500 font-bold">
-                Try adjusting your search terms.
-              </p>
+              <p className="text-slate-500 font-bold">Try adjusting your search terms.</p>
             </div>
           )}
         </div>

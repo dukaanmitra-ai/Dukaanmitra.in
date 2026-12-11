@@ -23,6 +23,7 @@ DukaanMitra utilizes the Model Context Protocol (MCP) to grant agents controlled
 ```
 
 ### The 12 Scoped MCP Connectors:
+
 1. **PostgreSQL MCP**: Read and write business entities bounded by Row-Level Security (`app.tenant_id`).
 2. **OpenWA MCP**: Connects to `http://localhost:2785` for WhatsApp session management, text messaging, voice notes, and media.
 3. **POS Hardware MCP**: Thermal printer formatting (ESC/POS), barcode scanner inputs, and cash drawer triggers.

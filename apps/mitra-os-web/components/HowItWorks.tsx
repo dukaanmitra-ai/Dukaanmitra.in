@@ -1,12 +1,7 @@
 import React from "react";
 import { Helmet } from "react-helmet-async";
 import { motion } from "motion/react";
-import {
-  MessageSquare,
-  Scan,
-  ShieldCheck,
-  Zap,
-} from "lucide-react";
+import { MessageSquare, Scan, ShieldCheck, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const HowItWorks: React.FC = () => {
@@ -59,8 +54,7 @@ const HowItWorks: React.FC = () => {
             <span className="text-indigo-400">4 Simple Steps</span>
           </motion.h1>
           <p className="text-xl font-bold italic text-slate-400">
-            Traditional bahi-khata to modern AI shop management. Zero training
-            required.
+            Traditional bahi-khata to modern AI shop management. Zero training required.
           </p>
         </div>
       </section>
@@ -83,9 +77,7 @@ const HowItWorks: React.FC = () => {
               <h3 className="text-2xl font-black italic text-slate-900 uppercase pt-6">
                 {step.title}
               </h3>
-              <p className="text-slate-500 font-bold italic leading-relaxed">
-                {step.description}
-              </p>
+              <p className="text-slate-500 font-bold italic leading-relaxed">{step.description}</p>
             </motion.div>
           ))}
         </div>
@@ -116,9 +108,7 @@ const HowItWorks: React.FC = () => {
               </ul>
             </div>
             <div className="bg-indigo-600 p-12 rounded-[4rem] text-white shadow-2xl shadow-indigo-200 space-y-8">
-              <h3 className="text-3xl font-black italic uppercase">
-                The DukaanMitra Way
-              </h3>
+              <h3 className="text-3xl font-black italic uppercase">The DukaanMitra Way</h3>
               <ul className="space-y-4 font-bold italic text-indigo-100">
                 <li>✅ 5-second WhatsApp tracking</li>
                 <li>✅ Automated polite payment alerts</li>

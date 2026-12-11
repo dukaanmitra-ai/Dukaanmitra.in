@@ -1,5 +1,5 @@
-import fs from 'fs';
-let content = fs.readFileSync('components/LandingPage.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("components/LandingPage.tsx", "utf8");
 
 const moreSchemas = `
   const webPageSchema = {
@@ -15,12 +15,15 @@ const moreSchemas = `
   };
 `;
 
-content = content.replace('const localBusinessSchema = {', moreSchemas + '\n  const localBusinessSchema = {');
+content = content.replace(
+  "const localBusinessSchema = {",
+  moreSchemas + "\n  const localBusinessSchema = {"
+);
 content = content.replace(
   '<script type="application/ld+json">{JSON.stringify(localBusinessSchema)}</script>',
   `<script type="application/ld+json">{JSON.stringify(webPageSchema)}</script>
             <script type="application/ld+json">{JSON.stringify(localBusinessSchema)}</script>`
 );
 
-fs.writeFileSync('components/LandingPage.tsx', content);
+fs.writeFileSync("components/LandingPage.tsx", content);
 console.log("Patched more schemas!");

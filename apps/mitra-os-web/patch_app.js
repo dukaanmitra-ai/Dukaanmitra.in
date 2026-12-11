@@ -1,8 +1,11 @@
-import fs from 'fs';
-let content = fs.readFileSync('App.tsx', 'utf8');
+import fs from "fs";
+let content = fs.readFileSync("App.tsx", "utf8");
 
 // Add import for FeaturePage
-content = content.replace("import { NotFound } from './components/NotFound';", "import { NotFound } from './components/NotFound';\nimport FeaturePage from './components/FeaturePage';");
+content = content.replace(
+  "import { NotFound } from './components/NotFound';",
+  "import { NotFound } from './components/NotFound';\nimport FeaturePage from './components/FeaturePage';"
+);
 
 // Add routes
 const routes = `
@@ -15,7 +18,10 @@ const routes = `
           <Route path="/retail-ai" element={<FeaturePage />} />
 `;
 
-content = content.replace('<Route path="/features" element={<Features />} />', '<Route path="/features" element={<Features />} />' + routes);
+content = content.replace(
+  '<Route path="/features" element={<Features />} />',
+  '<Route path="/features" element={<Features />} />' + routes
+);
 
-fs.writeFileSync('App.tsx', content);
+fs.writeFileSync("App.tsx", content);
 console.log("Patched App.tsx for features!");

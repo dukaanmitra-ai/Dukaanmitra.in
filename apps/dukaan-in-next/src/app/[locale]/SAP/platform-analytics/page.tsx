@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default function PlatformAnalyticsPage() {
@@ -8,10 +7,12 @@ export default function PlatformAnalyticsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Deep Dive Analytics</CardTitle>
-          <CardDescription>In-depth analysis of user behavior, feature adoption, and platform growth.</CardDescription>
+          <CardDescription>
+            In-depth analysis of user behavior, feature adoption, and platform growth.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-            <p className="text-muted-foreground">Advanced analytics dashboards will be built here.</p>
+          <p className="text-muted-foreground">Advanced analytics dashboards will be built here.</p>
         </CardContent>
       </Card>
     </div>

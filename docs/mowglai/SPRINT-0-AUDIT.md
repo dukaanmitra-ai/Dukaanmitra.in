@@ -10,6 +10,7 @@
 ## 1. Executive Summary
 
 In accordance with the **Sprint 0 Execution Pack**, this audit establishes an authoritative engineering baseline across all related DukaanMitra repositories without merging disparate stacks prematurely. We evaluate:
+
 1. Canonical repositories vs selective-reuse assets vs archive candidates.
 2. Verified PR #30 build readiness and CI baseline.
 3. Security hygiene regarding tracked `.env` and `functions/node_modules` in legacy branches.
@@ -20,14 +21,15 @@ In accordance with the **Sprint 0 Execution Pack**, this audit establishes an au
 
 ## 2. Repository Inventory & Baseline Evidence
 
-| Repository | Branch | Commit SHA | Primary Stack | Build & Test Baseline | Disposition |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`1nsharma/Dukaanmitra.in`** | `Anti` | `0fde03b1f223e7db1a1755778fbdec7548e94ca3` | Next.js 14, Firebase/Firestore, Genkit | 5/5 isolated module tests PASS; Vercel preview build unverified | **Canonical Backend / Portal Candidate** |
-| **`1nsharma/Dukaanmitra-MitraOS`** | `main` | `0a5152123d40608665f84d6322ad1907cb58bfd3` | React 19, Vite, Tailwind, Gemini | Vite SPA build PASS (`npm run build`) | **Selective Reuse (UI & Knowledge Assets)** |
-| **`1nsharma/DukaanMitra_data_app`** | `main` | `e02a9cf29188bf27aa8dd6d59f77f805a9ee72f1` | Python Streamlit Prototype | ETL scripts functional | **Archive Candidate (ETL Reference)** |
-| **`DukaanMitra-OS` (Monorepo)** | `main` | `ab1371c6` | Node.js 20 Core + FastAPI AI Brain + Docker | 59/59 unified tests PASS; all deployment validators PASS | **Canonical Production Orchestrator** |
+| Repository                          | Branch | Commit SHA                                 | Primary Stack                               | Build & Test Baseline                                           | Disposition                                 |
+| :---------------------------------- | :----- | :----------------------------------------- | :------------------------------------------ | :-------------------------------------------------------------- | :------------------------------------------ |
+| **`1nsharma/Dukaanmitra.in`**       | `Anti` | `0fde03b1f223e7db1a1755778fbdec7548e94ca3` | Next.js 14, Firebase/Firestore, Genkit      | 5/5 isolated module tests PASS; Vercel preview build unverified | **Canonical Backend / Portal Candidate**    |
+| **`1nsharma/Dukaanmitra-MitraOS`**  | `main` | `0a5152123d40608665f84d6322ad1907cb58bfd3` | React 19, Vite, Tailwind, Gemini            | Vite SPA build PASS (`npm run build`)                           | **Selective Reuse (UI & Knowledge Assets)** |
+| **`1nsharma/DukaanMitra_data_app`** | `main` | `e02a9cf29188bf27aa8dd6d59f77f805a9ee72f1` | Python Streamlit Prototype                  | ETL scripts functional                                          | **Archive Candidate (ETL Reference)**       |
+| **`DukaanMitra-OS` (Monorepo)**     | `main` | `ab1371c6`                                 | Node.js 20 Core + FastAPI AI Brain + Docker | 59/59 unified tests PASS; all deployment validators PASS        | **Canonical Production Orchestrator**       |
 
 ### Verified Evidence Rules:
+
 - Commit SHA `0fde03b1` confirms PR #29 and PR #30 integration into `dukaanin/Anti`.
 - `DukaanMitra-OS` contains the working unified workspace at `C:\Users\18\DukaanMitra-OS` with sub-apps: `apps/core-engine`, `apps/ai-services`, `apps/mitra-os-web`, and `apps/dukaan-in-next`.
 
@@ -36,6 +38,7 @@ In accordance with the **Sprint 0 Execution Pack**, this audit establishes an au
 ## 3. Security Hygiene & Secret Scan Audit
 
 ### Finding 1: Tracked `.env` in `dukaanin/Anti`
+
 - **Location:** `1nsharma/Dukaanmitra.in` on branch `Anti` (object `22cd3092c6bdc5c3f1886b1fe1736b119fc71e73`)
 - **Severity:** HIGH (Risk of exposed secrets in Git history)
 - **Status in Monorepo:** Cleaned. In `DukaanMitra-OS`, `.gitignore` strictly excludes `.env` and only tracks `.env.example`.
@@ -45,6 +48,7 @@ In accordance with the **Sprint 0 Execution Pack**, this audit establishes an au
   3. Enforce pre-commit git hooks (`git secrets` or `trufflehog`) to prevent future `.env` commits.
 
 ### Finding 2: Tracked `functions/node_modules` in `dukaanin/Anti`
+
 - **Location:** `1nsharma/Dukaanmitra.in` tree `2fef9e7ecf8651658d379587eb9e9f79075c585b`
 - **Severity:** MEDIUM (Repository bloat and supply chain audit failure)
 - **Remediation Action Required for Remote:**
@@ -81,6 +85,7 @@ In accordance with the **Sprint 0 Execution Pack**, this audit establishes an au
 ## 5. First Paid MVP: Website Delivery Agent v0.1
 
 ### Delivery Lifecycle:
+
 1. **Client Brief Intake (`POST /api/v1/mowglai/brief`):**
    - Business details (name, industry, location, phone, email, brand colors).
    - Target audience, required pages (Home, Services/Menu, About, Contact).

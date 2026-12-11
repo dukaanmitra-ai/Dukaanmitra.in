@@ -3,9 +3,11 @@
 ## 1. Executive Summary & Objective
 
 In accordance with the founder mandate:
-> *"ab tumhe ise dukaanmitra.in se jodan hai waha pe jo public verifcation fir unko acces dena unkoa pp dena ai se chlane wala whsatapp bot dena ye sab karo full and final company all system"*
+
+> _"ab tumhe ise dukaanmitra.in se jodan hai waha pe jo public verifcation fir unko acces dena unkoa pp dena ai se chlane wala whsatapp bot dena ye sab karo full and final company all system"_
 
 The DukaanMitra OS platform is now fully connected to the canonical commercial domain **`dukaanmitra.in`**, featuring:
+
 1. **Public Verification System (`dukaanmitra.in/verify`)**: Anyone can verify company corporate credentials (CIN `U72900DL2026PTC998877`, GSTIN, MSME Udyam, DPIIT) and lookup certified retail merchants for verifiable trust badges.
 2. **Merchant Self-Serve Access Flow ("Unko Access Dena")**: 30-second phone & WhatsApp OTP verification, generating permanent API credentials, session tokens, and instant shop provisioning with template-based catalogs (Kirana, Pharmacy, Salon, etc.).
 3. **Progressive Web App ("Unko App Dena")**: Full PWA manifest (`/static/manifest.json`), service worker (`/static/sw.js`), offline cache, and 1-tap mobile/tablet install banner.
@@ -40,6 +42,7 @@ FastAPI AI Services & PWA                           Node.js Core Engine
 ## 3. Public Verification Portal (`/api/v1/public/verify/*`)
 
 ### A. Corporate Entity Verification
+
 - **Endpoint**: `GET /api/v1/public/verify/corporate`
 - **Output**:
   ```json
@@ -63,6 +66,7 @@ FastAPI AI Services & PWA                           Node.js Core Engine
   ```
 
 ### B. Certified Merchant Verification
+
 - **Endpoint**: `GET /api/v1/public/verify/merchant?q={shop_name_or_id}`
 - **Security Check**: Returns verified trust badge `DM-TRUST-{HASH}` and security tier if registered; prevents impersonation and scam stores.
 
@@ -97,7 +101,8 @@ FastAPI AI Services & PWA                           Node.js Core Engine
 ## 6. AI-Driven WhatsApp Bot Gateway
 
 ### Interactive Maker-Checker Flow
-1. **Merchant sends audio or text**: *"Ramesh Kumar ki 500 udhari likho"*
+
+1. **Merchant sends audio or text**: _"Ramesh Kumar ki 500 udhari likho"_
 2. **Bot replies with proposal**:
    ```
    📋 *DukaanMitra AI हिसाब प्रस्ताव*

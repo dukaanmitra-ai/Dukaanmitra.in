@@ -1,27 +1,26 @@
+"use client";
 
-'use client';
-
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import SAPLoginForm from './sap-login-form';
-import { useUser } from '@/firebase';
-import { Loader2 } from 'lucide-react';
-import { getPlaceholderImage } from '@/lib/placeholder-images';
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import Image from "next/image";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import SAPLoginForm from "./sap-login-form";
+import { useUser } from "@/firebase";
+import { Loader2 } from "lucide-react";
+import { getPlaceholderImage } from "@/lib/placeholder-images";
 
 export default function SuperAdminLoginPage() {
-  const bgImage = getPlaceholderImage('login-background');
+  const bgImage = getPlaceholderImage("login-background");
   const router = useRouter();
   const { user, isUserLoading } = useUser();
 
   useEffect(() => {
-    if (!isUserLoading && user?.role === 'super_admin') {
-      router.push('/SAP/Superdashboard');
+    if (!isUserLoading && user?.role === "super_admin") {
+      router.push("/SAP/Superdashboard");
     }
   }, [user, isUserLoading, router]);
 
-  if (isUserLoading || user?.role === 'super_admin') {
+  if (isUserLoading || user?.role === "super_admin") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />

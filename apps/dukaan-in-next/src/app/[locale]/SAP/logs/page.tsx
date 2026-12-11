@@ -1,4 +1,3 @@
-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default function LogsActivityPage() {
@@ -11,7 +10,7 @@ export default function LogsActivityPage() {
           <CardDescription>Monitor user activity, auth events, and system errors.</CardDescription>
         </CardHeader>
         <CardContent>
-            <p className="text-muted-foreground">A filterable log viewer will be built here.</p>
+          <p className="text-muted-foreground">A filterable log viewer will be built here.</p>
         </CardContent>
       </Card>
     </div>
