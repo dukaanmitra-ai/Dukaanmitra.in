@@ -36,7 +36,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     localStorage.setItem("dm_demo_auth", JSON.stringify({
       authenticated: true,
       role: roleType,
-      storeId: "sharma-kirana-demo",
+      storeId: "demo-mode",
       user: {
         displayName: roleType === "merchant" ? "Sharma Ji (Kirana Store)" : "DukaanMitra Lead Engineer",
         email: roleType === "merchant" ? "sharma.kirana@dukaanmitra.in" : "admin@dukaanmitra.in",
@@ -45,7 +45,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     }));
 
     if (onLoginSuccess) {
-      onLoginSuccess(roleType, "sharma-kirana-demo");
+      onLoginSuccess(roleType, "demo-mode");
     }
 
     if (roleType === "superadmin") {

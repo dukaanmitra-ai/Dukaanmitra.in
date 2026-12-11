@@ -116,7 +116,10 @@ service cloud.firestore {
     // Stores
     match /stores/{storeId} {
       allow read: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow create: if isEmailVerified() && isValidStore(incoming()) && isValidId(storeId);
+      allow create: if isEmailVerified() &&
+                    isValidStore(incoming()) &&
+                    isValidId(storeId) &&
+                    !incoming().keys().hasAny(['subscription', 'plan', 'planId', 'subscriptionStatus', 'billing']);
       allow update: if (existing().ownerUid == request.auth.uid || isAdmin()) && 
                     isValidStore(incoming()) && 
                     incoming().ownerUid == existing().ownerUid &&
@@ -139,6 +142,12 @@ service cloud.firestore {
                       isValidCustomer(incoming()) &&
                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'balance', 'lastTransactionAt']);
         allow delete: if isAdmin();
+      }
+
+      // Payments (server-managed via Firebase Admin SDK only)
+      match /payments/{paymentId} {
+        allow read: if isStoreOwner(storeId) || isAdmin();
+        allow write: if false;
       }
     }
 

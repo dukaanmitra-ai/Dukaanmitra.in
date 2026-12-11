@@ -1031,6 +1031,7 @@ const LandingPage: React.FC = () => {
                       </a>
                     ) : (
                       <RazorpayCheckoutButton
+                        planId={p.name === "Growth + Supply" ? "growth_supply" : "merchant_pro"}
                         amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                         planName={p.name}
                         className={cn(

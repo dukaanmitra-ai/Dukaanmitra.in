@@ -44,6 +44,7 @@ const Pricing: React.FC = () => {
             color: "bg-slate-100 text-slate-900",
           },
           {
+            planId: "merchant_pro" as const,
             name: "Merchant Pro",
             price: "₹299/mo",
             features: [
@@ -56,6 +57,7 @@ const Pricing: React.FC = () => {
             popular: true,
           },
           {
+            planId: "growth_supply" as const,
             name: "Growth + Supply",
             price: "₹899/mo",
             features: [
@@ -100,6 +102,7 @@ const Pricing: React.FC = () => {
               </a>
             ) : (
               <RazorpayCheckoutButton
+                planId={p.planId!}
                 amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                 planName={p.name}
                 className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}

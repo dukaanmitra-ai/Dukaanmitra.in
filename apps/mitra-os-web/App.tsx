@@ -131,38 +131,18 @@ export default function App() {
               const storeId = merchantDoc.data().storeId;
               setRole({ uid: u.uid, role: 'merchant', storeId });
             } else {
-              // New user, create a default store for demo
+              // New merchant signup: initialize a clean store with zero totals and no seeded records
+              const storeName = `${u.displayName || u.email?.split('@')[0] || 'My'}'s Retail Store`;
               const storeRef = await addDoc(collection(db, 'stores'), {
-                name: `${u.displayName}'s Retail Store`,
+                name: storeName,
                 ownerUid: u.uid,
-                whatsappNumber: "+91 98765 43210",
+                whatsappNumber: u.phoneNumber || "",
                 createdAt: serverTimestamp(),
-                totalSales: 45200,
-                totalUdhaar: 12500
+                totalSales: 0,
+                totalUdhaar: 0
               });
               await setDoc(doc(db, 'merchants', u.uid), { storeId: storeRef.id });
               setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
-              
-              // Seed transactions
-              const txs = [
-                { type: 'sale', amount: 500, items: '2kg Sugar, Milk', date: 'Just now', timestamp: Date.now() },
-                { type: 'udhaar', amount: 1500, items: 'Flour 10kg, Cooking Oil', date: '2 hours ago', timestamp: Date.now() - 7200000 },
-                { type: 'payment', amount: 800, items: 'Paid old udhaar', date: 'Yesterday', timestamp: Date.now() - 86400000 }
-              ];
-              for (const tx of txs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'transactions'), tx);
-              }
-              
-              // Seed customers
-              const custs = [
-                { phone: '9876543210', name: 'Ramesh Singh', totalLTV: 4500, balance: 2500, lastSeen: 'Today' },
-                { phone: '9876543211', name: 'Suresh Kumar', totalLTV: 1500, balance: 1500, lastSeen: 'Yesterday' },
-                { phone: '9876543212', name: 'Manoj Tiwari', totalLTV: 3200, balance: 1200, lastSeen: '2 days ago' },
-                { phone: '9876543213', name: 'Anita Devi', totalLTV: 5400, balance: 800, lastSeen: 'Today' }
-              ];
-              for (const cust of custs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'customers'), cust);
-              }
             }
           }
         } catch (error) {
@@ -289,7 +269,15 @@ export default function App() {
           <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || "sharma-kirana-demo"} />
+              {role?.storeId ? (
+                <StoreDashboard storeId={role.storeId} />
+              ) : !user ? (
+                <StoreDashboard storeId="demo-mode" />
+              ) : (
+                <div className="min-h-screen flex items-center justify-center font-black italic uppercase text-slate-400 text-2xl animate-pulse">
+                  Preparing your store...
+                </div>
+              )}
             </ProtectedRoute>
           } />
           <Route path="/whatsapp" element={

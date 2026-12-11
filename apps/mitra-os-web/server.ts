@@ -2,9 +2,12 @@ import "dotenv/config";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import Razorpay from "razorpay";
-import crypto from "crypto";
 import compression from "compression";
+import {
+  handleCreateOrder,
+  handleRazorpayWebhook,
+  handleVerifyPayment,
+} from "./server/razorpayPayments";
 
 async function startServer() {
   const app = express();
@@ -13,8 +16,14 @@ async function startServer() {
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());
 
-  // JSON request body parser
-  app.use(express.json());
+  // JSON request body parser with raw body capture for webhook HMAC verification
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
 
   // Security headers and crawl optimization
   app.use((req, res, next) => {
@@ -45,57 +54,30 @@ async function startServer() {
   });
 
   app.post("/api/create-order", async (req, res) => {
-    try {
-      const { amount, currency = "INR", receipt } = req.body;
-      if (!amount || amount < 100) {
-        return res.status(400).json({ error: "Amount must be at least 100 paise" });
-      }
-
-      const instance = new Razorpay({
-        key_id: process.env.RAZORPAY_KEY_ID || "",
-        key_secret: process.env.RAZORPAY_KEY_SECRET || "",
-      });
-
-      const options = {
-        amount,
-        currency,
-        receipt: receipt || `receipt_${Date.now()}`,
-      };
-
-      const order = await instance.orders.create(options);
-      res.json({
-        order_id: order.id,
-        amount: order.amount,
-        currency: order.currency,
-      });
-    } catch (error) {
-      console.error("Razorpay create-order error:", error);
-      res.status(500).json({ error: "Failed to create order" });
-    }
+    const result = await handleCreateOrder({
+      authorization: req.headers.authorization,
+      body: (req.body as Record<string, unknown>) || {},
+    });
+    res.status(result.status).json(result.body);
   });
 
-  app.post("/api/verify-payment", (req, res) => {
-    try {
-      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return res.status(400).json({ error: "Missing required fields" });
-      }
+  app.post("/api/verify-payment", async (req, res) => {
+    const result = await handleVerifyPayment({
+      authorization: req.headers.authorization,
+      body: (req.body as Record<string, unknown>) || {},
+    });
+    res.status(result.status).json(result.body);
+  });
 
-      const secret = process.env.RAZORPAY_KEY_SECRET || "";
-      const generated_signature = crypto
-        .createHmac("sha256", secret)
-        .update(razorpay_order_id + "|" + razorpay_payment_id)
-        .digest("hex");
-
-      if (generated_signature === razorpay_signature) {
-        res.json({ success: true, message: "Payment verified successfully" });
-      } else {
-        res.status(400).json({ success: false, error: "Invalid signature" });
-      }
-    } catch (error) {
-      console.error("Razorpay verify-payment error:", error);
-      res.status(500).json({ error: "Verification failed" });
-    }
+  app.post("/api/razorpay-webhook", async (req, res) => {
+    const rawBody =
+      (req as express.Request & { rawBody?: Buffer }).rawBody ||
+      Buffer.from(JSON.stringify(req.body || {}), "utf8");
+    const result = await handleRazorpayWebhook({
+      rawBody,
+      signature: req.headers["x-razorpay-signature"],
+    });
+    res.status(result.status).json(result.body);
   });
 
   // Vite middleware for development

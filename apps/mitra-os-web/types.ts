@@ -29,12 +29,27 @@ export interface SystemManifest {
 
 import { Timestamp, FieldValue } from 'firebase/firestore';
 
+export type PlanId = 'merchant_pro' | 'growth_supply';
+
+export interface StoreSubscription {
+  planId: PlanId;
+  planName: string;
+  status: 'active' | 'cancelled' | 'expired';
+  orderId: string;
+  paymentId: string;
+  activatedAt: string;
+  currentPeriodEnd: string;
+  updatedAt?: string;
+}
+
 export interface StoreCustomer {
   id?: string;
   storeId: string;
   name: string;
+  whatsappNumber?: string;
+  phone?: string;
   balance: number;
-  lastTransactionAt: Timestamp | FieldValue | string;
+  lastTransactionAt: Timestamp | FieldValue | Date | string | number;
 }
 
 export interface StoreTransaction {
@@ -44,7 +59,9 @@ export interface StoreTransaction {
   type: TransactionType;
   amount: number;
   description: string;
-  timestamp: Timestamp | FieldValue | string;
+  items?: string;
+  date?: string;
+  timestamp: Timestamp | FieldValue | Date | string | number;
 }
 
 export type TransactionType = 'sale' | 'udhaar' | 'payment';
