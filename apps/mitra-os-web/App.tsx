@@ -69,6 +69,41 @@ function CityRedirect() {
   return <NotFound />;
 }
 
+const UNIFIED_NEXT_ORIGIN =
+  import.meta.env.VITE_UNIFIED_NEXT_ORIGIN || 'https://dukaanmitra.in';
+
+function UnifiedNextRedirect({ targetPath }: { targetPath: string }) {
+  const normalizedTarget = `${UNIFIED_NEXT_ORIGIN}/en${targetPath.startsWith('/') ? targetPath : `/${targetPath}`}`;
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+      window.location.replace(normalizedTarget);
+    }
+  }, [normalizedTarget]);
+
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-6 text-center">
+      <div className="max-w-md rounded-3xl bg-white p-8 shadow-sm border border-slate-200 space-y-4">
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">
+          DukaanMitra Unified Console
+        </p>
+        <h1 className="text-2xl font-extrabold text-slate-900">
+          This route has moved to the unified Next.js app
+        </h1>
+        <p className="text-sm text-slate-600">
+          Your store ledger and customer balances now live on the localized DukaanMitra platform.
+        </p>
+        <a
+          href={normalizedTarget}
+          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
+        >
+          Continue to {targetPath}
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
@@ -115,58 +150,25 @@ export default function App() {
     }
   }, [location]);
 
+  // Read unified `users/{uid}` profile only; legacy `stores` and `merchants` writes are retired.
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       if (u) {
         try {
-          // Check role
-          const adminDoc = await getDoc(doc(db, 'admins', u.uid));
-          if (adminDoc.exists()) {
-            setRole({ uid: u.uid, role: 'superadmin' });
-          } else {
-            // Check if merchant has a store
-            const merchantDoc = await getDoc(doc(db, 'merchants', u.uid));
-            if (merchantDoc.exists()) {
-              const storeId = merchantDoc.data().storeId;
-              setRole({ uid: u.uid, role: 'merchant', storeId });
+          const userDoc = await getDoc(doc(db, 'users', u.uid));
+          if (userDoc.exists()) {
+            const profile = userDoc.data();
+            if (profile.role === 'super_admin') {
+              setRole({ uid: u.uid, role: 'superadmin' });
             } else {
-              // New user, create a default store for demo
-              const storeRef = await addDoc(collection(db, 'stores'), {
-                name: `${u.displayName}'s Retail Store`,
-                ownerUid: u.uid,
-                whatsappNumber: "+91 98765 43210",
-                createdAt: serverTimestamp(),
-                totalSales: 45200,
-                totalUdhaar: 12500
-              });
-              await setDoc(doc(db, 'merchants', u.uid), { storeId: storeRef.id });
-              setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
-              
-              // Seed transactions
-              const txs = [
-                { type: 'sale', amount: 500, items: '2kg Sugar, Milk', date: 'Just now', timestamp: Date.now() },
-                { type: 'udhaar', amount: 1500, items: 'Flour 10kg, Cooking Oil', date: '2 hours ago', timestamp: Date.now() - 7200000 },
-                { type: 'payment', amount: 800, items: 'Paid old udhaar', date: 'Yesterday', timestamp: Date.now() - 86400000 }
-              ];
-              for (const tx of txs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'transactions'), tx);
-              }
-              
-              // Seed customers
-              const custs = [
-                { phone: '9876543210', name: 'Ramesh Singh', totalLTV: 4500, balance: 2500, lastSeen: 'Today' },
-                { phone: '9876543211', name: 'Suresh Kumar', totalLTV: 1500, balance: 1500, lastSeen: 'Yesterday' },
-                { phone: '9876543212', name: 'Manoj Tiwari', totalLTV: 3200, balance: 1200, lastSeen: '2 days ago' },
-                { phone: '9876543213', name: 'Anita Devi', totalLTV: 5400, balance: 800, lastSeen: 'Today' }
-              ];
-              for (const cust of custs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'customers'), cust);
-              }
+              setRole({ uid: u.uid, role: 'merchant', storeId: profile.shopId });
             }
+          } else {
+            setRole({ uid: u.uid, role: 'merchant' });
           }
         } catch (error) {
-          console.error("Auth init error:", error);
+          console.error("Unified auth init error:", error);
         }
       } else {
         setRole(null);
@@ -285,13 +287,9 @@ export default function App() {
           <Route path="/solutions/retail-ai-:city" element={<CityPage />} />
           <Route path="/:city" element={<CityRedirect />} />
 
-          {/* Merchant Routes */}
-          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
-          <Route path="/dashboard" element={
-            <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || "sharma-kirana-demo"} />
-            </ProtectedRoute>
-          } />
+          {/* Retired Merchant & Storefront Routes -> Permanent Redirect to Unified Next.js App */}
+          <Route path="/demo" element={<UnifiedNextRedirect targetPath="/demo" />} />
+          <Route path="/dashboard" element={<UnifiedNextRedirect targetPath="/dashboard" />} />
           <Route path="/whatsapp" element={
             <ProtectedRoute>
               {role?.storeId ? (

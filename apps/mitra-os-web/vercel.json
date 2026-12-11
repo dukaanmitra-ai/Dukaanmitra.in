@@ -5,6 +5,28 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/dashboard",
+      "destination": "https://dukaanmitra.in/en/dashboard",
+      "permanent": true
+    },
+    {
+      "source": "/demo",
+      "destination": "https://dukaanmitra.in/en/demo",
+      "permanent": true
+    },
+    {
+      "source": "/login",
+      "destination": "https://dukaanmitra.in/en/login",
+      "permanent": true
+    },
+    {
+      "source": "/pricing",
+      "destination": "https://dukaanmitra.in/en/pricing",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/v1/:path*",
