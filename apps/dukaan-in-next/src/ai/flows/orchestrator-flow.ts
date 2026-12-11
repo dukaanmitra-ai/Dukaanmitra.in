@@ -90,6 +90,42 @@ export async function orchestrateAI(input: OrchestratorInput): Promise<Orchestra
   return orchestratorFlow(input);
 }
 
+const MAX_HISTORY_ITEMS = 5;
+
+export async function loadRecentUserAiHistory(
+  userId: string,
+  db: any = adminDb,
+  limitCount = MAX_HISTORY_ITEMS
+): Promise<string> {
+  if (!userId) return "";
+  const bounded = Math.min(Math.max(limitCount, 1), MAX_HISTORY_ITEMS);
+  try {
+    let ref = db.collection('users').doc(userId).collection('ai_history');
+    if (typeof ref.orderBy === 'function') {
+      ref = ref.orderBy('createdAt', 'desc');
+    }
+    if (typeof ref.limit === 'function') {
+      ref = ref.limit(bounded);
+    }
+    const snap = await ref.get();
+    const lines = (snap?.docs ?? [])
+      .map((d: any) => {
+        const data = d.data?.() ?? {};
+        const msg = data.original_message || data.snippet;
+        const summary = data.summary;
+        if (msg && summary) return `- Prior request: "${msg}" -> Summary: ${summary}`;
+        if (msg) return `- Prior memory: ${msg}`;
+        return null;
+      })
+      .filter(Boolean)
+      .reverse();
+    return lines.join('\n');
+  } catch (e) {
+    console.warn("[Orchestrator] Failed to load recent ai_history:", e);
+    return "";
+  }
+}
+
 const orchestratorFlow = ai.defineFlow(
   {
     name: 'orchestratorFlow',
@@ -97,8 +133,14 @@ const orchestratorFlow = ai.defineFlow(
     outputSchema: OrchestratorOutputSchema,
   },
   async (input) => {
+    // 0. LOAD BOUNDED EPISODIC HISTORY FOR THIS USER
+    const priorHistory = await loadRecentUserAiHistory(input.userId);
+    const enrichedMessage = priorHistory
+      ? `${input.message}\n\nRecent user history (bounded to ${MAX_HISTORY_ITEMS}):\n${priorHistory}`
+      : input.message;
+
     // 1. HANDLE & SPLIT
-    const { output: tasks } = await orchestratorBrainPrompt(input.message);
+    const { output: tasks } = await orchestratorBrainPrompt(enrichedMessage);
     if (!tasks) throw new Error("Orchestrator failed to split tasks.");
 
     // 2. TRANSFORM (Parallel Agent Execution)

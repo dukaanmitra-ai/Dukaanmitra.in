@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -349,9 +349,15 @@ class WhatsAppAiBotGateway:
             if clean_text in ["1", "yes", "haan", "ha", "approve", "theek hai", "ok", "confirm"]:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
-                    # Approve the proposal atomically
+                    # Approve the proposal atomically and record structured WhatsApp feedback
                     auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
-                    exec_res = ProposalEngine.approve(conn, prop_id, auth_ctx)
+                    exec_res = ProposalEngine.approve(
+                        conn,
+                        prop_id,
+                        auth_ctx,
+                        reason=f"Merchant approved via WhatsApp ({clean_text})",
+                        channel="whatsapp",
+                    )
                     cur.execute("""
                         UPDATE whatsapp_bot_sessions 
                         SET pending_proposal_id = NULL, last_intent = 'proposal_approved', last_interaction_at = ?
@@ -370,6 +376,8 @@ class WhatsAppAiBotGateway:
                     return {
                         "status": "approved",
                         "proposal_id": prop_id,
+                        "feedback_id": exec_res.get("feedback_id"),
+                        "feedback_recorded": True,
                         "whatsapp_reply": reply_text,
                         "recipient": clean_phone
                     }
@@ -383,7 +391,13 @@ class WhatsAppAiBotGateway:
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
                 auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
-                ProposalEngine.reject(conn, prop_id, auth_ctx, reason="Merchant cancelled via WhatsApp")
+                rej_res = ProposalEngine.reject(
+                    conn,
+                    prop_id,
+                    auth_ctx,
+                    reason=f"Merchant cancelled via WhatsApp ({clean_text})",
+                    channel="whatsapp",
+                )
                 cur.execute("""
                     UPDATE whatsapp_bot_sessions 
                     SET pending_proposal_id = NULL, last_intent = 'proposal_rejected', last_interaction_at = ?
@@ -393,6 +407,8 @@ class WhatsAppAiBotGateway:
                 return {
                     "status": "rejected",
                     "proposal_id": prop_id,
+                    "feedback_id": rej_res.get("feedback_id"),
+                    "feedback_recorded": True,
                     "whatsapp_reply": "❌ हिसाब प्रस्ताव रद्द कर दिया गया है। कोई बदलाव नहीं किया गया।",
                     "recipient": clean_phone
                 }

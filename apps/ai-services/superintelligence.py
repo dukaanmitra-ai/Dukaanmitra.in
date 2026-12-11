@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -60,8 +60,56 @@ def init_superintelligence_db(db_path: str):
           role TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
           FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        CREATE TABLE IF NOT EXISTS proposal_feedback(
+          id TEXT PRIMARY KEY,
+          proposal_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          actor_id TEXT NOT NULL,
+          action_type TEXT NOT NULL,
+          decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+          reason TEXT,
+          payload_json TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          channel TEXT NOT NULL DEFAULT 'web',
+          created_at TEXT NOT NULL,
+          FOREIGN KEY(business_id) REFERENCES businesses(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_proposal_feedback_biz ON proposal_feedback(business_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_proposal_feedback_fp ON proposal_feedback(business_id, fingerprint, decision, created_at DESC);
         """)
     conn.close()
+
+MAX_FEEDBACK_CONTEXT_ITEMS = 5
+DEFAULT_REJECTION_COOLDOWN_HOURS = 24
+
+def _ensure_feedback_table(conn: sqlite3.Connection):
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS proposal_feedback(
+      id TEXT PRIMARY KEY,
+      proposal_id TEXT NOT NULL,
+      business_id TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      action_type TEXT NOT NULL,
+      decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+      reason TEXT,
+      payload_json TEXT NOT NULL,
+      fingerprint TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'web',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(business_id) REFERENCES businesses(id) ON DELETE CASCADE
+    );
+    """)
+
+def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> str:
+    canonical = {
+        "action_type": action_type,
+        "action": payload.get("action"),
+        "customer_id": payload.get("customer_id"),
+        "entry_type": payload.get("entry_type"),
+        "amount": round(float(payload["amount"]), 2) if payload.get("amount") is not None else None,
+    }
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
 # ==============================================================================
 # 2. POLICY & PERMISSIONS (AUTHENTICATION & SHOP AUTHORIZATION)
@@ -246,6 +294,73 @@ class SharedAIBrain:
         return dict(matches[0]) if len(matches) == 1 else None
 
     @staticmethod
+    def load_recent_feedback(
+        conn: sqlite3.Connection,
+        business_id: str,
+        limit: int = MAX_FEEDBACK_CONTEXT_ITEMS
+    ) -> List[Dict[str, Any]]:
+        """Loads up to MAX_FEEDBACK_CONTEXT_ITEMS recent resolved proposal outcomes strictly for business_id."""
+        _ensure_feedback_table(conn)
+        bounded = min(max(int(limit), 1), MAX_FEEDBACK_CONTEXT_ITEMS)
+        rows = conn.execute(
+            """
+            SELECT proposal_id, action_type, decision, reason, payload_json, fingerprint, channel, created_at
+            FROM proposal_feedback
+            WHERE business_id = ?
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (business_id, bounded),
+        ).fetchall()
+        outcomes: List[Dict[str, Any]] = []
+        for r in rows:
+            outcomes.append({
+                "proposal_id": r["proposal_id"],
+                "action_type": r["action_type"],
+                "decision": r["decision"],
+                "reason": r["reason"],
+                "payload": json.loads(r["payload_json"]) if r["payload_json"] else {},
+                "fingerprint": r["fingerprint"],
+                "channel": r["channel"],
+                "created_at": r["created_at"],
+            })
+        return outcomes
+
+    @staticmethod
+    def check_rejected_cycle(
+        conn: sqlite3.Connection,
+        business_id: str,
+        fingerprint: str,
+        cooldown_hours: int = DEFAULT_REJECTION_COOLDOWN_HOURS
+    ) -> Optional[Dict[str, Any]]:
+        """Circuit breaker: returns prior rejection if identical proposal was rejected within cooldown window."""
+        _ensure_feedback_table(conn)
+        row = conn.execute(
+            """
+            SELECT proposal_id, reason, created_at, channel
+            FROM proposal_feedback
+            WHERE business_id = ? AND fingerprint = ? AND decision = 'rejected'
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (business_id, fingerprint),
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            rejected_at = parse_iso(row["created_at"])
+            if datetime.now(timezone.utc) - rejected_at <= timedelta(hours=cooldown_hours):
+                return {
+                    "proposal_id": row["proposal_id"],
+                    "reason": row["reason"] or "Previously rejected",
+                    "created_at": row["created_at"],
+                    "channel": row["channel"],
+                }
+        except Exception:
+            return None
+        return None
+
+    @staticmethod
     def process_command(
         conn: sqlite3.Connection,
         business_id: str,
@@ -255,11 +370,13 @@ class SharedAIBrain:
         channel: str = "web"
     ) -> Dict[str, Any]:
         Guardrails.check_prompt_injection(message)
+        recent_feedback = SharedAIBrain.load_recent_feedback(conn, business_id, limit=MAX_FEEDBACK_CONTEXT_ITEMS)
 
         if Guardrails.check_ambiguous_amount(message):
             return {
                 "type": "clarification_needed",
                 "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ?500 udhaari likho'.",
+                "feedback_context": recent_feedback,
                 "locale": locale
             }
 
@@ -274,6 +391,7 @@ class SharedAIBrain:
                 "type": "answer",
                 "message": f"Dukaan ki kul sales ₹{total:,.2f} hai ({count} transactions).",
                 "data": {"total_sales": total, "transaction_count": count},
+                "feedback_context": recent_feedback,
                 "locale": locale
             }
 
@@ -299,13 +417,10 @@ class SharedAIBrain:
                 return {
                     "type": "customer_not_found",
                     "message": f"Grahak '{cname}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
+                    "feedback_context": recent_feedback,
                     "locale": locale
                 }
 
-            # Level 3: AI creates a structured proposal requiring Owner/Manager approval
-            proposal_id = "prop_" + str(uuid.uuid4())
-            ts = utc_now()
-            expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
             payload = {
                 "action": "record_ledger_entry",
                 "customer_id": cust["id"],
@@ -314,6 +429,28 @@ class SharedAIBrain:
                 "amount": amount,
                 "notes": f"AI command: {message}"
             }
+
+            # Cycle-detection circuit breaker: avoid repeating recently rejected identical proposals
+            fingerprint = compute_proposal_fingerprint("ledger.debit", payload)
+            prior_rejection = SharedAIBrain.check_rejected_cycle(conn, business_id, fingerprint)
+            if prior_rejection:
+                return {
+                    "type": "proposal_blocked_by_feedback",
+                    "cycle_breaker_triggered": True,
+                    "requires_approval": False,
+                    "message": (
+                        f"Prastav roka gaya: {cust['name']} ke liye ₹{amount:.2f} udhaari prastav "
+                        f"haal hi mein reject kiya gaya tha ({prior_rejection['reason']})."
+                    ),
+                    "prior_rejection": prior_rejection,
+                    "feedback_context": recent_feedback,
+                    "locale": locale,
+                }
+
+            # Level 3: AI creates a structured proposal requiring Owner/Manager/Finance/SuperAdmin approval
+            proposal_id = "prop_" + str(uuid.uuid4())
+            ts = utc_now()
+            expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
 
             conn.execute(
                 "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -334,6 +471,7 @@ class SharedAIBrain:
                     "new_balance": cust["current_balance"] + amount,
                     "expires_at": expires_at
                 },
+                "feedback_context": recent_feedback,
                 "locale": locale
             }
 
@@ -347,12 +485,14 @@ class SharedAIBrain:
                         "type": "answer",
                         "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
                         "data": cust,
+                        "feedback_context": recent_feedback,
                         "locale": locale
                     }
 
         return {
             "type": "fallback",
             "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', ya kisi grahak ka balance poochhein.",
+            "feedback_context": recent_feedback,
             "locale": locale
         }
 
@@ -362,12 +502,54 @@ class SharedAIBrain:
 
 class ProposalEngine:
     @staticmethod
-    def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
+    def _record_feedback(
+        conn: sqlite3.Connection,
+        proposal_row: sqlite3.Row,
+        actor_id: str,
+        decision: str,
+        reason: str,
+        channel: str = "web",
+        ts: Optional[str] = None,
+    ) -> str:
+        _ensure_feedback_table(conn)
+        payload = json.loads(proposal_row["payload_json"]) if proposal_row["payload_json"] else {}
+        fingerprint = compute_proposal_fingerprint(proposal_row["action_type"], payload)
+        feedback_id = "fb_" + str(uuid.uuid4())
+        created_at = ts or utc_now()
+        conn.execute(
+            """
+            INSERT INTO proposal_feedback
+            (id, proposal_id, business_id, actor_id, action_type, decision, reason, payload_json, fingerprint, channel, created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                feedback_id,
+                proposal_row["id"],
+                proposal_row["business_id"],
+                actor_id,
+                proposal_row["action_type"],
+                decision,
+                reason,
+                proposal_row["payload_json"],
+                fingerprint,
+                channel,
+                created_at,
+            ),
+        )
+        return feedback_id
+
+    @staticmethod
+    def approve(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        approver_ctx: AuthContext,
+        reason: str = "Approved by authorized reviewer",
+        channel: str = "web",
+    ) -> Dict[str, Any]:
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
             raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
-
+        require_role(approver_ctx, {"owner", "manager", "super_admin", "finance"})
 
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
@@ -383,14 +565,25 @@ class ProposalEngine:
             conn.execute("UPDATE proposals SET status='expired' WHERE id=?", (proposal_id,))
             raise SecurityPolicyException(400, "Proposal has expired and cannot be approved")
 
+        ts = utc_now()
         # Atomic concurrency lock: status must be 'pending_approval'
         cur = conn.cursor()
         cur.execute(
             "UPDATE proposals SET status='approved', resolved_at=?, resolved_by=? WHERE id=? AND status='pending_approval'",
-            (utc_now(), approver_ctx.user_id, proposal_id)
+            (ts, approver_ctx.user_id, proposal_id)
         )
         if cur.rowcount == 0:
             raise SecurityPolicyException(409, "Conflict: Proposal has already been resolved or processed concurrently")
+
+        feedback_id = ProposalEngine._record_feedback(
+            conn=conn,
+            proposal_row=p,
+            actor_id=approver_ctx.user_id,
+            decision="approved",
+            reason=reason,
+            channel=channel,
+            ts=ts,
+        )
 
         # Execute write through DatabaseWriteGateway
         payload = json.loads(p["payload_json"])
@@ -409,14 +602,23 @@ class ProposalEngine:
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
+                "feedback_id": feedback_id,
                 "execution_result": result
             }
 
-        return {"success": True, "proposal_id": proposal_id, "status": "approved"}
+        return {"success": True, "proposal_id": proposal_id, "status": "approved", "feedback_id": feedback_id}
 
     @staticmethod
-    def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+    def reject(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        actor_ctx: AuthContext,
+        reason: str = "User rejected",
+        channel: str = "web",
+    ) -> Dict[str, Any]:
+        if actor_ctx.role in ("bot", "ai", "system"):
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot reject proposals")
+        require_role(actor_ctx, {"owner", "manager", "super_admin", "finance"})
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
@@ -436,9 +638,18 @@ class ProposalEngine:
         conn.execute(
             "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), p["business_id"], actor_ctx.user_id, "proposal.rejected", "proposal",
-             proposal_id, json.dumps({"reason": reason}, ensure_ascii=False), ts)
+             proposal_id, json.dumps({"reason": reason, "channel": channel}, ensure_ascii=False), ts)
         )
-        return {"success": True, "proposal_id": proposal_id, "status": "rejected"}
+        feedback_id = ProposalEngine._record_feedback(
+            conn=conn,
+            proposal_row=p,
+            actor_id=actor_ctx.user_id,
+            decision="rejected",
+            reason=reason,
+            channel=channel,
+            ts=ts,
+        )
+        return {"success": True, "proposal_id": proposal_id, "status": "rejected", "feedback_id": feedback_id}
 
 # ==============================================================================
 # 6. FASTAPI PRODUCTION ROUTE REGISTRATION (/api/v1/ai/*)

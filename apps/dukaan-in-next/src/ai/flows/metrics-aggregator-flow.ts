@@ -6,47 +6,146 @@ import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 
+export interface MrrSnapshotRecord {
+  id: string;
+  periodKey: string;
+  mrr: number;
+  previousMrr: number;
+  forecastedMrr: number;
+  varianceAmount: number;
+  variancePct: number;
+  nextPeriodForecastMrr: number;
+  activeSubscriptions: number;
+  activeTrials: number;
+  churnedShops: number;
+  totalShops: number;
+  trialToPaidConversionRate: number;
+}
+
+const MetricsAggregatorInputSchema = z
+  .object({
+    periodKey: z.string().optional(),
+  })
+  .optional();
+
+function buildDefaultPeriodKey(now: Date = new Date()): string {
+  const iso = now.toISOString().replace(/[:.]/g, '-');
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${iso}_${suffix}`;
+}
+
 /**
- * Platform-wide metrics aggregator.
- * Calculates MRR, shop counts, and conversion rates.
- * HARDENING: Optimized for O(1) reads by shifting logic away from full collection scans.
+ * Pure/injectable metrics aggregation logic so both the Genkit flow and unit tests
+ * can run against Firestore or an in-memory mock Firestore.
  */
-const metricsAggregatorFlow = ai.defineFlow(
-  {
-    name: 'metricsAggregatorFlow',
-    inputSchema: z.void(),
-    outputSchema: z.object({
-      success: z.boolean(),
-      shopsProcessed: z.number(),
-    }),
-  },
-  async () => {
-    console.log('[MetricsAggregator] Starting global platform aggregation...');
-    
-    // SCALE NOTE: At >1000 shops, this query MUST be replaced by a distributed counter approach.
-    // For now, we limit to 500 to prevent serverless timeouts.
-    const shopsSnapshot = await adminDb.collection('shops').limit(500).get();
-    
-    let totalMrr = 0;
-    let activeSubscriptions = 0;
-    let activeTrials = 0;
-    let churnedShops = 0;
-    let totalShops = shopsSnapshot.size;
+export async function runMetricsAggregation(
+  db: any = adminDb,
+  options?: { periodKey?: string; timestampFactory?: () => any }
+): Promise<{
+  success: boolean;
+  shopsProcessed: number;
+  periodKey: string;
+  snapshot: MrrSnapshotRecord;
+}> {
+  const getTimestamp = options?.timestampFactory ?? (() => FieldValue.serverTimestamp());
 
-    shopsSnapshot.forEach(doc => {
-      const data = doc.data();
-      if (data.status === 'active') activeSubscriptions++;
-      if (data.status === 'trial') activeTrials++;
-      if (data.status === 'cancelled') churnedShops++;
-      if (data.mrr) totalMrr += data.mrr;
-    });
+  // SCALE NOTE: At >1000 shops, this query MUST be replaced by a distributed counter approach.
+  // For now, we limit to 500 to prevent serverless timeouts.
+  const shopsSnapshot = await db.collection('shops').limit(500).get();
 
-    const conversionRate = (activeSubscriptions + churnedShops) > 0 
-        ? (activeSubscriptions / (activeSubscriptions + activeTrials + churnedShops)) * 100 
-        : 0;
+  let totalMrr = 0;
+  let activeSubscriptions = 0;
+  let activeTrials = 0;
+  let churnedShops = 0;
+  const totalShops = shopsSnapshot.size;
 
-    const metricsDoc = adminDb.collection('metrics').doc('global');
-    await metricsDoc.set({
+  shopsSnapshot.forEach((docSnap: any) => {
+    const data = docSnap.data();
+    if (data.status === 'active') activeSubscriptions++;
+    if (data.status === 'trial') activeTrials++;
+    if (data.status === 'cancelled') churnedShops++;
+    if (typeof data.mrr === 'number' && Number.isFinite(data.mrr)) totalMrr += data.mrr;
+  });
+
+  const conversionRate =
+    activeSubscriptions + churnedShops > 0
+      ? (activeSubscriptions / (activeSubscriptions + activeTrials + churnedShops)) * 100
+      : 0;
+
+  const metricsDoc = db.collection('metrics').doc('global');
+  const snapshotsCollection = metricsDoc.collection('mrr_snapshots');
+
+  // Read the most recent prior snapshot to compute forecast-vs-actual variance
+  let previousMrr = totalMrr;
+  let forecastedMrr = totalMrr;
+  try {
+    let prevQuery = snapshotsCollection;
+    if (typeof prevQuery.orderBy === 'function') {
+      prevQuery = prevQuery.orderBy('capturedAtMs', 'desc');
+    }
+    if (typeof prevQuery.limit === 'function') {
+      prevQuery = prevQuery.limit(1);
+    }
+    const prevSnap = await prevQuery.get();
+    if (prevSnap && prevSnap.docs && prevSnap.docs.length > 0) {
+      const prevData = prevSnap.docs[0].data() || {};
+      if (typeof prevData.mrr === 'number' && Number.isFinite(prevData.mrr)) {
+        previousMrr = prevData.mrr;
+      }
+      if (
+        typeof prevData.nextPeriodForecastMrr === 'number' &&
+        Number.isFinite(prevData.nextPeriodForecastMrr)
+      ) {
+        forecastedMrr = prevData.nextPeriodForecastMrr;
+      } else {
+        forecastedMrr = previousMrr;
+      }
+    }
+  } catch (err) {
+    console.warn('[MetricsAggregator] Could not load previous MRR snapshot:', err);
+  }
+
+  const varianceAmount = Number((totalMrr - forecastedMrr).toFixed(2));
+  const variancePct =
+    forecastedMrr > 0
+      ? Number((((totalMrr - forecastedMrr) / forecastedMrr) * 100).toFixed(2))
+      : 0;
+
+  // Dampened trend-adjusted projection for the next period
+  const growthDelta = totalMrr - previousMrr;
+  const nextPeriodForecastMrr = Number(
+    Math.max(0, totalMrr + growthDelta * 0.5).toFixed(2)
+  );
+
+  const periodKey = options?.periodKey?.trim() || buildDefaultPeriodKey();
+  const capturedAtMs = Date.now();
+
+  const snapshotRecord: MrrSnapshotRecord = {
+    id: periodKey,
+    periodKey,
+    mrr: totalMrr,
+    previousMrr,
+    forecastedMrr,
+    varianceAmount,
+    variancePct,
+    nextPeriodForecastMrr,
+    activeSubscriptions,
+    activeTrials,
+    churnedShops,
+    totalShops,
+    trialToPaidConversionRate: conversionRate,
+  };
+
+  // Write period-keyed snapshot without overwriting prior periods
+  await snapshotsCollection.doc(periodKey).set({
+    ...snapshotRecord,
+    capturedAtMs,
+    capturedAt: getTimestamp(),
+  });
+
+  // Update summary doc `metrics/global`
+  await metricsDoc.set(
+    {
       id: 'global',
       version: 1,
       mrr: totalMrr,
@@ -55,13 +154,51 @@ const metricsAggregatorFlow = ai.defineFlow(
       churnedShops,
       totalShops,
       trialToPaidConversionRate: conversionRate,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
+      lastPeriodKey: periodKey,
+      lastVarianceAmount: varianceAmount,
+      lastVariancePct: variancePct,
+      nextPeriodForecastMrr,
+      updatedAt: getTimestamp(),
+    },
+    { merge: true }
+  );
 
-    return { success: true, shopsProcessed: totalShops };
+  return {
+    success: true,
+    shopsProcessed: totalShops,
+    periodKey,
+    snapshot: snapshotRecord,
+  };
+}
+
+/**
+ * Platform-wide metrics aggregator.
+ * Calculates MRR, shop counts, conversion rates, and persists historical MRR snapshots
+ * with forecast-vs-actual variance deltas under `metrics/global/mrr_snapshots/{periodKey}`.
+ */
+const metricsAggregatorFlow = ai.defineFlow(
+  {
+    name: 'metricsAggregatorFlow',
+    inputSchema: MetricsAggregatorInputSchema,
+    outputSchema: z.object({
+      success: z.boolean(),
+      shopsProcessed: z.number(),
+      periodKey: z.string(),
+    }),
+  },
+  async (input) => {
+    console.log('[MetricsAggregator] Starting global platform aggregation...');
+    const result = await runMetricsAggregation(adminDb, {
+      periodKey: input?.periodKey,
+    });
+    return {
+      success: result.success,
+      shopsProcessed: result.shopsProcessed,
+      periodKey: result.periodKey,
+    };
   }
 );
 
-export async function runGlobalMetrics() {
-    return metricsAggregatorFlow();
+export async function runGlobalMetrics(input?: { periodKey?: string }) {
+  return metricsAggregatorFlow(input);
 }
