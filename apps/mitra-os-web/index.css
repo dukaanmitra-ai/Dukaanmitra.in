@@ -35,6 +35,23 @@ body {
   min-height: 100dvh;
 }
 
+/* Accessible two-color focus indicator (WCAG 2.4.7 / C40 / C45) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #4f46e5;
+}
+
+main#main-content:focus {
+  outline: none;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

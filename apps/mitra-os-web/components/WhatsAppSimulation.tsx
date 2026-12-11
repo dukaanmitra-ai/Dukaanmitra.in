@@ -117,9 +117,9 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <Bot size={28} />
           </div>
           <div className="flex flex-col -space-y-1">
-            <h3 className="font-black text-lg italic uppercase tracking-tighter">
+            <p className="font-black text-lg italic uppercase tracking-tighter">
               Munim AI
-            </h3>
+            </p>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
               <span className="text-[10px] font-black uppercase tracking-widest opacity-70 italic">

@@ -46,9 +46,9 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
             {label}
           </p>
           <div className="flex flex-wrap items-baseline gap-3">
-            <h3 className="text-4xl font-black text-slate-900 italic tracking-tighter leading-none truncate">
+            <p className="text-4xl font-black text-slate-900 italic tracking-tighter leading-none truncate">
               {value}
-            </h3>
+            </p>
             {trend && (
               <div
                 className={cn(
