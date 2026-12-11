@@ -1,11 +1,18 @@
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { EventType, EventSource } from '../events/types';
+import { calculateGstBreakdown, GstSlabSummary } from '../services/gst.service';
 
 export interface MunimLineItem {
   name: string;
+  hsn?: string;
   quantity: number;
   unitPrice: number;
+  taxRate?: number;
+  taxableValue?: number;
+  cgst?: number;
+  sgst?: number;
+  igst?: number;
   total: number;
 }
 
@@ -25,15 +32,23 @@ export interface InvoiceSlipInput {
   invoiceNumber: string;
   storeName: string;
   storePhone?: string;
+  storeGstin?: string;
   customerName?: string;
   customerPhone?: string;
+  customerGstin?: string;
+  isInterState?: boolean;
   items: MunimLineItem[];
   subtotal: number;
-  gstRate?: number; // e.g. 5 for 5% GST
+  gstRate?: number; // legacy fallback when per-item taxRate is omitted
   gstAmount?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  taxSlabs?: GstSlabSummary[];
   total: number;
   mode: string;
   upiVpa?: string;
+  pdfUrl?: string;
   date?: string;
 }
 
@@ -200,35 +215,96 @@ export class WhatsAppMunimService {
       '🧾 *DUKAANMITRA MUNIM BILL*',
       '━━━━━━━━━━━━━━━━━━━━━━━━',
       `🏪 *${data.storeName.toUpperCase()}*`,
+      data.storeGstin ? `🏛️ GSTIN: ${data.storeGstin}` : '',
       data.storePhone ? `📞 Sampark: ${data.storePhone}` : '',
       `📄 Bill No: #${data.invoiceNumber}`,
       `📅 Dinank: ${dateStr}`,
       data.customerName ? `👤 Grahak: ${data.customerName}` : '',
+      data.customerGstin ? `🏢 Buyer GSTIN: ${data.customerGstin}` : '',
       '━━━━━━━━━━━━━━━━━━━━━━━━',
       '*Madad / Items:*',
     ];
 
     if (data.items && data.items.length > 0) {
       for (const item of data.items) {
-        lines.push(` • ${item.name} (Qty ${item.quantity} x ₹${item.unitPrice}) = *₹${item.total.toFixed(2)}*`);
+        const metaParts: string[] = [];
+        if (item.hsn && item.hsn !== 'N/A') metaParts.push(`HSN ${item.hsn}`);
+        if (typeof item.taxRate === 'number') metaParts.push(`${item.taxRate}% GST`);
+        const metaSuffix = metaParts.length > 0 ? ` [${metaParts.join(' • ')}]` : '';
+        lines.push(` • ${item.name}${metaSuffix} (Qty ${item.quantity} x ₹${item.unitPrice}) = *₹${item.total.toFixed(2)}*`);
       }
     } else {
       lines.push(` • Retail Bill Item: *₹${data.subtotal.toFixed(2)}*`);
     }
 
     lines.push('━━━━━━━━━━━━━━━━━━━━━━━━');
-    lines.push(`💵 Subtotal: ₹${data.subtotal.toFixed(2)}`);
+    lines.push(`💵 Taxable Value / Subtotal: ₹${data.subtotal.toFixed(2)}`);
 
-    if (data.gstAmount && data.gstAmount > 0) {
+    // Resolve per-slab GST breakdown: prefer explicit taxSlabs, else compute from per-item taxRate
+    const hasPerItemTaxRates = data.items?.some((i) => typeof i.taxRate === 'number');
+    let slabs: GstSlabSummary[] | undefined = data.taxSlabs;
+    let isInterState = Boolean(data.isInterState);
+    let cgstTotal = data.cgstAmount;
+    let sgstTotal = data.sgstAmount;
+    let igstTotal = data.igstAmount;
+
+    if (!slabs && hasPerItemTaxRates && data.items.length > 0) {
+      const calc = calculateGstBreakdown(
+        data.items.map((item) => ({
+          name: item.name,
+          hsn: item.hsn,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          taxRate: item.taxRate ?? 0,
+        })),
+        {
+          storeGstin: data.storeGstin,
+          buyerGstin: data.customerGstin,
+          isInterState: data.isInterState,
+          taxInclusive: true,
+        }
+      );
+      slabs = calc.slabSummary;
+      isInterState = calc.isInterState;
+      cgstTotal = cgstTotal ?? calc.cgstAmount;
+      sgstTotal = sgstTotal ?? calc.sgstAmount;
+      igstTotal = igstTotal ?? calc.igstAmount;
+    }
+
+    if (slabs && slabs.length > 0) {
+      for (const slab of slabs) {
+        if (slab.taxRate === 0 && slab.taxAmount === 0) {
+          lines.push(`🏷️ GST 0% (Taxable ₹${slab.taxableValue.toFixed(2)}): ₹0.00`);
+        } else if (isInterState) {
+          lines.push(`🏷️ IGST @${slab.taxRate}% (on ₹${slab.taxableValue.toFixed(2)}): ₹${slab.igstAmount.toFixed(2)}`);
+        } else {
+          const half = slab.taxRate / 2;
+          lines.push(
+            `🏷️ GST @${slab.taxRate}%: CGST (${half}%) ₹${slab.cgstAmount.toFixed(2)} + SGST (${half}%) ₹${slab.sgstAmount.toFixed(2)}`
+          );
+        }
+      }
+    } else if (isInterState && igstTotal && igstTotal > 0) {
+      lines.push(`🏷️ IGST: ₹${igstTotal.toFixed(2)}`);
+    } else if ((cgstTotal && cgstTotal > 0) || (sgstTotal && sgstTotal > 0)) {
+      lines.push(`🏷️ CGST: ₹${(cgstTotal || 0).toFixed(2)}`);
+      lines.push(`🏷️ SGST: ₹${(sgstTotal || 0).toFixed(2)}`);
+    } else if (data.gstAmount && data.gstAmount > 0) {
+      const rate = data.gstRate ?? 5;
       const cgst = (data.gstAmount / 2).toFixed(2);
       const sgst = (data.gstAmount / 2).toFixed(2);
-      lines.push(`🏷️ CGST (${(data.gstRate || 5) / 2}%): ₹${cgst}`);
-      lines.push(`🏷️ SGST (${(data.gstRate || 5) / 2}%): ₹${sgst}`);
+      lines.push(`🏷️ CGST (${rate / 2}%): ₹${cgst}`);
+      lines.push(`🏷️ SGST (${rate / 2}%): ₹${sgst}`);
     }
 
     lines.push(`💰 *KUL RAKAM: ₹${data.total.toFixed(2)}*`);
     lines.push(`💳 Bhugtan Mode: *${data.mode.toUpperCase()}*`);
     lines.push('━━━━━━━━━━━━━━━━━━━━━━━━');
+
+    if (data.pdfUrl) {
+      lines.push(`📥 *GST Tax Invoice PDF:* ${data.pdfUrl}`);
+      lines.push('━━━━━━━━━━━━━━━━━━━━━━━━');
+    }
 
     if (data.upiVpa) {
       const upiUrl = `upi://pay?pa=${encodeURIComponent(data.upiVpa)}&pn=${encodeURIComponent(data.storeName)}&am=${data.total.toFixed(2)}&cu=INR&tn=Bill-${data.invoiceNumber}`;

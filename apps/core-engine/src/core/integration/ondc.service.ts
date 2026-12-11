@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { EventType, EventSource } from '../events/types';
+import { calculateGstBreakdown, GstInvoiceBreakdown } from '../services/gst.service';
 
 export interface BecknContext {
   domain: string; // e.g. "nic2004:52110" for grocery / retail
@@ -93,11 +94,53 @@ export interface OndcConfirmRequest {
 export class OndcService {
   private readonly bppId = 'bpp.dukaanmitra.in';
   private readonly bppUri = 'https://api.dukaanmitra.in/ondc';
+  private readonly defaultStoreGstin = '07AABCS1429B1Z5'; // Delhi (07)
+
+  private readonly catalogPriceMap: Record<string, { name: string; price: number; hsn: string; taxRate: number }> = {
+    sku_atta_5kg: { name: 'Aashirvaad Shuddh Chakki Atta 5kg', price: 235.00, hsn: '1101', taxRate: 5 },
+    sku_rice_1kg: { name: 'India Gate Basmati Rice Rozzana 1kg', price: 89.00, hsn: '1006', taxRate: 5 },
+    sku_oil_1l: { name: 'Fortune Kachi Ghani Mustard Oil 1L', price: 145.00, hsn: '1508', taxRate: 5 },
+    sku_sugar_1kg: { name: 'Madhur Pure & Hygienic Sugar 1kg', price: 48.00, hsn: '1701', taxRate: 5 },
+    sku_dal_1kg: { name: 'Tata Sampann Toor Dal 1kg', price: 175.00, hsn: '0713', taxRate: 5 },
+    sku_tea_500g: { name: 'Tata Tea Gold Leaf 500g', price: 290.00, hsn: '0902', taxRate: 5 },
+    sku_milk_500ml: { name: 'Amul Taaza Toned Milk 500ml', price: 27.00, hsn: '0401', taxRate: 0 },
+    sku_maggi_4pack: { name: 'Nestle Maggi 2-Minute Masala Noodles 280g', price: 56.00, hsn: '1902', taxRate: 12 },
+  };
 
   constructor(
     private readonly prisma: PrismaClient,
     private readonly eventRouter?: EventRouter
   ) {}
+
+  private computeOrderGst(
+    items: Array<{ id: string; quantity: { count: number } }>,
+    options?: { buyerStateCode?: string; isInterState?: boolean }
+  ): GstInvoiceBreakdown {
+    return calculateGstBreakdown(
+      items.map((reqItem) => {
+        const info = this.catalogPriceMap[reqItem.id] || {
+          name: 'Retail Grocery Item',
+          price: 50.00,
+          hsn: '9999',
+          taxRate: 5,
+        };
+        return {
+          sku: reqItem.id,
+          name: info.name,
+          hsn: info.hsn,
+          quantity: reqItem.quantity.count || 1,
+          unitPrice: info.price,
+          taxRate: info.taxRate,
+        };
+      }),
+      {
+        storeGstin: this.defaultStoreGstin,
+        buyerStateCode: options?.buyerStateCode,
+        isInterState: options?.isInterState,
+        taxInclusive: false,
+      }
+    );
+  }
 
   /**
    * ONDC Discovery Flow: `search` -> returns `on_search` with compliant Beckn catalog.
@@ -189,49 +232,39 @@ export class OndcService {
   }
 
   /**
-   * ONDC Quote & Selection Flow: `select` -> returns `on_select` with live itemized breakdown and GST calculations.
+   * ONDC Quote & Selection Flow: `select` -> returns `on_select` with live itemized breakdown and deterministic GST calculations.
    */
   public handleSelect(req: OndcSelectRequest): any {
     const items = req.message.order.items || [];
-    let subtotal = 0;
+    const areaCode = req.message.order.fulfillments?.[0]?.end?.location?.address?.area_code;
+    // Basic PIN-prefix inter-state detection for Delhi store (11xxxx = Delhi/intra-state)
+    const isInterState = areaCode ? !areaCode.startsWith('11') : false;
 
-    const catalogPriceMap: Record<string, { name: string; price: number; hsn: string }> = {
-      sku_atta_5kg: { name: 'Aashirvaad Shuddh Chakki Atta 5kg', price: 235.00, hsn: '1101' },
-      sku_rice_1kg: { name: 'India Gate Basmati Rice Rozzana 1kg', price: 89.00, hsn: '1006' },
-      sku_oil_1l: { name: 'Fortune Kachi Ghani Mustard Oil 1L', price: 145.00, hsn: '1508' },
-      sku_sugar_1kg: { name: 'Madhur Pure & Hygienic Sugar 1kg', price: 48.00, hsn: '1701' },
-      sku_dal_1kg: { name: 'Tata Sampann Toor Dal 1kg', price: 175.00, hsn: '0713' },
-      sku_tea_500g: { name: 'Tata Tea Gold Leaf 500g', price: 290.00, hsn: '0902' },
-      sku_milk_500ml: { name: 'Amul Taaza Toned Milk 500ml', price: 27.00, hsn: '0401' },
-      sku_maggi_4pack: { name: 'Nestle Maggi 2-Minute Masala Noodles 280g', price: 56.00, hsn: '1902' },
-    };
+    const gst = this.computeOrderGst(items, { isInterState });
 
-    const quoteBreakup: any[] = [];
+    const quoteBreakup: any[] = gst.items.map((line) => ({
+      title: `${line.name} (x${line.quantity}) [HSN ${line.hsn}]`,
+      price: { currency: 'INR', value: line.taxableValue.toFixed(2) },
+      item: { id: line.sku, quantity: { count: line.quantity } },
+    }));
 
-    for (const reqItem of items) {
-      const info = catalogPriceMap[reqItem.id] || { name: 'Retail Grocery Item', price: 50.00, hsn: '9999' };
-      const count = reqItem.quantity.count || 1;
-      const lineTotal = info.price * count;
-      subtotal += lineTotal;
-
+    if (gst.isInterState) {
       quoteBreakup.push({
-        title: `${info.name} (x${count})`,
-        price: { currency: 'INR', value: lineTotal.toFixed(2) },
-        item: { id: reqItem.id, quantity: { count } },
+        title: 'IGST',
+        price: { currency: 'INR', value: gst.igstAmount.toFixed(2) },
       });
+    } else {
+      quoteBreakup.push(
+        { title: 'CGST', price: { currency: 'INR', value: gst.cgstAmount.toFixed(2) } },
+        { title: 'SGST', price: { currency: 'INR', value: gst.sgstAmount.toFixed(2) } }
+      );
     }
 
-    // Taxes: 5% GST (2.5% CGST + 2.5% SGST)
-    const gstRate = 0.05;
-    const cgst = subtotal * (gstRate / 2);
-    const sgst = subtotal * (gstRate / 2);
     const deliveryFee = 25.00;
     const packingFee = 5.00;
-    const grandTotal = subtotal + cgst + sgst + deliveryFee + packingFee;
+    const grandTotal = gst.grandTotal + deliveryFee + packingFee;
 
     quoteBreakup.push(
-      { title: 'CGST (2.5%)', price: { currency: 'INR', value: cgst.toFixed(2) } },
-      { title: 'SGST (2.5%)', price: { currency: 'INR', value: sgst.toFixed(2) } },
       { title: 'Delivery Charges', price: { currency: 'INR', value: deliveryFee.toFixed(2) } },
       { title: 'Packing Charges', price: { currency: 'INR', value: packingFee.toFixed(2) } }
     );
@@ -320,7 +353,11 @@ export class OndcService {
     const buyerPhone = req.message.order.billing.phone || '+919999988888';
     const buyerName = req.message.order.billing.name || 'ONDC Buyer';
 
-    // Record sale in Prisma
+    const areaCode = req.message.order.billing?.address?.area_code;
+    const isInterState = areaCode ? !areaCode.startsWith('11') : false;
+    const gst = this.computeOrderGst(req.message.order.items || [], { isInterState });
+
+    // Record sale, line items, and stock deduction in Prisma
     try {
       let customer = await this.prisma.customer.findUnique({ where: { phone: buyerPhone } });
       if (!customer) {
@@ -343,8 +380,10 @@ export class OndcService {
         });
       }
 
-      await this.prisma.sale.create({
+      const storeId = req.message.order.provider?.id;
+      const sale = await this.prisma.sale.create({
         data: {
+          storeId: storeId || null,
           customerId: customer.id,
           amount: grandTotal,
           mode: req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH',
@@ -354,15 +393,78 @@ export class OndcService {
             ondc_order_id: orderId,
             transaction_id: req.context.transaction_id,
             items: req.message.order.items,
+            gst: {
+              isInterState: gst.isInterState,
+              subtotal: gst.subtotal,
+              cgstAmount: gst.cgstAmount,
+              sgstAmount: gst.sgstAmount,
+              igstAmount: gst.igstAmount,
+              taxAmount: gst.taxAmount,
+            },
           },
         },
       });
+
+      // Persist SaleItem rows and deduct stock when product catalog rows exist in Prisma
+      if (this.prisma.product && this.prisma.saleItem && this.prisma.stockMovement) {
+        for (const line of gst.items) {
+          const product = await this.prisma.product.findFirst({
+            where: storeId
+              ? { storeId, sku: line.sku }
+              : { sku: line.sku },
+          });
+
+          if (product) {
+            await this.prisma.saleItem.create({
+              data: {
+                saleId: sale.id,
+                productId: product.id,
+                name: line.name,
+                hsn: line.hsn === 'N/A' ? null : line.hsn,
+                quantity: line.quantity,
+                unitPrice: line.unitPrice,
+                taxRate: line.taxRate,
+                taxableValue: line.taxableValue,
+                cgstAmount: line.cgstAmount,
+                sgstAmount: line.sgstAmount,
+                igstAmount: line.igstAmount,
+                lineTotal: line.lineTotal,
+              },
+            });
+
+            let updatedBalance = product.currentStock;
+            if (!product.isService) {
+              const updated = await this.prisma.product.update({
+                where: { id: product.id },
+                data: { currentStock: { decrement: line.quantity } },
+              });
+              updatedBalance = updated.currentStock;
+            }
+
+            await this.prisma.stockMovement.create({
+              data: {
+                storeId: product.storeId,
+                productId: product.id,
+                type: 'SALE_OUT',
+                quantity: -Math.abs(line.quantity),
+                balance: updatedBalance,
+                refType: 'SALE',
+                refId: sale.id,
+                source: 'SYSTEM',
+                note: `ONDC Order ${orderId}`,
+              },
+            });
+          }
+        }
+      }
 
       if (this.eventRouter) {
         await this.eventRouter.route({
           type: EventType.SALE_ADD,
           source: EventSource.APP,
           payload: {
+            saleId: sale.id,
+            storeId,
             amount: grandTotal,
             mode: 'UPI',
             phone: buyerPhone,

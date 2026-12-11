@@ -18,6 +18,8 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  Store as StoreIcon,
+  BadgeCheck,
 } from "lucide-react";
 import {
   BarChart,
@@ -40,10 +42,21 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { PosBillingTab } from "./pos/PosBillingTab";
+import { InventoryTab } from "./pos/InventoryTab";
+import {
+  DEMO_STORE_GSTIN,
+  InventoryProduct,
+  CompletedInvoice,
+  fetchStoreInventory,
+  fetchNextInvoiceNumber,
+  getClientFinancialYear,
+} from "../services/posService";
 
 interface StoreData {
   id: string;
   name: string;
+  gstin?: string;
   totalSales: number;
   totalUdhaar: number;
 }
@@ -55,34 +68,69 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [loading, setLoading] = useState(true);
 
   const [activeTab, setActiveTab] = useState<
-    "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
+    "overview" | "pos" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
   >("overview");
+  const [inventory, setInventory] = useState<InventoryProduct[]>([]);
+  const [isInventoryLoading, setIsInventoryLoading] = useState(false);
+  const [isInventoryOffline, setIsInventoryOffline] = useState(false);
+  const [nextInvoiceNumber, setNextInvoiceNumber] = useState<string>(
+    `${getClientFinancialYear()}/0042`
+  );
   const [marketingType, setMarketingType] = useState("Festival Greeting");
-  const [capturedImage, setCapturedImage] = useState<string | null>(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanResults, setScanResults] = useState<
-    { item: string; status: string; confidence: number }[]
-  >([]);
 
-  const handleScanShelf = async () => {
-    setIsScanning(true);
-    setScanResults([]);
-    // Simulate Edge-AI processing (ParallelDots/ODIN style)
-    await new Promise((r) => setTimeout(r, 2000));
-    setScanResults([
+  const loadInventory = async () => {
+    setIsInventoryLoading(true);
+    try {
+      const [invRes, nextNum] = await Promise.all([
+        fetchStoreInventory(storeId),
+        fetchNextInvoiceNumber(storeId),
+      ]);
+      setInventory(invRes.products);
+      setIsInventoryOffline(invRes.isOfflineFallback);
+      setNextInvoiceNumber(nextNum);
+    } finally {
+      setIsInventoryLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadInventory();
+  }, [storeId]);
+
+  const handlePosCheckoutSuccess = (
+    invoice: CompletedInvoice,
+    updatedInventory: InventoryProduct[],
+    nextNum: string
+  ) => {
+    setInventory(updatedInventory);
+    setNextInvoiceNumber(nextNum);
+    setStore((prev) =>
+      prev
+        ? {
+            ...prev,
+            totalSales: prev.totalSales + invoice.gst.grandTotal,
+            totalUdhaar:
+              invoice.paymentMode === "UDHAAR"
+                ? prev.totalUdhaar + invoice.gst.grandTotal
+                : prev.totalUdhaar,
+          }
+        : prev
+    );
+    setTransactions((prev) => [
       {
-        item: "Amul Gold 500ml",
-        status: "Low Stock (2 remaining)",
-        confidence: 0.98,
+        id: invoice.id,
+        type: invoice.paymentMode === "UDHAAR" ? "udhaar" : "sale",
+        amount: invoice.gst.grandTotal,
+        items: `${invoice.invoiceNumber} • ${invoice.gst.items
+          .map((i) => `${i.name} x${i.quantity}`)
+          .join(", ")}`,
+        date: "Just now",
+        timestamp: Date.now(),
+        customerName: invoice.customerName || "Walk-in Cash",
+        customerPhone: invoice.customerPhone || "",
       },
-      {
-        item: "Britannia Marie Gold",
-        status: "In Stock (12 remaining)",
-        confidence: 0.95,
-      },
-      { item: "Tata Salt 1kg", status: "Out of Stock", confidence: 0.99 },
+      ...prev,
     ]);
-    setIsScanning(false);
   };
   const [marketingDetails, setMarketingDetails] = useState("");
   const [generatedContent, setGeneratedContent] = useState("");
@@ -110,7 +158,8 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     if (storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId) {
       setStore({
         id: "sharma-kirana-demo",
-        name: "Sharma Kirana & General Store (Live Demo)",
+        name: "Sharma Kirana & General Store",
+        gstin: DEMO_STORE_GSTIN,
         totalSales: 45200,
         totalUdhaar: 12500,
       });
@@ -327,16 +376,34 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     );
 
   return (
-    <div className="p-6 space-y-8 max-w-6xl mx-auto">
+    <div className="p-6 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">{store?.name}</h1>
-          <p className="text-gray-500">Aapka Digital Munim Dashboard</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <StoreIcon size={20} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                {store?.name}
+              </h1>
+              <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-semibold">
+                DukaanMitra
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">Aapka Digital Munim Dashboard</p>
+          </div>
         </div>
-        <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium">
-          <Clock size={18} />
-          <span>Live Updates</span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50/70 border border-slate-200 text-slate-800 text-xs font-medium tabular-nums">
+            <BadgeCheck size={16} className="text-indigo-600" />
+            <span>GSTIN: {store?.gstin || DEMO_STORE_GSTIN}</span>
+          </div>
+          <div className="hidden sm:flex bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-lg items-center gap-1.5 text-xs font-medium border border-indigo-100">
+            <Clock size={14} />
+            <span>Live Updates</span>
+          </div>
         </div>
       </div>
 
@@ -349,6 +416,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           Overview
         </button>
         <button
+          onClick={() => setActiveTab("pos")}
+          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "pos" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
+        >
+          POS Billing
+        </button>
+        <button
           onClick={() => setActiveTab("live-desk")}
           className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "live-desk" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
         >
@@ -358,7 +431,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           onClick={() => setActiveTab("inventory")}
           className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "inventory" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
         >
-          Inventory Scanner
+          Inventory
         </button>
         <button
           onClick={() => setActiveTab("alerts")}
@@ -380,6 +453,17 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           QR Assets
         </button>
       </div>
+
+      {activeTab === "pos" && (
+        <PosBillingTab
+          storeId={storeId}
+          storeName={store?.name || "Sharma Kirana & General Store"}
+          storeGstin={store?.gstin || DEMO_STORE_GSTIN}
+          inventory={inventory}
+          nextInvoiceNumber={nextInvoiceNumber}
+          onCheckoutSuccess={handlePosCheckoutSuccess}
+        />
+      )}
 
       {activeTab === "live-desk" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[700px] animate-in fade-in zoom-in duration-500">
@@ -502,138 +586,14 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       )}
 
       {activeTab === "inventory" && (
-        <div className="space-y-8 animate-in fade-in duration-700">
-          <div className="grid lg:grid-cols-2 gap-10">
-            <Card className="p-10 space-y-8 bg-slate-900 border-none shadow-2xl relative overflow-hidden">
-              <div className="relative z-10 space-y-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-white">
-                    <Sparkles />
-                  </div>
-                  <h3 className="text-3xl font-black text-white italic tracking-tighter uppercase italic">
-                    ODIN Edge-AI
-                  </h3>
-                </div>
-                <p className="text-indigo-200 text-sm font-medium opacity-80 leading-relaxed italic">
-                  Snap a photo of your shelves. DukaanMitra v2.0 uses Visual
-                  Inventory logic to auto-detect SKUs and stock-outs.
-                </p>
-
-                <div className="aspect-video bg-slate-800 rounded-[2.5rem] border-4 border-dashed border-slate-700 flex flex-col items-center justify-center gap-4 relative overflow-hidden group">
-                  {capturedImage ? (
-                    <img
-                      loading="lazy"
-                      src={capturedImage}
-                      className="w-full h-full object-cover"
-                      alt="Shelf"
-                    />
-                  ) : (
-                    <>
-                      <div className="text-6xl group-hover:scale-110 transition-transform">
-                        📸
-                      </div>
-                      <Button
-                        onClick={() =>
-                          setCapturedImage(
-                            "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgNjAwIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjFmNTRjIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGR5PSIuM2VtIiBmaWxsPSIjOWU5ZWE0IiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iNDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkludmVudG9yeSBTY2FuPC90ZXh0Pjwvc3ZnPg==",
-                          )
-                        }
-                        variant="secondary"
-                      >
-                        OPEN CAMERA
-                      </Button>
-                    </>
-                  )}
-                </div>
-
-                <Button
-                  onClick={handleScanShelf}
-                  isLoading={isScanning}
-                  disabled={!capturedImage}
-                  variant="primary"
-                  className="w-full py-8 text-lg bg-indigo-600 hover:bg-indigo-500 shadow-2xl shadow-indigo-500/20"
-                >
-                  {isScanning ? "ANALYZING SKUs..." : "SCAN & LOG INVENTORY"}
-                </Button>
-              </div>
-              <div className="absolute bottom-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-[80px] -translate-x-1/2 translate-y-1/2"></div>
-            </Card>
-
-            <div className="space-y-6 flex flex-col">
-              <h4 className="font-black text-xs uppercase tracking-widest text-slate-400">
-                Scan Results (Real-time Analytics)
-              </h4>
-              <Card className="flex-1 p-6 space-y-4 overflow-y-auto">
-                {scanResults.length > 0 ? (
-                  scanResults.map((res, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] animate-in slide-in-from-right duration-300"
-                      style={{ animationDelay: `${i * 100}ms` }}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div
-                          className={cn(
-                            "w-3 h-3 rounded-full",
-                            res.status.includes("Low")
-                              ? "bg-orange-500 animate-pulse"
-                              : res.status.includes("Out")
-                                ? "bg-rose-500"
-                                : "bg-emerald-500",
-                          )}
-                        ></div>
-                        <div>
-                          <p className="text-sm font-black text-slate-800">
-                            {res.item}
-                          </p>
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">
-                            {res.status}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[10px] font-black text-indigo-600">
-                          {(res.confidence * 100).toFixed(0)}% AI CONF
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-6 px-2 text-[8px] mt-1 italic"
-                        >
-                          RESTOCK ➔
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center opacity-30 gap-3 grayscale">
-                    <div className="text-6xl animate-bounce">📦</div>
-                    <p className="text-xs font-black uppercase tracking-widest text-center">
-                      Ready to process visual data.
-                      <br />
-                      Waiting for ingress signal.
-                    </p>
-                  </div>
-                )}
-              </Card>
-
-              <Card className="bg-emerald-950 p-6 text-white border-none shadow-xl">
-                <div className="flex items-center gap-4">
-                  <div className="text-2xl">⚡</div>
-                  <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400 italic leading-none mb-1">
-                      Stock Optimization Path
-                    </p>
-                    <p className="text-xs font-bold text-indigo-50 leading-tight">
-                      Gemini predicts 3 Out-of-Stock events by tomorrow based on
-                      current burn rate.
-                    </p>
-                  </div>
-                </div>
-              </Card>
-            </div>
-          </div>
-        </div>
+        <InventoryTab
+          storeId={storeId}
+          inventory={inventory}
+          isLoading={isInventoryLoading}
+          isOfflineFallback={isInventoryOffline}
+          onRefresh={loadInventory}
+          onInventoryUpdated={setInventory}
+        />
       )}
 
       {activeTab === "overview" && (

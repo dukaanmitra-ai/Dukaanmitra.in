@@ -87,37 +87,48 @@ export class CustomerIntelligenceAgent {
   }
 
   private async handleSaleAdd(event: BaseEvent): Promise<void> {
-    const { amount, mode, phone } = event.payload;
+    const { amount, mode, phone, storeId, saleId } = event.payload;
+    const normalizedPhone = typeof phone === 'string' && phone.trim().length > 0 ? phone.trim() : null;
 
-    if (!phone) {
-      console.log('Sale without phone number, skipping customer intelligence');
-      return;
+    let customerId: string | null = null;
+    let customer: any = null;
+
+    if (normalizedPhone) {
+      customer = await this.prisma.customer.findUnique({
+        where: { phone: normalizedPhone },
+      });
+
+      if (!customer) {
+        customer = await this.prisma.customer.create({
+          data: {
+            phone: normalizedPhone,
+            totalSales: 0,
+            totalOrders: 0,
+          },
+        });
+      }
+      customerId = customer.id;
     }
 
-    let customer = await this.prisma.customer.findUnique({
-      where: { phone },
-    });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
+    // Persist the Sale record unless it was already created synchronously (e.g. POS checkout)
+    if (!saleId) {
+      await this.prisma.sale.create({
         data: {
-          phone,
-          totalSales: 0,
-          totalOrders: 0,
+          storeId: storeId || null,
+          customerId,
+          amount,
+          mode,
+          source: event.source,
+          confidence: event.payload.confidence || 1.0,
+          eventId: event.id,
         },
       });
     }
 
-    await this.prisma.sale.create({
-      data: {
-        customerId: customer.id,
-        amount,
-        mode,
-        source: event.source,
-        confidence: event.payload.confidence || 1.0,
-        eventId: event.id,
-      },
-    });
+    // Customer LTV aggregation runs only when a customer phone number is present
+    if (!customer) {
+      return;
+    }
 
     const updatedCustomer = await this.prisma.customer.update({
       where: { id: customer.id },
@@ -125,6 +136,7 @@ export class CustomerIntelligenceAgent {
         totalSales: { increment: amount },
         totalOrders: { increment: 1 },
         lastOrderAt: new Date(),
+        preferredMode: mode && mode !== 'UNKNOWN' ? mode : customer.preferredMode,
       },
     });
 

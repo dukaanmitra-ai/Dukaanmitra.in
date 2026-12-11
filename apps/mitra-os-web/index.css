@@ -107,3 +107,28 @@ body {
   .device-frame.mode-tablet { max-height: 60vh; }
   .device-frame.mode-desktop { max-height: 50vh; }
 }
+
+/* 80mm Thermal Receipt Print Stylesheet */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #thermal-receipt-80mm,
+  #thermal-receipt-80mm * {
+    visibility: visible;
+  }
+  #thermal-receipt-80mm {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 80mm !important;
+    margin: 0;
+    padding: 4mm;
+    background: #ffffff;
+    color: #000000;
+  }
+}
