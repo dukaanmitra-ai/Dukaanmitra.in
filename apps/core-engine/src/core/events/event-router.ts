@@ -37,16 +37,28 @@ export class InMemoryQueue implements IQueue {
   }
 }
 
+export type QueueMode = 'redis' | 'memory';
+
 export class EventRouter {
   private queues: Map<string, IQueue>;
   private eventStore: EventStore;
   private redisUrl: string;
+  private queueMode: QueueMode;
 
-  constructor(eventStore: EventStore, redisUrl: string) {
+  constructor(eventStore: EventStore, redisUrl?: string, queueMode?: QueueMode) {
     this.eventStore = eventStore;
-    this.redisUrl = redisUrl;
+    const configuredMode = queueMode || (process.env.QUEUE_MODE as QueueMode) || 'redis';
+    this.queueMode = configuredMode === 'memory' ? 'memory' : 'redis';
+    this.redisUrl = redisUrl || process.env.REDIS_URL || 'redis://localhost:6379';
+    if (this.redisUrl === 'memory') {
+      this.queueMode = 'memory';
+    }
     this.queues = new Map();
     this.initializeQueues();
+  }
+
+  getQueueMode(): QueueMode {
+    return this.queueMode;
   }
 
   private initializeQueues() {
@@ -63,41 +75,43 @@ export class EventRouter {
       'inventory_agent',
       'onboarding_agent',
       'knowledge_agent',
+      // Canonical ledger & approval workflow events
+      'ledger_workflow',
     ];
 
-    const useMemory = !this.redisUrl || this.redisUrl === 'memory' || process.env.QUEUE_MODE === 'memory';
+    const useMemory = this.queueMode === 'memory';
 
     for (const name of queueNames) {
       if (useMemory) {
         this.queues.set(name, new InMemoryQueue(name));
       } else {
-        try {
-          const queue = new Queue(name, this.redisUrl, {
-            defaultJobOptions: {
-              attempts: 3,
-              backoff: {
-                type: 'exponential',
-                delay: 2000,
-              },
-              removeOnComplete: true,
-              removeOnFail: false,
+        const queue = new Queue(name, this.redisUrl, {
+          defaultJobOptions: {
+            attempts: 5,
+            backoff: {
+              type: 'exponential',
+              delay: 2000,
             },
-          });
-          queue.on('error', (_err) => {
-            // Quietly absorb Redis connection retry errors when Redis is not running
-          });
-          this.queues.set(name, queue as unknown as IQueue);
-        } catch {
-          this.queues.set(name, new InMemoryQueue(name));
-        }
+            removeOnComplete: 100,
+            removeOnFail: false,
+          },
+        });
+        queue.on('error', (err) => {
+          console.error(`[BullQueue:${name}] Redis connection error:`, err.message);
+        });
+        this.queues.set(name, queue as unknown as IQueue);
       }
     }
   }
 
-  async route(event: BaseEvent): Promise<void> {
+  async route(event: BaseEvent): Promise<BaseEvent> {
     const savedEvent = await this.eventStore.save(event);
+    await this.dispatchSavedEvent(savedEvent);
+    return savedEvent;
+  }
 
-    switch (event.type) {
+  private async dispatchSavedEvent(savedEvent: BaseEvent): Promise<void> {
+    switch (savedEvent.type) {
       case EventType.WHATSAPP_MESSAGE_RECEIVED:
         await this.enqueue('bill_parser', savedEvent);
         break;
@@ -159,9 +173,26 @@ export class EventRouter {
         await this.enqueue('knowledge_agent', savedEvent);
         break;
 
+      case EventType.LEDGER_ENTRY_COMMITTED:
+      case EventType.APPROVAL_RECORDED:
+        await this.enqueue('ledger_workflow', savedEvent);
+        break;
+
       default:
-        console.warn(`No route defined for event type: ${event.type}`);
+        console.warn(`No route defined for event type: ${savedEvent.type}`);
     }
+  }
+
+  /**
+   * Re-enqueues any PENDING or PROCESSING events from durable EventStore after restart.
+   * Uses jobId = event.id so Bull deduplicates already-queued jobs in Redis.
+   */
+  async recoverPendingEvents(): Promise<number> {
+    const pending = await this.eventStore.getPendingOrProcessing();
+    for (const evt of pending) {
+      await this.dispatchSavedEvent(evt);
+    }
+    return pending.length;
   }
 
   async enqueue(queueName: string, event: BaseEvent): Promise<void> {
@@ -184,8 +215,13 @@ export class EventRouter {
   }
 
   async close(): Promise<void> {
-    for (const queue of this.queues.values()) {
-      await queue.close();
-    }
+    await Promise.all(
+      Array.from(this.queues.values()).map((queue) =>
+        Promise.race([
+          queue.close().catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, 300)),
+        ])
+      )
+    );
   }
 }

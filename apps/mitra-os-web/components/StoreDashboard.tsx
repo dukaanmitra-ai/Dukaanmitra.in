@@ -35,6 +35,10 @@ import {
   generateMarketingContent,
   generateMarketingPoster,
 } from "../services/geminiService";
+import {
+  fetchCanonicalStoreLedger,
+  submitCanonicalApproval,
+} from "../services/coreEngineClient";
 import { Transaction, Customer as CustomerType } from "../types";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
@@ -166,37 +170,80 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       return;
     }
 
+    let cancelled = false;
+    const loadCanonicalLedger = async () => {
+      try {
+        const snapshot = await fetchCanonicalStoreLedger(storeId);
+        if (cancelled) return;
+        setStore(snapshot.store);
+        setTransactions(
+          snapshot.entries.map((entry) => ({
+            id: entry.id,
+            type:
+              entry.type === "credit" || entry.type === "udhaar"
+                ? "udhaar"
+                : entry.type === "payment"
+                  ? "payment"
+                  : "sale",
+            amount: entry.amount,
+            items: entry.items || entry.note || "Canonical ledger entry",
+            date: new Date(entry.createdAt).toLocaleString(),
+            timestamp: new Date(entry.createdAt).getTime(),
+            customerName: entry.customerName || "",
+            customerPhone: entry.customerPhone || "",
+          })),
+        );
+        setCustomers(
+          snapshot.customers.map((c) => ({
+            phone: c.phone,
+            name: c.name,
+            totalLTV: c.totalSales,
+            balance: c.balance,
+            lastSeen: "Synced",
+          })),
+        );
+        setLoading(false);
+        return;
+      } catch (err) {
+        console.warn("Falling back to read-only Firestore projection:", err);
+      }
+    };
+
+    loadCanonicalLedger();
+
+    // Read-only Firestore projection fallback during cutover
     const storeRef = doc(db, "stores", storeId);
-    const unsubscribeStore = onSnapshot(storeRef, (doc) => {
-      if (doc.exists()) {
-        setStore({ id: doc.id, ...doc.data() } as StoreData);
+    const unsubscribeStore = onSnapshot(storeRef, (docSnap) => {
+      if (docSnap.exists() && !cancelled) {
+        setStore((prev) => prev ?? ({ id: docSnap.id, ...docSnap.data() } as StoreData));
       }
     });
 
     const transactionsRef = collection(storeRef, "transactions");
     const qTransactions = query(transactionsRef, limit(10));
     const unsubscribeTransactions = onSnapshot(qTransactions, (snapshot) => {
+      if (cancelled) return;
       const txs = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as Transaction,
+        (d) => ({ id: d.id, ...d.data() }) as Transaction,
       );
-      // Memory sort to prevent index missing errors
       txs.sort((a, b) => b.timestamp - a.timestamp);
-      setTransactions(txs);
+      setTransactions((prev) => (prev.length > 0 ? prev : txs));
       setLoading(false);
     });
 
     const customersRef = collection(storeRef, "customers");
     const qCustomers = query(customersRef, where("balance", ">", 0), limit(10));
     const unsubscribeCustomers = onSnapshot(qCustomers, (snapshot) => {
+      if (cancelled) return;
       const custs = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as unknown as CustomerType,
+        (d) => ({ id: d.id, ...d.data() }) as unknown as CustomerType,
       );
-      // Memory sort to prevent index missing errors
       custs.sort((a, b) => b.balance - a.balance);
-      setCustomers(custs);
+      setCustomers((prev) => (prev.length > 0 ? prev : custs));
     });
 
     return () => {
+      cancelled = true;
       unsubscribeStore();
       unsubscribeTransactions();
       unsubscribeCustomers();
@@ -210,47 +257,61 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   ) => {
     setSelectedAlert({ title, desc, count });
     setIsAlertProcessing(true);
-    let nudge = "";
-    if (storeId === "demo-mode") {
-      await new Promise((r) => setTimeout(r, 1500));
-      nudge =
-        "Namaste Ramesh, aapka ₹2450 ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
-    } else {
-      nudge = await generateAlertAction(title, desc);
+    try {
+      let nudge = "";
+      if (storeId === "demo-mode") {
+        nudge =
+          "Namaste Ramesh, aapka ₹2450 ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
+      } else {
+        nudge = await generateAlertAction(title, desc);
+      }
+      setAlertNudge(nudge);
+    } finally {
+      setIsAlertProcessing(false);
     }
-    setAlertNudge(nudge);
-    setIsAlertProcessing(false);
   };
 
   const handleExecuteBlast = async () => {
+    if (!selectedAlert) return;
     setIsBlasting(true);
-    setBlastProgress(0);
+    setBlastProgress(30);
 
-    const interval = setInterval(() => {
-      setBlastProgress((prev) => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          return 100;
-        }
-        return prev + 5;
+    try {
+      const targetStoreId = storeId || "sharma-kirana-demo";
+      const response = await submitCanonicalApproval(targetStoreId, {
+        actionType: "BLAST_CAMPAIGN",
+        targetId: selectedAlert.title,
+        title: selectedAlert.title,
+        description: selectedAlert.desc,
+        outcome: "EXECUTED",
+        payload: {
+          recipientCount: selectedAlert.count,
+          nudgeMessage: alertNudge,
+        },
       });
-    }, 100);
 
-    await new Promise((r) => setTimeout(r, 2500));
-    setIsBlasting(false);
-    alert(
-      `DukaanMitra Blast: Campaign successfully dispatched to ${selectedAlert?.count || 0} Grahaks!`,
-    );
-    if (selectedAlert) {
+      setBlastProgress(100);
+      const reviewerSummary = response.approval
+        ? ` (Approved by ${response.approval.reviewerRole} ${response.approval.reviewerId} at ${response.approval.reviewedAt})`
+        : "";
+
+      alert(
+        `DukaanMitra Blast: Campaign durably approved and queued for ${selectedAlert.count} Grahaks!${reviewerSummary}`,
+      );
+
       const currentAlertTitle = selectedAlert.title;
       setTriggeredAlerts((prev) => new Set(prev).add(currentAlertTitle));
       setSelectedAlert(null);
-      setTimeout(() => {
-        setRemovingAlerts((prev) => new Set(prev).add(currentAlertTitle));
-        setTimeout(() => {
-          setHiddenAlerts((prev) => new Set(prev).add(currentAlertTitle));
-        }, 500); // Wait for transition to complete
-      }, 1000);
+      setRemovingAlerts((prev) => new Set(prev).add(currentAlertTitle));
+      setHiddenAlerts((prev) => new Set(prev).add(currentAlertTitle));
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Approval failed. Requires verified finance or super_admin role.";
+      alert(`Approval rejected by core-engine: ${message}`);
+    } finally {
+      setIsBlasting(false);
     }
   };
 

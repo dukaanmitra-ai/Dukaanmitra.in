@@ -1,11 +1,10 @@
 {
-  "projectId": "amit-ahi",
-  "appId": "1:880117330138:web:012b06cc3a6bd99b8835e3",
-  "apiKey": "AIzaSyBLGzFEcIiSBAAazGe_DPShc4C1rSuhjDo",
-  "authDomain": "amit-ahi.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-a4074b39-d41a-4f07-8d3b-2aba033dba75",
-  "storageBucket": "amit-ahi.firebasestorage.app",
-  "messagingSenderId": "880117330138",
+  "projectId": "mvp1-aafa3",
+  "appId": "1:675229096057:web:0f70dea1e910128bad9ca8",
+  "apiKey": "AIzaSyCF76-7s7odliOVh6Aq63zVJp6y1ganl44",
+  "authDomain": "mvp1-aafa3.firebaseapp.com",
+  "storageBucket": "mvp1-aafa3.firebasestorage.app",
+  "messagingSenderId": "675229096057",
   "measurementId": "",
   "recaptchaSiteKey": ""
 }

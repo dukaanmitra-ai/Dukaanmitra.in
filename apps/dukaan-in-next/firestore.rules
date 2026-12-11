@@ -16,11 +16,20 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isAuthenticated() && getUserProfile().role == role;
+      return isAuthenticated() &&
+             (request.auth.token.role == role || getUserProfile().role == role);
     }
 
     function isSuperAdmin() {
       return hasRole('super_admin');
+    }
+
+    function isFinance() {
+      return hasRole('finance');
+    }
+
+    function isInternalOps() {
+      return isSuperAdmin() || isFinance() || hasRole('sales_rep') || hasRole('delivery_lead');
     }
     
     function isFranchiseAdmin() {
@@ -125,10 +134,10 @@ service cloud.firestore {
       }
       
       match /ledger/{ledgerId} {
-        // Enforce deterministic isolation: shopId in path must match data
-        allow create: if isShopMember(shopId) && request.resource.data.shop_id == shopId;
-        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
-        allow update, delete: if false; // Ledger is immutable
+        // Cutover guardrail: legacy Firestore ledger is read-only backfill projection.
+        // All canonical ledger writes must go through core-engine PostgreSQL.
+        allow create, update, delete: if false;
+        allow read: if isShopMember(shopId) || isInternalOps() || isFranchiseAdmin();
       }
 
       match /insights/{insightId} {

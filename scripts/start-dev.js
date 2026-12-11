@@ -17,15 +17,20 @@ console.log('----------------------------------------------------------------\n'
 
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-// 1. Launch Core Engine
+const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+const queueMode = process.env.QUEUE_MODE || 'redis';
+const sessionStorePath =
+  process.env.SESSION_STORE_PATH || path.join(whatsappDir, '.data', 'sessions.json');
+
+// 1. Launch Core Engine (durable Redis-backed Bull queues by default)
 const coreProcess = spawn(npmCmd, ['run', 'dev'], {
   cwd: coreDir,
   stdio: 'inherit',
   shell: true,
   env: {
     ...process.env,
-    QUEUE_MODE: 'memory',
-    REDIS_URL: 'memory',
+    QUEUE_MODE: queueMode,
+    REDIS_URL: redisUrl,
     OPENWA_URL: 'http://localhost:2785',
   },
 });
@@ -37,7 +42,7 @@ const aiProcess = spawn('python', ['-m', 'uvicorn', 'app:app', '--port', '8000',
   shell: true,
 });
 
-// 3. Launch OpenWA WhatsApp Gateway
+// 3. Launch OpenWA WhatsApp Gateway (persisted session store)
 const whatsappProcess = spawn(npmCmd, ['run', 'dev'], {
   cwd: whatsappDir,
   stdio: 'inherit',
@@ -45,6 +50,8 @@ const whatsappProcess = spawn(npmCmd, ['run', 'dev'], {
   env: {
     ...process.env,
     OPENWA_PORT: '2785',
+    REDIS_URL: redisUrl,
+    SESSION_STORE_PATH: sessionStorePath,
     CORE_WEBHOOK_URL: 'http://localhost:3000/whatsapp/openwa/webhook',
   },
 });

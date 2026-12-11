@@ -22,6 +22,10 @@ export enum EventType {
   ONBOARD_START = 'ONBOARD_START',
   STORE_ONBOARDED = 'STORE_ONBOARDED',
   KNOWLEDGE_CAPTURED = 'KNOWLEDGE_CAPTURED',
+
+  // Canonical ledger & approval workflow events
+  LEDGER_ENTRY_COMMITTED = 'LEDGER_ENTRY_COMMITTED',
+  APPROVAL_RECORDED = 'APPROVAL_RECORDED',
 }
 
 export enum EventSource {
@@ -30,6 +34,10 @@ export enum EventSource {
   POS = 'POS',
   VOICE = 'VOICE',
   SYSTEM = 'SYSTEM',
+  MITRA_OS = 'MITRA_OS',
+  DUKAAN_IN = 'DUKAAN_IN',
+  CONSUMER_APP = 'CONSUMER_APP',
+  ANDROID = 'ANDROID',
 }
 
 export enum EventStatus {
@@ -41,6 +49,7 @@ export enum EventStatus {
 
 export const BaseEventSchema = z.object({
   id: z.string().optional(),
+  idempotencyKey: z.string().optional(),
   type: z.nativeEnum(EventType),
   source: z.nativeEnum(EventSource),
   payload: z.record(z.any()),

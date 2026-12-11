@@ -4,17 +4,18 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { LedgerEntry } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
 import { eventBus } from '@/lib/services/domain-event-bus';
+import { commitCanonicalLedgerEntry } from '@/lib/core-engine-client';
 import crypto from 'crypto';
 
 /**
  * LedgerService: The Customer Memory Custodian.
- * 
- * Manages the entire lifecycle of a customer transaction and state.
- * Transition: NEW -> REGULAR -> LOYAL (VIP).
+ *
+ * Canonical writes are routed to `core-engine` PostgreSQL with idempotency keys.
+ * Legacy Firestore `shops/{shopId}/ledger` remains in read-only backfill mode during cutover.
  */
 export class LedgerService {
   static async addEntry(
-    actor: { id: string; role: string; shopId?: string },
+    actor: { id: string; role: string; shopId?: string; authToken?: string },
     shopId: string,
     payload: {
       customerPhone: string;
@@ -23,12 +24,48 @@ export class LedgerService {
       item?: string;
       type: 'credit' | 'payment';
       source: LedgerEntry['source'];
+      approvalId?: string;
     },
     correlationId: string = crypto.randomUUID()
   ) {
     // Permission check
-    if (actor.role !== 'super_admin' && actor.shopId !== shopId && actor.role !== 'system') {
+    if (
+      actor.role !== 'super_admin' &&
+      actor.role !== 'finance' &&
+      actor.shopId !== shopId &&
+      actor.role !== 'system'
+    ) {
       throw new Error('[LedgerService] Tenant isolation violation.');
+    }
+
+    // Canonical path: commit ledger entry to core-engine PostgreSQL
+    if (process.env.LEGACY_FIRESTORE_WRITE_ENABLED !== 'true') {
+      const committed = await commitCanonicalLedgerEntry(
+        shopId,
+        {
+          customerPhone: payload.customerPhone,
+          customerName: payload.customerName,
+          amount: payload.amount,
+          items: payload.item,
+          type: payload.type,
+          source: 'DUKAAN_IN',
+          approvalId: payload.approvalId,
+          metadata: { correlationId, actorId: actor.id, actorRole: actor.role },
+        },
+        {
+          authToken: actor.authToken,
+          idempotencyKey: correlationId,
+        }
+      );
+
+      eventBus.emit(
+        'ledger.entry.created',
+        'ledger',
+        { shopId, entryId: committed.id, payload },
+        correlationId
+      );
+
+      return committed.id;
     }
 
     const shopRef = adminDb.collection('shops').doc(shopId);

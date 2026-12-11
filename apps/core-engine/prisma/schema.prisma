@@ -8,14 +8,15 @@ datasource db {
 }
 
 model Event {
-  id        String   @id @default(cuid())
-  type      String
-  source    String
-  payload   Json
-  metadata  Json?
-  status    String   @default("PENDING")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String   @id @default(cuid())
+  idempotencyKey String?  @unique
+  type           String
+  source         String
+  payload        Json
+  metadata       Json?
+  status         String   @default("PENDING")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@index([type])
   @@index([source])
@@ -25,8 +26,11 @@ model Event {
 
 model Customer {
   id                String    @id @default(cuid())
+  storeId           String?
+  store             Store?    @relation(fields: [storeId], references: [id])
   phone             String    @unique
   name              String?
+  balance           Float     @default(0)
   totalSales        Float     @default(0)
   totalOrders       Int       @default(0)
   lastOrderAt       DateTime?
@@ -36,24 +40,27 @@ model Customer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  sales Sale[]
+  sales         Sale[]
+  ledgerEntries LedgerEntry[]
 
   @@index([phone])
+  @@index([storeId])
 }
 
 model Sale {
-  id         String    @id @default(cuid())
-  storeId    String?
-  store      Store?    @relation(fields: [storeId], references: [id])
-  customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id])
-  amount     Float
-  mode       String
-  source     String
-  confidence Float?
-  eventId    String?
-  metadata   Json?
-  createdAt  DateTime  @default(now())
+  id             String    @id @default(cuid())
+  idempotencyKey String?   @unique
+  storeId        String?
+  store          Store?    @relation(fields: [storeId], references: [id])
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  amount         Float
+  mode           String
+  source         String
+  confidence     Float?
+  eventId        String?
+  metadata       Json?
+  createdAt      DateTime  @default(now())
 
   items SaleItem[]
 
@@ -135,12 +142,15 @@ model Store {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
-  products       Product[]
-  stockMovements StockMovement[]
-  mediaAssets    MediaAsset[]
-  annotations    Annotation[]
-  knowledgeDocs  KnowledgeDoc[]
-  sales          Sale[]
+  products        Product[]
+  stockMovements  StockMovement[]
+  mediaAssets     MediaAsset[]
+  annotations     Annotation[]
+  knowledgeDocs   KnowledgeDoc[]
+  sales           Sale[]
+  customers       Customer[]
+  ledgerEntries   LedgerEntry[]
+  approvalRecords ApprovalRecord[]
 
   @@index([templateId])
   @@index([type])
@@ -265,4 +275,71 @@ model KnowledgeDoc {
   updatedAt DateTime @updatedAt
 
   @@index([storeId, kind])
+}
+
+// ─── Canonical Immutable Financial Ledger & Approvals ──────────────────────
+
+model LedgerEntry {
+  id             String    @id @default(cuid())
+  idempotencyKey String    @unique
+  storeId        String
+  store          Store     @relation(fields: [storeId], references: [id])
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  customerPhone  String?
+  customerName   String?
+  type           String // sale | udhaar | credit | payment | adjustment
+  amount         Float
+  balanceAfter   Float     @default(0)
+  items          String?
+  note           String?
+  source         String    @default("SYSTEM") // MITRA_OS | DUKAAN_IN | CONSUMER_APP | WHATSAPP | ANDROID | SYSTEM
+  approvalId     String?
+  actorId        String
+  actorRole      String // super_admin | finance | sales_rep | delivery_lead | client
+  metadata       Json?
+  createdAt      DateTime  @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([customerId])
+  @@index([customerPhone])
+  @@index([approvalId])
+}
+
+model ApprovalRecord {
+  id             String   @id @default(cuid())
+  idempotencyKey String   @unique
+  storeId        String
+  store          Store    @relation(fields: [storeId], references: [id])
+  actionType     String // ALERT_ACTION | BLAST_CAMPAIGN | LEDGER_MUTATION | KHATA_CORRECTION
+  targetId       String?
+  title          String
+  description    String?
+  payload        Json?
+  outcome        String // APPROVED | REJECTED | EXECUTED
+  reviewerId     String
+  reviewerEmail  String?
+  reviewerRole   String // super_admin | finance
+  reviewedAt     DateTime @default(now())
+  ledgerEntryId  String?
+  eventId        String?
+  createdAt      DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([reviewerId])
+  @@index([outcome])
+}
+
+model WhatsAppSession {
+  id        String   @id // sessionId, e.g. "default" or storeId
+  storeId   String?
+  status    String   @default("SCAN_QR_CODE") // CONNECTED | SCAN_QR_CODE | STARTING | STOPPED
+  phone     String?
+  qrCode    String?
+  metadata  Json?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@index([storeId])
+  @@index([status])
 }
