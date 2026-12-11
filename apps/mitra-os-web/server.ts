@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import compression from "compression";
+import { getServerPlanCharge, isPaidPlanId } from "@dukaanmitra/brand-catalog";
 
 async function startServer() {
   const app = express();
@@ -46,10 +47,12 @@ async function startServer() {
 
   app.post("/api/create-order", async (req, res) => {
     try {
-      const { amount, currency = "INR", receipt } = req.body;
-      if (!amount || amount < 100) {
-        return res.status(400).json({ error: "Amount must be at least 100 paise" });
+      const { planId, receipt } = req.body ?? {};
+      if (typeof planId !== "string" || !isPaidPlanId(planId)) {
+        return res.status(400).json({ error: "Invalid or non-billable planId" });
       }
+
+      const charge = getServerPlanCharge(planId);
 
       const instance = new Razorpay({
         key_id: process.env.RAZORPAY_KEY_ID || "",
@@ -57,9 +60,10 @@ async function startServer() {
       });
 
       const options = {
-        amount,
-        currency,
+        amount: charge.amountInPaise,
+        currency: charge.currency,
         receipt: receipt || `receipt_${Date.now()}`,
+        notes: { planId: charge.planId, planName: charge.name },
       };
 
       const order = await instance.orders.create(options);
@@ -67,6 +71,7 @@ async function startServer() {
         order_id: order.id,
         amount: order.amount,
         currency: order.currency,
+        planId: charge.planId,
       });
     } catch (error) {
       console.error("Razorpay create-order error:", error);

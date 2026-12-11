@@ -149,7 +149,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${idToken}`,
                 },
-                body: JSON.stringify({ shopId: shop.id, plan: 'basic', amount: 1999 }),
+                body: JSON.stringify({ shopId: shop.id, planId: 'merchant_pro' }),
             });
 
             if (!response.ok) {
@@ -164,7 +164,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
                 amount: order.amount,
                 currency: order.currency,
                 name: "DukaanMitra",
-                description: `Basic Plan Subscription for ${shop.name}`,
+                description: `Merchant Pro Subscription for ${shop.name}`,
                 order_id: order.id,
                 handler: function (response: any) {
                     toast({

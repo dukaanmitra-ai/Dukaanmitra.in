@@ -2,6 +2,13 @@ import React from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Helmet } from "react-helmet-async";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { PLAN_CATALOG, type PaidPlanId, type PlanId } from "@dukaanmitra/brand-catalog";
+
+const PLAN_CARD_COLORS: Record<PlanId, string> = {
+  khata_basic: "bg-slate-100 text-slate-900",
+  merchant_pro: "bg-indigo-600 text-white",
+  growth_supply: "bg-slate-900 text-white",
+};
 
 const Pricing: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
@@ -31,55 +38,20 @@ const Pricing: React.FC = () => {
         Simple Pricing
       </h1>
       <div className="grid md:grid-cols-3 gap-8">
-        {[
-          {
-            name: "Khata Basic",
-            price: "Free Forever",
-            features: [
-              "Daily Khata & Ledger",
-              "WhatsApp Transactions",
-              "Basic EOD Reports",
-              "Max 100 Entries/mo",
-            ],
-            color: "bg-slate-100 text-slate-900",
-          },
-          {
-            name: "Merchant Pro",
-            price: "₹299/mo",
-            features: [
-              "Unlimited Khata Entries",
-              "Inventory Alerts via AI",
-              "Google Business Setup",
-              "GST-Ready Billing",
-            ],
-            color: "bg-indigo-600 text-white",
-            popular: true,
-          },
-          {
-            name: "Growth + Supply",
-            price: "₹899/mo",
-            features: [
-              "B2B Supply Chain Leads",
-              "Advanced FMCG Analytics",
-              "Distributor Referrals",
-              "Google Cloud DB Backup",
-            ],
-            color: "bg-slate-900 text-white",
-          },
-        ].map((p, i) => (
+        {PLAN_CATALOG.map((plan) => (
           <div
-            key={i}
-            className={`p-10 rounded-[3rem] shadow-xl relative overflow-hidden ${p.color}`}
+            key={plan.id}
+            className={`p-10 rounded-[3rem] shadow-xl relative overflow-hidden ${PLAN_CARD_COLORS[plan.id]}`}
           >
-            {p.popular && (
+            {plan.popular && (
               <span className="absolute top-6 right-6 bg-amber-400 text-black text-[10px] font-black px-3 py-1 rounded-full uppercase">
                 Popular
               </span>
             )}
-            <h3 className="text-2xl font-black mb-2">{p.name}</h3>
-            <div className="text-4xl font-black mb-6 italic">{p.price}</div>
+            <h3 className="text-2xl font-black mb-2">{plan.name}</h3>
+            <div className="text-4xl font-black mb-6 italic">{plan.priceDisplay}</div>
             <ul className="space-y-4 mb-10">
-              {p.features.map((f, j) => (
+              {plan.features.map((f, j) => (
                 <li
                   key={j}
                   className="flex items-center gap-3 font-bold text-sm"
@@ -88,21 +60,20 @@ const Pricing: React.FC = () => {
                 </li>
               ))}
             </ul>
-            {p.price === "Free Forever" ? (
+            {plan.isFree ? (
               <a
                 href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleFreeGetStarted}
-                className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
+                className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${plan.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               >
-                Get Started
+                {plan.ctaLabel}
               </a>
             ) : (
               <RazorpayCheckoutButton
-                amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
-                planName={p.name}
-                className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
+                planId={plan.id as PaidPlanId}
+                className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${plan.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               />
             )}
           </div>

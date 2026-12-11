@@ -6,6 +6,8 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 const isStaticExport = process.env.BUILD_STATIC === 'true';
 
 const nextConfig = {
+  transpilePackages: ['@dukaanmitra/brand-catalog'],
+
   // Conditionally set the output to 'export' for static builds
   output: isStaticExport ? 'export' : undefined,
   

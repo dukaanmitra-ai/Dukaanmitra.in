@@ -1,0 +1,20 @@
+{
+  "name": "@dukaanmitra/brand-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Canonical DukaanMitra brand metadata, subscription pricing catalog, and plain-language merchant copy shared across web apps.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "test": "tsx --test test/brand-catalog.test.ts",
+    "lint:copy": "node scripts/check-copy-and-plans.mjs"
+  }
+}

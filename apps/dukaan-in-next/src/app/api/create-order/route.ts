@@ -5,19 +5,15 @@ import Razorpay from 'razorpay';
 import shortid from 'shortid';
 import { z } from 'zod';
 import { auth } from 'firebase-admin';
+import { PAID_PLAN_IDS, getServerPlanCharge } from '@dukaanmitra/brand-catalog';
 
 export const dynamic = 'force-dynamic';
 
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 
-const planDetails: Record<string, { amount: number, name: string }> = {
-    'basic': { amount: 1999, name: 'Basic Plan' },
-    'pro': { amount: 4999, name: 'Pro Plan' },
-};
-
 const requestBodySchema = z.object({
   shopId: z.string(),
-  plan: z.enum(['basic', 'pro']),
+  planId: z.enum(PAID_PLAN_IDS),
 });
 
 export async function POST(request: Request) {
@@ -40,21 +36,20 @@ export async function POST(request: Request) {
     if (!validation.success) {
       return NextResponse.json({ message: 'Invalid request' }, { status: 400 });
     }
-    const { shopId, plan } = validation.data;
+    const { shopId, planId } = validation.data;
     
     const shopDoc = await firestore.collection('shops').doc(shopId).get();
     if (!shopDoc.exists || shopDoc.data()?.owner_id !== userId) {
         return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
     
-    const amount = planDetails[plan].amount;
-    const amountInPaise = amount * 100;
+    const charge = getServerPlanCharge(planId);
 
     const razorpayOrder = await razorpay.orders.create({
-      amount: amountInPaise,
-      currency: 'INR',
+      amount: charge.amountInPaise,
+      currency: charge.currency,
       receipt: `receipt_${shortid.generate()}`,
-      notes: { shopId, userId, plan }
+      notes: { shopId, userId, planId: charge.planId, planName: charge.name }
     });
 
     const orderRef = firestore.collection('orders').doc();
@@ -62,9 +57,11 @@ export async function POST(request: Request) {
       id: orderRef.id,
       shopId,
       userId,
-      plan,
-      amount,
-      currency: 'INR',
+      planId: charge.planId,
+      planName: charge.name,
+      amount: charge.amountInr,
+      amountInPaise: charge.amountInPaise,
+      currency: charge.currency,
       razorpayOrderId: razorpayOrder.id,
       status: 'created',
       createdAt: new Date(),

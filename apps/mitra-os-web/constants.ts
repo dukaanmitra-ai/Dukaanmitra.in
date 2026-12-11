@@ -1,9 +1,10 @@
 
 import { Customer, Transaction, SystemLog, SystemManifest } from './types';
+import { BRAND } from '@dukaanmitra/brand-catalog';
 
 export const SYSTEM_MANIFEST: SystemManifest = {
-  version: "2.0.0-JanSunwai",
-  codename: "JanSunwai 2.0",
+  version: "2.0.0",
+  codename: "DukaanMitra Retail OS",
   lastUpdated: "2026-04-03T10:00:00Z",
   techStack: {
     frontend: ["React 19", "Tailwind CSS", "Anime.js", "Recharts", "Lucide Icons"],
@@ -14,7 +15,7 @@ export const SYSTEM_MANIFEST: SystemManifest = {
   services: [
     { name: "WhatsApp Munim", description: "Natural language parsing of Hinglish messages via WhatsApp.", protocol: "Bayesian-LLM" },
     { name: "Smart Recovery", description: "Debt recovery via automated WhatsApp account statements.", protocol: "Nudge-Theory" },
-    { name: "JanSunwai 2.0", description: "Grievance management and local governance integration.", protocol: "Public-Service-API" },
+    { name: "Inventory Alerts", description: "Automated low-stock alerts and restock tracking for retail shops.", protocol: "Retail-Inventory-API" },
     { name: "Creative Studio", description: "AI-generated marketing posters for Kirana stores.", protocol: "Multimodal-Gen" }
   ],
   designSystem: {
@@ -24,8 +25,8 @@ export const SYSTEM_MANIFEST: SystemManifest = {
     principles: ["Minimalist Utility", "Desi Aesthetics", "Motion-First Navigation"]
   },
   branding: {
-    name: "DukaanMitra",
-    tagline: "Aapka Digital Munim",
+    name: BRAND.displayName,
+    tagline: BRAND.shortTagline,
     voice: "Professional, Persuasive, Friendly, Hinglish-native"
   }
 };

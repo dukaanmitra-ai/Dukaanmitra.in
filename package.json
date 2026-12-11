@@ -20,7 +20,8 @@
     "build:dukaanin": "npm --prefix apps/dukaan-in-next run build",
     "build:whatsapp": "npm --prefix apps/whatsapp-gateway run build",
     "start": "node apps/core-engine/dist/index.js",
-    "test": "npm --prefix apps/core-engine test && node scripts/test-openwa-integration.js && node scripts/validate-deployments.js && node scripts/validate-domain-routing.js",
+    "test": "npm --prefix packages/brand-catalog run lint:copy && npm --prefix apps/core-engine test && node scripts/test-openwa-integration.js && node scripts/validate-deployments.js && node scripts/validate-domain-routing.js",
+    "test:brand-catalog": "npm --prefix packages/brand-catalog run lint:copy && npx tsx --test packages/brand-catalog/test/brand-catalog.test.ts",
     "test:openwa": "node scripts/test-openwa-integration.js",
     "test:core": "npm --prefix apps/core-engine test",
     "test:mitraos": "npm --prefix apps/mitra-os-web run build && npx --prefix apps/mitra-os-web vitest run",
@@ -52,7 +53,9 @@
   "license": "ISC",
   "workspaces": [
     "apps/mitra-os-web",
+    "apps/dukaan-in-next",
     "apps/core-engine",
+    "packages/brand-catalog",
     "packages/*",
     "sdks/*"
   ]

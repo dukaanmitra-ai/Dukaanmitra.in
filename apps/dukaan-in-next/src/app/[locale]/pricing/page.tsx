@@ -4,36 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-
-const plans = [
-  {
-    title: 'Free Trial',
-    price: '₹0',
-    period: '/ 90 days',
-    description: 'Pilot program special. Full access for early shops.',
-    features: ['WhatsApp Integration', 'Digital Munim AI', 'Daily Profit Summaries', 'Unlimited Customers', 'Hinglish Support'],
-    isRecommended: false,
-    cta: 'Start Free Trial',
-  },
-  {
-    title: 'Mitra Plan',
-    price: '₹499',
-    period: '/ month',
-    description: 'Grow your local shop with the memory engine.',
-    features: ['Auto Payment Reminders', 'Loyalty Alerts', 'Winback Campaigns', 'Sales Analytics', 'Priority Support'],
-    isRecommended: true,
-    cta: 'Activate Mitra',
-  },
-  {
-    title: 'Vyapari Pro',
-    price: '₹999',
-    period: '/ month',
-    description: 'For busy shops with multiple staff members.',
-    features: ['Everything in Mitra', 'Multi-Staff Access', 'Inventory Movement Alerts', 'Regional Trends AI', 'Custom Reports'],
-    isRecommended: false,
-    cta: 'Go Pro',
-  }
-];
+import { PLAN_CATALOG } from '@dukaanmitra/brand-catalog';
 
 export default function PricingPage() {
   return (
@@ -50,22 +21,22 @@ export default function PricingPage() {
         </div>
         
         <div className="grid grid-cols-1 gap-8 md:grid-cols-3 max-w-5xl mx-auto items-stretch">
-          {plans.map((plan) => (
+          {PLAN_CATALOG.map((plan) => (
             <Card
-              key={plan.title}
+              key={plan.id}
               className={cn(
                 'flex flex-col rounded-[2.5rem] bg-card border-4 border-border transition-all duration-300 hover:scale-[1.02]', 
-                plan.isRecommended && 'border-primary shadow-heavy'
+                plan.popular && 'border-primary shadow-heavy'
               )}
             >
               <CardHeader className="items-center text-center pb-8">
-                  {plan.isRecommended && <span className="bg-primary text-primary-foreground text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest mb-4">Most Popular</span>}
-                  <CardTitle className="font-headline text-3xl font-black uppercase tracking-tight">{plan.title}</CardTitle>
+                  {plan.popular && <span className="bg-primary text-primary-foreground text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest mb-4">Most Popular</span>}
+                  <CardTitle className="font-headline text-3xl font-black uppercase tracking-tight">{plan.name}</CardTitle>
                   <div className="flex items-baseline mt-4">
-                  <span className="font-headline text-6xl font-black tracking-tighter">{plan.price}</span>
-                  {plan.period && <span className="text-muted-foreground font-semibold ml-1">{plan.period}</span>}
+                  <span className="font-headline text-6xl font-black tracking-tighter">{plan.isFree ? plan.priceDisplay : plan.shortPriceDisplay}</span>
+                  {plan.billingPeriodLabel && <span className="text-muted-foreground font-semibold ml-1">{plan.billingPeriodLabel}</span>}
                   </div>
-                  <CardDescription className="pt-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">{plan.description}</CardDescription>
+                  <CardDescription className="pt-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">{plan.bestFor}</CardDescription>
               </CardHeader>
               <CardContent className="flex-1 px-8">
                   <ul className="space-y-4">
@@ -78,8 +49,8 @@ export default function PricingPage() {
                   </ul>
               </CardContent>
               <CardFooter className="p-8">
-                  <Button asChild className={cn('w-full rounded-2xl h-16 font-black text-xl uppercase tracking-tighter shadow-lg')} variant={plan.isRecommended ? "default" : "secondary"}>
-                  <Link href="/login">{plan.cta}</Link>
+                  <Button asChild className={cn('w-full rounded-2xl h-16 font-black text-xl uppercase tracking-tighter shadow-lg')} variant={plan.popular ? "default" : "secondary"}>
+                  <Link href="/login">{plan.ctaLabel}</Link>
                   </Button>
               </CardFooter>
             </Card>

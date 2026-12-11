@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "prebuild": "node scripts/sync-seo.js && node scripts/generate-sitemap.js && node scripts/generate-llms.js",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --alias:@dukaanmitra/brand-catalog=../../packages/brand-catalog/src/index.ts --sourcemap --outfile=dist/server.cjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "i18n-audit": "python3 scripts/i18n-checker.py",
@@ -17,6 +17,7 @@
     "start": "node dist/server.cjs"
   },
   "dependencies": {
+    "@dukaanmitra/brand-catalog": "file:../../packages/brand-catalog",
     "@google/genai": "^1.48.0",
     "@tailwindcss/vite": "^4.2.2",
     "@vercel/sandbox": "^1.10.0",

@@ -21,6 +21,9 @@
     "paths": {
       "@/*": [
         "./*"
+      ],
+      "@dukaanmitra/brand-catalog": [
+        "../../packages/brand-catalog/src/index.ts"
       ]
     },
     "allowImportingTsExtensions": true,

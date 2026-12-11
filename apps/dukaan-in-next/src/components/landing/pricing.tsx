@@ -4,13 +4,10 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Check } from 'lucide-react';
+import { PLAN_CATALOG } from '@dukaanmitra/brand-catalog';
 
 export function Pricing() {
-  const plans = [
-    { name: "Khata Basic", price: "Free", features: ["100 transactions/mo", "Basic udhaar tracking", "WhatsApp reports"], bestFor: "New shops adopting digital." },
-    { name: "Merchant Pro", price: "₹299", features: ["Unlimited transactions", "Inventory alerts", "Google Business Setup", "GST-Ready Billing"], bestFor: "Growing kiranas aiming for more footfall." },
-    { name: "Growth + Supply", price: "₹899", features: ["Advanced FMCG analytics", "B2B Supply chain leads", "Google Cloud Backup", "Distributor Referrals"], bestFor: "Established stores wanting to optimize procurement.", popular: true }
-  ];
+  const plans = PLAN_CATALOG;
 
   return (
     <section className="py-32 container px-6">
@@ -26,7 +23,7 @@ export function Pricing() {
       <div className="grid md:grid-cols-3 gap-8">
         {plans.map((p, i) => (
           <motion.div
-            key={i}
+            key={p.id}
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
@@ -45,8 +42,10 @@ export function Pricing() {
             <div className="mb-10">
               <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-4 opacity-50">{p.name}</h3>
               <div className="flex items-baseline gap-1">
-                <span className="text-5xl font-black tracking-tighter text-white">{p.price}</span>
-                <span className="text-xs font-bold text-muted-foreground uppercase italic">/month</span>
+                <span className="text-5xl font-black tracking-tighter text-white">{p.isFree ? p.priceDisplay : p.shortPriceDisplay}</span>
+                {p.billingPeriodLabel && (
+                  <span className="text-xs font-bold text-muted-foreground uppercase italic">{p.billingPeriodLabel}</span>
+                )}
               </div>
             </div>
 

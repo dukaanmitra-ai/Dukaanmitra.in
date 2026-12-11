@@ -8,6 +8,13 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import {
+  PLAN_CATALOG,
+  TRIAL_AND_PRICING_POLICY,
+  buildPricingJsonLdOffers,
+  MERCHANT_COPY,
+  type PaidPlanId,
+} from "@dukaanmitra/brand-catalog";
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -232,13 +239,7 @@ const LandingPage: React.FC = () => {
         },
       },
     ],
-    offers: {
-      "@type": "AggregateOffer",
-      offerCount: "3",
-      lowPrice: "0",
-      highPrice: "499",
-      priceCurrency: "INR",
-    },
+    offers: buildPricingJsonLdOffers(),
   };
 
   const faqs = [
@@ -324,7 +325,7 @@ const LandingPage: React.FC = () => {
     },
     {
       q: "What is the pricing?",
-      a: "We offer a 14-day free trial. After that, it is available on an affordable monthly or yearly subscription tailored for Indian MSMEs.",
+      a: TRIAL_AND_PRICING_POLICY,
     },
     {
       q: "Are there any hidden charges?",
@@ -448,40 +449,7 @@ const LandingPage: React.FC = () => {
     },
   ];
 
-  const pricing = [
-    {
-      name: "Khata Basic",
-      price: "Free Forever",
-      features: [
-        "100 transactions/mo",
-        "Basic udhaar tracking",
-        "WhatsApp reports",
-      ],
-      bestFor: "New shops adopting digital.",
-    },
-    {
-      name: "Merchant Pro",
-      price: "₹299/mo",
-      features: [
-        "Unlimited transactions",
-        "Inventory alerts",
-        "Google Business Setup",
-        "GST-Ready Billing",
-      ],
-      bestFor: "Growing businesses aiming for more footfall.",
-    },
-    {
-      name: "Growth + Supply",
-      price: "₹899/mo",
-      features: [
-        "Advanced Analytics",
-        "B2B Supply chain leads",
-        "Google Cloud Backup",
-        "Distributor Referrals",
-      ],
-      bestFor: "Established businesses wanting to optimize procurement.",
-    },
-  ];
+  const pricing = PLAN_CATALOG;
 
   return (
     <HybridMovieWrapper>
@@ -963,13 +931,13 @@ const LandingPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {pricing.map((p, i) => (
+            <div className="grid md:grid-cols-3 gap-8">
+              {pricing.map((p) => (
                 <Card
-                  key={i}
+                  key={p.id}
                   className={cn(
                     "p-10 flex flex-col border-b-8 transition-all duration-500 relative overflow-hidden h-full",
-                    p.name === "Growth + Supply"
+                    p.popular
                       ? "bg-slate-900 text-white border-indigo-500 scale-105 shadow-2xl z-10"
                       : "bg-white text-slate-900 border-slate-200 shadow-xl",
                   )}
@@ -980,10 +948,10 @@ const LandingPage: React.FC = () => {
                     </h3>
                     <div className="flex flex-col">
                       <span className="text-5xl font-black italic tracking-tighter">
-                        {p.price}
+                        {p.priceDisplay}
                       </span>
                       <span className="text-[10px] font-black uppercase tracking-[0.3em] opacity-40 mt-1 italic">
-                        per shop / month
+                        {p.isFree ? "no credit card needed" : "per shop / month"}
                       </span>
                     </div>
                   </div>
@@ -1003,7 +971,7 @@ const LandingPage: React.FC = () => {
                     <div
                       className={cn(
                         "p-5 rounded-3xl border-2 italic",
-                        p.name === "Growth + Supply"
+                        p.popular
                           ? "bg-white/5 border-white/10"
                           : "bg-slate-50 border-slate-100",
                       )}
@@ -1015,14 +983,14 @@ const LandingPage: React.FC = () => {
                         {p.bestFor}
                       </p>
                     </div>
-                    {p.price === "Free Forever" ? (
+                    {p.isFree ? (
                       <a
                         href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
                         target="_blank"
                         rel="noopener noreferrer"
                         className={cn(
                           "flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
-                          p.name === "Growth + Supply"
+                          p.popular
                             ? "bg-indigo-600 text-white"
                             : "bg-slate-200 text-slate-900",
                         )}
@@ -1031,11 +999,10 @@ const LandingPage: React.FC = () => {
                       </a>
                     ) : (
                       <RazorpayCheckoutButton
-                        amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
-                        planName={p.name}
+                        planId={p.id as PaidPlanId}
                         className={cn(
                           "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
-                          p.name === "Growth + Supply"
+                          p.popular
                             ? "bg-indigo-600 text-white"
                             : "bg-slate-200 text-slate-900",
                         )}
@@ -1054,68 +1021,48 @@ const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Why MitraOS Section */}
+        {/* Why Retail Shops Choose DukaanMitra Section */}
         <section className="py-32 px-6 lg:px-20 bg-indigo-600 text-white overflow-hidden relative">
           <div className="absolute top-0 right-0 w-1/2 h-full bg-white/5 skew-x-12 translate-x-1/2"></div>
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center relative z-10">
             <div className="space-y-12">
               <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none break-words">
-                🚀 Why Spatial Web?
+                🏪 {MERCHANT_COPY.landingWhyRetail.heading}
               </h2>
               <div className="space-y-8">
-                <div className="flex gap-6">
-                  <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center text-3xl shrink-0">
-                    ⏰
+                {MERCHANT_COPY.landingWhyRetail.benefits.map((benefit) => (
+                  <div key={benefit.title} className="flex gap-6">
+                    <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center text-3xl shrink-0">
+                      {benefit.icon}
+                    </div>
+                    <div>
+                      <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
+                        {benefit.title}
+                      </h4>
+                      <p className="text-indigo-100 font-bold opacity-80">
+                        {benefit.description}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      Zero Interface Friction
-                    </h4>
-                    <p className="text-indigo-100 font-bold opacity-80">
-                      Navigate complex information spaces without physically
-                      interacting with a screen.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-6">
-                  <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center text-3xl shrink-0">
-                    🧠
-                  </div>
-                  <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      AI-Assisted Processing
-                    </h4>
-                    <p className="text-indigo-100 font-bold opacity-80">
-                      Our internal AI automatically clusters and coordinates
-                      your data based on contextual intent.
-                    </p>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
             <div className="bg-white/10 backdrop-blur-xl p-12 rounded-[4rem] border border-white/20 space-y-8">
               <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
-                Architectural Standard
+                {MERCHANT_COPY.landingWhyRetail.cardBadge}
               </div>
               <h3 className="text-4xl font-black italic tracking-tighter uppercase">
-                Improving Our Core Systems
+                {MERCHANT_COPY.landingWhyRetail.cardTitle}
               </h3>
               <p className="text-xl font-bold italic text-indigo-50 leading-relaxed">
-                We developed this infrastructure to enhance our own internal
-                capabilities. This isn't a retail product; it's the baseline
-                engine we inject into every high-end computing experience we
-                create.
+                {MERCHANT_COPY.landingWhyRetail.cardBody}
               </p>
               <ul className="space-y-4 text-sm font-black uppercase tracking-widest text-indigo-200">
-                <li className="flex items-center gap-3">
-                  <span>➔</span> Edge-Processed Inference
-                </li>
-                <li className="flex items-center gap-3">
-                  <span>➔</span> Sub-millisecond DOM manipulation
-                </li>
-                <li className="flex items-center gap-3">
-                  <span>➔</span> 3D Rendering Integration
-                </li>
+                {MERCHANT_COPY.landingWhyRetail.cardHighlights.map((item) => (
+                  <li key={item} className="flex items-center gap-3">
+                    <span>➔</span> {item}
+                  </li>
+                ))}
               </ul>
             </div>
           </div>

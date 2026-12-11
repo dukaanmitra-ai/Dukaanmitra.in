@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { BRAND, MERCHANT_COPY } from '@dukaanmitra/brand-catalog';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { auth, db } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
@@ -186,10 +187,10 @@ export default function App() {
       <div className="min-h-screen flex flex-col items-center justify-center bg-white">
         <div className="relative group">
           <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
-            <span className="text-white text-4xl font-black italic">D</span>
+            <span className="text-white text-4xl font-black italic">{BRAND.monogram}</span>
           </div>
           <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap">
-             <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">Initialising Munim AI v2.0...</p>
+             <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">{MERCHANT_COPY.whatsapp.loadingStatus}</p>
           </div>
         </div>
       </div>
@@ -298,7 +299,7 @@ export default function App() {
                 <div className="p-10 flex flex-col items-center justify-center min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent)]">
                   <div className="text-center mb-12 space-y-6 max-w-2xl">
                     <div className="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-100 shadow-sm">
-                      Simulation Protocol Active
+                      {MERCHANT_COPY.whatsapp.demoBadge}
                     </div>
                     <h2 className="text-5xl font-black text-slate-900 tracking-tighter italic uppercase leading-none">WhatsApp Munim AI</h2>
                     <p className="text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200 decoration-offset-4">Try logging a sale (e.g. "Sent 2L milk to Ramesh for 120") or check your ledger in the dashboard after.</p>
@@ -316,7 +317,7 @@ export default function App() {
                      </div>
                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
                         <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
-                        Agent Swarm Routed
+                        {MERCHANT_COPY.whatsapp.routingBadge}
                      </div>
                   </div>
                 </div>

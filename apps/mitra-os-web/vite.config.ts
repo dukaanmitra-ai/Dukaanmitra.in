@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
+          '@dukaanmitra/brand-catalog': path.resolve(__dirname, '../../packages/brand-catalog/src/index.ts'),
         },
         dedupe: [
           'react',

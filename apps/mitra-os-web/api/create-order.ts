@@ -1,5 +1,6 @@
 import Razorpay from "razorpay";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { getServerPlanCharge, isPaidPlanId } from "@dukaanmitra/brand-catalog";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
@@ -7,11 +8,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const { amount, currency = "INR", receipt } = req.body;
+    const { planId, receipt } = req.body ?? {};
 
-    if (!amount || amount < 100) {
-      return res.status(400).json({ error: "Amount must be at least 100 paise" });
+    if (typeof planId !== "string" || !isPaidPlanId(planId)) {
+      return res.status(400).json({ error: "Invalid or non-billable planId" });
     }
+
+    const charge = getServerPlanCharge(planId);
 
     const instance = new Razorpay({
       key_id: process.env.RAZORPAY_KEY_ID || "",
@@ -19,9 +22,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     const options = {
-      amount,
-      currency,
+      amount: charge.amountInPaise,
+      currency: charge.currency,
       receipt: receipt || `receipt_${Date.now()}`,
+      notes: { planId: charge.planId, planName: charge.name },
     };
 
     const order = await instance.orders.create(options);
@@ -30,6 +34,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       order_id: order.id,
       amount: order.amount,
       currency: order.currency,
+      planId: charge.planId,
     });
   } catch (error) {
     console.error("Razorpay create-order error:", error);

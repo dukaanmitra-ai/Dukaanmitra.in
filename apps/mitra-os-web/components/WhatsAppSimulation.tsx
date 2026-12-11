@@ -9,6 +9,7 @@ import { generateV2Response, routeMessage } from "../services/geminiService";
 import { ParsedTransaction, AgentRoutingResponse } from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { MERCHANT_COPY } from "@dukaanmitra/brand-catalog";
 
 type Message =
   | {
@@ -130,7 +131,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
         </div>
         <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/10 hidden sm:block">
           <span className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 italic">
-            v2.0 Hyper-ledger
+            {MERCHANT_COPY.whatsapp.headerBadge}
           </span>
         </div>
       </div>
@@ -157,11 +158,8 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
               <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
                 <div className="p-1 px-2 bg-indigo-600 text-white rounded text-[8px] font-black uppercase tracking-widest flex items-center gap-1 shadow-sm italic">
                   <Sparkles size={8} className="animate-pulse" />
-                  {msg.triage.intent} AGENT
+                  {MERCHANT_COPY.whatsapp.assistantUpdatedLabel}
                 </div>
-                <span className="text-[9px] font-bold text-slate-400 italic truncate max-w-[150px] opacity-70">
-                  {msg.triage.reasoning}
-                </span>
               </div>
             )}
             <div className="flex items-center justify-end gap-2 mt-2 opacity-50">

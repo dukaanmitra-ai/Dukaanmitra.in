@@ -286,8 +286,8 @@ export const ComparisonPage: React.FC = () => {
             <span className="text-emerald-400">Join the Future.</span>
           </h2>
           <p className="text-xl md:text-2xl font-bold text-slate-400 italic max-w-2xl mx-auto">
-            Experience the "JanSunwai 2.0" codenamed Munim AI. Simply WhatsApp
-            to log, or join our early access list for elite features.
+            Experience DukaanMitra's WhatsApp Munim AI. Simply WhatsApp
+            to log daily sales, or join our early access list for growing shops.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
             <button
