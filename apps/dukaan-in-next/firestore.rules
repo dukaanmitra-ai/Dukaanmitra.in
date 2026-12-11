@@ -22,6 +22,16 @@ service cloud.firestore {
     function isSuperAdmin() {
       return hasRole('super_admin');
     }
+
+    function isFinance() {
+      return isAuthenticated() &&
+             getUserProfile().status == 'active' &&
+             getUserProfile().role == 'finance';
+    }
+
+    function isShopFinance(shopId) {
+      return isFinance() && getUserProfile().shopId == shopId;
+    }
     
     function isFranchiseAdmin() {
       return hasRole('franchise_admin');
@@ -120,21 +130,32 @@ service cloud.firestore {
       allow update, delete: if isSuperAdmin() || isShopOwner(shopId);
       
       match /customers/{customerId} {
-        allow write: if isShopMember(shopId);
-        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
+        allow create: if isShopMember(shopId) &&
+                      request.resource.data.shop_id == shopId &&
+                      (!('totalUdhaar' in request.resource.data) || request.resource.data.totalUdhaar == 0) &&
+                      (!('total_spent' in request.resource.data) || request.resource.data.total_spent == 0) &&
+                      (!('visit_count' in request.resource.data) || request.resource.data.visit_count == 0) &&
+                      (!('balance' in request.resource.data) || request.resource.data.balance == 0) &&
+                      (!('current_balance' in request.resource.data) || request.resource.data.current_balance == 0);
+        allow update: if isShopMember(shopId) &&
+                      !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                        'shop_id', 'totalUdhaar', 'total_spent', 'visit_count', 'balance', 'current_balance'
+                      ]);
+        allow delete: if false;
+        allow read: if isShopMember(shopId) || isShopFinance(shopId) || isFranchiseAdmin() || isSuperAdmin();
       }
       
       match /ledger/{ledgerId} {
-        // Enforce deterministic isolation: shopId in path must match data
-        allow create: if isShopMember(shopId) && request.resource.data.shop_id == shopId;
-        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
+        // Ledger entries may only be committed server-side after super_admin or finance approval
+        allow create: if false;
+        allow read: if isShopMember(shopId) || isShopFinance(shopId) || isFranchiseAdmin() || isSuperAdmin();
         allow update, delete: if false; // Ledger is immutable
       }
 
       match /insights/{insightId} {
-          allow read: if isShopMember(shopId);
+          allow read: if isShopMember(shopId) || isShopFinance(shopId) || isSuperAdmin();
           allow write: if false; // System only
-          allow delete: if isShopMember(shopId);
+          allow delete: if isSuperAdmin();
       }
 
       match /{subcollection}/{docId=**} {
