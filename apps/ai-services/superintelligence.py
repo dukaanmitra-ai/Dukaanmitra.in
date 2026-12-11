@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -7,9 +7,9 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Callable
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 
@@ -60,6 +60,22 @@ def init_superintelligence_db(db_path: str):
           role TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
           FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        CREATE TABLE IF NOT EXISTS mrr_daily_snapshots(
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          snapshot_date TEXT NOT NULL,
+          mrr REAL NOT NULL DEFAULT 0.0,
+          active_plan_count INTEGER NOT NULL DEFAULT 0,
+          plan_tier TEXT NOT NULL DEFAULT 'free',
+          reconciled_ledger_total REAL NOT NULL DEFAULT 0.0,
+          reconciled_sales_total REAL NOT NULL DEFAULT 0.0,
+          reconciliation_status TEXT NOT NULL DEFAULT 'reconciled',
+          created_at TEXT NOT NULL,
+          UNIQUE(business_id, snapshot_date),
+          FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mrr_snapshots_biz_date ON mrr_daily_snapshots(business_id, snapshot_date);
         """)
     conn.close()
 
@@ -121,6 +137,339 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
     if auth_ctx.role not in allowed_roles:
         raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+
+
+# 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces
+# (plus legacy shop roles: owner, manager, staff, viewer)
+COPILOT_RBAC_PERMISSIONS: Dict[str, set] = {
+    "mrr_forecast": {"owner", "manager", "merchant", "finance", "super_admin"},
+    "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin"},
+    "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin"},
+    "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
+    "create_proposal": {"owner", "manager", "staff", "merchant", "ops", "super_admin"},
+    "approve_proposal": {"owner", "manager", "merchant", "finance", "super_admin"},
+}
+
+NON_HUMAN_ROLES = {"bot", "ai", "system"}
+
+
+def require_copilot_permission(role: str, permission: str) -> None:
+    allowed = COPILOT_RBAC_PERMISSIONS.get(permission, set())
+    if role in NON_HUMAN_ROLES or role not in allowed:
+        raise SecurityPolicyException(
+            403,
+            f"RBAC Policy Violation: Role '{role}' is not permitted to perform '{permission}'.",
+        )
+
+
+# ==============================================================================
+# 2B. DETERMINISTIC FINANCIAL TOOLS & GROQ LLAMA-3.3-70B FORMATTER
+# ==============================================================================
+
+def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    """
+    Deterministic Python MRR forecasting tool over `mrr_daily_snapshots`.
+    Computes 7-day & 30-day moving averages, period deltas, and 30-day OLS linear
+    projection. Never fabricates projections when fewer than 2 snapshots exist.
+    """
+    rows = conn.execute(
+        """
+        SELECT snapshot_date, mrr, active_plan_count, plan_tier,
+               reconciled_ledger_total, reconciled_sales_total, reconciliation_status
+        FROM mrr_daily_snapshots
+        WHERE business_id=?
+        ORDER BY snapshot_date ASC
+        """,
+        (business_id,),
+    ).fetchall()
+
+    snapshot_count = len(rows)
+    if snapshot_count < 2:
+        latest_mrr = round(float(rows[-1]["mrr"]), 2) if snapshot_count == 1 else 0.0
+        latest_date = rows[-1]["snapshot_date"] if snapshot_count == 1 else None
+        return {
+            "tool": "mrr_forecast",
+            "status": "insufficient_history",
+            "business_id": business_id,
+            "snapshot_count": snapshot_count,
+            "required_snapshots": 2,
+            "current_mrr": latest_mrr,
+            "date_range": {"start": latest_date, "end": latest_date} if latest_date else None,
+            "projected_30d_mrr": None,
+            "trend": "not_measured",
+            "reason": "At least two daily MRR snapshots are required to compute trends and a 30-day projection.",
+        }
+
+    dates = [datetime.strptime(r["snapshot_date"][:10], "%Y-%m-%d") for r in rows]
+    mrrs = [float(r["mrr"]) for r in rows]
+    base_date = dates[0]
+    xs = [float((d - base_date).days) for d in dates]
+
+    current_mrr = round(mrrs[-1], 2)
+    previous_mrr = round(mrrs[-2], 2)
+    first_mrr = round(mrrs[0], 2)
+
+    period_delta = round(current_mrr - previous_mrr, 2)
+    if previous_mrr > 0:
+        period_delta_pct: Optional[float] = round((period_delta / previous_mrr) * 100.0, 2)
+    elif period_delta == 0:
+        period_delta_pct = 0.0
+    else:
+        period_delta_pct = None
+
+    total_delta = round(current_mrr - first_mrr, 2)
+    if first_mrr > 0:
+        total_delta_pct: Optional[float] = round((total_delta / first_mrr) * 100.0, 2)
+    elif total_delta == 0:
+        total_delta_pct = 0.0
+    else:
+        total_delta_pct = None
+
+    window_7 = mrrs[-7:]
+    window_30 = mrrs[-30:]
+    moving_avg_7d = round(sum(window_7) / len(window_7), 2)
+    moving_avg_30d = round(sum(window_30) / len(window_30), 2)
+
+    # Ordinary Least Squares (OLS) linear regression for deterministic 30-day projection
+    n = len(xs)
+    mean_x = sum(xs) / n
+    mean_y = sum(mrrs) / n
+    denom = sum((x - mean_x) ** 2 for x in xs)
+    if denom > 0:
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, mrrs)) / denom
+    else:
+        slope = 0.0
+    intercept = mean_y - slope * mean_x
+
+    projected_30d_mrr = round(max(0.0, intercept + slope * (xs[-1] + 30.0)), 2)
+    projected_30d_delta = round(projected_30d_mrr - current_mrr, 2)
+    if current_mrr > 0:
+        projected_30d_growth_pct: Optional[float] = round((projected_30d_delta / current_mrr) * 100.0, 2)
+    elif projected_30d_delta == 0:
+        projected_30d_growth_pct = 0.0
+    else:
+        projected_30d_growth_pct = None
+
+    if slope > 0.01 or (abs(slope) <= 0.01 and period_delta > 0):
+        trend = "up"
+    elif slope < -0.01 or (abs(slope) <= 0.01 and period_delta < 0):
+        trend = "down"
+    else:
+        trend = "flat"
+
+    latest = rows[-1]
+    return {
+        "tool": "mrr_forecast",
+        "status": "ok",
+        "business_id": business_id,
+        "snapshot_count": snapshot_count,
+        "date_range": {
+            "start": rows[0]["snapshot_date"],
+            "end": latest["snapshot_date"],
+        },
+        "current_mrr": current_mrr,
+        "previous_mrr": previous_mrr,
+        "period_delta": period_delta,
+        "period_delta_pct": period_delta_pct,
+        "total_delta": total_delta,
+        "total_delta_pct": total_delta_pct,
+        "moving_avg_7d": moving_avg_7d,
+        "moving_avg_30d": moving_avg_30d,
+        "daily_slope": round(slope, 4),
+        "projected_30d_mrr": projected_30d_mrr,
+        "projected_30d_delta": projected_30d_delta,
+        "projected_30d_growth_pct": projected_30d_growth_pct,
+        "trend": trend,
+        "active_plan_count": int(latest["active_plan_count"]),
+        "reconciled_ledger_total": round(float(latest["reconciled_ledger_total"]), 2),
+        "reconciled_sales_total": round(float(latest["reconciled_sales_total"]), 2),
+    }
+
+
+def query_pending_approvals(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    """
+    Read-only deterministic query returning active `pending_approval` records from
+    `proposals` for `business_id`. Never mutates proposal status.
+    """
+    rows = conn.execute(
+        """
+        SELECT id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at
+        FROM proposals
+        WHERE business_id=? AND status='pending_approval'
+        ORDER BY created_at DESC
+        """,
+        (business_id,),
+    ).fetchall()
+
+    now_utc = datetime.now(timezone.utc)
+    active_items: List[Dict[str, Any]] = []
+    for r in rows:
+        try:
+            exp_dt = parse_iso(r["expires_at"])
+            if exp_dt <= now_utc:
+                continue
+        except Exception:
+            pass
+        payload = json.loads(r["payload_json"] or "{}")
+        active_items.append({
+            "id": r["id"],
+            "action_type": r["action_type"],
+            "customer_name": payload.get("customer_name") or payload.get("customer_id") or "Unknown",
+            "amount": payload.get("amount"),
+            "entry_type": payload.get("entry_type"),
+            "status": r["status"],
+            "expires_at": r["expires_at"],
+            "created_at": r["created_at"],
+        })
+
+    return {
+        "tool": "pending_approvals",
+        "status": "ok",
+        "business_id": business_id,
+        "pending_count": len(active_items),
+        "proposals": active_items,
+        "requires_human_confirmation": True,
+        "approval_instruction": (
+            "Approve or reject each item explicitly via POST /api/v1/ai/proposals/{proposal_id}/approve "
+            "or /reject. AI Copilot never self-approves financial proposals."
+        ),
+    }
+
+
+class GroqResponseFormatter:
+    """
+    Formats ONLY verified deterministic tool outputs using Groq Llama-3.3-70b
+    so the LLM explains grounded numbers without performing arithmetic.
+    Falls back to deterministic templates when GROQ_API_KEY is unset or unavailable.
+    """
+
+    DEFAULT_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    API_URL = os.getenv("GROQ_API_URL", "https://api.groq.com/openai/v1/chat/completions")
+
+    SYSTEM_PROMPT = (
+        "You are the DukaanMitra AI Copilot response formatter. "
+        "Explain ONLY the verified JSON numbers provided in the tool output. "
+        "NEVER perform arithmetic, estimate missing figures, invent numbers, or approve financial actions. "
+        "If status is 'insufficient_history', explicitly state that snapshot history is insufficient. "
+        "For pending approvals, list each proposal ID, customer name, amount, and expiry time, and instruct "
+        "the owner to approve or reject through the human-confirmed approval action."
+    )
+
+    @classmethod
+    def _call_groq_api(
+        cls,
+        verified_tool_output: Dict[str, Any],
+        locale: str,
+        api_key: str,
+    ) -> Optional[str]:
+        payload = {
+            "model": cls.DEFAULT_MODEL,
+            "temperature": 0.0,
+            "max_tokens": 350,
+            "messages": [
+                {"role": "system", "content": cls.SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "locale": locale,
+                            "verified_tool_output": verified_tool_output,
+                        },
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+        }
+        req = urllib.request.Request(
+            cls.API_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            choices = data.get("choices") or []
+            if choices and choices[0].get("message", {}).get("content"):
+                return str(choices[0]["message"]["content"]).strip()
+        return None
+
+    @classmethod
+    def format_deterministic_fallback(cls, verified_tool_output: Dict[str, Any], locale: str = "hi-IN") -> str:
+        tool = verified_tool_output.get("tool")
+
+        if tool == "mrr_forecast":
+            if verified_tool_output.get("status") == "insufficient_history":
+                count = verified_tool_output.get("snapshot_count", 0)
+                return (
+                    f"Insufficient MRR snapshot history ({count} daily snapshot(s) recorded). "
+                    "At least 2 daily snapshots in mrr_daily_snapshots are required before a deterministic "
+                    "30-day MRR forecast can be computed."
+                )
+            dr = verified_tool_output["date_range"]
+            delta = verified_tool_output["period_delta"]
+            delta_sign = "+" if delta >= 0 else ""
+            pct = verified_tool_output.get("period_delta_pct")
+            pct_str = f" ({delta_sign}{pct:.2f}%)" if pct is not None else ""
+            return (
+                f"MRR Forecast ({dr['start']} to {dr['end']}, {verified_tool_output['snapshot_count']} snapshots): "
+                f"Current MRR ₹{verified_tool_output['current_mrr']:,.2f} "
+                f"(period delta {delta_sign}₹{delta:,.2f}{pct_str}), "
+                f"7-day avg ₹{verified_tool_output['moving_avg_7d']:,.2f}, "
+                f"30-day avg ₹{verified_tool_output['moving_avg_30d']:,.2f}, "
+                f"Projected 30-day MRR ₹{verified_tool_output['projected_30d_mrr']:,.2f} "
+                f"[trend: {verified_tool_output['trend']}]."
+            )
+
+        if tool == "pending_approvals":
+            proposals = verified_tool_output.get("proposals") or []
+            if not proposals:
+                return "No active pending approvals found for your shop."
+            lines = [f"Found {len(proposals)} active pending approval(s):"]
+            for p in proposals:
+                amt = f"₹{float(p['amount']):,.2f}" if p.get("amount") is not None else "N/A"
+                lines.append(
+                    f"- {p['id']}: {p['customer_name']} | {amt} | expires {p['expires_at']}"
+                )
+            lines.append(
+                "Please approve or reject each item through the human-confirmed approval action."
+            )
+            return "\n".join(lines)
+
+        return json.dumps(verified_tool_output, ensure_ascii=False)
+
+    @classmethod
+    def format(
+        cls,
+        verified_tool_output: Dict[str, Any],
+        locale: str = "hi-IN",
+        transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Formats verified deterministic tool output. Returns both the formatted message
+        and metadata showing which formatter backend was used.
+        """
+        api_key = os.getenv("GROQ_API_KEY", "").strip()
+        if api_key or transport is not None:
+            try:
+                fn = transport or cls._call_groq_api
+                formatted = fn(verified_tool_output, locale, api_key)
+                if formatted:
+                    return {
+                        "message": formatted,
+                        "formatter": "groq_llama_3_3_70b",
+                        "model": cls.DEFAULT_MODEL,
+                    }
+            except Exception:
+                pass
+
+        return {
+            "message": cls.format_deterministic_fallback(verified_tool_output, locale=locale),
+            "formatter": "deterministic_template",
+            "model": None,
+        }
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
@@ -246,15 +595,73 @@ class SharedAIBrain:
         return dict(matches[0]) if len(matches) == 1 else None
 
     @staticmethod
+    def _is_mrr_forecast_query(low: str) -> bool:
+        mrr_keywords = [
+            "mrr forecast", "forecast mrr", "mrr projection", "projected mrr",
+            "next month mrr", "next-month mrr", "mrr growth", "mrr trend",
+            "revenue forecast", "revenue projection", "mrr predict",
+            "mrr kitna hoga", "agle mahine ka mrr", "mrr anuman", "mrr batao",
+        ]
+        return any(k in low for k in mrr_keywords)
+
+    @staticmethod
+    def _is_pending_approvals_query(low: str) -> bool:
+        approval_keywords = [
+            "pending approval", "pending approvals", "pending proposal", "pending proposals",
+            "waiting for approval", "awaiting approval", "proposals to approve",
+            "approvals pending", "check approvals", "list approvals", "show approvals",
+            "approval baki", "approvals baki", "kitne approval", "pending prastav",
+            "prastav baki", "manjuri baki", "approval dikhao", "baki approval",
+        ]
+        return any(k in low for k in approval_keywords)
+
+    @staticmethod
     def process_command(
         conn: sqlite3.Connection,
         business_id: str,
         actor_id: str,
         message: str,
         locale: str = "hi-IN",
-        channel: str = "web"
+        channel: str = "web",
+        actor_role: str = "owner",
+        formatter_transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
     ) -> Dict[str, Any]:
         Guardrails.check_prompt_injection(message)
+
+        low = message.lower().strip()
+
+        # 0A. Deterministic MRR Forecast Query (English & Hinglish)
+        if SharedAIBrain._is_mrr_forecast_query(low):
+            require_copilot_permission(actor_role, "mrr_forecast")
+            forecast = compute_mrr_forecast(conn, business_id)
+            formatted = GroqResponseFormatter.format(
+                forecast, locale=locale, transport=formatter_transport
+            )
+            return {
+                "type": "insufficient_history" if forecast["status"] == "insufficient_history" else "answer",
+                "tool": "mrr_forecast",
+                "message": formatted["message"],
+                "formatter": formatted["formatter"],
+                "data": forecast,
+                "locale": locale,
+            }
+
+        # 0B. Pending Approvals Query (English & Hinglish, read-only, shop-isolated)
+        if SharedAIBrain._is_pending_approvals_query(low):
+            require_copilot_permission(actor_role, "pending_approvals")
+            pending = query_pending_approvals(conn, business_id)
+            formatted = GroqResponseFormatter.format(
+                pending, locale=locale, transport=formatter_transport
+            )
+            return {
+                "type": "answer",
+                "tool": "pending_approvals",
+                "message": formatted["message"],
+                "formatter": formatted["formatter"],
+                "data": pending,
+                "proposals": pending["proposals"],
+                "locale": locale,
+            }
 
         if Guardrails.check_ambiguous_amount(message):
             return {
@@ -263,10 +670,9 @@ class SharedAIBrain:
                 "locale": locale
             }
 
-        low = message.lower().strip()
-
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
         if any(x in low for x in ["sales batao", "total sale", "today's sale", "kitni bikri hui", "aaj ki bikri"]):
+            require_copilot_permission(actor_role, "sales_query")
             rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
@@ -293,6 +699,7 @@ class SharedAIBrain:
             amount_str = m_debit.group(2)
 
         if cname and amount_str:
+            require_copilot_permission(actor_role, "create_proposal")
             amount = float(amount_str)
             cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
             if not cust:
@@ -339,6 +746,7 @@ class SharedAIBrain:
 
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if any(w in low for w in ["balance", "khata", "hisab"]):
+            require_copilot_permission(actor_role, "customer_balance")
             words = low.replace("ka", "").replace("balance", "").replace("kitna", "").replace("hai", "").replace("batao", "").strip()
             if words:
                 cust = SharedAIBrain.find_customer_live(conn, business_id, words)
@@ -352,7 +760,7 @@ class SharedAIBrain:
 
         return {
             "type": "fallback",
-            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', ya kisi grahak ka balance poochhein.",
+            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'MRR forecast', ya 'pending approvals'.",
             "locale": locale
         }
 
@@ -363,10 +771,10 @@ class SharedAIBrain:
 class ProposalEngine:
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
         # AI/system cannot self-approve high-risk actions
-        if approver_ctx.role in ("bot", "ai", "system"):
+        if approver_ctx.role in NON_HUMAN_ROLES:
             raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
+        require_role(approver_ctx, COPILOT_RBAC_PERMISSIONS["approve_proposal"])
 
 
         # Fetch proposal
@@ -416,7 +824,9 @@ class ProposalEngine:
 
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+        if actor_ctx.role in NON_HUMAN_ROLES:
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot reject proposals")
+        require_role(actor_ctx, COPILOT_RBAC_PERMISSIONS["approve_proposal"])
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
@@ -485,7 +895,8 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                     actor_id=auth_ctx.user_id,
                     message=body.message,
                     locale=body.locale,
-                    channel=body.channel
+                    channel=body.channel,
+                    actor_role=auth_ctx.role,
                 )
                 conn.commit()
                 return res
@@ -499,6 +910,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
             try:
                 auth_ctx = verify_token(conn, authorization)
                 target_shop = verify_shop_membership(conn, auth_ctx, shopId)
+                require_copilot_permission(auth_ctx.role, "pending_approvals")
                 rows = conn.execute(
                     "SELECT * FROM proposals WHERE business_id=? AND status='pending_approval' ORDER BY created_at DESC",
                     (target_shop,)
