@@ -14,6 +14,7 @@ import { UserRole } from './types';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
 import { AuthModal } from './components/ui/AuthModal';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { TermsOfService } from './components/TermsOfService';
 import { StoreDashboard } from './components/StoreDashboard';
@@ -211,7 +212,7 @@ export default function App() {
   };
 
   return (
-    <>
+    <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
@@ -336,6 +337,6 @@ export default function App() {
         </Routes>
       </Layout>
     <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
-    </>
+    </ToastProvider>
   );
 }

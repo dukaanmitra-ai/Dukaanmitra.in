@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { db } from "../firebase";
-import { collection, onSnapshot, query } from "firebase/firestore";
+import { collection, DocumentData, query, QuerySnapshot } from "firebase/firestore";
 import {
   LayoutDashboard,
   Store,
@@ -12,9 +12,12 @@ import {
   IndianRupee,
 } from "lucide-react";
 import { BarChart, Bar, Tooltip, ResponsiveContainer } from "recharts";
+import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { ErrorBanner } from "./ui/ErrorBanner";
 import { Input } from "./ui/Input";
+import { SkeletonCard } from "./ui/SkeletonCard";
 import { StatWidget } from "./ui/StatWidget";
 
 interface StoreData {
@@ -24,77 +27,83 @@ interface StoreData {
   whatsappNumber: string;
   totalSales: number;
   totalUdhaar: number;
-  createdAt: unknown;
+  createdAt: { toMillis?: () => number } | null;
 }
 
+const FALLBACK_DEMO_STORES: StoreData[] = [
+  {
+    id: "dummy-1",
+    name: "Ramesh Inventory Business",
+    ownerUid: "1",
+    whatsappNumber: "+91 98765 00001",
+    totalSales: 45000,
+    totalUdhaar: 12000,
+    createdAt: null,
+  },
+  {
+    id: "dummy-2",
+    name: "Suresh Supermart",
+    ownerUid: "2",
+    whatsappNumber: "+91 98765 00002",
+    totalSales: 89000,
+    totalUdhaar: 5500,
+    createdAt: null,
+  },
+  {
+    id: "dummy-3",
+    name: "Gupta General Store",
+    ownerUid: "3",
+    whatsappNumber: "+91 98765 00003",
+    totalSales: 120500,
+    totalUdhaar: 0,
+    createdAt: null,
+  },
+  {
+    id: "dummy-4",
+    name: "Sharma Daily Needs",
+    ownerUid: "4",
+    whatsappNumber: "+91 98765 00004",
+    totalSales: 32000,
+    totalUdhaar: 18000,
+    createdAt: null,
+  },
+];
+
 export const AdminDashboard: React.FC = () => {
-  const [stores, setStores] = useState<StoreData[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
-  useEffect(() => {
-    const storesRef = collection(db, "stores");
-    const q = query(storesRef);
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      let storesList = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-      );
+  const {
+    data: stores,
+    loading,
+    error,
+    retry,
+  } = useFirestoreSubscription<StoreData[]>(
+    () => query(collection(db, "stores")),
+    {
+      initialData: [],
+      key: "admin-stores",
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        let storesList = querySnap.docs.map(
+          (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
+        );
 
-      // Memory sort to avoid missing index errors
-      storesList.sort((a, b) => {
-        const timeA = a.createdAt?.toMillis?.() || 0;
-        const timeB = b.createdAt?.toMillis?.() || 0;
-        return timeB - timeA;
-      });
+        // Memory sort to avoid missing index errors
+        storesList.sort((a, b) => {
+          const timeA = a.createdAt?.toMillis?.() || 0;
+          const timeB = b.createdAt?.toMillis?.() || 0;
+          return timeB - timeA;
+        });
 
-      // Add dummy data if completely empty so admin dashboard doesn't look blank
-      if (storesList.length === 0) {
-        storesList = [
-          {
-            id: "dummy-1",
-            name: "Ramesh Inventory Business",
-            ownerUid: "1",
-            whatsappNumber: "+91 98765 00001",
-            totalSales: 45000,
-            totalUdhaar: 12000,
-            createdAt: null,
-          },
-          {
-            id: "dummy-2",
-            name: "Suresh Supermart",
-            ownerUid: "2",
-            whatsappNumber: "+91 98765 00002",
-            totalSales: 89000,
-            totalUdhaar: 5500,
-            createdAt: null,
-          },
-          {
-            id: "dummy-3",
-            name: "Gupta General Store",
-            ownerUid: "3",
-            whatsappNumber: "+91 98765 00003",
-            totalSales: 120500,
-            totalUdhaar: 0,
-            createdAt: null,
-          },
-          {
-            id: "dummy-4",
-            name: "Sharma Daily Needs",
-            ownerUid: "4",
-            whatsappNumber: "+91 98765 00004",
-            totalSales: 32000,
-            totalUdhaar: 18000,
-            createdAt: null,
-          },
-        ];
-      }
+        // Add dummy data if completely empty so admin dashboard doesn't look blank
+        if (storesList.length === 0) {
+          storesList = FALLBACK_DEMO_STORES;
+        }
 
-      setStores(storesList);
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, []);
+        return storesList;
+      },
+    },
+  );
 
   const totalSales = stores.reduce((acc, s) => acc + (s.totalSales || 0), 0);
   const totalUdhaar = stores.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0);
@@ -111,15 +120,52 @@ export const AdminDashboard: React.FC = () => {
     udhaar: s.totalUdhaar || 0,
   }));
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">
-        Loading Admin Dashboard...
+      <div
+        className="p-8 space-y-10 max-w-7xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Admin Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-slate-200" />
+            <div className="space-y-2">
+              <div className="h-7 w-40 rounded-xl bg-slate-200" />
+              <div className="h-4 w-56 rounded-lg bg-slate-100" />
+            </div>
+          </div>
+          <div className="h-12 w-36 rounded-2xl bg-slate-100" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+          <SkeletonCard variant="table" rows={4} className="lg:col-span-2" />
+          <SkeletonCard variant="panel" />
+        </div>
       </div>
     );
+  }
 
   return (
     <div className="p-8 space-y-10 max-w-7xl mx-auto">
+      {error && (
+        <ErrorBanner
+          title="Unable to sync platform stores"
+          message={
+            error.message ||
+            "We could not connect to Firestore to load store metrics."
+          }
+          onRetry={retry}
+          retryLabel="Retry Sync"
+        />
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
