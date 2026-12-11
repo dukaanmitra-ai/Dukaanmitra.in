@@ -20,14 +20,14 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors"
+            className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors"
           >
             {label}
           </label>
         )}
         <div className="relative">
           {leftIcon && (
-            <div className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition-colors">
+            <div className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-on-light group-focus-within:text-indigo-600 transition-colors">
               {leftIcon}
             </div>
           )}
@@ -53,7 +53,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <p
             id={errorId}
             role="alert"
-            className="text-[10px] font-black text-rose-500 ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1"
+            className="text-[10px] font-black text-danger-fg ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1"
           >
             {error}
           </p>
@@ -61,7 +61,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {helperText && !error && (
           <p
             id={helperId}
-            className="text-[10px] font-black text-slate-400 ml-4 uppercase tracking-widest opacity-60"
+            className="text-[10px] font-black text-muted-on-light ml-4 uppercase tracking-widest"
           >
             {helperText}
           </p>

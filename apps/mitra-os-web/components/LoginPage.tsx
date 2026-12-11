@@ -200,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
           <div className="relative flex py-1 items-center">
             <div className="flex-grow border-t border-slate-800"></div>
-            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-black uppercase tracking-wider">Or</span>
+            <span className="flex-shrink mx-3 text-muted-on-dark text-[10px] font-black uppercase tracking-wider">Or</span>
             <div className="flex-grow border-t border-slate-800"></div>
           </div>
 
@@ -232,7 +232,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         </Card>
 
         {/* Plan Feature Summary Footer */}
-        <div className="text-center text-[11px] text-slate-500 space-y-1">
+        <div className="text-center text-[11px] text-muted-on-dark space-y-1">
           <p>DukaanMitra Secure Auth Gateway • End-to-end encrypted</p>
           <div className="flex justify-center gap-4 text-slate-400">
             <a href="/pricing" className="hover:text-indigo-400">Plans (₹0 / ₹299 / ₹599)</a>
