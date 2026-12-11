@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { executeAction } from '@/lib/services/action-engine';
+import {
+  NextAuthError,
+  verifyNextRequestAuth,
+  type NextAuthVerifierDeps,
+} from '@/lib/server-auth';
+import { hasPermission } from '@/lib/rbac';
 
 type ExecuteActionBody = {
   action?: {
@@ -15,14 +21,12 @@ type ExecuteActionBody = {
       };
     };
   };
-  actor?: {
-    id?: string;
-    role?: string;
-    shopId?: string;
-  };
+  approvalToken?: string;
+  actor?: Record<string, unknown>;
 };
 
 const MAX_STRING_LENGTH = 500;
+const ALLOWED_ACTION_TYPES = new Set(['ADD_LEDGER_ENTRY', 'SEND_REMINDER']);
 const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -38,24 +42,33 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
-function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
+function validateAndNormalizeBody(
+  body: unknown,
+): { valid: true; data: ExecuteActionBody } | { valid: false; status: number; message: string } {
   if (!isPlainObject(body)) {
-    return { valid: false, message: 'Payload must be a JSON object.' };
+    return { valid: false, status: 400, message: 'Payload must be a JSON object.' };
   }
 
   const parsed = body as ExecuteActionBody;
-  if (!isPlainObject(parsed.action) || !isPlainObject(parsed.actor)) {
-    return { valid: false, message: 'Missing action or actor object.' };
+
+  // Explicitly reject client-supplied actor.role or actor spoofing attempts.
+  if (isPlainObject(parsed.actor) && parsed.actor.role !== undefined) {
+    return {
+      valid: false,
+      status: 400,
+      message: 'Client-supplied actor.role is forbidden; role is derived strictly from the verified Firebase ID token.',
+    };
+  }
+
+  if (!isPlainObject(parsed.action)) {
+    return { valid: false, status: 400, message: 'Missing action object.' };
   }
 
   const actionType = sanitizeText(parsed.action.type);
-  const actorId = sanitizeText(parsed.actor.id);
-  const actorRole = sanitizeText(parsed.actor.role);
-  const actorShopId = sanitizeText(parsed.actor.shopId);
   const payload = parsed.action.payload;
 
-  if (!actionType || !actorId || !actorRole || !isPlainObject(payload)) {
-    return { valid: false, message: 'Invalid required fields in action or actor.' };
+  if (!actionType || !ALLOWED_ACTION_TYPES.has(actionType) || !isPlainObject(payload)) {
+    return { valid: false, status: 400, message: 'Invalid or unsupported action type.' };
   }
 
   const payloadShopId = sanitizeText(payload.shopId);
@@ -69,13 +82,21 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
   if (
     !payloadShopId ||
     !customerPhone ||
+    !/^\+?[0-9]{10,15}$/.test(customerPhone) ||
     !transactionType ||
     (transactionType !== 'credit' && transactionType !== 'payment') ||
     typeof amount !== 'number' ||
-    !Number.isFinite(amount)
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    amount > 10_000_000
   ) {
-    return { valid: false, message: 'Invalid action payload fields.' };
+    return { valid: false, status: 400, message: 'Invalid action payload fields.' };
   }
+
+  const approvalToken =
+    typeof parsed.approvalToken === 'string' && parsed.approvalToken.trim().length > 0
+      ? parsed.approvalToken.trim()
+      : undefined;
 
   return {
     valid: true,
@@ -93,34 +114,103 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
           },
         },
       },
-      actor: {
-        id: actorId,
-        role: actorRole,
-        shopId: actorShopId ?? undefined,
-      },
+      approvalToken,
     },
   };
 }
 
-export async function POST(request: NextRequest) {
+export async function handleExecuteActionPost(
+  request: Request,
+  deps?: { authVerifier?: NextAuthVerifierDeps; execute?: typeof executeAction },
+): Promise<NextResponse> {
   try {
+    // 1. Verify Firebase ID token & 5-tier custom claims. Default deny on failure.
+    const authCtx = await verifyNextRequestAuth(request, deps?.authVerifier);
+
     const body = await request.json().catch(() => null);
     const validated = validateAndNormalizeBody(body);
     if (!validated.valid) {
-      console.error('[VALIDATION_ERROR] /api/execute-action', validated.message);
       return NextResponse.json(
         { success: false, message: validated.message },
-        { status: 400 }
+        { status: validated.status },
       );
     }
 
-    const result = await executeAction(validated.data.action, validated.data.actor);
-    return NextResponse.json(result, { status: 200 });
+    const action = validated.data.action!;
+    const targetShopId = action.payload!.shopId!;
+
+    // 2. Enforce 5-tier RBAC permissions
+    if (action.type === 'ADD_LEDGER_ENTRY' && !hasPermission(authCtx.role, 'ledger:propose')) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'FORBIDDEN',
+          message: `Role "${authCtx.role}" is not authorized to propose or mutate financial ledgers.`,
+        },
+        { status: 403 },
+      );
+    }
+
+    if (action.type === 'SEND_REMINDER' && !hasPermission(authCtx.role, 'whatsapp:send')) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'FORBIDDEN',
+          message: `Role "${authCtx.role}" is not authorized to send reminders.`,
+        },
+        { status: 403 },
+      );
+    }
+
+    // 3. Enforce strict tenant isolation
+    if (authCtx.role !== 'super_admin' && authCtx.tenantId !== targetShopId) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'CROSS_TENANT_DENIED',
+          message: 'Forbidden: cross-tenant action denied.',
+        },
+        { status: 403 },
+      );
+    }
+
+    const verifiedActor = {
+      id: authCtx.uid,
+      role: authCtx.role,
+      tenantId: authCtx.tenantId ?? undefined,
+      shopId: authCtx.tenantId ?? undefined,
+    };
+
+    const runner = deps?.execute ?? executeAction;
+    const result = await runner(
+      action,
+      verifiedActor,
+      undefined,
+      { approvalToken: validated.data.approvalToken },
+    );
+
+    const statusCode = result.success
+      ? 200
+      : result.code === 'FORBIDDEN' || result.code === 'APPROVAL_REQUIRED'
+        ? 403
+        : 400;
+
+    return NextResponse.json(result, { status: statusCode });
   } catch (error) {
-    console.error('[API_ERROR] /api/execute-action', error);
+    if (error instanceof NextAuthError) {
+      return NextResponse.json(
+        { success: false, message: error.message, code: error.code },
+        { status: error.status },
+      );
+    }
+    console.error('[API_ERROR] /api/execute-action failed');
     return NextResponse.json(
       { success: false, message: 'Failed to execute action.' },
-      { status: 500 }
+      { status: 500 },
     );
   }
+}
+
+export async function POST(request: NextRequest) {
+  return handleExecuteActionPost(request);
 }
