@@ -1,13 +1,18 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
-import { WhatsAppSimulation } from "./WhatsAppSimulation";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+
+const WhatsAppSimulation = lazy(() =>
+  import("./WhatsAppSimulation").then((module) => ({
+    default: module.WhatsAppSimulation,
+  })),
+);
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -599,7 +604,22 @@ const LandingPage: React.FC = () => {
                   <div className="w-14 h-1 bg-slate-800 rounded-full"></div>
                 </div>
                 <div className="bg-[#efe7de] w-full h-[600px] flex flex-col relative z-10 pointer-events-auto">
-                  <WhatsAppSimulation storeId="demo-mode" />
+                  <Suspense
+                    fallback={
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] animate-bounce mb-4">
+                          <span className="text-white text-xl font-black italic">
+                            D
+                          </span>
+                        </div>
+                        <p className="text-slate-700 font-bold text-xs uppercase tracking-widest animate-pulse">
+                          Loading WhatsApp Munim...
+                        </p>
+                      </div>
+                    }
+                  >
+                    <WhatsAppSimulation storeId="demo-mode" />
+                  </Suspense>
                 </div>
               </div>
             </div>
