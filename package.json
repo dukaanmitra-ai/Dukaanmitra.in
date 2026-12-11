@@ -55,7 +55,6 @@
     "apps/mitra-os-web",
     "apps/dukaan-in-next",
     "apps/core-engine",
-    "packages/brand-catalog",
     "packages/*",
     "sdks/*"
   ]
