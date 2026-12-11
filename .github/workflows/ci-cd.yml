@@ -67,3 +67,24 @@ jobs:
       - name: Build Unified Production Container
         run: |
           docker build -t dukaanmitra-os:latest .
+
+  dukaan-in-next-build:
+    name: Build Verification (apps/dukaan-in-next)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: apps/dukaan-in-next/package-lock.json
+
+      - name: Install Dukaan.in Next.js Dependencies
+        run: npm --prefix apps/dukaan-in-next ci
+
+      - name: Build Dukaan.in Next.js App
+        run: npm --prefix apps/dukaan-in-next run build
