@@ -32,3 +32,12 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Ad-hoc root scripts
+/patch_*
+/patch-*
+/fix_*
+/fix-*
+/revert.ts
+/restore*.ts
+/check_site*.js

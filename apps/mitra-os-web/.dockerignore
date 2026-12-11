@@ -2,3 +2,11 @@ node_modules
 dist
 .env
 .DS_Store
+.git
+*.md
+patch*
+fix*
+revert.ts
+restore*.ts
+check_site*.js
+check_errors*.js

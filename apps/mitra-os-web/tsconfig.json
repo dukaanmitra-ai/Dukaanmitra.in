@@ -25,5 +25,25 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": [
+    "App.tsx",
+    "index.tsx",
+    "server.ts",
+    "constants.ts",
+    "firebase.ts",
+    "types.ts",
+    "api",
+    "components",
+    "hooks",
+    "lib",
+    "schema",
+    "services",
+    "src"
+  ],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "scripts"
+  ]
 }

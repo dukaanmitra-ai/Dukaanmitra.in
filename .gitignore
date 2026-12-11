@@ -23,3 +23,12 @@ whatsapp_auth/
 .wwebjs_cache/
 test_write.txt
 *.local
+
+# Ad-hoc root scripts
+/patch_*
+/patch-*
+/fix_*
+/fix-*
+/revert.ts
+/restore*.ts
+/check_site*.js

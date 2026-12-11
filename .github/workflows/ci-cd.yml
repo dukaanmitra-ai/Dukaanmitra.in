@@ -50,6 +50,11 @@ jobs:
         run: |
           node scripts/validate-deployments.js
 
+      - name: Validate Repository Hygiene
+        run: |
+          node scripts/validate-repo-hygiene.js
+          node --test scripts/validate-repo-hygiene.test.js
+
   docker-composition-check:
     name: Docker & Multi-Service Composition Check
     runs-on: ubuntu-latest
