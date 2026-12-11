@@ -369,7 +369,22 @@ const CityPage: React.FC = () => {
     return <NotFound />;
   }
 
-  let data = cityData[city.toLowerCase() as keyof typeof cityData];
+  let data: {
+    name: string;
+    title?: string;
+    description?: string;
+    retailProfile?: string;
+    keywords?: string;
+    testimonial?: string;
+    author?: string;
+    stats?: string;
+    localTips?: string;
+    state?: string;
+    wikidataId?: string;
+    marketType?: string;
+    retailBusinesses?: string;
+    cityGuides?: string[];
+  } | undefined = cityData[city.toLowerCase() as keyof typeof cityData];
 
   if (!data) {
     const formattedCity = city

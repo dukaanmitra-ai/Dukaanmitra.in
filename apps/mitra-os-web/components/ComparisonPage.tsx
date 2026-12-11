@@ -7,9 +7,11 @@ interface ComparisonData {
   title: string;
   description: string;
   keywords: string;
-  competitorName: string;
-  verdict: string;
-  bulletPoints: {
+  competitorName?: string;
+  verdict?: string;
+  pros?: string[];
+  cons?: string[];
+  bulletPoints?: {
     feature: string;
     competitor: string;
     us: string;

@@ -2048,19 +2048,19 @@ ${getGeneratedSchema()}
                           {kw.term}
                         </td>
                         <td className="p-8 font-black text-indigo-600">
-                          #{kw.rank}
+                          #{i + 1}
                         </td>
                         <td
-                          className={`p-8 font-black ${kw.trend.startsWith("+") ? "text-emerald-500" : "text-slate-400"}`}
+                          className={`p-8 font-black ${kw.difficulty <= 25 ? "text-emerald-500" : "text-slate-400"}`}
                         >
-                          {kw.trend}
+                          {kw.difficulty <= 25 ? "+Rising" : "Stable"}
                         </td>
                         <td className="p-8">
                           <span
                             className={`px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${
-                              kw.difficulty === "High"
+                              kw.difficulty >= 35
                                 ? "bg-rose-100 text-rose-600"
-                                : kw.difficulty === "Medium"
+                                : kw.difficulty >= 20
                                   ? "bg-amber-100 text-amber-600"
                                   : "bg-emerald-100 text-emerald-600"
                             }`}

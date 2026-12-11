@@ -24,7 +24,7 @@ interface StoreData {
   whatsappNumber: string;
   totalSales: number;
   totalUdhaar: number;
-  createdAt: unknown;
+  createdAt: { toMillis?: () => number } | null;
 }
 
 export const AdminDashboard: React.FC = () => {

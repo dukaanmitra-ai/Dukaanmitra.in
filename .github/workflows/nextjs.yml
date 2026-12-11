@@ -30,7 +30,16 @@ jobs:
           cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix apps/mitra-os-web install
+        run: npm --prefix apps/mitra-os-web ci
+
+      - name: Lint DukaanMitra Web App
+        run: npm --prefix apps/mitra-os-web run lint
+
+      - name: Typecheck DukaanMitra Web App
+        run: npx --prefix apps/mitra-os-web tsc -p apps/mitra-os-web/tsconfig.json --noEmit
+
+      - name: Run Unit Tests (Vitest)
+        run: npx --prefix apps/mitra-os-web vitest run --root apps/mitra-os-web
 
       - name: Build DukaanMitra Web App
         run: npm --prefix apps/mitra-os-web run build

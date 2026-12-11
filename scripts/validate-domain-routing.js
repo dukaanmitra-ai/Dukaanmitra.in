@@ -1,4 +1,4 @@
-﻿/**
+/**
  * DukaanMitra-OS Domain Routing & Verification Gate Validator
  * Verifies production DNS, Nginx, Vercel, and API verification gateways for dukaanmitra.in
  */
@@ -6,12 +6,14 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
+let passedChecks = 0;
 
 function assert(condition, message) {
   if (!condition) {
     console.error(`[FAIL] ${message}`);
     process.exit(1);
   }
+  passedChecks += 1;
   console.log(`[PASS] ${message}`);
 }
 
@@ -37,17 +39,44 @@ assert(nginxConf.includes('location = /.well-known/dukaanmitra-verification.json
 assert(nginxConf.includes('location /verify'), 'Includes public verification gate route');
 assert(nginxConf.includes('location /webhook'), 'Includes WhatsApp Meta webhook route with burst protection');
 
-// 2. Vercel Edge Rewrites & Cloudflare Compatibility
-console.log('\n[2/4] Checking Vercel Edge Rewrites (vercel.json)...');
+// 2. Vercel Edge Rewrites, Pinned Installs & Monitoring Workflows
+console.log('\n[2/4] Checking Vercel Edge Rewrites (vercel.json) & Release Workflows...');
 const vercelPath = path.join(ROOT_DIR, 'vercel.json');
 assert(fs.existsSync(vercelPath), 'vercel.json exists');
 const vercelConf = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 
+assert(
+  vercelConf.installCommand === 'npm --prefix apps/mitra-os-web ci',
+  'Root vercel.json installCommand uses pinned npm ci (npm --prefix apps/mitra-os-web ci)'
+);
+
 const rewrites = vercelConf.rewrites || [];
-const apiRewrite = rewrites.find(r => r.source === '/api/v1/:path*');
-assert(!!apiRewrite, 'Vercel rewrites /api/v1/* to https://api.dukaanmitra.in/api/v1/:path*');
-const webhookRewrite = rewrites.find(r => r.source === '/webhook');
-assert(!!webhookRewrite, 'Vercel rewrites /webhook to https://api.dukaanmitra.in/webhook');
+const expectedRewrites = [
+  { source: '/api/v1/:path*', destination: 'https://api.dukaanmitra.in/api/v1/:path*' },
+  { source: '/ondc/:path*', destination: 'https://api.dukaanmitra.in/ondc/:path*' },
+  { source: '/whatsapp/:path*', destination: 'https://api.dukaanmitra.in/whatsapp/:path*' },
+  { source: '/openwa/:path*', destination: 'https://whatsapp.dukaanmitra.in/:path*' },
+  { source: '/webhook', destination: 'https://api.dukaanmitra.in/webhook' },
+  { source: '/admin/:path*', destination: 'https://api.dukaanmitra.in/admin/:path*' },
+  { source: '/(.*)', destination: '/index.html' },
+];
+
+for (const expected of expectedRewrites) {
+  const rewrite = rewrites.find(r => r.source === expected.source);
+  assert(
+    !!rewrite && rewrite.destination === expected.destination,
+    `Vercel rewrites ${expected.source} to exact destination ${expected.destination}`
+  );
+}
+
+const lighthousePath = path.join(ROOT_DIR, '.github', 'workflows', 'lighthouse.yml');
+assert(fs.existsSync(lighthousePath), 'Root .github/workflows/lighthouse.yml exists');
+const lighthouseConf = fs.readFileSync(lighthousePath, 'utf8');
+assert(
+  lighthouseConf.includes('https://dukaanmitra.in/') &&
+  lighthouseConf.includes('apps/mitra-os-web/scripts/notify-performance-status.js'),
+  'Root Lighthouse workflow audits https://dukaanmitra.in/ and invokes apps/mitra-os-web/scripts/notify-performance-status.js'
+);
 
 // 3. Application Route Handlers & Static Gateway
 console.log('\n[3/4] Checking FastAPI & SPA Verification Gate Route Handlers...');
@@ -77,5 +106,5 @@ const runbookPath = path.join(ROOT_DIR, 'docs', 'DUKAANMITRA_DOMAIN_BINDING_RUNB
 assert(fs.existsSync(runbookPath), 'docs/DUKAANMITRA_DOMAIN_BINDING_RUNBOOK.md exists');
 
 console.log('\n' + '='.repeat(70));
-console.log('SUCCESS: All 20 Domain Routing & Verification Gate checks passed 100%!');
+console.log(`SUCCESS: All ${passedChecks} Domain Routing & Verification Gate checks passed 100%!`);
 console.log('='.repeat(70));

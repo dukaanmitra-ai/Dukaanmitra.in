@@ -17,7 +17,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
       - name: Install Lighthouse CLI
         run: npm install -g lighthouse
@@ -31,10 +30,11 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
         run: |
-          if [ -f "./scripts/notify-performance-status.js" ]; then
-            node ./scripts/notify-performance-status.js ./reports/report.json
+          if [ -f "./apps/mitra-os-web/scripts/notify-performance-status.js" ]; then
+            node ./apps/mitra-os-web/scripts/notify-performance-status.js ./reports/report.json
           else
             echo "⚠️ Performance alert notifier script not found. Skipping notifications."
+            exit 1
           fi
 
       - name: Upload Audit Artifacts

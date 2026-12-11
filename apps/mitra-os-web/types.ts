@@ -29,6 +29,19 @@ export interface SystemManifest {
 
 import { Timestamp, FieldValue } from 'firebase/firestore';
 
+export interface Customer {
+  id?: string;
+  phone: string;
+  name: string;
+  storeId: string;
+  joinDate?: string;
+  trialEndDate?: string;
+  paidStatus?: 'Active' | 'Trial' | 'Expired';
+  totalLTV?: number;
+  balance?: number;
+  lastTransactionAt?: Timestamp | FieldValue | string;
+}
+
 export interface StoreCustomer {
   id?: string;
   storeId: string;
@@ -62,6 +75,7 @@ export interface Transaction {
   customerId?: string;
   intent?: 'NEW_BILL' | 'PAYMENT_RECEIVED' | 'SKIP' | 'ADD_ENTRY' | 'RECOVERY_NUDGE';
   runId?: string;
+  timestamp?: number;
 }
 
 export type ParsedTransaction =
@@ -121,8 +135,10 @@ export interface DatabaseConfig {
 }
 
 export interface ChatHistoryMessage {
-  role: 'user' | 'model';
-  parts: { text: string }[];
+  role?: 'user' | 'model';
+  parts?: { text: string }[];
+  sender?: 'user' | 'bot' | 'system';
+  text?: string;
 }
 
 export interface ChatMessage {

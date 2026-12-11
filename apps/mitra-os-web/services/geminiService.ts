@@ -26,9 +26,9 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // Agent Swarm: Triage logic
 export const routeMessage = async (text: string, _storeId: string): Promise<AgentRoutingResponse> => {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const model = ai.models.get("gemini-1.5-flash");
-  
-  const response = await model.generateContent({
+
+  const response = await ai.models.generateContent({
+    model: "gemini-1.5-flash",
     contents: [{ role: 'user', parts: [{ text: `Triage this user message from a shopkeeper or customer: "${text}"` }] }],
     config: {
       systemInstruction: "Classify into ORDER, CREDIT, INVENTORY, or GENERAL. Return JSON. Reasoning must be short.",
@@ -57,7 +57,6 @@ export const generateV2Response = async (
   history: ChatHistoryMessage[] = []
 ): Promise<string> => {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const model = ai.models.get("gemini-1.5-flash");
 
   // 1. Retrieve Memory Context (Mem0g)
   let memoryContext = "";
@@ -71,12 +70,13 @@ export const generateV2Response = async (
   // 2. Deterministic Pricing Check (Placeholder for real DB call)
   const hybridGuardrail = "\n[GUARDRAIL]: If query is about price, ONLY use prices provided in context. Never guess.";
 
-  const response = await model.generateContent({
+  const response = await ai.models.generateContent({
+    model: "gemini-1.5-flash",
     contents: [
       { role: 'user', parts: [{ text: DUKAAN_MITRA_v2_SYSTEM_PROMPT + memoryContext + hybridGuardrail }] },
       ...history.map(m => ({ 
         role: m.role || (m.sender === 'bot' ? 'model' : 'user'), 
-        parts: [{ text: m.text }] 
+        parts: m.parts || [{ text: m.text || '' }] 
       })),
       { role: 'user', parts: [{ text: prompt }] }
     ],
@@ -94,9 +94,9 @@ export const generateV2Response = async (
 
 const extractMemories = async (storeId: string, customer: string, input: string, output: string) => {
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const model = ai.models.get("gemini-1.5-flash");
   try {
-    const res = await model.generateContent({
+    const res = await ai.models.generateContent({
+      model: "gemini-1.5-flash",
       contents: [{ role: 'user', parts: [{ text: `Extract customer preferences or debts from this chat:\nUser: ${input}\nAI: ${output}` }] }],
       config: {
         systemInstruction: "Return JSON array of {relationship: string, target: string, type: string}. Example: {relationship: 'prefers', target: 'Amul Milk', type: 'preference'}",
