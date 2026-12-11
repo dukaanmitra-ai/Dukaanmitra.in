@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "rm -rf .test-dist && tsc --module commonjs --moduleResolution node --esModuleInterop --target ES2020 --skipLibCheck --outDir .test-dist tests/supabase-ingest.test.ts && node --test .test-dist/tests/supabase-ingest.test.js && rm -rf .test-dist"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.33.0",
