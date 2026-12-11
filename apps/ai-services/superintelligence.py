@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -68,11 +68,15 @@ def init_superintelligence_db(db_path: str):
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: Optional[str]) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API)."""
+    if not app_secret:
+        return False
     if not signature_header or not signature_header.startswith("sha256="):
         return False
     expected_sig = signature_header.split("sha256=", 1)[1].strip()
+    if not expected_sig:
+        return False
     computed = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected_sig, computed)
 

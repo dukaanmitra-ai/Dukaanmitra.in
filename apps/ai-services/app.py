@@ -370,11 +370,10 @@ async def upload(file: UploadFile = File(...)):
             extracted="PDF text extraction is not configured. Install pypdf."
     return {"filename":file.filename,"stored_name":name,"extracted_text":extracted,"note":"Extracted content is untrusted input; review before importing into live records."}
 
-def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
-    if not WA_APP_SECRET: return False
-    if not signature or not signature.startswith("sha256="): return False
-    expected=hmac.new(WA_APP_SECRET.encode(),raw,hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected,signature.split("=",1)[1])
+def verify_whatsapp_signature(raw: bytes, signature: Optional[str]) -> bool:
+    from superintelligence import verify_webhook_signature
+    secret = os.getenv("WHATSAPP_APP_SECRET", "")
+    return verify_webhook_signature(raw, signature, secret)
 
 @app.get("/webhooks/whatsapp")
 def whatsapp_verify(request: Request):
@@ -382,7 +381,8 @@ def whatsapp_verify(request: Request):
     mode=request.query_params.get("hub.mode")
     token=request.query_params.get("hub.verify_token")
     challenge=request.query_params.get("hub.challenge")
-    if mode=="subscribe" and WA_VERIFY_TOKEN and hmac.compare_digest(token or "",WA_VERIFY_TOKEN):
+    verify_token=os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+    if mode=="subscribe" and verify_token and token and hmac.compare_digest(token,verify_token):
         return PlainTextResponse(challenge or "")
     raise HTTPException(403,"Webhook verification failed")
 
