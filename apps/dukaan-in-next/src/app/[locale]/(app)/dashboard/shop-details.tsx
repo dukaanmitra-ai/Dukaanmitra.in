@@ -149,7 +149,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${idToken}`,
                 },
-                body: JSON.stringify({ shopId: shop.id, plan: 'basic', amount: 1999 }),
+                body: JSON.stringify({ shopId: shop.id, plan: 'merchant-pro', amount: 299 }),
             });
 
             if (!response.ok) {
@@ -164,7 +164,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
                 amount: order.amount,
                 currency: order.currency,
                 name: "DukaanMitra",
-                description: `Basic Plan Subscription for ${shop.name}`,
+                description: `Merchant Pro Subscription for ${shop.name}`,
                 order_id: order.id,
                 handler: function (response: any) {
                     toast({
@@ -240,7 +240,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
                     {subInfo?.status === 'trial' || subInfo?.status === 'locked' ? (
                         <Button onClick={handleActivateSubscription} disabled={isActivating}>
                             {isActivating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {isActivating ? 'Processing...' : 'Activate Basic Plan'}
+                            {isActivating ? 'Processing...' : 'Activate Merchant Pro (₹299/mo)'}
                         </Button>
                     ) : (
                         <Button asChild>

@@ -125,7 +125,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </h2>
           </div>
           <p className="text-xs text-slate-300">
-            No signup or password required! Explore the full production merchant console, inventory insights, and digital Khata instantly:
+            Try the merchant dashboard, stock alerts, and digital Khata right away.
           </p>
 
           <div className="space-y-2.5 pt-1">
@@ -136,14 +136,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               <Store className="w-4 h-4" />
               <span>Launch Demo Merchant Dashboard</span>
               <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => handleInstantDemoLogin("superadmin")}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 border border-slate-700 transition-all"
-            >
-              <Crown className="w-4 h-4 text-amber-400" />
-              <span>SuperAdmin & Engineering Bible</span>
             </button>
           </div>
         </div>
@@ -235,7 +227,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         <div className="text-center text-[11px] text-slate-500 space-y-1">
           <p>DukaanMitra Secure Auth Gateway • End-to-end encrypted</p>
           <div className="flex justify-center gap-4 text-slate-400">
-            <a href="/pricing" className="hover:text-indigo-400">Plans (₹0 / ₹299 / ₹599)</a>
+            <a href="/pricing" className="hover:text-indigo-400">Plans (₹0 / ₹299 / ₹899)</a>
             <span>•</span>
             <a href="/terms" className="hover:text-indigo-400">Terms of Service</a>
             <span>•</span>
