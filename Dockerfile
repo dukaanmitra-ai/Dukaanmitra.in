@@ -5,6 +5,7 @@ WORKDIR /app
 COPY apps/core-engine/package*.json ./apps/core-engine/
 RUN npm --prefix apps/core-engine ci
 COPY apps/core-engine ./apps/core-engine
+RUN npm --prefix apps/core-engine run prisma:generate
 RUN npm --prefix apps/core-engine run build
 
 # Stage 2: Unified Production Runner (Node.js + Python 3.11)
