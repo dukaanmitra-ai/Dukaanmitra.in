@@ -50,6 +50,11 @@ jobs:
         run: |
           node scripts/validate-deployments.js
 
+      - name: Validate Stitch Material Symbols Font Subsetting
+        run: |
+          npm run validate:stitch-fonts
+          npm run test:stitch-fonts
+
   docker-composition-check:
     name: Docker & Multi-Service Composition Check
     runs-on: ubuntu-latest

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { width: 100vw; margin: 0; padding: 0; min-height: 100%; } body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); } .pt-safe { padding-top: env(safe-area-inset-top, 0px); } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-secondary": "#ffffff", "surface-container-highest": "#d3e4fe", "on-surface-variant": "#434655", "error-container": "#ffdad6", "tertiary-fixed": "#7ffc97", "inverse-on-surface": "#eaf1ff", "surface-variant": "#d3e4fe", "error": "#ba1a1a", "inverse-primary": "#b4c5ff", "on-primary-container": "#eeefff", "surface-container-lowest": "#ffffff", "secondary-fixed-dim": "#bec6dc", "on-primary": "#ffffff", "outline": "#737686", "outline-variant": "#c3c6d7", "on-error": "#ffffff", "on-primary-fixed-variant": "#003ea8", "tertiary": "#006329", "inverse-surface": "#213145", "tertiary-container": "#007f36", "on-surface": "#0b1c30", "primary-container": "#2563eb", "on-background": "#0b1c30", "surface-dim": "#cbdbf5", "on-primary-fixed": "#00174b", "secondary-container": "#d8dff5", "surface-container-low": "#eff4ff", "secondary": "#565e71", "on-tertiary-fixed": "#002109", "secondary-fixed": "#dbe2f8", "surface": "#f8f9ff", "on-tertiary-fixed-variant": "#005320", "on-tertiary": "#ffffff", "surface-container": "#e5eeff", "on-tertiary-container": "#c7ffca", "primary": "#004ac6", "on-secondary-container": "#5b6375", "tertiary-fixed-dim": "#62df7d", "on-secondary-fixed": "#131c2b", "primary-fixed-dim": "#b4c5ff", "primary-fixed": "#dbe1ff", "surface-bright": "#f8f9ff", "on-error-container": "#93000a", "surface-container-high": "#dce9ff", "background": "#f8f9ff", "surface-tint": "#0053db", "on-secondary-fixed-variant": "#3f4758" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter": "1rem", "gutter-desktop": "1.5rem", "space-xs": "0.25rem", "space-sm": "0.5rem", "space-xl": "2rem", "margin": "1rem", "margin-desktop": "2rem", "space-lg": "1.25rem", "space-md": "0.75rem" }, "fontFamily": { "body-lg": ["Inter"], "label-mono-lg": ["JetBrains Mono"], "caption": ["Inter"], "headline-lg-mobile": ["Inter"], "headline-xl": ["Inter"], "headline-md": ["Inter"], "headline-xl-mobile": ["Inter"], "headline-lg": ["Inter"], "label-mono-sm": ["JetBrains Mono"], "body-md": ["Inter"], "body-sm": ["Inter"], "label-mono-md": ["JetBrains Mono"] }, "fontSize": { "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }], "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }], "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }], "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }] } } } };</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=add_circle,arrow_forward,bolt,chat,check_circle,close,done_all,expand_more,flash_on,notifications,person,receipt_long,refresh,schedule,send,shield_person,smart_toy,space_dashboard,support_agent,sync,task_alt,timer,tune,verified_user&display=swap" rel="stylesheet"/></head><body class="bg-surface text-on-surface font-body-md text-body-md flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex flex-col justify-center min-w-0"><div class="flex items-center gap-space-xs"><span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span><span class="font-caption text-caption text-primary uppercase font-bold tracking-wider">DukaanMitra Client Portal</span></div><button class="flex items-center gap-space-xs text-left min-w-0 max-w-[200px] group"><span class="font-headline-md text-headline-md text-on-surface font-semibold truncate group-hover:text-primary transition-colors">Support</span><span class="material-symbols-outlined text-[18px] text-on-surface-variant flex-shrink-0">expand_more</span></button></div><div class="flex items-center gap-space-xs flex-shrink-0"><button class="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-container-low text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors relative"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 px-gutter bg-surface min-h-screen"><div class="flex flex-col w-full gap-space-lg">
+<!-- Status & SLA Banner -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container-low p-space-lg shadow-sm">
+<div class="flex items-start justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-tertiary/15 text-tertiary">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+</span>
+<span class="font-label-mono-sm text-label-mono-sm uppercase text-tertiary tracking-wider font-semibold">Priority Protection</span>
+</div>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-label-mono-sm font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+        Active
+      </span>
+</div>
+<div class="mb-space-md">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface">24×7 Hotfix SLA Tier</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Guaranteed triage within 120 mins with hot-patch delivery directly to production staging.</p>
+</div>
+<!-- Metrics Bento Box -->
+<div class="grid grid-cols-2 gap-space-xs mb-space-md">
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col justify-between shadow-sm">
+<span class="font-caption text-caption text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">timer</span>
+          Avg Response
+        </span>
+<div class="mt-1">
+<span class="font-label-mono-lg text-label-mono-lg font-bold text-tertiary">14 mins</span>
+<p class="font-caption text-caption text-on-surface-variant line-clamp-1">vs 2h SLA cap</p>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col justify-between shadow-sm">
+<span class="font-caption text-caption text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">shield_person</span>
+          Sprint Lead
+        </span>
+<div class="mt-1 flex items-center gap-1.5">
+<div class="w-5 h-5 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label-mono-sm text-label-mono-sm font-bold flex-shrink-0">
+            PS
+          </div>
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">Priyesh Shah</span>
+</div>
+</div>
+</div>
+<!-- Active SLA Progress Visualization -->
+<div class="bg-surface-container p-space-sm rounded-lg">
+<div class="flex items-center justify-between font-caption text-caption text-on-surface-variant mb-1.5">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">bolt</span>
+<span>Rolling Uptime &amp; Ticket Velocity</span>
+</span>
+<span class="font-label-mono-sm text-label-mono-sm font-semibold text-tertiary">99.98%</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden flex">
+<div class="h-full bg-tertiary rounded-full" style="width: 96%"></div>
+</div>
+</div>
+</div>
+<!-- Scope Extension / Change Request Creator -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-primary text-on-primary flex items-center justify-center flex-shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-[22px]">smart_toy</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-container/20 text-primary font-label-mono-sm text-label-mono-sm mb-1">
+<span>Instant Codebase Diff</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface font-semibold">Submit Scope Request</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+          Need an extra feature or scope change? DukaanMitra AI automatically evaluates architecture, cost, and developer hours in seconds.
+        </p>
+</div>
+</div>
+<!-- Trigger Modal Action Button -->
+<div class="mt-space-md pt-space-xs flex flex-col gap-space-xs">
+<button class="w-full h-11 px-space-md rounded-xl bg-primary text-on-primary font-body-md text-body-md font-semibold flex items-center justify-center gap-space-xs shadow-md active:scale-[0.98] transition-all" id="openRequestModal">
+<span class="material-symbols-outlined text-[20px]">add_circle</span>
+<span>Create Change Request</span>
+</button>
+<div class="flex items-center justify-center gap-space-xs text-on-surface-variant font-caption text-caption pt-1">
+<span class="material-symbols-outlined text-[13px] text-tertiary">check_circle</span>
+<span>Zero commitment • Clear fixed hourly quotes</span>
+</div>
+</div>
+</div>
+<!-- Historical & Active Requests Ledger -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-space-xs">
+<div class="flex items-center gap-space-xs">
+<h3 class="font-headline-md text-headline-md text-on-surface font-bold">Scope &amp; Tickets</h3>
+<span class="w-5 h-5 rounded-full bg-surface-container text-on-surface-variant font-label-mono-sm text-label-mono-sm flex items-center justify-center">3</span>
+</div>
+<button class="font-caption text-caption text-primary font-semibold flex items-center gap-0.5">
+<span>Filter (All)</span>
+<span class="material-symbols-outlined text-[16px]">tune</span>
+</button>
+</div>
+<!-- Ticket 1: Active In-Review -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm transition-transform active:scale-[0.99]">
+<div class="flex items-start justify-between gap-space-sm mb-2">
+<div class="flex items-center gap-2">
+<span class="font-label-mono-sm text-label-mono-sm font-semibold text-primary px-2 py-0.5 rounded-full bg-primary-fixed">REQ-104</span>
+<span class="font-caption text-caption text-on-surface-variant">Yesterday, 4:18 PM</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-mono-sm text-label-mono-sm font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-ping"></span>
+          In Review
+        </span>
+</div>
+<h4 class="font-body-lg text-body-lg text-on-surface font-semibold mb-2">Add Apple Pay &amp; CRED Pay to checkout drawer</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-md line-clamp-2">
+        Integrated custom SDK wrappers for fast checkout fallback. Engineering estimated work diff generated and waiting for your sign-off.
+      </p>
+<!-- Spec & Estimate Pill Matrix -->
+<div class="flex items-center justify-between pt-space-xs bg-surface-container-low rounded-lg p-2.5">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">schedule</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface font-medium">Est: 16 billable hrs</span>
+</div>
+<button class="px-3 py-1 rounded-lg bg-primary text-on-primary font-caption text-caption font-semibold flex items-center gap-1">
+<span>Review Diff</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Ticket 2: Approved & Deployed Fast Hotfix -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-start justify-between gap-space-sm mb-2">
+<div class="flex items-center gap-2">
+<span class="font-label-mono-sm text-label-mono-sm font-semibold text-secondary px-2 py-0.5 rounded-full bg-secondary-container">REQ-099</span>
+<span class="font-caption text-caption text-on-surface-variant">Oct 24</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-label-mono-sm font-semibold">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+          Approved &amp; Deployed
+        </span>
+</div>
+<h4 class="font-body-lg text-body-lg text-on-surface font-semibold mb-1">Upgrade Redis cache instance for Diwali spike</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm">
+        Pre-emptively expanded cache cluster to 8GB instance with auto-scaling alerts configured.
+      </p>
+<div class="flex items-center justify-between text-on-surface-variant font-caption text-caption pt-1">
+<span class="flex items-center gap-1 text-tertiary font-medium">
+<span class="material-symbols-outlined text-[14px]">flash_on</span>
+          Resolved in 3h flat
+        </span>
+<span class="font-label-mono-sm text-label-mono-sm">Sprint ID #449</span>
+</div>
+</div>
+<!-- Ticket 3: Completed Integration -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-start justify-between gap-space-sm mb-2">
+<div class="flex items-center gap-2">
+<span class="font-label-mono-sm text-label-mono-sm font-semibold text-secondary px-2 py-0.5 rounded-full bg-secondary-container">REQ-082</span>
+<span class="font-caption text-caption text-on-surface-variant">Sep 15</span>
+</div>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-mono-sm text-label-mono-sm font-semibold">
+<span class="material-symbols-outlined text-[13px]">done_all</span>
+          Completed
+        </span>
+</div>
+<h4 class="font-body-lg text-body-lg text-on-surface font-semibold mb-1">Custom analytics event schema for Amplitude</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-xs">
+        Standardized user identification, cart drop-off triggers, and catalog search parameters.
+      </p>
+<div class="flex items-center justify-between text-on-surface-variant font-caption text-caption pt-1">
+<span class="text-on-surface-variant">Validated in release v2.4.1</span>
+<span class="font-label-mono-sm text-label-mono-sm">8 hours billed</span>
+</div>
+</div>
+</div>
+<!-- Direct Founder & Emergency Hotfix Drawer Trigger -->
+<div class="rounded-xl bg-surface-container-high p-space-md flex flex-col gap-space-sm shadow-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full overflow-hidden bg-surface-container-highest flex-shrink-0 flex items-center justify-center font-bold text-primary">
+<img class="w-full h-full object-cover" data-alt="Close up professional portrait photo of Ishaan, a friendly Indian tech startup founder with spectacles, warm natural daylight, soft blue studio rim lighting, smiling confidently in a modern agency office." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBwscYWoIbBZbx_w74AbzOfbnBtUWt23FqQoAvx-JyK6yQbJT3iX54HJzEumJOfc3DHTDlfXxTLj6LNu-skGCGAsBq4CJoUm6oiB8r3nMPm_KONlb1X735Xq695zLTB88fZBl7hJSfvtl6CHUvSiLAN5ouidqFraTKH8qMvjlBJrSsBJkI0f9eY19EGWZwIiZoxbklJoBtF6X61u_SY7vQR0gz-WZVMOT2mBeRtzw"/>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-body-md text-body-md font-bold text-on-surface">Ishaan (Founder)</span>
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+</div>
+<p class="font-caption text-caption text-on-surface-variant truncate">Direct line for critical hotfixes or urgent blockers</p>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-space-xs pt-1">
+<a class="h-10 rounded-lg bg-tertiary text-on-tertiary font-body-sm text-body-sm font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform" href="https://wa.me/" target="_blank">
+<span class="material-symbols-outlined text-[18px]">chat</span>
+<span>WhatsApp Ishaan</span>
+</a>
+<button class="h-10 rounded-lg bg-surface-container-lowest text-on-surface font-body-sm text-body-sm font-semibold flex items-center justify-center gap-1.5 shadow-sm hover:bg-surface-container transition-colors" id="openLiveChatBtn">
+<span class="material-symbols-outlined text-[18px] text-primary">support_agent</span>
+<span>Portal Chat</span>
+</button>
+</div>
+</div>
+<!-- Interactive Slide-over Drawer for Change Request Submission (Hidden by default) -->
+<div class="fixed inset-0 z-50 flex flex-col justify-end bg-inverse-surface/40 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300" id="requestModal">
+<div class="w-full max-h-[88vh] bg-surface rounded-t-2xl shadow-xl flex flex-col p-space-lg overflow-y-auto transform translate-y-full transition-transform duration-300 pb-safe" id="modalContent">
+<div class="w-12 h-1 bg-outline-variant/60 rounded-full mx-auto mb-space-md"></div>
+<div class="flex items-center justify-between mb-space-md">
+<div>
+<h3 class="font-headline-md text-headline-md font-bold text-on-surface">New Scope Request</h3>
+<p class="font-caption text-caption text-on-surface-variant">AI will inspect codebase &amp; create cost estimate</p>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface" id="closeRequestModal">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<form class="flex flex-col gap-space-md" id="scopeForm" onsubmit="event.preventDefault(); submitScopeRequest();">
+<div class="flex flex-col gap-1">
+<label class="font-caption text-caption font-semibold text-on-surface">Change Request Title</label>
+<input class="h-10 px-space-sm rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:bg-surface-container-low transition-colors" id="ticketTitle" placeholder="e.g. Integrate WhatsApp Login OTP" required="" type="text"/>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-caption text-caption font-semibold text-on-surface">Priority &amp; SLA Window</label>
+<div class="grid grid-cols-3 gap-space-xs">
+<button class="priority-opt h-9 rounded-lg bg-surface-container-lowest text-on-surface text-center font-caption text-caption font-medium focus:bg-primary-container focus:text-on-primary-container transition-all" type="button">Routine</button>
+<button class="priority-opt h-9 rounded-lg bg-primary-container text-on-primary-container text-center font-caption text-caption font-semibold" type="button">Priority (24h)</button>
+<button class="priority-opt h-9 rounded-lg bg-surface-container-lowest text-on-surface text-center font-caption text-caption font-medium focus:bg-primary-container focus:text-on-primary-container transition-all" type="button">Critical Hotfix</button>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-caption text-caption font-semibold text-on-surface">Functional Requirements &amp; Acceptance Criteria</label>
+<textarea class="p-space-sm rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:bg-surface-container-low transition-colors" id="ticketDesc" placeholder="Describe the outcome, screens affected, and desired completion timeline..." rows="3"></textarea>
+</div>
+<!-- AI Simulation Output Card -->
+<div class="hidden rounded-lg bg-surface-container p-space-sm flex flex-col gap-1" id="aiEvaluationPreview">
+<div class="flex items-center gap-1.5 text-primary font-label-mono-sm text-label-mono-sm font-semibold">
+<span class="material-symbols-outlined text-[16px] animate-spin">refresh</span>
+<span>Parsing repository structure...</span>
+</div>
+<p class="font-caption text-caption text-on-surface-variant">Estimated diff will appear on instant sync.</p>
+</div>
+<button class="h-11 rounded-xl bg-primary text-on-primary font-body-md text-body-md font-semibold flex items-center justify-center gap-space-xs shadow-md mt-space-xs" id="submitBtn" type="submit">
+<span class="material-symbols-outlined text-[20px]">bolt</span>
+<span>Submit for Instant Scoping</span>
+</button>
+</form>
+</div>
+</div>
+<!-- Live Portal Chat Sheet -->
+<div class="fixed inset-0 z-50 flex flex-col justify-end bg-inverse-surface/40 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300" id="chatModal">
+<div class="w-full h-[70vh] bg-surface rounded-t-2xl shadow-2xl flex flex-col p-space-md transform translate-y-full transition-transform duration-300 pb-safe" id="chatContent">
+<div class="w-12 h-1 bg-outline-variant/60 rounded-full mx-auto mb-space-sm"></div>
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold text-caption">DM</div>
+<div>
+<span class="font-body-md text-body-md font-bold text-on-surface block">DukaanMitra Live Ops</span>
+<span class="font-caption text-caption text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+              On-call Engineer online
+            </span>
+</div>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant" id="closeChatModal">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<!-- Chat Log -->
+<div class="flex-1 overflow-y-auto flex flex-col gap-space-sm py-space-sm" id="chatMessages">
+<div class="flex gap-2 max-w-[85%]">
+<div class="p-space-sm rounded-xl rounded-tl-none bg-surface-container text-on-surface font-body-sm text-body-sm shadow-sm">
+            Hello! Priyesh and Ishaan are both monitoring your SLA queue. Do you have a production emergency or want to discuss REQ-104?
+          </div>
+</div>
+</div>
+<!-- Quick replies -->
+<div class="flex items-center gap-1.5 overflow-x-auto py-1 mb-1">
+<button class="flex-shrink-0 px-2.5 py-1 rounded-full bg-surface-container text-on-surface font-caption text-caption font-medium hover:bg-surface-container-high" onclick="sendQuickReply('Status on Apple Pay checkout?')">Status on REQ-104?</button>
+<button class="flex-shrink-0 px-2.5 py-1 rounded-full bg-surface-container text-on-surface font-caption text-caption font-medium hover:bg-surface-container-high" onclick="sendQuickReply('Urgent bug in catalog view')">Urgent catalog bug</button>
+</div>
+<!-- Message input -->
+<div class="flex items-center gap-2 pt-1">
+<input class="flex-1 h-10 px-space-sm rounded-lg bg-surface-container-lowest text-on-surface font-body-sm text-body-sm" id="chatInput" onkeydown="if(event.key === 'Enter') handleUserChat();" placeholder="Type a message..." type="text"/>
+<button class="w-10 h-10 rounded-lg bg-primary text-on-primary flex items-center justify-center flex-shrink-0" onclick="handleUserChat()">
+<span class="material-symbols-outlined text-[18px]">send</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Modal Drawer Controls
+  const requestModal = document.getElementById('requestModal');
+  const modalContent = document.getElementById('modalContent');
+  const openRequestModal = document.getElementById('openRequestModal');
+  const closeRequestModal = document.getElementById('closeRequestModal');
+
+  const chatModal = document.getElementById('chatModal');
+  const chatContent = document.getElementById('chatContent');
+  const openLiveChatBtn = document.getElementById('openLiveChatBtn');
+  const closeChatModal = document.getElementById('closeChatModal');
+
+  function openModal(modal, content) {
+    modal.classList.remove('opacity-0', 'pointer-events-none');
+    modal.classList.add('opacity-100');
+    content.classList.remove('translate-y-full');
+    content.classList.add('translate-y-0');
+  }
+
+  function closeModal(modal, content) {
+    modal.classList.add('opacity-0', 'pointer-events-none');
+    modal.classList.remove('opacity-100');
+    content.classList.add('translate-y-full');
+    content.classList.remove('translate-y-0');
+  }
+
+  openRequestModal.addEventListener('click', () => openModal(requestModal, modalContent));
+  closeRequestModal.addEventListener('click', () => closeModal(requestModal, modalContent));
+
+  openLiveChatBtn.addEventListener('click', () => openModal(chatModal, chatContent));
+  closeChatModal.addEventListener('click', () => closeModal(chatModal, chatContent));
+
+  // Request Submission Simulation
+  function submitScopeRequest() {
+    const titleInput = document.getElementById('ticketTitle');
+    const submitBtn = document.getElementById('submitBtn');
+    const preview = document.getElementById('aiEvaluationPreview');
+
+    if (!titleInput.value) return;
+
+    preview.classList.remove('hidden');
+    submitBtn.innerHTML = '<span class="material-symbols-outlined text-[20px] animate-spin">sync</span><span>Analyzing Repo Diff...</span>';
+
+    setTimeout(() => {
+      submitBtn.innerHTML = '<span class="material-symbols-outlined text-[20px]">check_circle</span><span>Request Queued (REQ-105)</span>';
+      submitBtn.classList.remove('bg-primary');
+      submitBtn.classList.add('bg-tertiary');
+      
+      setTimeout(() => {
+        closeModal(requestModal, modalContent);
+        // Reset state
+        submitBtn.innerHTML = '<span class="material-symbols-outlined text-[20px]">bolt</span><span>Submit for Instant Scoping</span>';
+        submitBtn.classList.add('bg-primary');
+        submitBtn.classList.remove('bg-tertiary');
+        titleInput.value = '';
+        preview.classList.add('hidden');
+      }, 1200);
+    }, 1500);
+  }
+
+  // Interactive Live Chat Simulation
+  function sendQuickReply(text) {
+    const chatInput = document.getElementById('chatInput');
+    chatInput.value = text;
+    handleUserChat();
+  }
+
+  function handleUserChat() {
+    const input = document.getElementById('chatInput');
+    const messages = document.getElementById('chatMessages');
+    const text = input.value.trim();
+    if (!text) return;
+
+    // Append user message
+    const userMsg = document.createElement('div');
+    userMsg.className = 'flex gap-2 max-w-[85%] self-end';
+    userMsg.innerHTML = `<div class="p-space-sm rounded-xl rounded-tr-none bg-primary text-on-primary font-body-sm text-body-sm shadow-sm">${text}</div>`;
+    messages.appendChild(userMsg);
+    input.value = '';
+    messages.scrollTop = messages.scrollHeight;
+
+    // Simulate Agent Auto-response
+    setTimeout(() => {
+      const botMsg = document.createElement('div');
+      botMsg.className = 'flex gap-2 max-w-[85%]';
+      botMsg.innerHTML = `<div class="p-space-sm rounded-xl rounded-tl-none bg-surface-container text-on-surface font-body-sm text-body-sm shadow-sm">Got it! Priyesh has been pinged on Slack and will reply in under 10 minutes.</div>`;
+      messages.appendChild(botMsg);
+      messages.scrollTop = messages.scrollHeight;
+    }, 1000);
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.04)]" data-active-classes="text-primary font-semibold"><div class="flex justify-around items-center h-16 px-space-xs"><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="tracker" href="#"><span class="material-symbols-outlined text-[22px]">space_dashboard</span><span class="font-caption text-caption">Tracker</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="invoices" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-caption text-caption">Invoices</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="deliverables" href="#"><span class="material-symbols-outlined text-[22px]">task_alt</span><span class="font-caption text-caption">Deliverables</span></a><a aria-current="page" class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 transition-colors text-primary font-semibold" data-path="support" href="#"><span class="material-symbols-outlined text-[22px]">support_agent</span><span class="font-caption text-caption">Support</span></a></div></nav></body></html>
