@@ -5,11 +5,11 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "prisma generate && tsc",
     "start": "node dist/index.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "test": "tsx test/smoke.ts && tsx test/pipeline.test.ts && tsx test/ondc-munim.test.ts"
+    "test": "tsx test/smoke.ts && tsx test/pipeline.test.ts && tsx test/ondc-munim.test.ts && tsx test/outbox.test.ts"
   },
   "keywords": [
     "retail",
