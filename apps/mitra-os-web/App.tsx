@@ -130,8 +130,8 @@ export default function App() {
             if (merchantDoc.exists()) {
               const storeId = merchantDoc.data().storeId;
               setRole({ uid: u.uid, role: 'merchant', storeId });
-            } else {
-              // New user, create a default store for demo
+            } else if (u.emailVerified) {
+              // New verified user, create a default store for demo
               const storeRef = await addDoc(collection(db, 'stores'), {
                 name: `${u.displayName}'s Retail Store`,
                 ownerUid: u.uid,

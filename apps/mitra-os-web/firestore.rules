@@ -60,7 +60,9 @@ service cloud.firestore {
     }
 
     function isEmailVerified() {
-      return isSignedIn();
+      return isSignedIn() &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true;
     }
 
     function isValidId(id) {
@@ -75,15 +77,27 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function hasAdminClaim() {
+      return ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['admin', 'superadmin']);
+    }
+
     function isAdmin() {
-      return isSignedIn() && 
-        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-         request.auth.token.email == "AMITSHARMA99976@gmail.com");
+      return isEmailVerified() &&
+        (hasAdminClaim() ||
+         exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isStoreOwnedByUid(storeId, uid) {
+      let store = get(/databases/$(database)/documents/stores/$(storeId));
+      return store != null && store.data.ownerUid == uid;
     }
 
     function isStoreOwner(storeId) {
-      return isSignedIn() && 
-        get(/databases/$(database)/documents/stores/$(storeId)).data.ownerUid == request.auth.uid;
+      return isSignedIn() &&
+        storeId is string &&
+        storeId.size() > 0 &&
+        isStoreOwnedByUid(storeId, request.auth.uid);
     }
 
     // Validation Helpers
@@ -145,15 +159,25 @@ service cloud.firestore {
     // Mem0g Graph Memory
     match /memory_nodes/{nodeId} {
       allow read: if isAuthenticated() && (resource.data.storeId == 'demo-mode' || isStoreOwner(resource.data.storeId) || isAdmin());
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (isStoreOwner(resource.data.storeId) || isAdmin());
+      allow create: if isAuthenticated() &&
+        'storeId' in request.resource.data &&
+        request.resource.data.storeId is string &&
+        (isStoreOwner(request.resource.data.storeId) || isAdmin());
+      allow update: if isAuthenticated() &&
+        request.resource.data.storeId == resource.data.storeId &&
+        (isStoreOwner(resource.data.storeId) || isAdmin());
       allow delete: if isAdmin();
     }
 
     match /memory_relations/{relId} {
       allow read: if isAuthenticated() && (resource.data.storeId == 'demo-mode' || isStoreOwner(resource.data.storeId) || isAdmin());
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (isStoreOwner(resource.data.storeId) || isAdmin());
+      allow create: if isAuthenticated() &&
+        'storeId' in request.resource.data &&
+        request.resource.data.storeId is string &&
+        (isStoreOwner(request.resource.data.storeId) || isAdmin());
+      allow update: if isAuthenticated() &&
+        request.resource.data.storeId == resource.data.storeId &&
+        (isStoreOwner(resource.data.storeId) || isAdmin());
       allow delete: if isAdmin();
     }
 

@@ -6,6 +6,7 @@ import {
   signInWithRedirect,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   updateProfile,
 } from "firebase/auth";
@@ -40,6 +41,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
 
   if (!isOpen) return null;
 
@@ -49,6 +51,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setFullName("");
     setError(null);
     setSuccessMessage(null);
+    setNeedsVerification(false);
   };
 
   const handleClose = () => {
@@ -60,6 +63,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setMode(newMode);
     setError(null);
     setSuccessMessage(null);
+    setNeedsVerification(false);
   };
 
   // Google Sign-In (Popup)
@@ -116,10 +120,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setLoading(true);
     setError(null);
     setSuccessMessage(null);
+    setNeedsVerification(false);
 
     try {
       if (mode === "login") {
-        await signInWithEmailAndPassword(auth, email, password);
+        const userCredential = await signInWithEmailAndPassword(
+          auth,
+          email,
+          password,
+        );
+        if (userCredential.user && !userCredential.user.emailVerified) {
+          setNeedsVerification(true);
+          setError(
+            "Please verify your email address before creating a store. Check your inbox for the verification link.",
+          );
+          return;
+        }
         onClose();
       } else if (mode === "signup") {
         const userCredential = await createUserWithEmailAndPassword(
@@ -131,13 +147,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           await updateProfile(userCredential.user, {
             displayName: fullName,
           });
+          await sendEmailVerification(userCredential.user);
         }
+        setNeedsVerification(true);
         setSuccessMessage(
-          "Account created successfully! Synchronizing system...",
+          "Account created! We sent a verification link to your email. Please verify your email before creating a store.",
         );
-        setTimeout(() => {
-          onClose();
-        }, 1500);
       }
     } catch (err: any) {
       console.error("Email authentication failed:", err);
@@ -161,6 +176,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             "Authentication failed. Make sure your Firebase credentials are correct.",
         );
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Resend Email Verification Link
+  const handleResendVerification = async () => {
+    if (!auth.currentUser) {
+      setError("Please sign in first to resend the verification email.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      await sendEmailVerification(auth.currentUser);
+      setSuccessMessage(
+        "Verification email resent! Please check your inbox and verify your email before creating a store.",
+      );
+    } catch (err: any) {
+      console.error("Resend verification error:", err);
+      setError(err.message || "Failed to resend verification email.");
     } finally {
       setLoading(false);
     }
@@ -300,9 +337,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           )}
 
           {successMessage && (
-            <div className="flex gap-3 bg-emerald-50 border-2 border-emerald-200 p-4 rounded-2xl text-emerald-700 text-xs font-bold items-center">
-              <CheckCircle size={20} className="shrink-0 text-emerald-500" />
-              <p>{successMessage}</p>
+            <div className="flex gap-3 bg-emerald-50 border-2 border-emerald-200 p-4 rounded-2xl text-emerald-700 text-xs font-bold items-start">
+              <CheckCircle size={20} className="shrink-0 text-emerald-500 mt-0.5" />
+              <div className="space-y-2">
+                <p>{successMessage}</p>
+                {needsVerification && (
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={loading}
+                    className="text-indigo-600 underline font-black uppercase tracking-wider text-[10px] block hover:text-indigo-800 disabled:opacity-50"
+                  >
+                    Resend Verification Email
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {needsVerification && error && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={loading}
+                className="text-indigo-600 underline font-black uppercase tracking-wider text-[10px] hover:text-indigo-800 disabled:opacity-50"
+              >
+                Resend Verification Email
+              </button>
             </div>
           )}
 
