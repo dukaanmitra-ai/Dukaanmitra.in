@@ -2,20 +2,20 @@
 import { Customer, Transaction, SystemLog, SystemManifest } from './types';
 
 export const SYSTEM_MANIFEST: SystemManifest = {
-  version: "2.0.0-JanSunwai",
-  codename: "JanSunwai 2.0",
+  version: "2.0.0",
+  codename: "DukaanMitra Retail OS",
   lastUpdated: "2026-04-03T10:00:00Z",
   techStack: {
     frontend: ["React 19", "Tailwind CSS", "Anime.js", "Recharts", "Lucide Icons"],
-    backend: ["Make.com (Workflow Orchestration)", "Gupshup (WhatsApp Business API)", "Firebase Auth"],
-    database: ["Google Sheets (MVP Storage)", "Supabase/Postgres (Enterprise Layer)", "Redis (Edge Caching)"],
-    ai: ["Gemini 3 Pro (Reasoning)", "Gemini 2.5 Flash (Vision)", "Veo 3.1 (Video Gen)"]
+    backend: ["Core Engine API", "WhatsApp Business API", "Firebase Auth"],
+    database: ["PostgreSQL (Catalog & Ledger)", "Firebase Firestore", "Redis (Edge Caching)"],
+    ai: ["Gemini AI (Billing & Insights)", "Vision OCR (Shelf & Bill Scan)"]
   },
   services: [
-    { name: "WhatsApp Munim", description: "Natural language parsing of Hinglish messages via WhatsApp.", protocol: "Bayesian-LLM" },
-    { name: "Smart Recovery", description: "Debt recovery via automated WhatsApp account statements.", protocol: "Nudge-Theory" },
-    { name: "JanSunwai 2.0", description: "Grievance management and local governance integration.", protocol: "Public-Service-API" },
-    { name: "Creative Studio", description: "AI-generated marketing posters for Kirana stores.", protocol: "Multimodal-Gen" }
+    { name: "WhatsApp Munim", description: "Natural language parsing of English and Hinglish messages via WhatsApp.", protocol: "WhatsApp-AI" },
+    { name: "Smart Recovery", description: "Polite udhaar recovery via automated WhatsApp account statements.", protocol: "Khata-Reminders" },
+    { name: "Runtime Pricing Catalog", description: "Centralized INR pricing plans and localized merchant copy.", protocol: "Catalog-API" },
+    { name: "Creative Studio", description: "AI-generated marketing posters for local shops and MSMEs.", protocol: "Poster-Gen" }
   ],
   designSystem: {
     theme: "Munim High-Fidelity",

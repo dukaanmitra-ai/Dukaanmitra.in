@@ -1,0 +1,100 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
+import { LoginPage } from "./components/LoginPage";
+import Pricing from "./components/Pricing";
+import { RazorpayCheckoutButton } from "./components/RazorpayCheckoutButton";
+import { clearCatalogClientCache } from "./lib/catalogClient";
+
+describe("Runtime Pricing & Copy Catalog UI", () => {
+  beforeEach(() => {
+    clearCatalogClientCache();
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("renders LoginPage with D badge, English/Hinglish toggle, Live INR Pricing, Current Plans strip, and no admin engineering button", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Catalog offline"));
+
+    render(
+      <HelmetProvider>
+        <MemoryRouter>
+          <LoginPage />
+        </MemoryRouter>
+      </HelmetProvider>
+    );
+
+    expect(screen.getByText("D")).toBeTruthy();
+    expect(screen.getByText("Live INR Pricing")).toBeTruthy();
+    expect(screen.getByText("Khata Basic")).toBeTruthy();
+    expect(screen.getByText("Free")).toBeTruthy();
+    expect(screen.getByText("Merchant Pro")).toBeTruthy();
+    expect(screen.getByText("₹299/mo")).toBeTruthy();
+    expect(screen.getByText("Growth + Supply")).toBeTruthy();
+    expect(screen.getByText("₹899/mo")).toBeTruthy();
+    expect(screen.queryByText(/SuperAdmin & Engineering Bible/i)).toBeNull();
+    expect(screen.queryByText(/₹599/)).toBeNull();
+
+    // Switch to Hinglish
+    fireEvent.click(screen.getByRole("button", { name: "Hinglish" }));
+    await waitFor(() => {
+      expect(screen.getByText("Demo Merchant Dashboard Kholein")).toBeTruthy();
+    });
+  });
+
+  it("falls back cleanly on Pricing page when catalog API is unreachable", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network error"));
+
+    render(
+      <HelmetProvider>
+        <MemoryRouter>
+          <Pricing />
+        </MemoryRouter>
+      </HelmetProvider>
+    );
+
+    expect(screen.getByText("Khata Basic")).toBeTruthy();
+    expect(screen.getByText("Free Forever")).toBeTruthy();
+    expect(screen.getByText("Merchant Pro")).toBeTruthy();
+    expect(screen.getByText("₹299/mo")).toBeTruthy();
+    expect(screen.getByText("Growth + Supply")).toBeTruthy();
+    expect(screen.getByText("₹899/mo")).toBeTruthy();
+  });
+
+  it("sends planId (not client amount) to /api/create-order in RazorpayCheckoutButton", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: "Unable to verify live plan pricing" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+
+    render(
+      <RazorpayCheckoutButton
+        planId="merchant-pro"
+        amount={299}
+        planName="Merchant Pro"
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Pay ₹299/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/create-order",
+        expect.objectContaining({
+          method: "POST",
+        })
+      );
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    const parsedBody = JSON.parse(String(init?.body));
+    expect(parsedBody.planId).toBe("merchant-pro");
+    expect(parsedBody.amount).toBeUndefined();
+    expect(alertSpy).toHaveBeenCalled();
+  });
+});

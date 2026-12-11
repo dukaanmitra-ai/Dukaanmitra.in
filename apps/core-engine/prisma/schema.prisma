@@ -266,3 +266,34 @@ model KnowledgeDoc {
 
   @@index([storeId, kind])
 }
+
+// ─── Runtime Pricing & Brand Copy Catalog ───────────────────────────────────
+
+model CatalogConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique // "plans" | "brand-copy"
+  version   Int      @default(1)
+  etag      String
+  data      Json
+  updatedBy String   @default("system")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}
+
+model CatalogAuditLog {
+  id              String   @id @default(cuid())
+  configKey       String
+  previousVersion Int
+  newVersion      Int
+  actorId         String
+  actorEmail      String?
+  actorRole       String
+  summary         String
+  diff            Json?
+  createdAt       DateTime @default(now())
+
+  @@index([configKey, createdAt])
+}
+

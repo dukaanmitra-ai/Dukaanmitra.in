@@ -1,24 +1,19 @@
 import React, { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import {
   Sparkles,
-  ShoppingBag,
   ShieldCheck,
   ArrowRight,
-  UserCheck,
-  Lock,
-  Mail,
   Store,
   CheckCircle2,
-  Crown,
-  KeyRound,
-  AlertCircle
+  AlertCircle,
 } from "lucide-react";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { auth } from "../firebase";
 import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from "firebase/auth";
+import { useCatalog } from "../hooks/useCatalog";
 
 interface LoginPageProps {
   onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
@@ -26,33 +21,32 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { plans, brand, copy, locale, setLocale } = useCatalog();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
-    localStorage.setItem("dm_demo_auth", JSON.stringify({
-      authenticated: true,
-      role: roleType,
-      storeId: "sharma-kirana-demo",
-      user: {
-        displayName: roleType === "merchant" ? "Sharma Ji (Kirana Store)" : "DukaanMitra Lead Engineer",
-        email: roleType === "merchant" ? "sharma.kirana@dukaanmitra.in" : "admin@dukaanmitra.in",
-        uid: roleType === "merchant" ? "usr_demo_merchant_1" : "usr_demo_admin_1"
-      }
-    }));
+  const handleInstantDemoLogin = () => {
+    localStorage.setItem(
+      "dm_demo_auth",
+      JSON.stringify({
+        authenticated: true,
+        role: "merchant",
+        storeId: "sharma-kirana-demo",
+        user: {
+          displayName: "Sharma Ji (Kirana Store)",
+          email: "sharma.kirana@dukaanmitra.in",
+          uid: "usr_demo_merchant_1",
+        },
+      })
+    );
 
     if (onLoginSuccess) {
-      onLoginSuccess(roleType, "sharma-kirana-demo");
+      onLoginSuccess("merchant", "sharma-kirana-demo");
     }
 
-    if (roleType === "superadmin") {
-      navigate("/bible");
-    } else {
-      navigate("/dashboard");
-    }
+    navigate("/dashboard");
   };
 
   const handleGoogleLogin = async () => {
@@ -65,7 +59,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     } catch (err: any) {
       console.warn("Google sign in notice:", err);
       if (err.code === "auth/unauthorized-domain") {
-        setErrorMsg("Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login below.");
+        setErrorMsg("Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login above.");
       } else {
         setErrorMsg(err.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
       }
@@ -93,67 +87,91 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 py-16 px-6 flex items-center justify-center font-sans">
+    <div className="min-h-screen bg-[#050814] text-slate-100 pt-8 pb-14 px-4 flex flex-col items-center font-sans">
       <Helmet>
-        <title>Login & Access Portal | DukaanMitra AI Business OS</title>
+        <title>{copy.login.title} | {brand.wordmark} AI Business OS</title>
         <meta
           name="description"
           content="Login to your DukaanMitra merchant console, access your AI Munim dashboard, or launch a live 1-click demo."
         />
       </Helmet>
 
-      <div className="w-full max-w-md space-y-8">
-        {/* Branding Header */}
-        <div className="text-center space-y-3">
-          <div className="w-16 h-16 rounded-3xl bg-indigo-600 mx-auto flex items-center justify-center font-black text-3xl italic text-white shadow-xl shadow-indigo-600/30">
-            D
+      <div className="w-full max-w-md space-y-6">
+        {/* Top Utility Bar: English | Hinglish + Live INR Pricing */}
+        <div className="w-full bg-[#0c1222]/90 border border-[#1a243d] rounded-xl px-4 py-2 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5" role="group" aria-label="Language switcher">
+            <button
+              type="button"
+              onClick={() => setLocale("en")}
+              className={`px-2.5 py-1 rounded-md transition-colors ${
+                locale === "en"
+                  ? "bg-[#4f3dff]/20 text-indigo-300 font-semibold border border-[#4f3dff]/40"
+                  : "text-slate-400 hover:text-slate-200 font-medium"
+              }`}
+            >
+              English
+            </button>
+            <span className="text-slate-600">|</span>
+            <button
+              type="button"
+              onClick={() => setLocale("hinglish")}
+              className={`px-2.5 py-1 rounded-md transition-colors ${
+                locale === "hinglish"
+                  ? "bg-[#4f3dff]/20 text-indigo-300 font-semibold border border-[#4f3dff]/40"
+                  : "text-slate-400 hover:text-slate-200 font-medium"
+              }`}
+            >
+              Hinglish
+            </button>
           </div>
-          <h1 className="text-3xl font-black uppercase tracking-tight text-white">
-            DukaanMitra Login
+          <div className="flex items-center gap-1.5 text-emerald-400 font-medium">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{copy.login.liveInrBadge}</span>
+          </div>
+        </div>
+
+        {/* Branding Header */}
+        <div className="text-center pt-1 pb-2 flex flex-col items-center">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#5b47ff] to-[#3f2bff] flex items-center justify-center font-black text-2xl italic text-white shadow-[0_8px_25px_-4px_rgba(79,61,255,0.55)] mb-4">
+            {brand.monogram}
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-white mb-1.5">
+            {copy.login.title}
           </h1>
-          <p className="text-xs text-slate-400 font-medium">
-            Universal AI Business OS for Bharat MSMEs • <span className="text-indigo-400">dukaanmitra.in</span>
+          <p className="text-xs sm:text-sm text-slate-400 font-medium">
+            {copy.login.subtitle} <span className="mx-1 text-slate-600">•</span>{" "}
+            <span className="text-indigo-400">{brand.domain}</span>
           </p>
         </div>
 
-        {/* 1-Click Instant Access Banner (Primary Recommended Path) */}
-        <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 border-2 border-indigo-500/50 rounded-2xl p-6 space-y-4 shadow-2xl shadow-indigo-500/10">
-          <div className="flex items-center gap-2 text-indigo-400">
-            <Sparkles className="w-5 h-5 animate-pulse" />
-            <h2 className="text-sm font-black uppercase tracking-wider text-white">
-              Instant 1-Click Demo Access
+        {/* Instant 1-Click Demo Access Card (Merchant Demo Only) */}
+        <section className="bg-[#0c1222] border border-[#4f3dff]/40 rounded-2xl p-6 space-y-4 shadow-[0_0_40px_-10px_rgba(79,61,255,0.25)]">
+          <div className="flex items-center gap-2 text-indigo-300">
+            <Sparkles className="w-4 h-4 text-indigo-400" />
+            <h2 className="text-xs font-bold uppercase tracking-widest text-indigo-300">
+              {copy.login.demoTitle}
             </h2>
           </div>
-          <p className="text-xs text-slate-300">
-            No signup or password required! Explore the full production merchant console, inventory insights, and digital Khata instantly:
+          <p className="text-xs text-slate-300 leading-relaxed">
+            {copy.login.demoDescription}
           </p>
+          <button
+            type="button"
+            onClick={handleInstantDemoLogin}
+            className="w-full py-3.5 px-4 rounded-xl bg-[#4f3dff] hover:bg-[#4332e6] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-lg shadow-[#4f3dff]/25 transition-all"
+          >
+            <Store className="w-4 h-4" />
+            <span>{copy.login.demoCta}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </section>
 
-          <div className="space-y-2.5 pt-1">
-            <button
-              onClick={() => handleInstantDemoLogin("merchant")}
-              className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 hover:scale-[1.02] transition-all"
-            >
-              <Store className="w-4 h-4" />
-              <span>Launch Demo Merchant Dashboard</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => handleInstantDemoLogin("superadmin")}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 border border-slate-700 transition-all"
-            >
-              <Crown className="w-4 h-4 text-amber-400" />
-              <span>SuperAdmin & Engineering Bible</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Traditional Auth Form (Email / Google) */}
-        <Card className="bg-slate-900 border border-slate-800 p-6 space-y-5 rounded-2xl">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-              Merchant Account Login
-            </span>
+        {/* Merchant Account Login Card */}
+        <Card className="bg-[#0c1222] border border-[#1a243d] p-6 space-y-4 rounded-2xl">
+          <div className="flex items-center justify-between border-b border-[#1a243d] pb-3.5">
+            <h2 className="text-xs font-bold uppercase tracking-widest text-slate-200">
+              {copy.login.accountLoginTitle}
+            </h2>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
 
@@ -164,50 +182,55 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </div>
           )}
 
-          <form onSubmit={handleEmailLogin} className="space-y-3.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400">Mobile / Email</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="9829012345 or shop@gmail.com"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+          <form onSubmit={handleEmailLogin} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-slate-300" htmlFor="mobile-email">
+                {copy.login.mobileEmailLabel}
+              </label>
+              <input
+                id="mobile-email"
+                type="text"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={copy.login.mobileEmailPlaceholder}
+                className="w-full bg-[#070b17] border border-[#1a243d] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#4f3dff]"
+              />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400">PIN / Password</label>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-slate-300" htmlFor="pin-password">
+                {copy.login.pinPasswordLabel}
+              </label>
               <input
+                id="pin-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                placeholder="••••••"
+                className="w-full bg-[#070b17] border border-[#1a243d] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#4f3dff]"
               />
             </div>
 
             <Button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+              className="w-full py-3 bg-slate-800 hover:bg-[#4f3dff] text-white font-bold text-xs uppercase tracking-wider rounded-xl border border-slate-700 hover:border-[#4f3dff] transition-all"
             >
-              {loading ? "Authenticating..." : "Sign In to Store"}
+              {loading ? "Authenticating..." : copy.login.signInCta}
             </Button>
           </form>
 
-          <div className="relative flex py-1 items-center">
-            <div className="flex-grow border-t border-slate-800"></div>
-            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-black uppercase tracking-wider">Or</span>
-            <div className="flex-grow border-t border-slate-800"></div>
+          <div className="relative flex py-0.5 items-center">
+            <div className="flex-grow border-t border-[#1a243d]"></div>
+            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-bold uppercase tracking-wider">Or</span>
+            <div className="flex-grow border-t border-[#1a243d]"></div>
           </div>
 
           <button
+            type="button"
             onClick={handleGoogleLogin}
             disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2.5 transition-all shadow-md"
+            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2.5 transition-all shadow-sm"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path
@@ -227,21 +250,52 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
               />
             </svg>
-            <span>Continue with Google</span>
+            <span>{copy.login.googleCta}</span>
           </button>
         </Card>
 
-        {/* Plan Feature Summary Footer */}
-        <div className="text-center text-[11px] text-slate-500 space-y-1">
-          <p>DukaanMitra Secure Auth Gateway • End-to-end encrypted</p>
-          <div className="flex justify-center gap-4 text-slate-400">
-            <a href="/pricing" className="hover:text-indigo-400">Plans (₹0 / ₹299 / ₹599)</a>
-            <span>•</span>
-            <a href="/terms" className="hover:text-indigo-400">Terms of Service</a>
-            <span>•</span>
-            <a href="/privacy" className="hover:text-indigo-400">Privacy Policy</a>
+        {/* Three-Column Current Plans Strip (Live from Runtime Catalog) */}
+        <section
+          aria-label="Current Plans"
+          className="w-full bg-[#0c1222]/80 border border-[#1a243d] rounded-2xl p-4"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-[11px] font-bold tracking-widest uppercase text-slate-400">
+              {copy.login.currentPlansHeading}
+            </h3>
+            <Link
+              to="/pricing"
+              className="text-[11px] font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
+            >
+              {copy.login.viewFullPlansCta}
+            </Link>
           </div>
-        </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {plans.slice(0, 3).map((plan) => (
+              <div
+                key={plan.id}
+                className={`bg-[#070b17] rounded-xl p-2.5 text-center border ${
+                  plan.isPopular ? "border-[#4f3dff]/40" : "border-[#1a243d]"
+                }`}
+              >
+                <div className="text-[11px] font-semibold text-slate-200 truncate">
+                  {plan.name}
+                </div>
+                <div
+                  className={`text-xs font-bold mt-0.5 ${
+                    plan.isFree
+                      ? "text-emerald-400"
+                      : plan.isPopular
+                        ? "text-indigo-300"
+                        : "text-slate-300"
+                  }`}
+                >
+                  {plan.shortLabel}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -68,25 +68,32 @@ export default async function RootLayout({
   // Providing all messages to the client
   // side is the easiest way to get started
   const messages = await getMessages();
+  const { getCatalogForStorefront } = await import('@/lib/catalog');
+  const catalog = await getCatalogForStorefront();
+  const activePlans = catalog.plans.plans.filter((p) => p.active);
+  const lowPrice = activePlans.length ? Math.min(...activePlans.map((p) => p.priceInr)) : 0;
+  const highPrice = activePlans.length ? Math.max(...activePlans.map((p) => p.priceInr)) : 899;
 
   // JSON-LD Structured Data for SEO
   const jsonLd = [
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
-      "name": "DukaanMitra (MitraOS)",
+      "name": catalog.brand.wordmark,
       "description": "AI-Powered WhatsApp Digital Munim and Udhaar App for Indian Kirana Stores.",
-      "url": "https://dukaanmitra.in",
+      "url": `https://${catalog.brand.domain}`,
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "All",
       "offers": {
-        "@type": "Offer",
-        "price": "1999",
+        "@type": "AggregateOffer",
+        "offerCount": String(activePlans.length),
+        "lowPrice": String(lowPrice),
+        "highPrice": String(highPrice),
         "priceCurrency": "INR"
       },
       "author": {
         "@type": "Organization",
-        "name": "MitraOS Technologies"
+        "name": catalog.brand.wordmark
       }
     },
     {

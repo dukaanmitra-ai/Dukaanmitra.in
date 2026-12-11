@@ -1,16 +1,36 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Check } from 'lucide-react';
+import Link from 'next/link';
+import {
+  CatalogPlan,
+  FALLBACK_PLANS_CATALOG,
+  getCatalogApiBaseUrl,
+} from '@/lib/catalog';
 
 export function Pricing() {
-  const plans = [
-    { name: "Khata Basic", price: "Free", features: ["100 transactions/mo", "Basic udhaar tracking", "WhatsApp reports"], bestFor: "New shops adopting digital." },
-    { name: "Merchant Pro", price: "₹299", features: ["Unlimited transactions", "Inventory alerts", "Google Business Setup", "GST-Ready Billing"], bestFor: "Growing kiranas aiming for more footfall." },
-    { name: "Growth + Supply", price: "₹899", features: ["Advanced FMCG analytics", "B2B Supply chain leads", "Google Cloud Backup", "Distributor Referrals"], bestFor: "Established stores wanting to optimize procurement.", popular: true }
-  ];
+  const [plans, setPlans] = useState<CatalogPlan[]>(FALLBACK_PLANS_CATALOG.plans);
+
+  useEffect(() => {
+    let active = true;
+    const baseUrl = getCatalogApiBaseUrl();
+    fetch(`${baseUrl}/api/catalog/plans`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (active && body?.success && Array.isArray(body?.data?.plans)) {
+          setPlans(body.data.plans.filter((p: CatalogPlan) => p.active));
+        }
+      })
+      .catch(() => {
+        // Keep bundled fallback when catalog API is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <section className="py-32 container px-6">
@@ -19,34 +39,38 @@ export function Pricing() {
           Simple Pricing
         </h2>
         <p className="text-primary font-bold tracking-widest uppercase text-sm">
-          Transparent & Scalable Plans
+          Transparent & Scalable INR Plans
         </p>
       </div>
 
       <div className="grid md:grid-cols-3 gap-8">
         {plans.map((p, i) => (
           <motion.div
-            key={i}
+            key={p.id}
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ delay: i * 0.1 }}
             className={`
               relative p-10 rounded-[3rem] flex flex-col border transition-all duration-500
-              ${p.popular ? 'bg-white/5 border-primary shadow-2xl scale-105 z-10' : 'bg-white/[0.02] border-white/10 hover:border-white/20'}
+              ${p.isPopular ? 'bg-white/5 border-primary shadow-2xl scale-105 z-10' : 'bg-white/[0.02] border-white/10 hover:border-white/20'}
             `}
           >
-            {p.popular && (
+            {(p.badge || p.isPopular) && (
               <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-black text-[10px] font-black uppercase px-4 py-1 rounded-full">
-                Most Popular
+                {p.badge || 'Most Popular'}
               </div>
             )}
 
             <div className="mb-10">
               <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-4 opacity-50">{p.name}</h3>
               <div className="flex items-baseline gap-1">
-                <span className="text-5xl font-black tracking-tighter text-white">{p.price}</span>
-                <span className="text-xs font-bold text-muted-foreground uppercase italic">/month</span>
+                <span className="text-5xl font-black tracking-tighter text-white">
+                  {p.isFree ? 'Free' : `₹${p.priceInr}`}
+                </span>
+                <span className="text-xs font-bold text-muted-foreground uppercase italic">
+                  {p.isFree ? 'forever' : '/month'}
+                </span>
               </div>
             </div>
 
@@ -63,14 +87,15 @@ export function Pricing() {
 
             <div className="mt-auto space-y-8">
               <div className="p-6 rounded-[2rem] bg-white/5 border border-white/5 italic">
-                <p className="text-[9px] font-black uppercase tracking-widest text-primary/60 mb-2">Mission Fit</p>
-                <p className="text-xs font-medium tracking-tight leading-relaxed">{p.bestFor}</p>
+                <p className="text-[9px] font-black uppercase tracking-widest text-primary/60 mb-2">Best For</p>
+                <p className="text-xs font-medium tracking-tight leading-relaxed">{p.description}</p>
               </div>
-              <Button 
-                variant={p.popular ? "default" : "outline"} 
-                className={`w-full h-16 rounded-2xl font-black uppercase text-lg italic ${p.popular ? 'glow-primary' : ''}`}
+              <Button
+                asChild
+                variant={p.isPopular ? 'default' : 'outline'}
+                className={`w-full h-16 rounded-2xl font-black uppercase text-lg italic ${p.isPopular ? 'glow-primary' : ''}`}
               >
-                CHOOSE PLAN
+                <Link href={`/pricing`}>{p.ctaLabel || 'CHOOSE PLAN'}</Link>
               </Button>
             </div>
           </motion.div>

@@ -9,6 +9,7 @@ import { generateV2Response, routeMessage } from "../services/geminiService";
 import { ParsedTransaction, AgentRoutingResponse } from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { useCatalog } from "../hooks/useCatalog";
 
 type Message =
   | {
@@ -32,10 +33,11 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
   storeId,
 }) => {
   const { trackEvent } = useAnalyticsEvent();
+  const { copy } = useCatalog();
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "1",
-      text: "Namaste! I'm your DukaanMitra v2.0 AI. Send me your transactions or ask about customer preferences. I remember everything!",
+      text: copy.whatsapp.welcomeMessage,
       sender: "bot",
       timestamp: new Date(Date.now() - 3600000 * 2), // 2 hours ago
       status: "read",
@@ -123,14 +125,14 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
               <span className="text-[10px] font-black uppercase tracking-widest opacity-70 italic">
-                Online & Thinking
+                {copy.whatsapp.statusOnline}
               </span>
             </div>
           </div>
         </div>
         <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/10 hidden sm:block">
           <span className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 italic">
-            v2.0 Hyper-ledger
+            {copy.whatsapp.headerBadge}
           </span>
         </div>
       </div>
@@ -153,17 +155,6 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <p className="text-sm font-bold text-slate-800 leading-relaxed italic">
               {msg.text}
             </p>
-            {msg.triage && (
-              <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
-                <div className="p-1 px-2 bg-indigo-600 text-white rounded text-[8px] font-black uppercase tracking-widest flex items-center gap-1 shadow-sm italic">
-                  <Sparkles size={8} className="animate-pulse" />
-                  {msg.triage.intent} AGENT
-                </div>
-                <span className="text-[9px] font-bold text-slate-400 italic truncate max-w-[150px] opacity-70">
-                  {msg.triage.reasoning}
-                </span>
-              </div>
-            )}
             <div className="flex items-center justify-end gap-2 mt-2 opacity-50">
               <span className="text-[9px] font-black text-slate-500">
                 {msg.timestamp.toLocaleTimeString([], {

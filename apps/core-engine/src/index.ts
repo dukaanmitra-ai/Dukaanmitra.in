@@ -19,6 +19,8 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createCatalogRoutes } from './api/routes/catalog.routes';
+import { CatalogService } from './core/services/catalog.service';
 
 dotenv.config();
 
@@ -29,6 +31,7 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
+const catalogService = new CatalogService(prisma);
 const eventStore = new EventStore(prisma);
 const redisUrl = process.env.REDIS_URL || 'memory';
 const eventRouter = new EventRouter(eventStore, redisUrl);
@@ -128,6 +131,7 @@ if (knowledgeQueue) {
 }
 
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use('/api/catalog', createCatalogRoutes(catalogService));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
@@ -154,4 +158,4 @@ process.on('SIGTERM', async () => {
   });
 });
 
-export { app, eventRouter, prisma };
+export { app, eventRouter, prisma, catalogService };

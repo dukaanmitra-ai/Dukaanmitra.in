@@ -8,11 +8,13 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import { useCatalog } from "../hooks/useCatalog";
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { plans, trialPolicy, copy, locale, minPriceInr, maxPriceInr } = useCatalog();
 
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -234,9 +236,9 @@ const LandingPage: React.FC = () => {
     ],
     offers: {
       "@type": "AggregateOffer",
-      offerCount: "3",
-      lowPrice: "0",
-      highPrice: "499",
+      offerCount: String(plans.length),
+      lowPrice: String(minPriceInr),
+      highPrice: String(maxPriceInr),
       priceCurrency: "INR",
     },
   };
@@ -324,7 +326,7 @@ const LandingPage: React.FC = () => {
     },
     {
       q: "What is the pricing?",
-      a: "We offer a 14-day free trial. After that, it is available on an affordable monthly or yearly subscription tailored for Indian MSMEs.",
+      a: locale === "hinglish" ? trialPolicy.summaryHinglish : trialPolicy.summaryEn,
     },
     {
       q: "Are there any hidden charges?",
@@ -448,40 +450,17 @@ const LandingPage: React.FC = () => {
     },
   ];
 
-  const pricing = [
-    {
-      name: "Khata Basic",
-      price: "Free Forever",
-      features: [
-        "100 transactions/mo",
-        "Basic udhaar tracking",
-        "WhatsApp reports",
-      ],
-      bestFor: "New shops adopting digital.",
-    },
-    {
-      name: "Merchant Pro",
-      price: "₹299/mo",
-      features: [
-        "Unlimited transactions",
-        "Inventory alerts",
-        "Google Business Setup",
-        "GST-Ready Billing",
-      ],
-      bestFor: "Growing businesses aiming for more footfall.",
-    },
-    {
-      name: "Growth + Supply",
-      price: "₹899/mo",
-      features: [
-        "Advanced Analytics",
-        "B2B Supply chain leads",
-        "Google Cloud Backup",
-        "Distributor Referrals",
-      ],
-      bestFor: "Established businesses wanting to optimize procurement.",
-    },
-  ];
+  const pricing = plans.map((p) => ({
+    id: p.id,
+    name: p.name,
+    price: p.priceLabel,
+    priceInr: p.priceInr,
+    isFree: p.isFree,
+    isPopular: p.isPopular,
+    features: p.features,
+    bestFor: p.description,
+    ctaLabel: p.ctaLabel,
+  }));
 
   return (
     <HybridMovieWrapper>
@@ -1015,7 +994,7 @@ const LandingPage: React.FC = () => {
                         {p.bestFor}
                       </p>
                     </div>
-                    {p.price === "Free Forever" ? (
+                    {p.isFree ? (
                       <a
                         href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
                         target="_blank"
@@ -1027,11 +1006,12 @@ const LandingPage: React.FC = () => {
                             : "bg-slate-200 text-slate-900",
                         )}
                       >
-                        CHOOSE THIS PLAN ➔
+                        {p.ctaLabel || "CHOOSE THIS PLAN"} ➔
                       </a>
                     ) : (
                       <RazorpayCheckoutButton
-                        amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
+                        planId={p.id}
+                        amount={p.priceInr}
                         planName={p.name}
                         className={cn(
                           "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
@@ -1049,75 +1029,8 @@ const LandingPage: React.FC = () => {
               ))}
             </div>
             <p className="text-center text-slate-400 font-bold italic">
-              Note: All plans include free onboarding and 24/7 WhatsApp support.
+              {copy.pricing.footnote}
             </p>
-          </div>
-        </section>
-
-        {/* Why MitraOS Section */}
-        <section className="py-32 px-6 lg:px-20 bg-indigo-600 text-white overflow-hidden relative">
-          <div className="absolute top-0 right-0 w-1/2 h-full bg-white/5 skew-x-12 translate-x-1/2"></div>
-          <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center relative z-10">
-            <div className="space-y-12">
-              <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none break-words">
-                🚀 Why Spatial Web?
-              </h2>
-              <div className="space-y-8">
-                <div className="flex gap-6">
-                  <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center text-3xl shrink-0">
-                    ⏰
-                  </div>
-                  <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      Zero Interface Friction
-                    </h4>
-                    <p className="text-indigo-100 font-bold opacity-80">
-                      Navigate complex information spaces without physically
-                      interacting with a screen.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-6">
-                  <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center text-3xl shrink-0">
-                    🧠
-                  </div>
-                  <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      AI-Assisted Processing
-                    </h4>
-                    <p className="text-indigo-100 font-bold opacity-80">
-                      Our internal AI automatically clusters and coordinates
-                      your data based on contextual intent.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="bg-white/10 backdrop-blur-xl p-12 rounded-[4rem] border border-white/20 space-y-8">
-              <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
-                Architectural Standard
-              </div>
-              <h3 className="text-4xl font-black italic tracking-tighter uppercase">
-                Improving Our Core Systems
-              </h3>
-              <p className="text-xl font-bold italic text-indigo-50 leading-relaxed">
-                We developed this infrastructure to enhance our own internal
-                capabilities. This isn't a retail product; it's the baseline
-                engine we inject into every high-end computing experience we
-                create.
-              </p>
-              <ul className="space-y-4 text-sm font-black uppercase tracking-widest text-indigo-200">
-                <li className="flex items-center gap-3">
-                  <span>➔</span> Edge-Processed Inference
-                </li>
-                <li className="flex items-center gap-3">
-                  <span>➔</span> Sub-millisecond DOM manipulation
-                </li>
-                <li className="flex items-center gap-3">
-                  <span>➔</span> 3D Rendering Integration
-                </li>
-              </ul>
-            </div>
           </div>
         </section>
 

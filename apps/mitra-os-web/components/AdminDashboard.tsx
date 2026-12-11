@@ -16,6 +16,7 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Input } from "./ui/Input";
 import { StatWidget } from "./ui/StatWidget";
+import { AdminCatalogEditor } from "./AdminCatalogEditor";
 
 interface StoreData {
   id: string;
@@ -31,6 +32,7 @@ export const AdminDashboard: React.FC = () => {
   const [stores, setStores] = useState<StoreData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeView, setActiveView] = useState<"overview" | "catalog">("overview");
 
   useEffect(() => {
     const storesRef = collection(db, "stores");
@@ -135,13 +137,38 @@ export const AdminDashboard: React.FC = () => {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
-          <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
-            <LayoutDashboard size={20} />
-          </div>
-          <span className="font-bold text-gray-700 pr-4">Dashboard</span>
+        <div className="flex items-center gap-2 bg-white p-1.5 rounded-2xl shadow-sm border border-gray-100">
+          <button
+            type="button"
+            onClick={() => setActiveView("overview")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+              activeView === "overview"
+                ? "bg-indigo-600 text-white"
+                : "text-gray-600 hover:bg-gray-100"
+            }`}
+          >
+            <LayoutDashboard size={16} />
+            <span>Overview</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView("catalog")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+              activeView === "catalog"
+                ? "bg-indigo-600 text-white"
+                : "text-gray-600 hover:bg-gray-100"
+            }`}
+          >
+            <IndianRupee size={16} />
+            <span>Pricing & Copy Catalog</span>
+          </button>
         </div>
       </div>
+
+      {activeView === "catalog" ? (
+        <AdminCatalogEditor />
+      ) : (
+        <>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -307,6 +334,8 @@ export const AdminDashboard: React.FC = () => {
           </Card>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

@@ -176,8 +176,8 @@ const About: React.FC = () => {
               DukaanMitra is designed specifically for Indian Business दुकानदार
               who want digital power without complexity. We believe that
               technology should adapt to the user, not the other way around.
-              Founded in 2026, DukaanMitra is proudly leading the "JanSunwai
-              2.0" initiative to bring digital inclusion to local businesses.
+              Founded in 2026, DukaanMitra is dedicated to bringing simple,
+              accessible digital khata and retail automation to local businesses across Bharat.
             </p>
             <div className="flex items-center gap-6 pt-4">
               <div className="w-16 h-16 bg-gradient-to-tr from-indigo-500 to-emerald-400 rounded-full flex items-center justify-center font-black shadow-lg">

@@ -39,17 +39,100 @@ async function startServer() {
     next();
   });
 
+  const CORE_ENGINE_URL = (process.env.CORE_ENGINE_URL || "http://localhost:3001").replace(/\/$/, "");
+
   // API routes
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
 
+  // Proxy runtime catalog API to core-engine (preserving ETag / 304 / superadmin headers)
+  app.all("/api/catalog*", async (req, res) => {
+    try {
+      const targetUrl = `${CORE_ENGINE_URL}${req.originalUrl}`;
+      const forwardHeaders: Record<string, string> = {};
+      for (const header of [
+        "content-type",
+        "authorization",
+        "if-none-match",
+        "x-admin-role",
+        "x-admin-id",
+        "x-admin-email",
+      ]) {
+        const value = req.headers[header];
+        if (typeof value === "string") {
+          forwardHeaders[header] = value;
+        }
+      }
+
+      const upstream = await fetch(targetUrl, {
+        method: req.method,
+        headers: forwardHeaders,
+        body:
+          req.method !== "GET" && req.method !== "HEAD" && req.body
+            ? JSON.stringify(req.body)
+            : undefined,
+      });
+
+      const etag = upstream.headers.get("etag");
+      const cacheControl = upstream.headers.get("cache-control");
+      if (etag) res.setHeader("ETag", etag);
+      if (cacheControl) res.setHeader("Cache-Control", cacheControl);
+
+      if (upstream.status === 304) {
+        return res.status(304).end();
+      }
+
+      const contentType = upstream.headers.get("content-type") || "application/json";
+      res.status(upstream.status).setHeader("Content-Type", contentType);
+      const bodyText = await upstream.text();
+      return res.send(bodyText);
+    } catch (error) {
+      console.error("Catalog proxy error:", error);
+      return res.status(503).json({
+        success: false,
+        error: "Catalog service temporarily unavailable",
+      });
+    }
+  });
+
   app.post("/api/create-order", async (req, res) => {
     try {
-      const { amount, currency = "INR", receipt } = req.body;
-      if (!amount || amount < 100) {
-        return res.status(400).json({ error: "Amount must be at least 100 paise" });
+      const { planId, receipt } = req.body || {};
+      if (!planId || typeof planId !== "string") {
+        return res.status(400).json({ error: "planId is required" });
       }
+
+      // Fail closed: always verify authoritative INR price from live core-engine catalog
+      let catalogRes: globalThis.Response;
+      try {
+        catalogRes = await fetch(
+          `${CORE_ENGINE_URL}/api/catalog/plans/${encodeURIComponent(planId)}`,
+          { cache: "no-store" }
+        );
+      } catch (catalogErr) {
+        console.error("Authoritative catalog lookup failed:", catalogErr);
+        return res.status(503).json({
+          error: "Unable to verify live plan pricing right now. Please try again shortly.",
+        });
+      }
+
+      if (catalogRes.status === 404) {
+        return res.status(400).json({ error: `Unknown planId: ${planId}` });
+      }
+      if (!catalogRes.ok) {
+        return res.status(503).json({
+          error: "Unable to verify live plan pricing right now. Please try again shortly.",
+        });
+      }
+
+      const catalogBody: any = await catalogRes.json();
+      const plan = catalogBody?.plan;
+      if (!plan || plan.isFree || typeof plan.priceInr !== "number" || plan.priceInr <= 0) {
+        return res.status(400).json({ error: "Selected plan does not require paid checkout" });
+      }
+
+      const amountInPaise = Math.round(plan.priceInr * 100);
 
       const instance = new Razorpay({
         key_id: process.env.RAZORPAY_KEY_ID || "",
@@ -57,9 +140,14 @@ async function startServer() {
       });
 
       const options = {
-        amount,
-        currency,
-        receipt: receipt || `receipt_${Date.now()}`,
+        amount: amountInPaise,
+        currency: "INR",
+        receipt: receipt || `receipt_${plan.id}_${Date.now()}`,
+        notes: {
+          planId: plan.id,
+          planName: plan.name,
+          catalogVersion: String(catalogBody.version || 1),
+        },
       };
 
       const order = await instance.orders.create(options);
@@ -67,6 +155,8 @@ async function startServer() {
         order_id: order.id,
         amount: order.amount,
         currency: order.currency,
+        planId: plan.id,
+        planName: plan.name,
       });
     } catch (error) {
       console.error("Razorpay create-order error:", error);

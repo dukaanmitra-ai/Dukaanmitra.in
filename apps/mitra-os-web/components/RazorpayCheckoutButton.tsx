@@ -2,12 +2,14 @@ import React, { useState } from "react";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
 interface RazorpayCheckoutButtonProps {
-  amount: number; // in INR
+  planId: string;
+  amount: number; // display amount in INR (server verifies authoritative price by planId)
   planName: string;
   className?: string;
 }
 
 export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
+  planId,
   amount,
   planName,
   className,
@@ -17,16 +19,15 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
 
   const handlePayment = async () => {
     setLoading(true);
-    trackEvent("payment_initiated", { plan_name: planName, amount });
+    trackEvent("payment_initiated", { plan_id: planId, plan_name: planName, amount });
     try {
-      // 1. Create order on backend
+      // 1. Create order on backend using authoritative catalog lookup by planId
       const res = await fetch("/api/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: amount * 100, // convert to paise
-          currency: "INR",
-          receipt: `rcpt_${Date.now()}`,
+          planId,
+          receipt: `rcpt_${planId}_${Date.now()}`,
         }),
       });
 

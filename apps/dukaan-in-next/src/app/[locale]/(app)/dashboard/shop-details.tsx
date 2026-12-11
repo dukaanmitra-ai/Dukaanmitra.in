@@ -149,7 +149,7 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${idToken}`,
                 },
-                body: JSON.stringify({ shopId: shop.id, plan: 'basic', amount: 1999 }),
+                body: JSON.stringify({ shopId: shop.id, planId: 'merchant-pro' }),
             });
 
             if (!response.ok) {
