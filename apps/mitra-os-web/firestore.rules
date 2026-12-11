@@ -104,6 +104,15 @@ service cloud.firestore {
              data.name is string && data.name.size() > 0 && data.name.size() < 100;
     }
 
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['name', 'phone', 'message', 'status']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+             data.status in ['open', 'queued_offline'] &&
+             (!('userUid' in data) || data.userUid == null || (isSignedIn() && data.userUid == request.auth.uid));
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -167,6 +176,13 @@ service cloud.firestore {
     match /merchants/{merchantUid} {
       allow read: if isAuthenticated() && (request.auth.uid == merchantUid || isAdmin());
       allow write: if isAuthenticated() && (request.auth.uid == merchantUid || isAdmin());
+    }
+
+    // Support Tickets
+    match /support_tickets/{ticketId} {
+      allow create: if isValidSupportTicket(incoming()) && isValidId(ticketId);
+      allow read: if isAdmin() || (isSignedIn() && existing().userUid == request.auth.uid);
+      allow update, delete: if isAdmin();
     }
   }
 }

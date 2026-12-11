@@ -1,11 +1,20 @@
 import React, { useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from "../lib/supportConfig";
+import { submitSupportTicket } from "../services/supportService";
+import { useOfflineSync } from "../hooks/useOfflineSync";
 
 const Contact: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
+  const { isOnline, refreshPendingTickets } = useOfflineSync();
   const [formData, setFormData] = useState({ name: "", phone: "", message: "" });
-  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submissionResult, setSubmissionResult] = useState<{
+    ticketId: string;
+    status: "received" | "queued_offline";
+  } | null>(null);
 
   const localBusinessSchema = {
     "@context": "https://schema.org",
@@ -14,8 +23,8 @@ const Contact: React.FC = () => {
     image: "https://dukaanmitra.in/logo.svg",
     "@id": "https://dukaanmitra.in",
     url: "https://dukaanmitra.in",
-    telephone: "+91 63937 41171",
-    email: "amitsharma99976@gmail.com",
+    telephone: SUPPORT_CONFIG.phoneDisplay,
+    email: SUPPORT_CONFIG.email,
     address: {
       "@type": "PostalAddress",
       streetAddress: "Swaroop Nagar",
@@ -39,16 +48,41 @@ const Contact: React.FC = () => {
     trackEvent("whatsapp_contact", { source: "contact_page" });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    trackEvent("form_submission", {
-      form_id: "contact_form",
-      shop_or_name: formData.name,
-      has_message: !!formData.message,
-    });
-    setSubmitted(true);
-    setFormData({ name: "", phone: "", message: "" });
-    setTimeout(() => setSubmitted(false), 5000);
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const result = await submitSupportTicket({
+        name: formData.name,
+        phone: formData.phone,
+        message: formData.message,
+        source: "contact_page",
+      });
+
+      refreshPendingTickets();
+      trackEvent("form_submission", {
+        form_id: "contact_form",
+        shop_or_name: formData.name,
+        has_message: !!formData.message,
+        status: result.status,
+      });
+
+      setSubmissionResult({
+        ticketId: result.ticketId,
+        status: result.status,
+      });
+      setFormData({ name: "", phone: "", message: "" });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to submit your request right now. Please try again or chat on WhatsApp."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -95,7 +129,7 @@ const Contact: React.FC = () => {
                 Fastest way to reach us for app set up or business queries.
               </p>
               <a
-                href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
+                href={getWhatsAppSupportUrl("Hi DukaanMitra Support, I need help with my retail shop setup.")}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleWhatsAppClick}
@@ -116,10 +150,10 @@ const Contact: React.FC = () => {
                 For business partnerships or detailed SEO consultation.
               </p>
               <a
-                href="mailto:amitsharma99976@gmail.com"
+                href={SUPPORT_CONFIG.emailHref}
                 className="text-indigo-600 font-black uppercase tracking-widest text-sm hover:underline"
               >
-                amitsharma99976@gmail.com
+                {SUPPORT_CONFIG.email}
               </a>
             </div>
           </div>
@@ -154,10 +188,10 @@ const Contact: React.FC = () => {
                 Direct Founder Contact
               </p>
               <a
-                href="tel:+916393741171"
+                href={SUPPORT_CONFIG.phoneHref}
                 className="text-indigo-600 font-black uppercase tracking-widest text-sm hover:underline"
               >
-                +91 63937 41171
+                {SUPPORT_CONFIG.phoneDisplay}
               </a>
             </div>
           </div>
@@ -171,13 +205,42 @@ const Contact: React.FC = () => {
             <h2 className="text-3xl font-black text-white italic uppercase">
               Drop a Message
             </h2>
-            {submitted ? (
-              <div className="bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center">
-                <p className="font-black uppercase tracking-wider mb-2">Thank You!</p>
-                <p className="text-sm font-medium">We received your request. We'll connect with you on WhatsApp shortly.</p>
+            {submissionResult ? (
+              <div
+                className={
+                  submissionResult.status === "queued_offline"
+                    ? "bg-amber-500/10 border border-amber-500/30 text-amber-300 p-6 rounded-2xl text-center space-y-3"
+                    : "bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center space-y-3"
+                }
+              >
+                <p className="font-black uppercase tracking-wider">
+                  {submissionResult.status === "queued_offline"
+                    ? "Queued Offline!"
+                    : "Ticket Received!"}
+                </p>
+                <p className="text-sm font-medium">
+                  {submissionResult.status === "queued_offline"
+                    ? `Your support ticket (${submissionResult.ticketId}) is saved locally and will sync automatically when internet returns.`
+                    : `We received your request (Ticket #${submissionResult.ticketId}) and alerted our team. We'll connect with you on WhatsApp shortly.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSubmissionResult(null)}
+                  className="text-xs font-bold uppercase tracking-widest underline text-white/80 hover:text-white"
+                >
+                  Send Another Request
+                </button>
               </div>
             ) : (
-              <form className="space-y-4" onSubmit={handleSubmit}>
+              <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+                {error && (
+                  <div
+                    role="alert"
+                    className="bg-rose-500/15 border border-rose-500/40 text-rose-200 px-4 py-3 rounded-2xl text-sm font-medium"
+                  >
+                    {error}
+                  </div>
+                )}
                 <div>
                   <input
                     type="text"
@@ -190,7 +253,7 @@ const Contact: React.FC = () => {
                 </div>
                 <div>
                   <input
-                    type="text"
+                    type="tel"
                     required
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -200,6 +263,7 @@ const Contact: React.FC = () => {
                 </div>
                 <div>
                   <textarea
+                    required
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     placeholder="How can we help you grow?"
@@ -207,11 +271,18 @@ const Contact: React.FC = () => {
                     className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 resize-none"
                   ></textarea>
                 </div>
-                <button 
+                <button
                   type="submit"
-                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 transition-all active:scale-95"
+                  disabled={submitting}
+                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 disabled:opacity-60 transition-all active:scale-95"
                 >
-                  Send Request
+                  {submitting
+                    ? isOnline
+                      ? "Sending Request..."
+                      : "Queueing Offline..."
+                    : isOnline
+                      ? "Send Request"
+                      : "Queue Request (Offline)"}
                 </button>
               </form>
             )}

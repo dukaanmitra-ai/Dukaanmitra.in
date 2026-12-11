@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FileText, ShieldCheck, HelpCircle, MessageCircle, Zap, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
+import { getWhatsAppSupportUrl } from '@/lib/support-config';
 
 const faqItems = [
   {
@@ -102,8 +103,19 @@ export default function DocsPage() {
           <Button size="lg" className="rounded-full h-14 px-10 font-black uppercase tracking-widest" asChild>
             <Link href="/contact">Book Setup Call</Link>
           </Button>
-          <Button size="lg" variant="outline" className="rounded-full h-14 px-10 bg-success/10 border-success/20 text-success hover:bg-success/20 font-black uppercase tracking-widest">
-            <MessageCircle className="mr-2" /> WhatsApp Support
+          <Button
+            size="lg"
+            variant="outline"
+            className="rounded-full h-14 px-10 bg-success/10 border-success/20 text-success hover:bg-success/20 font-black uppercase tracking-widest"
+            asChild
+          >
+            <a
+              href={getWhatsAppSupportUrl('Hi DukaanMitra Support, I need help setting up my shop.')}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <MessageCircle className="mr-2" /> WhatsApp Support
+            </a>
           </Button>
         </div>
       </section>

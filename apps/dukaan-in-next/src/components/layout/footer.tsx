@@ -2,13 +2,12 @@
 "use client";
 
 import Link from 'next/link';
-import { Twitter, MessageSquare, ShieldCheck, Zap, Globe } from 'lucide-react';
+import { Twitter, MessageSquare, ShieldCheck, Globe } from 'lucide-react';
 import { Button } from '../ui/button';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from '@/lib/support-config';
 
 export default function Footer() {
-  const router = useRouter();
   const [year, setYear] = useState<number | null>(null);
 
   useEffect(() => {
@@ -44,11 +43,25 @@ export default function Footer() {
               <div className="space-y-2 pt-4">
                 <h4 className="font-bold text-foreground uppercase tracking-widest text-xs">Community</h4>
                 <div className="flex items-center gap-1">
-                    <Button onClick={() => router.push('#')} size="icon" variant="ghost" className="hover:text-primary">
-                        <Twitter className="h-5 w-5" />
+                    <Button asChild size="icon" variant="ghost" className="hover:text-primary">
+                        <a
+                          href={SUPPORT_CONFIG.twitterUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="DukaanMitra on X (Twitter)"
+                        >
+                          <Twitter className="h-5 w-5" />
+                        </a>
                     </Button>
-                    <Button onClick={() => router.push('#')} size="icon" variant="ghost" className="hover:text-primary">
-                        <MessageSquare className="h-5 w-5" />
+                    <Button asChild size="icon" variant="ghost" className="hover:text-primary">
+                        <a
+                          href={getWhatsAppSupportUrl('Hi DukaanMitra Support, I have a question from your website.')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label="Chat with DukaanMitra on WhatsApp"
+                        >
+                          <MessageSquare className="h-5 w-5" />
+                        </a>
                     </Button>
                 </div>
               </div>
@@ -85,11 +98,23 @@ export default function Footer() {
             <h4 className="font-bold text-foreground mb-4 uppercase tracking-wider text-xs">Support</h4>
             <ul className="space-y-3 text-muted-foreground text-sm font-medium">
               <li className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-primary" />
-                <span className="font-bold">+91 12345 67890</span>
+                <MessageSquare className="w-4 h-4 text-primary shrink-0" />
+                <a
+                  href={getWhatsAppSupportUrl('Hi DukaanMitra Support, I need help with my shop.')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold hover:text-primary transition-colors"
+                >
+                  {SUPPORT_CONFIG.phoneDisplay}
+                </a>
               </li>
                <li className="flex items-center gap-2 truncate">
-                <span className="font-bold">support@dukaanmitra.ai</span>
+                <a
+                  href={SUPPORT_CONFIG.emailHref}
+                  className="font-bold hover:text-primary transition-colors truncate"
+                >
+                  {SUPPORT_CONFIG.email}
+                </a>
               </li>
             </ul>
           </div>

@@ -1,6 +1,7 @@
 import React from "react";
 import { useLocation, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
+import { getWhatsAppSupportUrl } from "../lib/supportConfig";
 
 const StaticPage: React.FC = () => {
   const location = useLocation();
@@ -177,7 +178,7 @@ const StaticPage: React.FC = () => {
         </p>
         <div className="flex flex-col sm:flex-row justify-center gap-4">
           <a
-            href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
+            href={getWhatsAppSupportUrl("Hi DukaanMitra Support, I need help with my store setup.")}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-block bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase tracking-widest text-xs py-4 px-8 rounded-2xl transition shadow-lg shadow-emerald-500/20"

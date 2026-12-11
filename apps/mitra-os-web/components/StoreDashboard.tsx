@@ -7,6 +7,7 @@ import {
   limit,
   onSnapshot,
   doc,
+  setDoc,
 } from "firebase/firestore";
 import {
   TrendingUp,
@@ -18,6 +19,9 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  CloudOff,
+  RefreshCw,
+  Plus,
 } from "lucide-react";
 import {
   BarChart,
@@ -40,6 +44,7 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { useOfflineSync } from "../hooks/useOfflineSync";
 
 interface StoreData {
   id: string;
@@ -49,10 +54,16 @@ interface StoreData {
 }
 
 export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+  const { isOnline, pendingLedgerWrites, setPendingLedgerWrites } = useOfflineSync();
   const [store, setStore] = useState<StoreData | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [customers, setCustomers] = useState<CustomerType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAddEntry, setShowAddEntry] = useState(false);
+  const [entryType, setEntryType] = useState<"sale" | "udhaar" | "payment">("sale");
+  const [entryAmount, setEntryAmount] = useState("");
+  const [entryItems, setEntryItems] = useState("");
+  const [entryError, setEntryError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<
     "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
@@ -167,41 +178,163 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     }
 
     const storeRef = doc(db, "stores", storeId);
-    const unsubscribeStore = onSnapshot(storeRef, (doc) => {
-      if (doc.exists()) {
-        setStore({ id: doc.id, ...doc.data() } as StoreData);
-      }
-    });
+    let storePending = 0;
+    let txPending = 0;
+    let customerPending = 0;
+    const syncPendingTotal = () => {
+      setPendingLedgerWrites(storePending + txPending + customerPending);
+    };
+
+    const unsubscribeStore = onSnapshot(
+      storeRef,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        storePending = snapshot.metadata.hasPendingWrites ? 1 : 0;
+        syncPendingTotal();
+        if (snapshot.exists()) {
+          setStore({ id: snapshot.id, ...snapshot.data() } as StoreData);
+        }
+      },
+    );
 
     const transactionsRef = collection(storeRef, "transactions");
     const qTransactions = query(transactionsRef, limit(10));
-    const unsubscribeTransactions = onSnapshot(qTransactions, (snapshot) => {
-      const txs = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as Transaction,
-      );
-      // Memory sort to prevent index missing errors
-      txs.sort((a, b) => b.timestamp - a.timestamp);
-      setTransactions(txs);
-      setLoading(false);
-    });
+    const unsubscribeTransactions = onSnapshot(
+      qTransactions,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        const txs = snapshot.docs.map(
+          (docSnap) =>
+            ({
+              id: docSnap.id,
+              ...docSnap.data(),
+              hasPendingWrites: docSnap.metadata.hasPendingWrites,
+            }) as Transaction,
+        );
+        txPending = txs.filter((tx) => tx.hasPendingWrites).length;
+        syncPendingTotal();
+        // Memory sort to prevent index missing errors
+        txs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        setTransactions(txs);
+        setLoading(false);
+      },
+    );
 
     const customersRef = collection(storeRef, "customers");
     const qCustomers = query(customersRef, where("balance", ">", 0), limit(10));
-    const unsubscribeCustomers = onSnapshot(qCustomers, (snapshot) => {
-      const custs = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as unknown as CustomerType,
-      );
-      // Memory sort to prevent index missing errors
-      custs.sort((a, b) => b.balance - a.balance);
-      setCustomers(custs);
-    });
+    const unsubscribeCustomers = onSnapshot(
+      qCustomers,
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        const custs = snapshot.docs.map(
+          (docSnap) =>
+            ({ id: docSnap.id, ...docSnap.data() }) as unknown as CustomerType,
+        );
+        customerPending = snapshot.docs.filter((d) => d.metadata.hasPendingWrites).length;
+        syncPendingTotal();
+        // Memory sort to prevent index missing errors
+        custs.sort((a, b) => b.balance - a.balance);
+        setCustomers(custs);
+      },
+    );
 
     return () => {
       unsubscribeStore();
       unsubscribeTransactions();
       unsubscribeCustomers();
+      setPendingLedgerWrites(0);
     };
-  }, [storeId]);
+  }, [storeId, setPendingLedgerWrites]);
+
+  // Clear local demo pending flags when back online
+  useEffect(() => {
+    if (!isOnline) return;
+    const isDemo = storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
+    if (!isDemo) return;
+    setTransactions((prev) => {
+      const hadPending = prev.some((tx) => tx.hasPendingWrites);
+      if (!hadPending) return prev;
+      setPendingLedgerWrites(0);
+      return prev.map((tx) => (tx.hasPendingWrites ? { ...tx, hasPendingWrites: false } : tx));
+    });
+  }, [isOnline, storeId, setPendingLedgerWrites]);
+
+  const handleAddLedgerEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEntryError(null);
+    const parsedAmount = Number(entryAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setEntryError("Enter a valid amount greater than ₹0.");
+      return;
+    }
+    const description = entryItems.trim();
+    if (!description) {
+      setEntryError("Enter item or customer details.");
+      return;
+    }
+
+    const isDemo = storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
+    const now = Date.now();
+
+    if (isDemo) {
+      const newTx: Transaction = {
+        id: `local-${now}`,
+        type: entryType,
+        amount: parsedAmount,
+        items: description,
+        date: "Just now",
+        timestamp: now,
+        customerName: "",
+        customerPhone: "",
+        hasPendingWrites: !isOnline,
+      };
+      setTransactions((prev) => {
+        const next = [newTx, ...prev];
+        if (!isOnline) {
+          setPendingLedgerWrites(next.filter((t) => t.hasPendingWrites).length);
+        }
+        return next;
+      });
+      setStore((prev) =>
+        prev
+          ? {
+              ...prev,
+              totalSales:
+                entryType === "sale" ? prev.totalSales + parsedAmount : prev.totalSales,
+              totalUdhaar:
+                entryType === "udhaar"
+                  ? prev.totalUdhaar + parsedAmount
+                  : entryType === "payment"
+                    ? Math.max(0, prev.totalUdhaar - parsedAmount)
+                    : prev.totalUdhaar,
+            }
+          : prev,
+      );
+      setEntryAmount("");
+      setEntryItems("");
+      setShowAddEntry(false);
+      return;
+    }
+
+    // Real Firestore store: write non-blocking so IndexedDB cache updates immediately offline
+    const txRef = doc(collection(db, "stores", storeId, "transactions"));
+    void setDoc(txRef, {
+      id: txRef.id,
+      storeId,
+      type: entryType,
+      amount: parsedAmount,
+      items: description,
+      date: "Just now",
+      timestamp: now,
+      customerName: "",
+    }).catch((err) => {
+      console.error("Failed to save ledger entry:", err);
+    });
+
+    setEntryAmount("");
+    setEntryItems("");
+    setShowAddEntry(false);
+  };
 
   const handleAlertAction = async (
     title: string,
@@ -329,14 +462,40 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">{store?.name}</h1>
           <p className="text-gray-500">Aapka Digital Munim Dashboard</p>
         </div>
-        <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium">
-          <Clock size={18} />
-          <span>Live Updates</span>
+        <div
+          className={cn(
+            "px-4 py-2 rounded-full flex items-center gap-2 font-medium text-sm",
+            !isOnline
+              ? "bg-rose-100 text-rose-800"
+              : pendingLedgerWrites > 0
+                ? "bg-amber-100 text-amber-800"
+                : "bg-indigo-100 text-indigo-700",
+          )}
+        >
+          {!isOnline ? (
+            <>
+              <CloudOff size={16} />
+              <span>
+                Offline Cache
+                {pendingLedgerWrites > 0 ? ` (${pendingLedgerWrites} queued)` : ""}
+              </span>
+            </>
+          ) : pendingLedgerWrites > 0 ? (
+            <>
+              <RefreshCw size={16} className="animate-spin" />
+              <span>Syncing {pendingLedgerWrites} changes...</span>
+            </>
+          ) : (
+            <>
+              <Clock size={18} />
+              <span>Live Updates</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -696,11 +855,72 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             <Card>
               <Card.Header className="flex-row items-center justify-between">
                 <Card.Title>Recent Transactions</Card.Title>
-                <Button variant="ghost" size="sm" className="h-10">
-                  View All
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 gap-1"
+                    onClick={() => setShowAddEntry((prev) => !prev)}
+                  >
+                    <Plus size={15} />
+                    <span>{showAddEntry ? "Cancel" : "Add Entry"}</span>
+                  </Button>
+                </div>
               </Card.Header>
               <Card.Content>
+                {showAddEntry && (
+                  <form
+                    onSubmit={handleAddLedgerEntry}
+                    className="mb-4 p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+                  >
+                    <div className="grid grid-cols-3 gap-2">
+                      {(["sale", "udhaar", "payment"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setEntryType(t)}
+                          className={cn(
+                            "py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border transition-colors",
+                            entryType === t
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100",
+                          )}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="number"
+                        min="1"
+                        step="any"
+                        required
+                        value={entryAmount}
+                        onChange={(e) => setEntryAmount(e.target.value)}
+                        placeholder="Amount (₹)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={entryItems}
+                        onChange={(e) => setEntryItems(e.target.value)}
+                        placeholder="Items / customer note"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
+                      />
+                    </div>
+                    {entryError && (
+                      <p className="text-xs text-rose-600 font-medium">{entryError}</p>
+                    )}
+                    <button
+                      type="submit"
+                      className="w-full py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                    >
+                      {isOnline ? "Save Ledger Entry" : "Save Locally (Offline)"}
+                    </button>
+                  </form>
+                )}
                 {transactions.map((tx) => (
                   <div
                     key={tx.id}
@@ -732,6 +952,11 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         <p className="text-xs text-slate-500">
                           {tx.items || "No description"}
                         </p>
+                        {tx.hasPendingWrites && (
+                          <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 text-[11px] font-semibold">
+                            Queued locally
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="text-right">

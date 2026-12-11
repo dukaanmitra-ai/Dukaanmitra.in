@@ -48,6 +48,7 @@ import { KeywordsDirectory } from './components/KeywordsDirectory';
 import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
 import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
 import { LoginPage } from './components/LoginPage';
+import { OfflineSyncProvider } from './hooks/useOfflineSync';
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -211,14 +212,14 @@ export default function App() {
   };
 
   return (
-    <>
+    <OfflineSyncProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
         <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
       </Helmet>
-      <Layout isAdmin={role?.role === 'superadmin'} user={user} onLogin={handleLogin}>
+      <Layout isAdmin={role?.role === 'superadmin'} user={user} storeId={role?.storeId} onLogin={handleLogin}>
       <ScrollToTop />
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -336,6 +337,6 @@ export default function App() {
         </Routes>
       </Layout>
     <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
-    </>
+    </OfflineSyncProvider>
   );
 }

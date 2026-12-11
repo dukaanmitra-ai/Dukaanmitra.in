@@ -51,17 +51,20 @@ export type TransactionType = 'sale' | 'udhaar' | 'payment';
 
 export interface Transaction {
   id?: string;
-  transId: string;
-  storeId: string;
-  phone: string;
+  transId?: string;
+  storeId?: string;
+  phone?: string;
+  customerPhone?: string;
   amount: number;
   items: string;
   date: string;
+  timestamp?: number;
   customerName: string;
   type: TransactionType;
   customerId?: string;
   intent?: 'NEW_BILL' | 'PAYMENT_RECEIVED' | 'SKIP' | 'ADD_ENTRY' | 'RECOVERY_NUDGE';
   runId?: string;
+  hasPendingWrites?: boolean;
 }
 
 export type ParsedTransaction =
