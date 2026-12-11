@@ -66,4 +66,4 @@ jobs:
 
       - name: Build Unified Production Container
         run: |
-          docker build -t dukaanmitra-os:latest .
+          docker build -t dukaanmitra-os:${{ github.sha }} .

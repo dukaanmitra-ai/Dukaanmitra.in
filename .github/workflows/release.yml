@@ -1,0 +1,371 @@
+# Unified DukaanMitra Release Pipeline
+# Consolidated Hosting: Vercel (apps/mitra-os-web, apps/dukaan-in-next)
+#                       Google Cloud Run in asia-south1 (core-engine, ai-services, whatsapp-gateway)
+# Registry: Google Artifact Registry (asia-south1-docker.pkg.dev) with immutable @sha256: digests
+name: Unified Release Pipeline (Vercel + Cloud Run)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GCP_REGION: asia-south1
+  AR_REGISTRY: asia-south1-docker.pkg.dev
+  AR_REPO: dukaanmitra
+  CORE_ENGINE_SERVICE: dukaanmitra-core-engine
+  AI_SERVICES_SERVICE: dukaanmitra-ai-services
+  WHATSAPP_GATEWAY_SERVICE: dukaanmitra-whatsapp-gateway
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Build immutable container images ONCE and publish to Artifact Registry
+  # ---------------------------------------------------------------------------
+  build-and-publish:
+    name: Build & Publish Immutable Images
+    runs-on: ubuntu-latest
+    outputs:
+      core_engine_image: ${{ steps.publish_digests.outputs.core_engine_image }}
+      ai_services_image: ${{ steps.publish_digests.outputs.ai_services_image }}
+      whatsapp_gateway_image: ${{ steps.publish_digests.outputs.whatsapp_gateway_image }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate consolidated deployment configs
+        run: node scripts/validate-deployments.js
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.AR_REGISTRY }} --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push core-engine image
+        id: build_core_engine
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/core-engine
+          file: ./apps/core-engine/Dockerfile
+          push: true
+          tags: ${{ env.AR_REGISTRY }}/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/core-engine:${{ github.sha }}
+          cache-from: type=gha,scope=core-engine
+          cache-to: type=gha,mode=max,scope=core-engine
+
+      - name: Build and push ai-services image
+        id: build_ai_services
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/ai-services
+          file: ./apps/ai-services/Dockerfile
+          push: true
+          tags: ${{ env.AR_REGISTRY }}/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/ai-services:${{ github.sha }}
+          cache-from: type=gha,scope=ai-services
+          cache-to: type=gha,mode=max,scope=ai-services
+
+      - name: Build and push whatsapp-gateway image
+        id: build_whatsapp_gateway
+        uses: docker/build-push-action@v6
+        with:
+          context: ./apps/whatsapp-gateway
+          file: ./apps/whatsapp-gateway/Dockerfile
+          push: true
+          tags: ${{ env.AR_REGISTRY }}/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/whatsapp-gateway:${{ github.sha }}
+          cache-from: type=gha,scope=whatsapp-gateway
+          cache-to: type=gha,mode=max,scope=whatsapp-gateway
+
+      - name: Record immutable @sha256 image digests
+        id: publish_digests
+        run: |
+          BASE="${AR_REGISTRY}/${{ secrets.GCP_PROJECT_ID }}/${AR_REPO}"
+          echo "core_engine_image=${BASE}/core-engine@${{ steps.build_core_engine.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          echo "ai_services_image=${BASE}/ai-services@${{ steps.build_ai_services.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          echo "whatsapp_gateway_image=${BASE}/whatsapp-gateway@${{ steps.build_whatsapp_gateway.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 2. Deploy to Staging (Cloud Run zero-traffic revisions + Vercel previews)
+  #    and verify health endpoints before unlocking production approval gate
+  # ---------------------------------------------------------------------------
+  deploy-staging:
+    name: Deploy & Smoke Test Staging
+    needs: build-and-publish
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+    outputs:
+      mitra_os_preview_url: ${{ steps.vercel_staging.outputs.mitra_os_preview_url }}
+      dukaan_in_preview_url: ${{ steps.vercel_staging.outputs.dukaan_in_preview_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy digest-pinned Cloud Run staging revisions (zero initial traffic)
+        id: cloudrun_staging
+        run: |
+          set -euo pipefail
+
+          gcloud run deploy "${CORE_ENGINE_SERVICE}" \
+            --image="${{ needs.build-and-publish.outputs.core_engine_image }}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --no-traffic \
+            --tag=staging \
+            --quiet
+
+          gcloud run deploy "${AI_SERVICES_SERVICE}" \
+            --image="${{ needs.build-and-publish.outputs.ai_services_image }}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --no-traffic \
+            --tag=staging \
+            --quiet
+
+          gcloud run deploy "${WHATSAPP_GATEWAY_SERVICE}" \
+            --image="${{ needs.build-and-publish.outputs.whatsapp_gateway_image }}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --no-traffic \
+            --tag=staging \
+            --quiet
+
+          CORE_URL=$(gcloud run services describe "${CORE_ENGINE_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[?tag==`staging`].url)' | head -n 1)
+          AI_URL=$(gcloud run services describe "${AI_SERVICES_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[?tag==`staging`].url)' | head -n 1)
+          WA_URL=$(gcloud run services describe "${WHATSAPP_GATEWAY_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[?tag==`staging`].url)' | head -n 1)
+
+          echo "core_url=${CORE_URL}" >> "$GITHUB_OUTPUT"
+          echo "ai_url=${AI_URL}" >> "$GITHUB_OUTPUT"
+          echo "wa_url=${WA_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy web apps to Vercel preview (staging)
+        id: vercel_staging
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: |
+          set -euo pipefail
+          npm install --global vercel@39
+
+          # MitraOS Web (Vite SPA)
+          VERCEL_PROJECT_ID="${{ secrets.VERCEL_PROJECT_ID_MITRAOS }}" \
+            vercel pull --yes --environment=preview --token="${VERCEL_TOKEN}" --cwd apps/mitra-os-web
+          VERCEL_PROJECT_ID="${{ secrets.VERCEL_PROJECT_ID_MITRAOS }}" \
+            vercel build --token="${VERCEL_TOKEN}" --cwd apps/mitra-os-web
+          MITRA_URL=$(VERCEL_PROJECT_ID="${{ secrets.VERCEL_PROJECT_ID_MITRAOS }}" \
+            vercel deploy --prebuilt --token="${VERCEL_TOKEN}" --cwd apps/mitra-os-web | tail -n 1)
+
+          # Dukaan.in Next.js Commerce Portal
+          VERCEL_PROJECT_ID="${{ secrets.VERCEL_PROJECT_ID_DUKAANIN }}" \
+            vercel pull --yes --environment=preview --token="${VERCEL_TOKEN}" --cwd apps/dukaan-in-next
+          VERCEL_PROJECT_ID="${{ secrets.VERCEL_PROJECT_ID_DUKAANIN }}" \
+            vercel build --token="${VERCEL_TOKEN}" --cwd apps/dukaan-in-next
+          DUKAAN_URL=$(VERCEL_PROJECT_ID="${{ secrets.VERCEL_PROJECT_ID_DUKAANIN }}" \
+            vercel deploy --prebuilt --token="${VERCEL_TOKEN}" --cwd apps/dukaan-in-next | tail -n 1)
+
+          echo "mitra_os_preview_url=${MITRA_URL}" >> "$GITHUB_OUTPUT"
+          echo "dukaan_in_preview_url=${DUKAAN_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Run automated staging smoke tests
+        env:
+          CORE_ENGINE_URL: ${{ steps.cloudrun_staging.outputs.core_url }}
+          AI_SERVICES_URL: ${{ steps.cloudrun_staging.outputs.ai_url }}
+          WHATSAPP_GATEWAY_URL: ${{ steps.cloudrun_staging.outputs.wa_url }}
+          MITRA_OS_WEB_URL: ${{ steps.vercel_staging.outputs.mitra_os_preview_url }}
+          DUKAAN_IN_NEXT_URL: ${{ steps.vercel_staging.outputs.dukaan_in_preview_url }}
+        run: |
+          export GCP_ID_TOKEN="$(gcloud auth print-identity-token)"
+          node scripts/smoke-test.js
+
+  # ---------------------------------------------------------------------------
+  # 3. Promote verified digests & web builds to Production with Automated Rollback
+  # ---------------------------------------------------------------------------
+  promote-production:
+    name: Promote to Production (with Automated Rollback)
+    needs: [build-and-publish, deploy-staging]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Record previous verified Cloud Run revisions and Vercel deployments
+        id: record_previous
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: |
+          set -euo pipefail
+          npm install --global vercel@39
+
+          PREV_CORE=$(gcloud run services describe "${CORE_ENGINE_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[0].revisionName)' 2>/dev/null || true)
+          PREV_AI=$(gcloud run services describe "${AI_SERVICES_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[0].revisionName)' 2>/dev/null || true)
+          PREV_WA=$(gcloud run services describe "${WHATSAPP_GATEWAY_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[0].revisionName)' 2>/dev/null || true)
+
+          PREV_MITRA=$(vercel inspect "${{ vars.MITRA_OS_PROD_DOMAIN || 'dukaanmitra.in' }}" --token="${VERCEL_TOKEN}" 2>/dev/null | grep -Eo 'https://[^ ]+\.vercel\.app' | head -n 1 || true)
+          PREV_DUKAAN=$(vercel inspect "${{ vars.DUKAAN_IN_PROD_DOMAIN || 'app.dukaanmitra.in' }}" --token="${VERCEL_TOKEN}" 2>/dev/null | grep -Eo 'https://[^ ]+\.vercel\.app' | head -n 1 || true)
+
+          echo "prev_core_rev=${PREV_CORE}" >> "$GITHUB_OUTPUT"
+          echo "prev_ai_rev=${PREV_AI}" >> "$GITHUB_OUTPUT"
+          echo "prev_wa_rev=${PREV_WA}" >> "$GITHUB_OUTPUT"
+          echo "prev_mitra_url=${PREV_MITRA}" >> "$GITHUB_OUTPUT"
+          echo "prev_dukaan_url=${PREV_DUKAAN}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy exact @sha256 digests with zero initial traffic and verify canary
+        id: deploy_prod_canary
+        run: |
+          set -euo pipefail
+
+          gcloud run deploy "${CORE_ENGINE_SERVICE}" \
+            --image="${{ needs.build-and-publish.outputs.core_engine_image }}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --no-traffic \
+            --tag=canary \
+            --quiet
+
+          gcloud run deploy "${AI_SERVICES_SERVICE}" \
+            --image="${{ needs.build-and-publish.outputs.ai_services_image }}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --no-traffic \
+            --tag=canary \
+            --quiet
+
+          gcloud run deploy "${WHATSAPP_GATEWAY_SERVICE}" \
+            --image="${{ needs.build-and-publish.outputs.whatsapp_gateway_image }}" \
+            --region="${GCP_REGION}" \
+            --platform=managed \
+            --no-traffic \
+            --tag=canary \
+            --quiet
+
+          NEW_CORE=$(gcloud run services describe "${CORE_ENGINE_SERVICE}" --region="${GCP_REGION}" --format='value(status.latestCreatedRevisionName)')
+          NEW_AI=$(gcloud run services describe "${AI_SERVICES_SERVICE}" --region="${GCP_REGION}" --format='value(status.latestCreatedRevisionName)')
+          NEW_WA=$(gcloud run services describe "${WHATSAPP_GATEWAY_SERVICE}" --region="${GCP_REGION}" --format='value(status.latestCreatedRevisionName)')
+
+          CORE_CANARY=$(gcloud run services describe "${CORE_ENGINE_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[?tag==`canary`].url)' | head -n 1)
+          AI_CANARY=$(gcloud run services describe "${AI_SERVICES_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[?tag==`canary`].url)' | head -n 1)
+          WA_CANARY=$(gcloud run services describe "${WHATSAPP_GATEWAY_SERVICE}" --region="${GCP_REGION}" --format='value(status.traffic[?tag==`canary`].url)' | head -n 1)
+
+          export GCP_ID_TOKEN="$(gcloud auth print-identity-token)"
+          CORE_ENGINE_URL="${CORE_CANARY}" \
+          AI_SERVICES_URL="${AI_CANARY}" \
+          WHATSAPP_GATEWAY_URL="${WA_CANARY}" \
+            node scripts/smoke-test.js
+
+          echo "new_core_rev=${NEW_CORE}" >> "$GITHUB_OUTPUT"
+          echo "new_ai_rev=${NEW_AI}" >> "$GITHUB_OUTPUT"
+          echo "new_wa_rev=${NEW_WA}" >> "$GITHUB_OUTPUT"
+
+      - name: Shift Cloud Run traffic atomically & alias Vercel production builds
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: |
+          set -euo pipefail
+
+          gcloud run services update-traffic "${CORE_ENGINE_SERVICE}" \
+            --region="${GCP_REGION}" \
+            --to-revisions="${{ steps.deploy_prod_canary.outputs.new_core_rev }}=100" \
+            --quiet
+
+          gcloud run services update-traffic "${AI_SERVICES_SERVICE}" \
+            --region="${GCP_REGION}" \
+            --to-revisions="${{ steps.deploy_prod_canary.outputs.new_ai_rev }}=100" \
+            --quiet
+
+          gcloud run services update-traffic "${WHATSAPP_GATEWAY_SERVICE}" \
+            --region="${GCP_REGION}" \
+            --to-revisions="${{ steps.deploy_prod_canary.outputs.new_wa_rev }}=100" \
+            --quiet
+
+          vercel alias set "${{ needs.deploy-staging.outputs.mitra_os_preview_url }}" \
+            "${{ vars.MITRA_OS_PROD_DOMAIN || 'dukaanmitra.in' }}" \
+            --token="${VERCEL_TOKEN}" --scope="${VERCEL_ORG_ID}"
+
+          vercel alias set "${{ needs.deploy-staging.outputs.dukaan_in_preview_url }}" \
+            "${{ vars.DUKAAN_IN_PROD_DOMAIN || 'app.dukaanmitra.in' }}" \
+            --token="${VERCEL_TOKEN}" --scope="${VERCEL_ORG_ID}"
+
+      - name: Run post-shift production smoke tests
+        run: |
+          set -euo pipefail
+          CORE_URL=$(gcloud run services describe "${CORE_ENGINE_SERVICE}" --region="${GCP_REGION}" --format='value(status.url)')
+          AI_URL=$(gcloud run services describe "${AI_SERVICES_SERVICE}" --region="${GCP_REGION}" --format='value(status.url)')
+          WA_URL=$(gcloud run services describe "${WHATSAPP_GATEWAY_SERVICE}" --region="${GCP_REGION}" --format='value(status.url)')
+          export GCP_ID_TOKEN="$(gcloud auth print-identity-token)"
+
+          CORE_ENGINE_URL="${CORE_URL}" \
+          AI_SERVICES_URL="${AI_URL}" \
+          WHATSAPP_GATEWAY_URL="${WA_URL}" \
+          MITRA_OS_WEB_URL="https://${{ vars.MITRA_OS_PROD_DOMAIN || 'dukaanmitra.in' }}" \
+          DUKAAN_IN_NEXT_URL="https://${{ vars.DUKAAN_IN_PROD_DOMAIN || 'app.dukaanmitra.in' }}" \
+            node scripts/smoke-test.js
+
+      - name: Automated Rollback on Smoke Test or Promotion Failure
+        if: failure()
+        env:
+          GCP_REGION: ${{ env.GCP_REGION }}
+          PREV_CORE_ENGINE_REVISION: ${{ steps.record_previous.outputs.prev_core_rev }}
+          PREV_AI_SERVICES_REVISION: ${{ steps.record_previous.outputs.prev_ai_rev }}
+          PREV_WHATSAPP_GATEWAY_REVISION: ${{ steps.record_previous.outputs.prev_wa_rev }}
+          PREV_MITRA_OS_VERCEL_URL: ${{ steps.record_previous.outputs.prev_mitra_url }}
+          PREV_DUKAAN_IN_VERCEL_URL: ${{ steps.record_previous.outputs.prev_dukaan_url }}
+          MITRA_OS_PROD_DOMAIN: ${{ vars.MITRA_OS_PROD_DOMAIN || 'dukaanmitra.in' }}
+          DUKAAN_IN_PROD_DOMAIN: ${{ vars.DUKAAN_IN_PROD_DOMAIN || 'app.dukaanmitra.in' }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: node scripts/rollback-release.js

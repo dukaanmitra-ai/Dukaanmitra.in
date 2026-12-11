@@ -168,9 +168,12 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ success: true, docs });
   });
 
-  router.get('/health', (req: Request, res: Response) => {
+  const healthHandler = (_req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
-  });
+  };
+
+  router.get('/health', healthHandler);
+  router.get('/v1/health', healthHandler);
 
   return router;
 }
