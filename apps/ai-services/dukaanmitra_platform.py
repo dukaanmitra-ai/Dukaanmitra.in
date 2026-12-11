@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -252,9 +252,9 @@ class AccessService:
         conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
                      (bid, req.shop_name, req.business_kind, "INR", now_ts))
 
-        # 2. Create Owner User
+        # 2. Create Owner User (canonical 'client' tier)
         conn.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)",
-                     (uid, bid, req.owner_name, "owner", now_ts))
+                     (uid, bid, req.owner_name, "client", now_ts))
 
         # 3. Create Access Credentials
         conn.execute("INSERT INTO merchant_access_credentials VALUES (?, ?, ?, ?, ?, ?)",
@@ -263,7 +263,7 @@ class AccessService:
         # 4. Create Auth Token for Superintelligence Write Gateway
         exp_auth = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
         conn.execute("INSERT INTO auth_tokens VALUES (?, ?, ?, ?, ?, ?)",
-                     (secret_token, uid, bid, "owner", exp_auth, now_ts))
+                     (secret_token, uid, bid, "client", exp_auth, now_ts))
 
         # 5. Seed Starter Inventory based on Template
         starter_skus = [

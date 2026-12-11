@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -12,6 +12,15 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
+
+from rbac_bridge import (
+    VALID_CANONICAL_ROLES,
+    can_approve_proposals,
+    can_execute_copilot_intent,
+    emit_rbac_denial,
+    is_canonical_role,
+    is_non_human_actor_role,
+)
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -89,20 +98,66 @@ class SecurityPolicyException(Exception):
         self.message = message
 
 def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
-    """Verifies Bearer token, checks expiration and returns authenticated user context."""
+    """Verifies Bearer token, checks expiration, validates 5-tier role, and returns authenticated user context."""
     if not auth_header or not auth_header.startswith("Bearer "):
+        emit_rbac_denial(
+            service="superintelligence",
+            surface="copilot",
+            action="auth.verify_token",
+            resource="auth_tokens",
+            reason="Invalid or missing Bearer token",
+            status_code=401,
+            conn=conn,
+        )
         raise SecurityPolicyException(401, "Invalid or missing Bearer token")
     token = auth_header.split(" ", 1)[1].strip()
 
     row = conn.execute("SELECT * FROM auth_tokens WHERE token=?", (token,)).fetchone()
     if not row:
+        emit_rbac_denial(
+            service="superintelligence",
+            surface="copilot",
+            action="auth.verify_token",
+            resource="auth_tokens",
+            reason="Invalid or expired token",
+            status_code=401,
+            conn=conn,
+        )
         raise SecurityPolicyException(401, "Invalid or expired token")
 
     exp = parse_iso(row["expires_at"])
     if datetime.now(timezone.utc) > exp:
+        emit_rbac_denial(
+            service="superintelligence",
+            surface="copilot",
+            actor_id=row["user_id"],
+            role=row["role"],
+            tenant_id=row["business_id"],
+            action="auth.verify_token",
+            resource="auth_tokens",
+            reason="Token has expired",
+            status_code=401,
+            conn=conn,
+        )
         raise SecurityPolicyException(401, "Token has expired")
 
-    return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=row["role"])
+    role = row["role"]
+    if not is_canonical_role(role):
+        emit_rbac_denial(
+            service="superintelligence",
+            surface="copilot",
+            actor_id=row["user_id"],
+            role=str(role),
+            tenant_id=row["business_id"],
+            action="auth.verify_token",
+            resource="auth_tokens",
+            reason=f"Unrecognized role '{role}'",
+            status_code=403,
+            conn=conn,
+        )
+        raise SecurityPolicyException(403, f"Unrecognized role '{role}'")
+
+    return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=role)
 
 def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
     """
@@ -111,16 +166,55 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
     """
     target_shop = requested_shop_id or auth_ctx.business_id
 
+    if auth_ctx.role == "super_admin":
+        biz = conn.execute("SELECT id FROM businesses WHERE id=?", (target_shop,)).fetchone()
+        if not biz:
+            raise SecurityPolicyException(404, f"Shop '{target_shop}' not found")
+        return target_shop
+
     # Check database membership
     row = conn.execute("SELECT role FROM users WHERE business_id=? AND id=?", (target_shop, auth_ctx.user_id)).fetchone()
     if not row or target_shop != auth_ctx.business_id:
+        emit_rbac_denial(
+            service="superintelligence",
+            surface="copilot",
+            actor_id=auth_ctx.user_id,
+            role=auth_ctx.role,
+            tenant_id=target_shop,
+            action="shop.membership",
+            resource="businesses",
+            reason=f"Access denied: User is not authorized for shop '{target_shop}'",
+            status_code=403,
+            conn=conn,
+        )
         raise SecurityPolicyException(403, f"Access denied: User is not authorized for shop '{target_shop}'")
 
     return target_shop
 
-def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    if auth_ctx.role not in allowed_roles:
-        raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+def require_role(
+    auth_ctx: AuthContext,
+    allowed_roles: set,
+    *,
+    conn: Optional[sqlite3.Connection] = None,
+    action: str = "unknown",
+    resource: str = "superintelligence",
+    surface: str = "copilot",
+):
+    if not is_canonical_role(auth_ctx.role) or auth_ctx.role not in allowed_roles:
+        reason = f"Role '{auth_ctx.role}' is not authorized. Required: {sorted(allowed_roles)}"
+        emit_rbac_denial(
+            service="superintelligence",
+            surface=surface,
+            actor_id=auth_ctx.user_id,
+            role=auth_ctx.role,
+            tenant_id=auth_ctx.business_id,
+            action=action,
+            resource=resource,
+            reason=reason,
+            status_code=403,
+            conn=conn,
+        )
+        raise SecurityPolicyException(403, reason)
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
@@ -246,15 +340,63 @@ class SharedAIBrain:
         return dict(matches[0]) if len(matches) == 1 else None
 
     @staticmethod
+    def _enforce_intent_role(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        role: str,
+        intent: str,
+    ) -> None:
+        if not can_execute_copilot_intent(role, intent):
+            reason = f"Role '{role}' is not authorized for Copilot intent '{intent}'"
+            emit_rbac_denial(
+                service="superintelligence",
+                surface="copilot",
+                actor_id=actor_id,
+                role=role,
+                tenant_id=business_id,
+                action=f"copilot.{intent}",
+                resource="/api/v1/ai/command",
+                reason=reason,
+                status_code=403,
+                conn=conn,
+            )
+            raise SecurityPolicyException(403, reason)
+
+    @staticmethod
     def process_command(
         conn: sqlite3.Connection,
         business_id: str,
         actor_id: str,
         message: str,
         locale: str = "hi-IN",
-        channel: str = "web"
+        channel: str = "web",
+        actor_role: Optional[str] = None,
     ) -> Dict[str, Any]:
         Guardrails.check_prompt_injection(message)
+
+        if actor_role is None:
+            row = conn.execute(
+                "SELECT role FROM users WHERE id=? AND business_id=?",
+                (actor_id, business_id),
+            ).fetchone()
+            actor_role = row["role"] if row else None
+
+        if not is_canonical_role(actor_role):
+            reason = f"Role '{actor_role}' is not authorized to invoke Copilot commands"
+            emit_rbac_denial(
+                service="superintelligence",
+                surface="copilot",
+                actor_id=actor_id,
+                role=str(actor_role) if actor_role is not None else None,
+                tenant_id=business_id,
+                action="copilot.command",
+                resource="/api/v1/ai/command",
+                reason=reason,
+                status_code=403,
+                conn=conn,
+            )
+            raise SecurityPolicyException(403, reason)
 
         if Guardrails.check_ambiguous_amount(message):
             return {
@@ -267,6 +409,7 @@ class SharedAIBrain:
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
         if any(x in low for x in ["sales batao", "total sale", "today's sale", "kitni bikri hui", "aaj ki bikri"]):
+            SharedAIBrain._enforce_intent_role(conn, business_id, actor_id, actor_role, "sales_summary")
             rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
@@ -293,6 +436,7 @@ class SharedAIBrain:
             amount_str = m_debit.group(2)
 
         if cname and amount_str:
+            SharedAIBrain._enforce_intent_role(conn, business_id, actor_id, actor_role, "khata_debit_proposal")
             amount = float(amount_str)
             cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
             if not cust:
@@ -302,7 +446,7 @@ class SharedAIBrain:
                     "locale": locale
                 }
 
-            # Level 3: AI creates a structured proposal requiring Owner/Manager approval
+            # Level 3: AI creates a structured proposal requiring explicit human approval
             proposal_id = "prop_" + str(uuid.uuid4())
             ts = utc_now()
             expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
@@ -339,6 +483,7 @@ class SharedAIBrain:
 
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if any(w in low for w in ["balance", "khata", "hisab"]):
+            SharedAIBrain._enforce_intent_role(conn, business_id, actor_id, actor_role, "khata_balance")
             words = low.replace("ka", "").replace("balance", "").replace("kitna", "").replace("hai", "").replace("batao", "").strip()
             if words:
                 cust = SharedAIBrain.find_customer_live(conn, business_id, words)
@@ -363,10 +508,34 @@ class SharedAIBrain:
 class ProposalEngine:
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
         # AI/system cannot self-approve high-risk actions
-        if approver_ctx.role in ("bot", "ai", "system"):
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
+        if is_non_human_actor_role(approver_ctx.role) or not can_approve_proposals(approver_ctx.role):
+            reason = (
+                "Security Policy Violation: System or AI bot role is not authorized to approve proposals"
+                if is_non_human_actor_role(approver_ctx.role)
+                else f"Role '{approver_ctx.role}' is not authorized to approve proposals"
+            )
+            emit_rbac_denial(
+                service="superintelligence",
+                surface="copilot",
+                actor_id=approver_ctx.user_id,
+                role=approver_ctx.role,
+                tenant_id=approver_ctx.business_id,
+                action="proposal.approve",
+                resource=f"/api/v1/ai/proposals/{proposal_id}/approve",
+                reason=reason,
+                required_permissions=["approve:proposals"],
+                status_code=403,
+                conn=conn,
+            )
+            raise SecurityPolicyException(403, reason)
+        require_role(
+            approver_ctx,
+            {"super_admin", "finance", "client"},
+            conn=conn,
+            action="proposal.approve",
+            resource=f"/api/v1/ai/proposals/{proposal_id}/approve",
+        )
 
 
         # Fetch proposal
@@ -416,7 +585,29 @@ class ProposalEngine:
 
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+        if is_non_human_actor_role(actor_ctx.role) or not can_approve_proposals(actor_ctx.role):
+            deny_reason = f"Role '{actor_ctx.role}' is not authorized to reject proposals"
+            emit_rbac_denial(
+                service="superintelligence",
+                surface="copilot",
+                actor_id=actor_ctx.user_id,
+                role=actor_ctx.role,
+                tenant_id=actor_ctx.business_id,
+                action="proposal.reject",
+                resource=f"/api/v1/ai/proposals/{proposal_id}/reject",
+                reason=deny_reason,
+                required_permissions=["reject:proposals"],
+                status_code=403,
+                conn=conn,
+            )
+            raise SecurityPolicyException(403, deny_reason)
+        require_role(
+            actor_ctx,
+            {"super_admin", "finance", "client"},
+            conn=conn,
+            action="proposal.reject",
+            resource=f"/api/v1/ai/proposals/{proposal_id}/reject",
+        )
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
@@ -478,6 +669,13 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
+                require_role(
+                    auth_ctx,
+                    set(VALID_CANONICAL_ROLES),
+                    conn=conn,
+                    action="copilot.command",
+                    resource="/api/v1/ai/command",
+                )
                 target_shop = verify_shop_membership(conn, auth_ctx, body.shopId)
                 res = SharedAIBrain.process_command(
                     conn=conn,
@@ -485,7 +683,8 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                     actor_id=auth_ctx.user_id,
                     message=body.message,
                     locale=body.locale,
-                    channel=body.channel
+                    channel=body.channel,
+                    actor_role=auth_ctx.role,
                 )
                 conn.commit()
                 return res
@@ -498,6 +697,13 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
+                require_role(
+                    auth_ctx,
+                    {"super_admin", "finance", "client"},
+                    conn=conn,
+                    action="proposal.list",
+                    resource="/api/v1/ai/proposals",
+                )
                 target_shop = verify_shop_membership(conn, auth_ctx, shopId)
                 rows = conn.execute(
                     "SELECT * FROM proposals WHERE business_id=? AND status='pending_approval' ORDER BY created_at DESC",

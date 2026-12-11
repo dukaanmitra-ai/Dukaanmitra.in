@@ -18,6 +18,7 @@ class PolicyEvaluationResult(BaseModel):
     allowed: bool
     approval_required: bool
     requires_maker_checker: bool = False
+    denied_by_rbac: bool = False
     flagged_terms: List[str] = []
     reason: str
 
