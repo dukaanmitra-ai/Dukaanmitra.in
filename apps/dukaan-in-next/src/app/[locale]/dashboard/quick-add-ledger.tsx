@@ -100,7 +100,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
                 name: parsed.customer_name,
                 shop_id: shopId,
                 totalUdhaar: udhaarAmount,
-                total_spent: parsed.amount,
+                total_spent: parsed.type === 'credit' ? parsed.amount : 0,
                 visit_count: 1,
                 status: 'new',
                 first_visit: serverTimestamp(),
@@ -113,13 +113,16 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
             batch.set(customerRef, newCustomerData);
         } else {
             // Case 2: EXISTING CUSTOMER
-            const updatedCustomerData: any = {
+            const updatedCustomerData: Record<string, any> = {
                 totalUdhaar: increment(udhaarAmount),
-                total_spent: increment(parsed.amount),
                 visit_count: increment(1),
                 last_visit: serverTimestamp(),
                 updated_at: serverTimestamp(),
             };
+
+            if (parsed.type === 'credit') {
+                updatedCustomerData.total_spent = increment(parsed.amount);
+            }
 
             if (parsed.type === 'payment') {
                 updatedCustomerData.lastPaymentDate = serverTimestamp();

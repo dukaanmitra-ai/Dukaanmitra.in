@@ -29,6 +29,7 @@ model Customer {
   name              String?
   totalSales        Float     @default(0)
   totalOrders       Int       @default(0)
+  udhaarBalance     Float     @default(0)
   lastOrderAt       DateTime?
   preferredMode     String?
   averageOrderValue Float     @default(0)

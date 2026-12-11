@@ -58,7 +58,7 @@ export class WhatsAppMunimService {
     const udhaarRegex = /(?:([a-zA-Z\u0900-\u097F]+)\s*(?:ko|ka|ne|se)?\s*)?(?:₹|rs\.?|rupees?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:₹|rs\.?|rupees?|rupaye|ka|ki)?\s*(?:(?:ke|ka|ki)?\s*([a-zA-Z\u0900-\u097F\s]+))?\s*(?:udhaar|credit|baki|khata)\s*(?:diya|likho|chadhao|karo)?/i;
     const udhaarMatch = lower.match(udhaarRegex) || lower.match(/(?:udhaar|credit|baki)\s*(?:₹|rs\.?|rupees?)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:ko|to)?\s*([a-zA-Z\u0900-\u097F]+)/i);
 
-    if (lower.includes('udhaar') || lower.includes('credit') || lower.includes('baki') || lower.includes('khate')) {
+    if (lower.includes('udhaar') || lower.includes('udhar') || lower.includes('credit') || lower.includes('baki') || lower.includes('khate')) {
       const amtMatch = lower.match(/(?:₹|rs\.?|rupees?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:₹|rs\.?|rupees?|rupaye)?/);
       const amount = amtMatch ? parseFloat(amtMatch[1].replace(/,/g, '')) : undefined;
 
@@ -67,7 +67,7 @@ export class WhatsAppMunimService {
       let customerName = 'Grahak';
       for (const w of words) {
         const clean = w.replace(/[^\w\u0900-\u097F]/g, '');
-        if (clean && !['udhaar', 'credit', 'baki', 'khata', 'ko', 'ka', 'ki', 'diya', 'likho', 'rs', 'rupees', 'inr', 'sale', 'me', 'mein'].includes(clean.toLowerCase()) && isNaN(Number(clean))) {
+        if (clean && !['udhaar', 'udhar', 'credit', 'baki', 'khata', 'ko', 'ka', 'ki', 'diya', 'likho', 'rs', 'rupees', 'inr', 'sale', 'me', 'mein'].includes(clean.toLowerCase()) && isNaN(Number(clean))) {
           customerName = clean;
           break;
         }
@@ -291,6 +291,21 @@ export class WhatsAppMunimService {
   }
 }
 
+export interface MunimProcessResult extends MunimParsedIntent {
+  persisted?: boolean;
+  customerId?: string;
+  saleId?: string;
+  balance?: number;
+  summary?: {
+    creditIssued: number;
+    paymentsCollected: number;
+    instantSales: number;
+    totalPendingUdhaar: number;
+    transactionCount: number;
+  };
+  reply?: string;
+}
+
 export class WhatsAppMunimAgent {
   private service: WhatsAppMunimService;
 
@@ -305,22 +320,417 @@ export class WhatsAppMunimAgent {
     return this.service;
   }
 
-  async processIncomingMessage(phone: string, text: string, messageId: string): Promise<any> {
+  private async runInTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
+    if (typeof (this.prisma as any)?.$transaction === 'function') {
+      return (this.prisma as any).$transaction(async (tx: any) => fn(tx));
+    }
+    return fn(this.prisma);
+  }
+
+  private async findCustomer(tx: any, phone: string, customerName?: string): Promise<any | null> {
+    const cleanName = customerName?.trim();
+    if (cleanName && cleanName.toLowerCase() !== 'grahak' && cleanName.toLowerCase() !== 'all') {
+      if (typeof tx?.customer?.findFirst === 'function') {
+        const byName = await tx.customer.findFirst({
+          where: { name: { equals: cleanName, mode: 'insensitive' } },
+        });
+        if (byName) return byName;
+      }
+      const syntheticPhone = `khata:${cleanName.toLowerCase()}`;
+      if (typeof tx?.customer?.findUnique === 'function') {
+        const bySynthetic = await tx.customer.findUnique({
+          where: { phone: syntheticPhone },
+        });
+        if (bySynthetic) return bySynthetic;
+      }
+      return null;
+    }
+
+    if (typeof tx?.customer?.findUnique === 'function') {
+      return tx.customer.findUnique({ where: { phone } });
+    }
+    return null;
+  }
+
+  private async emitEventSafely(event: {
+    type: EventType;
+    source: EventSource;
+    payload: Record<string, any>;
+  }): Promise<void> {
+    if (typeof this.eventRouter?.route === 'function') {
+      await this.eventRouter.route(event);
+    }
+  }
+
+  async processIncomingMessage(phone: string, text: string, messageId: string): Promise<MunimProcessResult> {
     const parsed = this.service.parseMunimMessage(text);
 
-    if (parsed.intent === 'UDHAAR_ENTRY' || parsed.intent === 'INSTANT_SALE') {
-      await this.eventRouter.route({
+    if (parsed.intent === 'UDHAAR_ENTRY' && parsed.amount && parsed.amount > 0) {
+      const amount = parsed.amount;
+      const customerLabel = parsed.customerName || 'Grahak';
+
+      const persisted = await this.runInTransaction(async (tx) => {
+        const existing = await this.findCustomer(tx, phone, parsed.customerName);
+        const targetPhone =
+          parsed.customerName && parsed.customerName.toLowerCase() !== 'grahak'
+            ? `khata:${parsed.customerName.toLowerCase()}`
+            : phone;
+
+        const customer = existing
+          ? await tx.customer.update({
+              where: { id: existing.id },
+              data: {
+                name: existing.name || customerLabel,
+                udhaarBalance: { increment: amount },
+                totalSales: { increment: amount },
+                totalOrders: { increment: 1 },
+                lastOrderAt: new Date(),
+                preferredMode: 'UDHAAR',
+              },
+            })
+          : await tx.customer.create({
+              data: {
+                phone: targetPhone,
+                name: customerLabel,
+                udhaarBalance: amount,
+                totalSales: amount,
+                totalOrders: 1,
+                lastOrderAt: new Date(),
+                preferredMode: 'UDHAAR',
+                averageOrderValue: amount,
+              },
+            });
+
+        const sale = await tx.sale.create({
+          data: {
+            customerId: customer.id,
+            amount,
+            mode: 'UDHAAR',
+            source: EventSource.WHATSAPP,
+            confidence: parsed.confidence,
+            metadata: {
+              intent: 'UDHAAR_ENTRY',
+              rawText: text,
+              messageId,
+              merchantPhone: phone,
+            },
+          },
+        });
+
+        return { customer, sale };
+      });
+
+      const updatedBalance = Number(persisted.customer.udhaarBalance ?? amount);
+
+      await this.emitEventSafely({
         type: EventType.BILL_PARSED,
         source: EventSource.WHATSAPP,
         payload: {
-          amount: parsed.amount || 0,
+          amount,
+          mode: 'UDHAAR',
+          confidence: parsed.confidence,
+          phone,
+          customerName: customerLabel,
+          customerId: persisted.customer.id,
+          udhaarBalance: updatedBalance,
+          originalMessageId: messageId,
+        },
+      });
+
+      const reply =
+        `✅ *Khata Entry Recorded!*\n\n` +
+        `👤 Customer: *${customerLabel}*\n` +
+        `💰 Udhaar Added: *₹${amount.toLocaleString('en-IN')}*\n` +
+        `📊 Updated Balance: *₹${updatedBalance.toLocaleString('en-IN')}*\n` +
+        `🕒 Date: ${new Date().toLocaleDateString('en-IN')}`;
+
+      return {
+        ...parsed,
+        persisted: true,
+        customerId: persisted.customer.id,
+        saleId: persisted.sale.id,
+        balance: updatedBalance,
+        reply,
+      };
+    }
+
+    if (parsed.intent === 'JAMA_ENTRY' && parsed.amount && parsed.amount > 0) {
+      const amount = parsed.amount;
+      const customerLabel = parsed.customerName || 'Grahak';
+
+      const persisted = await this.runInTransaction(async (tx) => {
+        const existing = await this.findCustomer(tx, phone, parsed.customerName);
+        const targetPhone =
+          parsed.customerName && parsed.customerName.toLowerCase() !== 'grahak'
+            ? `khata:${parsed.customerName.toLowerCase()}`
+            : phone;
+
+        const customer = existing
+          ? await tx.customer.update({
+              where: { id: existing.id },
+              data: {
+                name: existing.name || customerLabel,
+                udhaarBalance: { decrement: amount },
+                lastOrderAt: new Date(),
+              },
+            })
+          : await tx.customer.create({
+              data: {
+                phone: targetPhone,
+                name: customerLabel,
+                udhaarBalance: -amount,
+                totalSales: 0,
+                totalOrders: 0,
+                lastOrderAt: new Date(),
+                preferredMode: parsed.mode,
+              },
+            });
+
+        const sale = await tx.sale.create({
+          data: {
+            customerId: customer.id,
+            amount,
+            mode: parsed.mode,
+            source: EventSource.WHATSAPP,
+            confidence: parsed.confidence,
+            metadata: {
+              intent: 'JAMA_ENTRY',
+              rawText: text,
+              messageId,
+              merchantPhone: phone,
+            },
+          },
+        });
+
+        return { customer, sale };
+      });
+
+      const updatedBalance = Number(persisted.customer.udhaarBalance ?? -amount);
+
+      await this.emitEventSafely({
+        type: EventType.CUSTOMER_UPDATED,
+        source: EventSource.WHATSAPP,
+        payload: {
+          customerId: persisted.customer.id,
+          phone: persisted.customer.phone,
+          totalSales: Number(persisted.customer.totalSales ?? 0),
+          totalOrders: Number(persisted.customer.totalOrders ?? 0),
+          udhaarBalance: updatedBalance,
+          lastOrderAt: new Date(),
+        },
+      });
+
+      const reply =
+        `✅ *Jama (Payment) Recorded!*\n\n` +
+        `👤 Customer: *${customerLabel}*\n` +
+        `💵 Received (${parsed.mode}): *₹${amount.toLocaleString('en-IN')}*\n` +
+        `📊 Remaining Udhaar Balance: *₹${updatedBalance.toLocaleString('en-IN')}*\n` +
+        `🕒 Date: ${new Date().toLocaleDateString('en-IN')}`;
+
+      return {
+        ...parsed,
+        persisted: true,
+        customerId: persisted.customer.id,
+        saleId: persisted.sale.id,
+        balance: updatedBalance,
+        reply,
+      };
+    }
+
+    if (parsed.intent === 'INSTANT_SALE' && parsed.amount && parsed.amount > 0) {
+      const amount = parsed.amount;
+
+      const persisted = await this.runInTransaction(async (tx) => {
+        const existing = await this.findCustomer(tx, phone, parsed.customerName);
+        const customer = existing
+          ? await tx.customer.update({
+              where: { id: existing.id },
+              data: {
+                totalSales: { increment: amount },
+                totalOrders: { increment: 1 },
+                lastOrderAt: new Date(),
+                preferredMode: parsed.mode,
+              },
+            })
+          : await tx.customer.create({
+              data: {
+                phone,
+                name: parsed.customerName || 'Walk-in Customer',
+                totalSales: amount,
+                totalOrders: 1,
+                udhaarBalance: 0,
+                lastOrderAt: new Date(),
+                preferredMode: parsed.mode,
+                averageOrderValue: amount,
+              },
+            });
+
+        const sale = await tx.sale.create({
+          data: {
+            customerId: customer.id,
+            amount,
+            mode: parsed.mode,
+            source: EventSource.WHATSAPP,
+            confidence: parsed.confidence,
+            metadata: {
+              intent: 'INSTANT_SALE',
+              rawText: text,
+              messageId,
+              merchantPhone: phone,
+            },
+          },
+        });
+
+        return { customer, sale };
+      });
+
+      await this.emitEventSafely({
+        type: EventType.BILL_PARSED,
+        source: EventSource.WHATSAPP,
+        payload: {
+          amount,
           mode: parsed.mode,
           confidence: parsed.confidence,
           phone,
           customerName: parsed.customerName,
+          customerId: persisted.customer.id,
           originalMessageId: messageId,
         },
       });
+
+      const reply =
+        `✅ *Sale Recorded!*\n\n` +
+        `💰 Amount: *₹${amount.toLocaleString('en-IN')}* (${parsed.mode})\n` +
+        `🕒 Date: ${new Date().toLocaleDateString('en-IN')}`;
+
+      return {
+        ...parsed,
+        persisted: true,
+        customerId: persisted.customer.id,
+        saleId: persisted.sale.id,
+        balance: Number(persisted.customer.udhaarBalance ?? 0),
+        reply,
+      };
+    }
+
+    if (parsed.intent === 'BALANCE_INQUIRY') {
+      const targetName = parsed.customerName;
+      if (targetName && targetName.toLowerCase() !== 'all') {
+        const customer = await this.findCustomer(this.prisma, phone, targetName);
+        if (!customer) {
+          const reply = `📒 *${targetName}* ka koi pending khata nahi mila (Balance: *₹0*).`;
+          return {
+            ...parsed,
+            persisted: false,
+            balance: 0,
+            reply,
+          };
+        }
+        const liveBalance = Number(customer.udhaarBalance ?? 0);
+        const reply =
+          `📒 *Khata Balance — ${customer.name || targetName}*\n\n` +
+          `💰 Pending Udhaar: *₹${liveBalance.toLocaleString('en-IN')}*`;
+        return {
+          ...parsed,
+          persisted: false,
+          customerId: customer.id,
+          balance: liveBalance,
+          reply,
+        };
+      }
+
+      const pendingCustomers =
+        typeof (this.prisma as any)?.customer?.findMany === 'function'
+          ? await (this.prisma as any).customer.findMany({
+              where: { udhaarBalance: { gt: 0 } },
+              orderBy: { udhaarBalance: 'desc' },
+            })
+          : [];
+      const totalPending = pendingCustomers.reduce(
+        (sum: number, c: any) => sum + Number(c.udhaarBalance ?? 0),
+        0,
+      );
+      const listLines = pendingCustomers
+        .slice(0, 10)
+        .map(
+          (c: any) =>
+            `• ${c.name || c.phone}: *₹${Number(c.udhaarBalance ?? 0).toLocaleString('en-IN')}*`,
+        );
+
+      const reply =
+        pendingCustomers.length > 0
+          ? `📒 *Pending Udhaar Khata*\n\n${listLines.join('\n')}\n\n💰 *Total Baaki:* ₹${totalPending.toLocaleString('en-IN')}`
+          : `📒 Koi pending udhaar nahi hai (Total Baaki: *₹0*).`;
+
+      return {
+        ...parsed,
+        persisted: false,
+        balance: totalPending,
+        reply,
+      };
+    }
+
+    if (parsed.intent === 'DAILY_SUMMARY') {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+
+      const todaysSales =
+        typeof (this.prisma as any)?.sale?.findMany === 'function'
+          ? await (this.prisma as any).sale.findMany({
+              where: { createdAt: { gte: startOfDay } },
+            })
+          : [];
+
+      const pendingCustomers =
+        typeof (this.prisma as any)?.customer?.findMany === 'function'
+          ? await (this.prisma as any).customer.findMany({
+              where: { udhaarBalance: { gt: 0 } },
+            })
+          : [];
+
+      let creditIssued = 0;
+      let paymentsCollected = 0;
+      let instantSales = 0;
+
+      for (const sale of todaysSales) {
+        const intent = (sale.metadata as any)?.intent;
+        const amt = Number(sale.amount ?? 0);
+        if (intent === 'JAMA_ENTRY') {
+          paymentsCollected += amt;
+        } else if (intent === 'UDHAAR_ENTRY' || sale.mode === 'UDHAAR') {
+          creditIssued += amt;
+        } else {
+          instantSales += amt;
+        }
+      }
+
+      const totalPendingUdhaar = pendingCustomers.reduce(
+        (sum: number, c: any) => sum + Number(c.udhaarBalance ?? 0),
+        0,
+      );
+
+      const summary = {
+        creditIssued,
+        paymentsCollected,
+        instantSales,
+        totalPendingUdhaar,
+        transactionCount: todaysSales.length,
+      };
+
+      const reply =
+        `📊 *Aaj ka Hisab (Daily Summary)*\n\n` +
+        `💵 Cash/UPI Bikri: *₹${instantSales.toLocaleString('en-IN')}*\n` +
+        `📝 Udhaar Diya (Credit): *₹${creditIssued.toLocaleString('en-IN')}*\n` +
+        `✅ Jama Vasooli (Collected): *₹${paymentsCollected.toLocaleString('en-IN')}*\n` +
+        `📒 Total Pending Udhaar: *₹${totalPendingUdhaar.toLocaleString('en-IN')}*`;
+
+      return {
+        ...parsed,
+        persisted: false,
+        balance: totalPendingUdhaar,
+        summary,
+        reply,
+      };
     }
 
     return parsed;

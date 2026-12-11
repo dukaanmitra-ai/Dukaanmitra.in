@@ -18,6 +18,9 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  MessageSquare,
+  X,
+  Check,
 } from "lucide-react";
 import {
   BarChart,
@@ -40,6 +43,11 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import {
+  buildHinglishReminderMessage,
+  checkOpenWaActive,
+  dispatchWhatsAppReminder,
+} from "../lib/whatsappReminder";
 
 interface StoreData {
   id: string;
@@ -105,6 +113,75 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [hiddenAlerts, setHiddenAlerts] = useState<Set<string>>(new Set());
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
+
+  // WhatsApp Udhaar Reminder Drawer State
+  const [isReminderDrawerOpen, setIsReminderDrawerOpen] = useState(false);
+  const [selectedReminderPhone, setSelectedReminderPhone] = useState<string | null>(null);
+  const [customReminderMessages, setCustomReminderMessages] = useState<Record<string, string>>({});
+  const [sentReminders, setSentReminders] = useState<Set<string>>(new Set());
+  const [sendingReminderPhone, setSendingReminderPhone] = useState<string | null>(null);
+  const [openWaActive, setOpenWaActive] = useState(false);
+
+  const coreEngineUrl =
+    (import.meta as unknown as { env?: Record<string, string> }).env
+      ?.VITE_CORE_ENGINE_URL || "";
+
+  useEffect(() => {
+    let mounted = true;
+    if (!coreEngineUrl) return;
+    checkOpenWaActive(coreEngineUrl).then((active) => {
+      if (mounted) setOpenWaActive(active);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [coreEngineUrl]);
+
+  const unpaidCustomers = customers.filter((c) => (c.balance || 0) > 0);
+  const activeReminderCustomer =
+    unpaidCustomers.find((c) => c.phone === selectedReminderPhone) ||
+    unpaidCustomers[0] ||
+    null;
+
+  const getReminderMessageForCustomer = (cust: CustomerType) => {
+    if (customReminderMessages[cust.phone] !== undefined) {
+      return customReminderMessages[cust.phone];
+    }
+    return buildHinglishReminderMessage({
+      customerName: cust.name,
+      storeName: store?.name || qrShopName || "DukaanMitra Store",
+      balance: cust.balance || 0,
+      upiVpa: qrUpi || "shop@upi",
+    });
+  };
+
+  const handleOpenReminderDrawer = (customerPhone?: string) => {
+    const targetPhone = customerPhone || unpaidCustomers[0]?.phone || null;
+    setSelectedReminderPhone(targetPhone);
+    setIsReminderDrawerOpen(true);
+  };
+
+  const handleSendReminder = async (
+    cust: CustomerType,
+    overrideMessage?: string,
+  ) => {
+    if (!cust || (cust.balance || 0) <= 0) return;
+    setSendingReminderPhone(cust.phone);
+    try {
+      const message = overrideMessage ?? getReminderMessageForCustomer(cust);
+      const result = await dispatchWhatsAppReminder({
+        phone: cust.phone,
+        message,
+        openWaBaseUrl: coreEngineUrl || undefined,
+        openWaActive,
+      });
+      if (result.success) {
+        setSentReminders((prev) => new Set(prev).add(cust.phone));
+      }
+    } finally {
+      setSendingReminderPhone(null);
+    }
+  };
 
   useEffect(() => {
     if (storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId) {
@@ -656,7 +733,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             />
             <StatWidget
               label="Pending Customers"
-              value={customers.length}
+              value={unpaidCustomers.length}
               icon={<Users size={24} />}
               color="indigo"
             />
@@ -758,43 +835,74 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             <Card>
               <Card.Header className="flex-row items-center justify-between">
                 <Card.Title>Top Udhaar Customers</Card.Title>
-                <Button variant="ghost" size="sm" className="h-10">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-10"
+                  onClick={() => handleOpenReminderDrawer()}
+                  disabled={unpaidCustomers.length === 0}
+                >
                   Remind All
                 </Button>
               </Card.Header>
               <Card.Content>
-                {customers.map((cust) => (
-                  <div
-                    key={cust.phone}
-                    className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold">
-                        {cust.name[0]}
+                {customers.map((cust, index) => {
+                  const unpaidBalance = cust.balance || 0;
+                  const isSent = sentReminders.has(cust.phone);
+                  const avatarBg =
+                    index % 2 === 0 ? "bg-indigo-600" : "bg-teal-600";
+                  return (
+                    <div
+                      key={cust.phone}
+                      className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={cn(
+                            "w-10 h-10 text-white rounded-full flex items-center justify-center font-bold shrink-0",
+                            avatarBg,
+                          )}
+                        >
+                          {cust.name[0]}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">
+                            {cust.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Unpaid Udhaar
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">
-                          {cust.name}
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-extrabold text-rose-600">
+                          ₹{unpaidBalance.toLocaleString("en-IN")}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          Last seen: Today
-                        </p>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className={cn(
+                            "mt-1.5 h-7 px-3 rounded-full text-[10px] font-extrabold tracking-wider uppercase",
+                            isSent
+                              ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200 border border-emerald-200"
+                              : "bg-emerald-600 hover:bg-emerald-700 text-white",
+                          )}
+                          disabled={
+                            unpaidBalance <= 0 ||
+                            sendingReminderPhone === cust.phone
+                          }
+                          onClick={() => handleSendReminder(cust)}
+                        >
+                          {sendingReminderPhone === cust.phone
+                            ? "Sending..."
+                            : isSent
+                              ? "Sent ✓"
+                              : "Send Reminder"}
+                        </Button>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-rose-600">
-                        ₹{cust.totalLTV}
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        className="mt-1 h-6 px-2 text-[8px]"
-                      >
-                        Send Reminder
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </Card.Content>
 
               {/* Chart */}
@@ -1253,6 +1361,184 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {/* WhatsApp Reminder Review Slide-Over Drawer */}
+      {isReminderDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="whatsapp-reminder-drawer-title"
+        >
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 bg-slate-900/20 backdrop-blur-[1px] transition-opacity"
+            onClick={() => setIsReminderDrawerOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-full max-w-[420px] bg-white shadow-[-12px_0_40px_-8px_rgba(15,23,42,0.16)] border-l border-slate-200 flex flex-col justify-between">
+            <div className="flex-1 overflow-y-auto">
+              {/* Drawer Header */}
+              <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                    <MessageSquare size={16} />
+                  </span>
+                  <h2
+                    id="whatsapp-reminder-drawer-title"
+                    className="text-base font-extrabold text-slate-900 tracking-tight"
+                  >
+                    WhatsApp Reminder Review
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close drawer"
+                  onClick={() => setIsReminderDrawerOpen(false)}
+                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* Drawer Body */}
+              <div className="p-6 space-y-6">
+                {activeReminderCustomer && (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label
+                        htmlFor="reminder-message-editor"
+                        className="text-[11px] font-bold uppercase tracking-wider text-slate-400"
+                      >
+                        Message Preview (Hinglish)
+                      </label>
+                      <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        {openWaActive ? "OpenWA Live" : "wa.me Link"}
+                      </span>
+                    </div>
+                    <textarea
+                      id="reminder-message-editor"
+                      rows={5}
+                      value={getReminderMessageForCustomer(
+                        activeReminderCustomer,
+                      )}
+                      onChange={(e) =>
+                        setCustomReminderMessages((prev) => ({
+                          ...prev,
+                          [activeReminderCustomer.phone]: e.target.value,
+                        }))
+                      }
+                      className="w-full rounded-2xl bg-emerald-50 border border-emerald-200/80 p-4 text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-400 resize-none"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+                    Select Customer to Remind ({unpaidCustomers.length})
+                  </p>
+                  <div className="space-y-3">
+                    {unpaidCustomers.map((cust, index) => {
+                      const isSelected =
+                        activeReminderCustomer?.phone === cust.phone;
+                      const isSent = sentReminders.has(cust.phone);
+                      const isSending = sendingReminderPhone === cust.phone;
+                      const avatarBg =
+                        index % 2 === 0 ? "bg-indigo-600" : "bg-teal-600";
+
+                      return (
+                        <div
+                          key={cust.phone}
+                          onClick={() => setSelectedReminderPhone(cust.phone)}
+                          className={cn(
+                            "flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-colors cursor-pointer",
+                            isSelected
+                              ? "border-emerald-300 bg-emerald-50/30"
+                              : isSent
+                                ? "border-slate-200 bg-slate-50/70"
+                                : "border-slate-200 bg-white hover:border-emerald-300",
+                          )}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={cn(
+                                "w-9 h-9 rounded-full text-white font-bold text-xs flex items-center justify-center shrink-0",
+                                avatarBg,
+                              )}
+                            >
+                              {cust.name[0]}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[13px] font-bold text-slate-900 truncate">
+                                {cust.name}
+                              </p>
+                              <p
+                                className={cn(
+                                  "text-xs font-semibold",
+                                  isSent ? "text-slate-600" : "text-rose-600",
+                                )}
+                              >
+                                ₹{(cust.balance || 0).toLocaleString("en-IN")}{" "}
+                                due
+                              </p>
+                            </div>
+                          </div>
+
+                          {isSent ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedReminderPhone(cust.phone);
+                                handleSendReminder(cust);
+                              }}
+                              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-700 hover:bg-emerald-200 text-[11px] font-bold transition-colors"
+                            >
+                              <Check size={12} />
+                              Sent
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isSending}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedReminderPhone(cust.phone);
+                                handleSendReminder(cust);
+                              }}
+                              className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-bold tracking-wide transition-colors"
+                            >
+                              {isSending
+                                ? "Sending..."
+                                : openWaActive
+                                  ? "Send via OpenWA"
+                                  : "Open WhatsApp"}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between gap-4">
+              <p className="text-[11px] text-slate-500 leading-snug">
+                {openWaActive
+                  ? "Dispatches directly through connected OpenWA session"
+                  : "Opens WhatsApp with UPI payment link prefilled"}
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsReminderDrawerOpen(false)}
+                className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </aside>
         </div>
       )}
     </div>

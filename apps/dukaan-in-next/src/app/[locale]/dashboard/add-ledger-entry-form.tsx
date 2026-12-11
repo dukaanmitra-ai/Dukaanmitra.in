@@ -93,14 +93,17 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
       // 2. Update Customer Stats
       const customerRef = doc(firestore, "shops", shopId, "customers", values.customer_phone);
       const udhaarAmount = values.type === 'credit' ? values.amount : -values.amount;
-      const updatedCustomerData: any = {
+      const updatedCustomerData: Record<string, any> = {
         visit_count: increment(1),
-        total_spent: increment(values.amount),
         totalUdhaar: increment(udhaarAmount),
         last_visit: serverTimestamp(),
         updated_at: serverTimestamp(),
       };
-      
+
+      if (values.type === 'credit') {
+        updatedCustomerData.total_spent = increment(values.amount);
+      }
+
       if (values.type === 'payment') {
           updatedCustomerData.lastPaymentDate = serverTimestamp();
           updatedCustomerData.reminderCount = 0;

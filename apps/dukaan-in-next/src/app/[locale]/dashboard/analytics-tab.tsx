@@ -3,8 +3,7 @@
 
 import { useMemo } from "react";
 import { collection, query, orderBy, limit } from "firebase/firestore";
-import { Loader2, IndianRupee, Users, Star, TrendingDown, LayoutDashboard, Zap, BadgeCheck } from "lucide-react";
-import { format, startOfToday, isToday } from "date-fns";
+import { Loader2, IndianRupee, Users, Star, TrendingDown, LayoutDashboard, Zap, BadgeCheck, Wallet } from "lucide-react";
 import {
   LineChart,
   Line,
@@ -12,6 +11,7 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
+  Legend,
   ResponsiveContainer,
 } from "recharts";
 
@@ -19,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import type { LedgerEntry, Customer } from "@/docs/backend-types";
 import { Badge } from "@/components/ui/badge";
+import { computeShopAnalytics } from "./analytics-helpers";
 
 interface AnalyticsTabProps {
   shopId: string;
@@ -58,35 +59,10 @@ export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
   const { data: ledgerEntries, isLoading: isLoadingLedger } = useCollection<LedgerEntry>(ledgerQuery);
   const { data: customers, isLoading: isLoadingCustomers } = useCollection<Customer>(customersQuery);
 
-  const stats = useMemo(() => {
-    if (!ledgerEntries || !customers) return { stats: { todayRevenue: 0, totalVisits: 0 }, chartData: [], vipCount: 0, atRiskCount: 0 };
-    
-    const todayRevenue = ledgerEntries
-        .filter(entry => entry.createdAt && isToday(entry.createdAt.toDate()))
-        .reduce((acc, entry) => acc + entry.amount, 0);
-
-    const totalVisits = customers.reduce((acc, cust) => acc + (cust.visit_count || 0), 0);
-    const vipCount = customers.filter(c => (c.visit_count || 0) >= 5).length;
-    
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const atRiskCount = customers.filter(c => {
-        const lastVisitDate = c.last_visit?.toDate?.() || new Date(c.last_visit || 0);
-        return lastVisitDate < thirtyDaysAgo;
-    }).length;
-
-    const revenueByDay = ledgerEntries.reduce((acc, entry) => {
-        if (entry.createdAt) {
-            const dateStr = format(entry.createdAt.toDate(), 'MMM d');
-            acc[dateStr] = (acc[dateStr] || 0) + entry.amount;
-        }
-        return acc;
-    }, {} as Record<string, number>);
-
-    const chartData = Object.entries(revenueByDay).map(([date, revenue]) => ({ date, revenue })).slice(0, 7).reverse();
-
-    return { stats: { todayRevenue, totalVisits }, chartData, vipCount, atRiskCount };
-  }, [ledgerEntries, customers]);
+  const stats = useMemo(
+    () => computeShopAnalytics(ledgerEntries, customers),
+    [ledgerEntries, customers],
+  );
 
   if (isLoadingLedger || isLoadingCustomers) {
     return <div className="flex justify-center items-center p-8"><Loader2 className="animate-spin text-primary" /></div>
@@ -99,8 +75,9 @@ export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
             <h2 className="text-2xl font-black font-headline uppercase tracking-tighter">Apna Shop Dashboard</h2>
         </div>
 
-        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-            <StatCard title="Aaj ki Bikri" value={`₹${stats.stats.todayRevenue.toLocaleString('en-IN')}`} icon={<IndianRupee className="h-4 w-4 text-primary" />} colorClass="bg-primary" subtitle="Daily Revenue" />
+        <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
+            <StatCard title="Aaj ka Udhaar" value={`₹${stats.stats.todayCredit.toLocaleString('en-IN')}`} icon={<IndianRupee className="h-4 w-4 text-primary" />} colorClass="bg-primary" subtitle="Credit Issued Today" />
+            <StatCard title="Aaj ki Vasooli" value={`₹${stats.stats.todayPayments.toLocaleString('en-IN')}`} icon={<Wallet className="h-4 w-4 text-emerald-600" />} colorClass="bg-emerald-500" subtitle="Payments Collected" />
             <StatCard title="Total Visits" value={`${stats.stats.totalVisits}`} icon={<Users className="h-4 w-4 text-secondary" />} colorClass="bg-secondary" subtitle="Store Footfall" />
             <StatCard title="VIP Grahak" value={`${stats.vipCount}`} icon={<Star className="h-4 w-4 text-accent" />} colorClass="bg-accent" subtitle="Loyal Customers" />
             <StatCard title="Lost Grahak" value={`${stats.atRiskCount}`} icon={<TrendingDown className="h-4 w-4 text-destructive" />} colorClass="bg-destructive" subtitle="Risk Alerts" />
@@ -111,8 +88,8 @@ export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
                 <CardHeader>
                     <div className="flex items-center justify-between">
                         <div>
-                            <CardTitle className="text-sm font-black uppercase tracking-widest text-muted-foreground">Sales Trend</CardTitle>
-                            <CardDescription className="text-xs">Last 7 days performance</CardDescription>
+                            <CardTitle className="text-sm font-black uppercase tracking-widest text-muted-foreground">Credit vs Payments Trend</CardTitle>
+                            <CardDescription className="text-xs">Last 7 days (credit issued &amp; repayments collected separately)</CardDescription>
                         </div>
                         <Badge variant="outline" className="text-[10px] uppercase font-black tracking-widest border-primary/20 text-primary">Live</Badge>
                     </div>
@@ -124,7 +101,9 @@ export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
                             <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 'bold' }} />
                             <YAxis hide />
                             <Tooltip contentStyle={{ borderRadius: '1rem', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
-                            <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={4} dot={{ r: 6, fill: "hsl(var(--primary))", strokeWidth: 2, stroke: "#fff" }} />
+                            <Legend />
+                            <Line type="monotone" dataKey="credit" name="Credit Issued (₹)" stroke="hsl(var(--primary))" strokeWidth={4} dot={{ r: 5, fill: "hsl(var(--primary))", strokeWidth: 2, stroke: "#fff" }} />
+                            <Line type="monotone" dataKey="payment" name="Payments Collected (₹)" stroke="#10b981" strokeWidth={4} dot={{ r: 5, fill: "#10b981", strokeWidth: 2, stroke: "#fff" }} />
                         </LineChart>
                     </ResponsiveContainer>
                 </CardContent>

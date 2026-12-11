@@ -3,10 +3,20 @@ import {
   Send,
   Bot,
   Check,
+  CheckCircle2,
   Sparkles,
 } from "lucide-react";
-import { generateV2Response, routeMessage } from "../services/geminiService";
-import { ParsedTransaction, AgentRoutingResponse } from "../types";
+import {
+  generateV2Response,
+  parseMessage,
+  routeMessage,
+} from "../services/geminiService";
+import { logTransaction } from "../services/storeService";
+import {
+  ParsedTransaction,
+  ParsedBill,
+  AgentRoutingResponse,
+} from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
@@ -25,12 +35,147 @@ type Message =
       timestamp: Date;
       status?: "read";
       parsed?: ParsedTransaction;
+      savedToKhata?: boolean;
       triage?: AgentRoutingResponse;
     };
 
-export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
-  storeId,
-}) => {
+const TRANSACTION_HINT_REGEX =
+  /\b(udhaar|udhar|credit|baki|khata|jama|paid|payment|vasooli|received|sale|bikri|cash|upi)\b/i;
+
+function parseLocalTransaction(text: string): ParsedTransaction | null {
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+  const amountMatch = trimmed.match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d{1,2})?)/i);
+  if (!amountMatch) return null;
+
+  const amount = parseFloat(amountMatch[1]);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  const isPayment = /\b(jama|paid|payment|vasooli|settle|received)\b/i.test(
+    lower,
+  );
+  const isUdhaar = /\b(udhaar|udhar|credit|baki|khata)\b/i.test(lower);
+  const isSale = /\b(sale|bikri|cash|upi)\b/i.test(lower);
+
+  if (!isPayment && !isUdhaar && !isSale) return null;
+
+  const stopWords = new Set([
+    "udhaar",
+    "udhar",
+    "credit",
+    "baki",
+    "khata",
+    "jama",
+    "paid",
+    "payment",
+    "vasooli",
+    "settle",
+    "received",
+    "sale",
+    "bikri",
+    "cash",
+    "upi",
+    "rs",
+    "inr",
+    "ka",
+    "ki",
+    "ko",
+    "ne",
+    "se",
+    "diya",
+    "kiya",
+    "mila",
+  ]);
+
+  const tokens = trimmed.split(/\s+/);
+  let customerName = "";
+  const descParts: string[] = [];
+
+  for (const token of tokens) {
+    const clean = token.replace(/[^\w\u0900-\u097F]/g, "");
+    if (!clean || !Number.isNaN(Number(clean))) continue;
+    if (stopWords.has(clean.toLowerCase())) continue;
+    if (!customerName) {
+      customerName = clean;
+    } else {
+      descParts.push(clean);
+    }
+  }
+
+  const description = descParts.join(" ") || trimmed;
+
+  if (isPayment) {
+    if (!customerName) return null;
+    return { type: "payment", amount, customerName, description };
+  }
+  if (isUdhaar) {
+    if (!customerName) return null;
+    return {
+      type: "udhaar",
+      amount,
+      customerName,
+      items: descParts.join(" ") || undefined,
+      description,
+    };
+  }
+  return {
+    type: "sale",
+    amount,
+    customerName: customerName || undefined,
+    items: descParts.join(" ") || undefined,
+    description,
+  };
+}
+
+function mapParsedBillToTransaction(
+  parsedBill: ParsedBill,
+  rawText: string,
+): ParsedTransaction | null {
+  const amount = Number(parsedBill.amount);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+
+  const isActionable =
+    parsedBill.action === "add_entry" ||
+    parsedBill.intent === "NEW_BILL" ||
+    parsedBill.intent === "PAYMENT_RECEIVED";
+  if (!isActionable) return null;
+
+  const lower = `${rawText} ${parsedBill.strategic_intent || ""}`.toLowerCase();
+  const customerName = parsedBill.customer_name?.trim();
+  const description = parsedBill.items || parsedBill.item || rawText;
+
+  if (
+    parsedBill.intent === "PAYMENT_RECEIVED" ||
+    /\b(jama|paid|payment|vasooli|received|settle)\b/i.test(lower)
+  ) {
+    if (!customerName) return null;
+    return { type: "payment", amount, customerName, description };
+  }
+
+  if (/\b(udhaar|udhar|credit|baki|khata)\b/i.test(lower)) {
+    if (!customerName) return null;
+    return {
+      type: "udhaar",
+      amount,
+      customerName,
+      items: parsedBill.items || parsedBill.item,
+      description,
+    };
+  }
+
+  return {
+    type: "sale",
+    amount,
+    customerName: customerName || undefined,
+    items: parsedBill.items || parsedBill.item,
+    description,
+  };
+}
+
+export const WhatsAppSimulation: React.FC<{
+  storeId: string;
+  onTransactionSaved?: (tx: ParsedTransaction) => void;
+}> = ({ storeId, onTransactionSaved }) => {
   const { trackEvent } = useAnalyticsEvent();
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -52,13 +197,14 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
   }, [messages]);
 
   const handleSend = async () => {
-    if (!input.trim()) return;
+    const trimmedInput = input.trim();
+    if (!trimmedInput) return;
 
     trackEvent("whatsapp_message_sent", { store_id: storeId });
 
     const userMessage: Message = {
       id: Date.now().toString(),
-      text: input,
+      text: trimmedInput,
       sender: "user",
       timestamp: new Date(),
       status: "sent",
@@ -70,11 +216,77 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
 
     try {
       // 1. Triage the message (Agent Swarm routing)
-      const triage = await routeMessage(input, storeId);
+      let triage: AgentRoutingResponse | undefined;
+      try {
+        triage = await routeMessage(trimmedInput, storeId);
+      } catch (triageErr) {
+        console.warn("Triage fallback:", triageErr);
+      }
 
-      // 2. Generate response with Memory context
+      const isTransactionalIntent =
+        triage?.intent === "CREDIT" ||
+        triage?.intent === "ORDER" ||
+        TRANSACTION_HINT_REGEX.test(trimmedInput);
+
+      // 2. Parse & atomically persist transactional entries BEFORE sending confirmation
+      if (isTransactionalIntent) {
+        let parsedTx: ParsedTransaction | null = null;
+        let parsedUserMessage: string | undefined;
+
+        try {
+          const parsedBill = await parseMessage(trimmedInput);
+          parsedTx = mapParsedBillToTransaction(parsedBill, trimmedInput);
+          if (
+            parsedBill.user_message &&
+            parsedBill.action !== "clarification_required"
+          ) {
+            parsedUserMessage = parsedBill.user_message;
+          }
+        } catch (parseErr) {
+          console.warn("parseMessage fallback:", parseErr);
+        }
+
+        if (!parsedTx) {
+          parsedTx = parseLocalTransaction(trimmedInput);
+        }
+
+        if (parsedTx) {
+          // Persist to Firestore first — never confirm before commit succeeds
+          await logTransaction(storeId, parsedTx);
+          onTransactionSaved?.(parsedTx);
+
+          const typeLabel =
+            parsedTx.type === "udhaar"
+              ? "Udhaar"
+              : parsedTx.type === "payment"
+                ? "Jama (Payment)"
+                : "Sale";
+          const customerSegment = parsedTx.customerName
+            ? ` for ${parsedTx.customerName}`
+            : "";
+          const confirmationText =
+            parsedUserMessage ||
+            `Recorded ₹${parsedTx.amount.toLocaleString("en-IN")} ${typeLabel}${customerSegment}${parsedTx.description ? ` (${parsedTx.description})` : ""}.`;
+
+          const botMessage: Message = {
+            id: (Date.now() + 1).toString(),
+            text: confirmationText,
+            sender: "bot",
+            timestamp: new Date(),
+            status: "read",
+            parsed: parsedTx,
+            savedToKhata: true,
+            triage,
+          };
+
+          setMessages((prev) => [...prev, botMessage]);
+          return;
+        }
+      }
+
+      // 3. Non-transactional query: Generate conversational response with Memory context
       const botResponse = await generateV2Response(
-        input,
+        trimmedInput,
         storeId,
         undefined,
         messages.map((m) => ({
@@ -97,7 +309,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
       console.error("AI processing error:", error);
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
-        text: "Munim is thinking too hard... Please try again in a bit.",
+        text: "Could not save this entry to Khata right now. Please try again.",
         sender: "bot",
         timestamp: new Date(),
         status: "read",
@@ -153,7 +365,21 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <p className="text-sm font-bold text-slate-800 leading-relaxed italic">
               {msg.text}
             </p>
-            {msg.triage && (
+            {msg.sender === "bot" && msg.savedToKhata && (
+              <div
+                data-testid="saved-to-khata-badge"
+                className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-extrabold uppercase tracking-wider"
+              >
+                <CheckCircle2 size={12} className="text-emerald-600" />
+                Saved to Khata
+                {msg.parsed && (
+                  <span className="text-emerald-600/80 font-bold normal-case">
+                    · ₹{msg.parsed.amount.toLocaleString("en-IN")} {msg.parsed.type}
+                  </span>
+                )}
+              </div>
+            )}
+            {msg.sender === "bot" && msg.triage && (
               <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
                 <div className="p-1 px-2 bg-indigo-600 text-white rounded text-[8px] font-black uppercase tracking-widest flex items-center gap-1 shadow-sm italic">
                   <Sparkles size={8} className="animate-pulse" />

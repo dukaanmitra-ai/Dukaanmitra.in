@@ -37,6 +37,15 @@ export interface StoreCustomer {
   lastTransactionAt: Timestamp | FieldValue | string;
 }
 
+export interface Customer {
+  id?: string;
+  phone: string;
+  name: string;
+  totalLTV: number;
+  balance: number;
+  lastSeen?: string;
+}
+
 export interface StoreTransaction {
   id?: string;
   storeId: string;

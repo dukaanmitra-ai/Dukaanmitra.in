@@ -6,7 +6,7 @@
 import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
-import { EventType, EventSource } from '../../core/events/types';
+import { WhatsAppMunimAgent } from '../../core/agents/whatsapp-munim.agent';
 
 export interface OpenWAMessagePayload {
   id: string;
@@ -28,6 +28,7 @@ export class OpenWABridge {
   private aiServicesUrl: string;
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
+  private munimAgent: WhatsAppMunimAgent;
   private defaultSession: string;
 
   constructor(
@@ -39,6 +40,7 @@ export class OpenWABridge {
   ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
+    this.munimAgent = new WhatsAppMunimAgent(prisma, eventRouter);
     this.openWaUrl = openWaUrl;
     this.aiServicesUrl = aiServicesUrl;
     this.defaultSession = defaultSession;
@@ -121,7 +123,8 @@ export class OpenWABridge {
     }
 
     // 3. Process Text Commands (Conversational Kirana Commerce)
-    return await this.handleTextCommerce(fromPhone, customerName, bodyText, session);
+    const messageId = msg.id || `openwa_${Date.now()}`;
+    return await this.handleTextCommerce(fromPhone, customerName, bodyText, session, messageId);
   }
 
   /**
@@ -131,7 +134,8 @@ export class OpenWABridge {
     fromPhone: string,
     customerName: string,
     text: string,
-    session: string
+    session: string,
+    messageId: string = `openwa_${Date.now()}`
   ): Promise<{ handled: boolean; reply?: string }> {
     const lower = text.toLowerCase();
 
@@ -150,22 +154,22 @@ export class OpenWABridge {
       return { handled: true, reply: catalogReply };
     }
 
-    // 2. Kirana Khata / Udhar entry (e.g., "Rahul 500 chini")
-    const khataMatch = text.match(/^([a-zA-Z]+)\s+(\d+)\s*(.*)$/);
-    if (khataMatch && (lower.includes('udhar') || lower.includes('jama') || khataMatch[1].length > 2)) {
-      const person = khataMatch[1];
-      const amount = parseFloat(khataMatch[2]);
-      const note = khataMatch[3] || 'General items';
-
-      const khataReply = `✅ *Khata Entry Recorded!*\n\n` +
-        `👤 Customer: *${person}*\n` +
-        `💰 Amount: *₹${amount}*\n` +
-        `📝 Note: ${note}\n` +
-        `🕒 Date: ${new Date().toLocaleDateString('en-IN')}\n\n` +
-        `Digital receipt & payment link generated automatically.`;
-
-      await this.sendText(fromPhone, khataReply, session);
-      return { handled: true, reply: khataReply };
+    // 2. Delegate Kirana Khata / Munim commands (Udhaar, Jama, Balance Inquiry, Daily Summary, Instant Sale)
+    const munimIntent = this.munimAgent.getService().parseMunimMessage(text);
+    if (munimIntent.intent !== 'UNKNOWN') {
+      try {
+        const result = await this.munimAgent.processIncomingMessage(fromPhone, text, messageId);
+        if (result.reply) {
+          // Send confirmation ONLY after PostgreSQL persistence/query completes
+          await this.sendText(fromPhone, result.reply, session);
+          return { handled: true, reply: result.reply };
+        }
+      } catch (err: any) {
+        console.error('[OpenWABridge] Failed to persist/process khata command:', err?.message || err);
+        const errorReply = '⚠️ Khata entry save nahi ho payi. Kripya thodi der baad dobara koshish karein.';
+        await this.sendText(fromPhone, errorReply, session);
+        return { handled: true, reply: errorReply };
+      }
     }
 
     // 3. Query AI Services NLP engine for natural language order extraction

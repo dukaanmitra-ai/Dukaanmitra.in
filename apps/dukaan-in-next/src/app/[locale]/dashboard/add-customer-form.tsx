@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, setDoc } from "firebase/firestore";
+import { serverTimestamp, doc, getDoc, setDoc } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -43,42 +43,64 @@ export default function AddCustomerForm({ shopId, onFinished }: AddCustomerFormP
   });
 
   const onSubmit = (values: FormValues) => {
-    startTransition(() => {
+    startTransition(async () => {
         const customerRef = doc(firestore, "shops", shopId, "customers", values.phone);
-        
-        const customerData = {
-            shop_id: shopId,
-            name: values.name,
-            phone: values.phone,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            status: 'new',
-            visit_count: 0,
-            total_spent: 0,
-            totalUdhaar: 0,
-        };
 
-        setDoc(customerRef, customerData)
-            .then(() => {
+        try {
+            const existingSnap = await getDoc(customerRef);
+
+            if (existingSnap.exists()) {
+                const profileUpdate = {
+                    shop_id: shopId,
+                    name: values.name,
+                    phone: values.phone,
+                    updated_at: serverTimestamp(),
+                };
+
+                await setDoc(customerRef, profileUpdate, { merge: true });
                 toast({
-                    title: "Customer Added!",
-                    description: `${values.name} has been added to your customer list.`,
+                    title: "Customer Updated!",
+                    description: `${values.name}'s profile has been updated without changing existing balances.`,
                 });
                 onFinished();
-            })
-            .catch(serverError => {
-                const permissionError = new FirestorePermissionError({
-                    path: customerRef.path,
-                    operation: 'create',
-                    requestResourceData: customerData,
-                });
-                errorEmitter.emit('permission-error', permissionError);
-                toast({
-                    title: "Error",
-                    description: "Failed to add customer. Please try again.",
-                    variant: "destructive",
-                });
+                return;
+            }
+
+            const customerData = {
+                shop_id: shopId,
+                name: values.name,
+                phone: values.phone,
+                created_at: serverTimestamp(),
+                updated_at: serverTimestamp(),
+                status: 'new',
+                visit_count: 0,
+                total_spent: 0,
+                totalUdhaar: 0,
+            };
+
+            await setDoc(customerRef, customerData);
+            toast({
+                title: "Customer Added!",
+                description: `${values.name} has been added to your customer list.`,
             });
+            onFinished();
+        } catch (serverError) {
+            const permissionError = new FirestorePermissionError({
+                path: customerRef.path,
+                operation: 'write',
+                requestResourceData: {
+                    shop_id: shopId,
+                    name: values.name,
+                    phone: values.phone,
+                },
+            });
+            errorEmitter.emit('permission-error', permissionError);
+            toast({
+                title: "Error",
+                description: "Failed to save customer. Please try again.",
+                variant: "destructive",
+            });
+        }
     });
   };
 
