@@ -30,8 +30,7 @@ jobs:
 
       - name: Install Core Engine & Workspace Dependencies
         run: |
-          npm ci
-          npm --prefix apps/core-engine ci
+          npm --prefix apps/core-engine install --workspaces=false
 
       - name: Install Python AI Dependencies
         run: |
@@ -45,6 +44,7 @@ jobs:
       - name: Run Unified Test Matrix (TypeScript & Python)
         run: |
           npm test
+          cd apps/ai-services && python3 -m unittest discover -s tests -v
 
       - name: Validate Deployment Configurations
         run: |

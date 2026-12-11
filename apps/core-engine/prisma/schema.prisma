@@ -7,6 +7,35 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// =============================================================================
+// DukaanMitra.in — Canonical Unified PostgreSQL Schema
+// Shared across apps/core-engine, apps/ai-services, and apps/dukaanmitra-in-app.
+// Cloud Firestore is restricted to real-time web client projections synchronized
+// from canonical PostgreSQL events under users/{uid} and shops/{shopId}.
+// =============================================================================
+
+model User {
+  id               String    @id @default(cuid())
+  uid              String    @unique // Firebase Auth UID
+  email            String
+  displayName      String?
+  role             String    @default("owner") // super_admin | franchise_admin | owner | staff | viewer
+  status           String    @default("active") // active | suspended | disabled
+  shopId           String?
+  sessionRevokedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store              Store?              @relation("StoreOwner", fields: [shopId], references: [id])
+  sessionLogs        UserSessionLog[]
+  potentialCustomers PotentialCustomer[]
+  marketResearch     MarketResearch[]
+
+  @@index([uid])
+  @@index([shopId])
+  @@index([role])
+}
+
 model Event {
   id        String   @id @default(cuid())
   type      String
@@ -25,8 +54,11 @@ model Event {
 
 model Customer {
   id                String    @id @default(cuid())
+  storeId           String?
+  store             Store?    @relation(fields: [storeId], references: [id])
   phone             String    @unique
   name              String?
+  balance           Float     @default(0) // Canonical Udhaar / credit balance
   totalSales        Float     @default(0)
   totalOrders       Int       @default(0)
   lastOrderAt       DateTime?
@@ -36,9 +68,33 @@ model Customer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  sales Sale[]
+  sales         Sale[]
+  ledgerEntries LedgerEntry[]
 
   @@index([phone])
+  @@index([storeId])
+}
+
+model LedgerEntry {
+  id             String    @id @default(cuid())
+  storeId        String
+  store          Store     @relation(fields: [storeId], references: [id])
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  customerName   String?
+  customerPhone  String?
+  entryType      String // credit | payment | debit
+  amount         Float
+  product        String?
+  quantity       String?
+  notes          String?
+  source         String    @default("APP") // APP | WHATSAPP | VOICE | MANUAL | SYSTEM
+  idempotencyKey String?   @unique
+  createdBy      String?
+  createdAt      DateTime  @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([customerId])
 }
 
 model Sale {
@@ -96,18 +152,15 @@ model WhatsAppMessage {
 }
 
 // ─── Business Templates (pre-generated, editable) ───────────────────────────
-// Every business type (kirana, pharmacy, salon, restaurant, garage, tuition...)
-// ships as a template: default inventory SKUs, services, workflows, onboarding
-// flow. Merchants pick a template during UPI-like onboarding and edit anything.
 
 model BusinessTemplate {
   id          String   @id @default(cuid())
-  key         String   @unique // e.g. "kirana", "pharmacy", "salon"
-  name        String // display name, e.g. "Kirana / General Store"
-  category    String // retail | services | food | health | education | auto | other
+  key         String   @unique
+  name        String
+  category    String
   description String?
-  config      Json // default SKUs, services, tax rules, low-stock thresholds, workflows
-  onboarding  Json // guided steps: verify phone -> pick template -> confirm starter inventory -> done
+  config      Json
+  onboarding  Json
   isDefault   Boolean  @default(false)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -122,41 +175,55 @@ model BusinessTemplate {
 model Store {
   id          String            @id @default(cuid())
   name        String
-  phone       String            @unique // owner/merchant WhatsApp or app number
+  phone       String            @unique
   ownerId     String?
   templateId  String?
   template    BusinessTemplate? @relation(fields: [templateId], references: [id])
-  type        String            @default("retail") // retail | services | hybrid
+  type        String            @default("retail")
+  category    String?
+  description String?
   address     String?
   gstin       String?
+  mapsLink    String?
+  munimStyle  String?
   currency    String            @default("INR")
-  settings    Json? // per-store overrides of template config
+  status      String            @default("active")
+  settings    Json?
   onboardedAt DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
-  products       Product[]
-  stockMovements StockMovement[]
-  mediaAssets    MediaAsset[]
-  annotations    Annotation[]
-  knowledgeDocs  KnowledgeDoc[]
-  sales          Sale[]
+  users               User[]                     @relation("StoreOwner")
+  customers           Customer[]
+  ledgerEntries       LedgerEntry[]
+  products            Product[]
+  stockMovements      StockMovement[]
+  mediaAssets         MediaAsset[]
+  annotations         Annotation[]
+  knowledgeDocs       KnowledgeDoc[]
+  sales               Sale[]
+  proposals           Proposal[]
+  auditLogs           AuditLog[]
+  pendingActions      PendingAction[]
+  channelLinks        ChannelLink[]
+  accessCredentials   MerchantAccessCredential[]
+  companyBranches     CompanyBranch[]
 
   @@index([templateId])
   @@index([type])
 }
 
-// ─── Inventory: pre-generated from template + fully editable by AI/merchant ─
+// ─── Inventory ──────────────────────────────────────────────────────────────
 
 model Product {
   id            String   @id @default(cuid())
   storeId       String
   store         Store    @relation(fields: [storeId], references: [id])
-  sku           String // internal code
+  sku           String
   name          String
-  hsn           String? // GST HSN code
+  hsn           String?
   category      String?
-  unit          String   @default("pcs") // pcs | kg | litre | ml | packet | service
+  unit          String   @default("pcs")
   packSize      Float    @default(1)
   costPrice     Float    @default(0)
   sellPrice     Float    @default(0)
@@ -165,10 +232,12 @@ model Product {
   currentStock  Float    @default(0)
   lowStockAlert Float    @default(5)
   barcode       String?
+  batch         String?
+  expiryDate    String?
   imageUrl      String?
   isService     Boolean  @default(false)
-  source        String   @default("TEMPLATE") // TEMPLATE | MANUAL | OCR | VOICE | PHOTO
-  confidence    Float? // AI-extracted fields carry confidence
+  source        String   @default("TEMPLATE")
+  confidence    Float?
   metadata      Json?
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
@@ -189,14 +258,15 @@ model StockMovement {
   productId  String?
   product    Product? @relation(fields: [productId], references: [id])
   type       String // PURCHASE_IN | SALE_OUT | ADJUSTMENT | RETURN | OPENING
-  quantity   Float // signed: + in, - out
-  balance    Float? // stock after movement
-  refType    String? // SALE | PURCHASE | EVENT | MANUAL
+  quantity   Float
+  balance    Float?
+  refType    String?
   refId      String?
   eventId    String?
-  source     String   @default("SYSTEM") // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
+  source     String   @default("SYSTEM")
   confidence Float?
   note       String?
+  actorId    String?
   createdAt  DateTime @default(now())
 
   @@index([storeId, createdAt])
@@ -204,21 +274,21 @@ model StockMovement {
   @@index([eventId])
 }
 
-// ─── Multi-modal capture: voice, photo, OCR, detection, annotation ──────────
+// ─── Multi-modal capture ────────────────────────────────────────────────────
 
 model MediaAsset {
   id         String   @id @default(cuid())
   storeId    String
   store      Store    @relation(fields: [storeId], references: [id])
-  kind       String // image | audio | video
+  kind       String
   url        String
   thumbUrl   String?
   mimeType   String?
-  source     String // WHATSAPP | APP | VOICE_NOTE
-  transcript String? // STT output for audio/video
-  ocrText    String? // raw OCR output for images
-  detections Json? // detected objects/products with boxes + confidence
-  parsed     Json? // structured parse result (bill/inventory entry)
+  source     String
+  transcript String?
+  ocrText    String?
+  detections Json?
+  parsed     Json?
   confidence Float?
   processed  Boolean  @default(false)
   eventId    String?
@@ -236,12 +306,12 @@ model Annotation {
   store      Store       @relation(fields: [storeId], references: [id])
   assetId    String?
   asset      MediaAsset? @relation(fields: [assetId], references: [id])
-  target     String // MEDIA | PRODUCT | KNOWLEDGE_DOC
+  target     String
   targetId   String?
-  label      String // e.g. "shelf-3", "damaged-pack", "price-tag-mismatch"
-  box        Json? // {x,y,w,h} normalized detection box
+  label      String
+  box        Json?
   note       String?
-  createdBy  String      @default("AI") // AI | MERCHANT
+  createdBy  String      @default("AI")
   confidence Float?
   createdAt  DateTime    @default(now())
 
@@ -249,20 +319,227 @@ model Annotation {
   @@index([assetId])
 }
 
-// ─── Store knowledge base (everything the AI knows about this shop) ─────────
+// ─── Store knowledge base ───────────────────────────────────────────────────
 
 model KnowledgeDoc {
   id        String   @id @default(cuid())
   storeId   String
   store     Store    @relation(fields: [storeId], references: [id])
-  kind      String // policy | price_note | customer_pref | supplier | faq | transcript | recipe
+  kind      String
   title     String
   content   String
   tags      String[] @default([])
-  source    String   @default("MANUAL") // MANUAL | VOICE | OCR | CHAT | IMPORT
-  embedding String? // vector placeholder; wired to pgvector in production
+  source    String   @default("MANUAL")
+  embedding String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([storeId, kind])
+}
+
+// ─── AI Services Governance, Proposals & Platform Tables ────────────────────
+
+model Proposal {
+  id          String    @id @default(cuid())
+  storeId     String
+  store       Store     @relation(fields: [storeId], references: [id])
+  actorId     String
+  actionType  String
+  payload     Json
+  status      String    @default("pending_approval") // pending_approval | approved | rejected | expired
+  expiresAt   DateTime
+  resolvedAt  DateTime?
+  resolvedBy  String?
+  createdAt   DateTime  @default(now())
+
+  @@index([storeId, status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  storeId    String
+  store      Store    @relation(fields: [storeId], references: [id])
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([storeId, createdAt])
+}
+
+model PendingAction {
+  id         String   @id @default(cuid())
+  storeId    String
+  store      Store    @relation(fields: [storeId], references: [id])
+  actorId    String?
+  actionType String
+  payload    Json
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+
+  @@index([storeId, status])
+}
+
+model ChannelLink {
+  id             String   @id @default(cuid())
+  storeId        String
+  store          Store    @relation(fields: [storeId], references: [id])
+  channel        String
+  externalUserId String
+  role           String   @default("staff")
+  createdAt      DateTime @default(now())
+
+  @@unique([channel, externalUserId])
+  @@index([storeId])
+}
+
+model CompanyProfile {
+  id                String   @id @default(cuid())
+  legalName         String
+  tradeName         String
+  cin               String?  @unique
+  gstin             String?  @unique
+  pan               String?
+  tan               String?
+  udyamRegistration String?  @unique
+  dpiitRecognition  String?
+  registeredAddress String?
+  state             String?
+  incorporationDate String?
+  status            String   @default("active")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  capTable        CapTableEntry[]
+  branches        CompanyBranch[]
+  complianceTasks StatutoryComplianceTask[]
+}
+
+model CapTableEntry {
+  id              String         @id @default(cuid())
+  companyId       String
+  company         CompanyProfile @relation(fields: [companyId], references: [id])
+  shareholderName String
+  role            String
+  sharesCount     Int
+  equityPct       Float
+  vestingMonths   Int            @default(48)
+  cliffMonths     Int            @default(12)
+  grantedAt       DateTime       @default(now())
+
+  @@index([companyId])
+}
+
+model CompanyBranch {
+  id         String         @id @default(cuid())
+  companyId  String
+  company    CompanyProfile @relation(fields: [companyId], references: [id])
+  storeId    String
+  store      Store          @relation(fields: [storeId], references: [id])
+  branchName String
+  branchType String         @default("retail_store")
+  city       String
+  pincode    String
+  createdAt  DateTime       @default(now())
+
+  @@index([companyId])
+  @@index([storeId])
+}
+
+model StatutoryComplianceTask {
+  id                String         @id @default(cuid())
+  companyId         String
+  company           CompanyProfile @relation(fields: [companyId], references: [id])
+  title             String
+  complianceType    String
+  dueDate           String
+  status            String         @default("pending")
+  filedAt           DateTime?
+  acknowledgementNo String?
+
+  @@index([companyId, status])
+}
+
+model OtpVerification {
+  phone     String   @id
+  otpCode   String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model MerchantAccessCredential {
+  id          String   @id @default(cuid())
+  storeId     String
+  store       Store    @relation(fields: [storeId], references: [id])
+  phone       String
+  apiKey      String   @unique
+  secretToken String
+  createdAt   DateTime @default(now())
+
+  @@index([storeId])
+}
+
+model WhatsAppBotSession {
+  phone             String   @id
+  storeId           String?
+  lastIntent        String?
+  pendingProposalId String?
+  lastInteractionAt DateTime @default(now())
+  metadata          Json?
+}
+
+// ─── App Telemetry, Cache & Contacts ────────────────────────────────────────
+
+model UserSessionLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  eventType String
+  ipAddress String?
+  userAgent String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model AiCache {
+  id         String   @id @default(cuid())
+  promptHash String   @unique
+  response   String
+  type       String
+  hitCount   Int      @default(0)
+  createdAt  DateTime @default(now())
+}
+
+model MarketResearch {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id])
+  userHash     String?
+  customerHash String?
+  demoId       String?
+  actionType   String
+  inputData    String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PotentialCustomer {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  name      String
+  phone     String
+  email     String?
+  source    String   @default("contacts")
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

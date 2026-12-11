@@ -1,13 +1,17 @@
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import os, json, re, sqlite3, tempfile, uuid, hmac, hashlib
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import db_adapter
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
+DB_PATH = os.getenv(
+    "DUKAANMITRA_DB",
+    os.path.join(tempfile.gettempdir(), "dukaanmitra_ephemeral.db"),
+)
 APP_SECRET = os.getenv("APP_SECRET", "dev-only-change-me")
 WA_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 WA_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
@@ -33,12 +37,12 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 def db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    return db_adapter.get_connection(DB_PATH)
 
 def init_db():
+    if db_adapter.is_postgres_configured():
+        db_adapter.init_postgres_schema()
+        return
     with db() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS businesses(

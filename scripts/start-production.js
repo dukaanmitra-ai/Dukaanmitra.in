@@ -1,4 +1,4 @@
-﻿/**
+/**
  * DukaanMitra AI Technologies Private Limited
  * Daemonized Production Process Supervisor & Launcher
  */
@@ -55,15 +55,19 @@ try {
   console.error('[LAUNCHER] Build verification error:', err.message);
 }
 
-// 2. Initialize Database and WAL Mode
-console.log('[LAUNCHER] Step 2: Initializing SQLite schemas and platform tables...');
-try {
-  execSync('python -c "import app, superintelligence, company_entity, dukaanmitra_platform; app.init_db(); superintelligence.init_superintelligence_db(\'dukaanmitra.db\'); company_entity.init_company_db(\'dukaanmitra.db\'); dukaanmitra_platform.init_platform_db(\'dukaanmitra.db\'); print(\'Database ready in WAL mode with all platform tables.\')"', {
-    cwd: aiDir,
-    stdio: 'inherit'
-  });
-} catch (err) {
-  console.warn('[LAUNCHER] Database initialization warning:', err.message);
+// 2. Verify Unified PostgreSQL Schema (Canonical Relational Store)
+console.log('[LAUNCHER] Step 2: Verifying unified PostgreSQL schema (packages/shared-db)...');
+if (!process.env.DATABASE_URL) {
+  console.warn('[LAUNCHER] DATABASE_URL is not set; skipping PostgreSQL DDL bootstrap.');
+} else {
+  try {
+    execSync('python3 -c "import db_adapter; db_adapter.init_postgres_schema(); print(\'Unified PostgreSQL schema ready.\')"', {
+      cwd: aiDir,
+      stdio: 'inherit'
+    });
+  } catch (err) {
+    console.warn('[LAUNCHER] PostgreSQL schema initialization warning:', err.message);
+  }
 }
 
 // 3. Launch AI Brain & Micro-Modules Service (FastAPI) as persistent daemon

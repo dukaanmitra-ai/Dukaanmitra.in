@@ -1,0 +1,16 @@
+{
+  "name": "@dukaanmitra/shared-db",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Canonical unified PostgreSQL schema (Prisma, Drizzle, SQL DDL) and Cloud Firestore real-time projection contracts for DukaanMitra.in",
+  "main": "src/drizzle/schema.ts",
+  "exports": {
+    "./drizzle": "./src/drizzle/schema.ts",
+    "./firestore-projection": "./src/firestore-projection.ts",
+    "./prisma": "./prisma/schema.prisma"
+  },
+  "scripts": {
+    "prisma:validate": "prisma validate --schema=prisma/schema.prisma",
+    "prisma:generate": "prisma generate --schema=prisma/schema.prisma"
+  }
+}

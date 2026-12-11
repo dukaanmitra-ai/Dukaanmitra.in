@@ -1,4 +1,25 @@
 services:
+  # 0. Canonical Unified PostgreSQL Store
+  postgres:
+    image: postgres:16-alpine
+    container_name: dukaanmitra-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-dukaanmitra}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-dukaanmitra_dev}
+      - POSTGRES_DB=${POSTGRES_DB:-dukaanmitra}
+    ports:
+      - "5432:5432"
+    volumes:
+      - dukaanmitra-pgdata:/var/lib/postgresql/data
+    networks:
+      - dukaanmitra-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dukaanmitra} -d ${POSTGRES_DB:-dukaanmitra}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # 1. DukaanMitra Core & Superintelligence Unified Runner
   dukaanmitra-enterprise:
     build:
@@ -12,16 +33,19 @@ services:
       - "8000:8000" # AI Brain & WhatsApp Admin Dev Console
     volumes:
       - dukaanmitra-data:/app/data
-      - dukaanmitra-db:/app/apps/ai-services
     environment:
       - NODE_ENV=production
       - QUEUE_MODE=memory
+      - DATABASE_URL=${DATABASE_URL:-postgresql://dukaanmitra:dukaanmitra_dev@postgres:5432/dukaanmitra}
       - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-dukaanmitra_verify_token_default}
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
       - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
     networks:
       - dukaanmitra-net
+    depends_on:
+      postgres:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 30s
@@ -94,5 +118,5 @@ networks:
 
 volumes:
   dukaanmitra-data:
-  dukaanmitra-db:
+  dukaanmitra-pgdata:
   openwa-data:
