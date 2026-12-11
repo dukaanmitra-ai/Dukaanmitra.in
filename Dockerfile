@@ -1,14 +1,15 @@
-﻿# Multi-stage production container for DukaanMitra-OS
+# Multi-stage production container for DukaanMitra-OS
 # Stage 1: Build TypeScript Core Engine
 FROM node:20-alpine AS core-builder
 WORKDIR /app
+COPY packages/workflow-guard ./packages/workflow-guard
 COPY apps/core-engine/package*.json ./apps/core-engine/
 RUN npm --prefix apps/core-engine ci
 COPY apps/core-engine ./apps/core-engine
 RUN npm --prefix apps/core-engine run build
 
 # Stage 2: Unified Production Runner (Node.js + Python 3.11)
-FROM python:3.11-slim-bullseye AS runner
+FROM python:3.11-slim-bookworm AS runner
 WORKDIR /app
 
 # Install Node.js, SQLite3 and required build tools
@@ -24,6 +25,7 @@ COPY apps/ai-services/requirements.txt ./apps/ai-services/
 RUN pip install --no-cache-dir -r ./apps/ai-services/requirements.txt
 
 # Copy built artifacts and source code
+COPY --from=core-builder /app/packages/workflow-guard ./packages/workflow-guard
 COPY --from=core-builder /app/apps/core-engine/dist ./apps/core-engine/dist
 COPY --from=core-builder /app/apps/core-engine/node_modules ./apps/core-engine/node_modules
 COPY apps/core-engine/package.json ./apps/core-engine/
