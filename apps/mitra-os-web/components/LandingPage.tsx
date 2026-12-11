@@ -6,6 +6,7 @@ import { Helmet } from "react-helmet-async";
 import { WhatsAppSimulation } from "./WhatsAppSimulation";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { Input } from "./ui/Input";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
 
@@ -841,41 +842,41 @@ const LandingPage: React.FC = () => {
                 limited spots left
               </div>
               <div className="space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    WhatsApp Number
-                  </label>
-                  <div className="flex gap-4">
-                    <span className="h-16 px-6 bg-slate-100 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100">
+                <Input
+                  variant="light"
+                  label="Full Name"
+                  type="text"
+                  placeholder="e.g. Ramesh Kumar"
+                  wrapperClassName="space-y-2"
+                  labelClassName="ml-0 tracking-[0.3em]"
+                  className="h-16 px-6 py-0 border-2 rounded-3xl italic placeholder:text-slate-400 focus:border-indigo-600 focus:ring-0"
+                />
+                <Input
+                  variant="light"
+                  label="WhatsApp Number"
+                  type="tel"
+                  placeholder="98XXXXXX00"
+                  wrapperClassName="space-y-2"
+                  labelClassName="ml-0 tracking-[0.3em]"
+                  leftAddon={
+                    <span
+                      aria-hidden="true"
+                      className="h-16 px-6 bg-slate-100 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100 shrink-0"
+                    >
                       +91
                     </span>
-                    <input
-                      type="tel"
-                      placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    Shop Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                  />
-                </div>
+                  }
+                  className="h-16 px-6 py-0 border-2 rounded-3xl italic placeholder:text-slate-400 focus:border-indigo-600 focus:ring-0"
+                />
+                <Input
+                  variant="light"
+                  label="Shop Name"
+                  type="text"
+                  placeholder="e.g. Krishna Enterprises"
+                  wrapperClassName="space-y-2"
+                  labelClassName="ml-0 tracking-[0.3em]"
+                  className="h-16 px-6 py-0 border-2 rounded-3xl italic placeholder:text-slate-400 focus:border-indigo-600 focus:ring-0"
+                />
               </div>
               <Button
                 size="xl"

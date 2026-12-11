@@ -1,6 +1,10 @@
 import React, { useState } from "react";
 import { Helmet } from "react-helmet-async";
+import { Info } from "lucide-react";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { Input } from "./ui/Input";
+import { Textarea } from "./ui/Textarea";
+import { FormAlert } from "./ui/FormAlert";
 
 const Contact: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
@@ -164,57 +168,88 @@ const Contact: React.FC = () => {
         </div>
 
         {/* Contact form */}
-        <div className="bg-slate-900 p-10 rounded-[3rem] shadow-2xl relative overflow-hidden flex flex-col justify-center">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2"></div>
+        <div className="bg-[#0b1121] p-8 sm:p-10 rounded-[28px] shadow-[0_25px_60px_rgba(11,17,33,0.28)] border border-slate-800/80 relative overflow-hidden flex flex-col justify-center">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-[100px] -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>
 
-          <div className="relative z-10 space-y-6">
-            <h2 className="text-3xl font-black text-white italic uppercase">
+          <div className="relative z-10 space-y-5">
+            <h2 className="text-2xl sm:text-[26px] font-extrabold text-white italic tracking-tight uppercase">
               Drop a Message
             </h2>
-            {submitted ? (
-              <div className="bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center">
-                <p className="font-black uppercase tracking-wider mb-2">Thank You!</p>
-                <p className="text-sm font-medium">We received your request. We'll connect with you on WhatsApp shortly.</p>
-              </div>
-            ) : (
-              <form className="space-y-4" onSubmit={handleSubmit}>
-                <div>
-                  <input
-                    type="text"
+
+            <div
+              role="note"
+              className="flex items-center gap-2.5 rounded-xl bg-indigo-950/60 border border-indigo-500/25 px-3.5 py-2.5 text-xs text-indigo-200/90"
+            >
+              <Info
+                aria-hidden="true"
+                className="w-4 h-4 text-indigo-400 shrink-0"
+              />
+              <span>
+                Fields marked with * are required so our team can reach you on
+                WhatsApp.
+              </span>
+            </div>
+
+            <div>
+              {submitted ? (
+                <FormAlert variant="status" title="Thank You!">
+                  We received your request. We'll connect with you on WhatsApp
+                  shortly.
+                </FormAlert>
+              ) : (
+                <form className="space-y-5" onSubmit={handleSubmit}>
+                  <Input
+                    variant="dark"
+                    label="Your Name or Shop Name"
+                    requiredIndicator
                     required
+                    type="text"
+                    name="shop_name"
                     value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="Your Name or Shop Name"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    onChange={(e) =>
+                      setFormData({ ...formData, name: e.target.value })
+                    }
+                    placeholder="e.g. Sharma Kirana Store"
                   />
-                </div>
-                <div>
-                  <input
-                    type="text"
+
+                  <Input
+                    variant="dark"
+                    label="WhatsApp Number"
+                    requiredIndicator
                     required
+                    type="tel"
+                    name="whatsapp_number"
                     value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="WhatsApp Number"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    onChange={(e) =>
+                      setFormData({ ...formData, phone: e.target.value })
+                    }
+                    placeholder="e.g. +91 98290 12345"
+                    helperText="We reply fastest on WhatsApp."
                   />
-                </div>
-                <div>
-                  <textarea
+
+                  <Textarea
+                    variant="dark"
+                    label="How can we help you grow?"
+                    name="message"
                     value={formData.message}
-                    onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    placeholder="How can we help you grow?"
+                    onChange={(e) =>
+                      setFormData({ ...formData, message: e.target.value })
+                    }
+                    placeholder="Tell us about your shop or setup needs..."
                     rows={4}
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 resize-none"
-                  ></textarea>
-                </div>
-                <button 
-                  type="submit"
-                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 transition-all active:scale-95"
-                >
-                  Send Request
-                </button>
-              </form>
-            )}
+                  />
+
+                  <div className="pt-1">
+                    <button
+                      type="submit"
+                      className="w-full rounded-xl bg-[#6366f1] hover:bg-[#5558e6] active:bg-[#4f46e5] py-3.5 px-6 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_rgba(99,102,241,0.45)] transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 focus:ring-offset-[#0b1121]"
+                    >
+                      Send Request
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       </div>

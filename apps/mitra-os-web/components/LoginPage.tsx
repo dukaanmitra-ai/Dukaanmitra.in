@@ -12,11 +12,12 @@ import {
   Store,
   CheckCircle2,
   Crown,
-  KeyRound,
-  AlertCircle
+  KeyRound
 } from "lucide-react";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
+import { Input } from "./ui/Input";
+import { FormAlert } from "./ui/FormAlert";
 import { auth } from "../firebase";
 import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from "firebase/auth";
 
@@ -157,37 +158,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
 
-          {errorMsg && (
-            <div className="p-3 bg-red-950/50 border border-red-900/50 rounded-xl text-xs text-red-300 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+          <div>
+            {errorMsg && <FormAlert variant="error">{errorMsg}</FormAlert>}
+          </div>
 
-          <form onSubmit={handleEmailLogin} className="space-y-3.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400">Mobile / Email</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="9829012345 or shop@gmail.com"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
+          <form onSubmit={handleEmailLogin} className="space-y-4">
+            <Input
+              variant="dark"
+              inputSize="compact"
+              label="Mobile / Email"
+              type="text"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="9829012345 or shop@gmail.com"
+              className="bg-slate-950 border-slate-800"
+            />
 
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-slate-400">PIN / Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
+            <Input
+              variant="dark"
+              inputSize="compact"
+              label="PIN / Password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="bg-slate-950 border-slate-800"
+            />
 
             <Button
               type="submit"

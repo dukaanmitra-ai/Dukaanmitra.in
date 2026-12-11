@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
+import { Input } from "./ui/Input";
 
 interface ReorderItem {
   name: string;
@@ -455,21 +456,22 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
               {/* Prompt Input Box */}
               <div className="space-y-3">
-                <label className="text-xs font-black uppercase tracking-wider text-slate-400 block">
-                  Natural Language Merchant Command:
-                </label>
-                <div className="flex gap-2">
-                  <input
+                <div className="flex items-end gap-2">
+                  <Input
+                    variant="dark"
+                    label="Natural Language Merchant Command:"
                     type="text"
                     value={llmPromptInput}
                     onChange={(e) => setLlmPromptInput(e.target.value)}
                     placeholder="e.g. Gemini, DukaanMitra se mera aaj ka galla aur low-stock items batao"
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 font-medium"
+                    wrapperClassName="flex-1"
+                    labelClassName="text-xs font-black tracking-wider text-slate-300"
+                    className="bg-slate-950 border-slate-800 focus:border-purple-500 focus:ring-purple-500 font-medium"
                   />
                   <button
                     onClick={() => handleRunLlmPrompt(llmPromptInput)}
                     disabled={isExecutingLlm}
-                    className="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-purple-600/30 disabled:opacity-50"
+                    className="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-purple-600/30 disabled:opacity-50 shrink-0"
                   >
                     {isExecutingLlm ? (
                       <>
@@ -1179,17 +1181,22 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 {/* Speech Input Box */}
                 <div className="space-y-3">
                   <div className="flex gap-2">
-                    <input
+                    <Input
+                      variant="dark"
+                      inputSize="compact"
+                      label="Voice bookkeeping command"
+                      labelHidden
                       type="text"
                       value={voiceInputText}
                       onChange={(e) => setVoiceInputText(e.target.value)}
                       placeholder="e.g. Mishra ji ne 5kg daal udhaar li"
-                      className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                      wrapperClassName="flex-1"
+                      className="bg-slate-950 border-slate-800"
                     />
                     <button
                       onClick={handleVoiceSubmit}
                       disabled={isProcessingVoice}
-                      className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/30"
+                      className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/30 shrink-0"
                     >
                       <Mic className="w-4 h-4" />
                       <span>{isProcessingVoice ? "Processing..." : "Bolein"}</span>

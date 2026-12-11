@@ -9,6 +9,7 @@ import { generateV2Response, routeMessage } from "../services/geminiService";
 import { ParsedTransaction, AgentRoutingResponse } from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { Input } from "./ui/Input";
 
 type Message =
   | {
@@ -211,15 +212,21 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
       {/* Input */}
       <div className="bg-white p-6 border-t-4 border-slate-900 flex items-center gap-4">
         <div className="flex-1 relative group">
-          <input
+          <Input
+            variant="light"
+            label="Type a Munim AI command"
+            labelHidden
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={(e) => e.key === "Enter" && handleSend()}
             placeholder="Type your command (e.g. Sales, Udhaar, Query)..."
-            className="w-full bg-slate-50 p-5 px-8 rounded-[1.5rem] border-2 border-slate-100 focus:border-indigo-600 focus:bg-white focus:ring-0 transition-all font-bold italic text-slate-900 shadow-inner group-hover:border-slate-200"
+            className="bg-slate-50 p-5 px-8 rounded-[1.5rem] border-2 border-slate-100 focus:border-indigo-600 focus:bg-white focus:ring-0 transition-all font-bold italic text-slate-900 placeholder:text-slate-400 shadow-inner group-hover:border-slate-200"
           />
-          <div className="absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-50 group-focus-within:opacity-100 transition-opacity">
+          <div
+            aria-hidden="true"
+            className="absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-50 group-focus-within:opacity-100 transition-opacity pointer-events-none"
+          >
             <kbd className="bg-white px-2 py-0.5 rounded border border-slate-200 text-[8px] font-black shadow-sm">
               ENTER
             </kbd>
@@ -228,9 +235,14 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
         <button
           onClick={handleSend}
           disabled={!input.trim()}
+          aria-label="Send message"
           className="w-16 h-16 bg-slate-900 text-white rounded-[1.5rem] flex items-center justify-center hover:bg-indigo-600 active:scale-90 transition-all disabled:opacity-50 disabled:grayscale shadow-[6px_6px_0px_0px_rgba(79,70,229,0.2)] hover:shadow-none"
         >
-          <Send size={24} className="hover:rotate-12 transition-transform" />
+          <Send
+            aria-hidden="true"
+            size={24}
+            className="hover:rotate-12 transition-transform"
+          />
         </button>
       </div>
     </div>
