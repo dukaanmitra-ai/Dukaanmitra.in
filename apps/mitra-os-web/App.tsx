@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { auth, db } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
@@ -48,6 +48,7 @@ import { KeywordsDirectory } from './components/KeywordsDirectory';
 import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
 import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
 import { LoginPage } from './components/LoginPage';
+import { ShopSetupWizard } from './components/ShopSetupWizard';
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -72,6 +73,7 @@ function CityRedirect() {
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
+  const [needsShopSetup, setNeedsShopSetup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const location = useLocation();
@@ -124,45 +126,19 @@ export default function App() {
           const adminDoc = await getDoc(doc(db, 'admins', u.uid));
           if (adminDoc.exists()) {
             setRole({ uid: u.uid, role: 'superadmin' });
+            setNeedsShopSetup(false);
           } else {
-            // Check if merchant has a store
+            // Check if merchant has already configured a real store
             const merchantDoc = await getDoc(doc(db, 'merchants', u.uid));
-            if (merchantDoc.exists()) {
+            if (merchantDoc.exists() && merchantDoc.data()?.storeId) {
               const storeId = merchantDoc.data().storeId;
               setRole({ uid: u.uid, role: 'merchant', storeId });
+              setNeedsShopSetup(false);
             } else {
-              // New user, create a default store for demo
-              const storeRef = await addDoc(collection(db, 'stores'), {
-                name: `${u.displayName}'s Retail Store`,
-                ownerUid: u.uid,
-                whatsappNumber: "+91 98765 43210",
-                createdAt: serverTimestamp(),
-                totalSales: 45200,
-                totalUdhaar: 12500
-              });
-              await setDoc(doc(db, 'merchants', u.uid), { storeId: storeRef.id });
-              setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
-              
-              // Seed transactions
-              const txs = [
-                { type: 'sale', amount: 500, items: '2kg Sugar, Milk', date: 'Just now', timestamp: Date.now() },
-                { type: 'udhaar', amount: 1500, items: 'Flour 10kg, Cooking Oil', date: '2 hours ago', timestamp: Date.now() - 7200000 },
-                { type: 'payment', amount: 800, items: 'Paid old udhaar', date: 'Yesterday', timestamp: Date.now() - 86400000 }
-              ];
-              for (const tx of txs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'transactions'), tx);
-              }
-              
-              // Seed customers
-              const custs = [
-                { phone: '9876543210', name: 'Ramesh Singh', totalLTV: 4500, balance: 2500, lastSeen: 'Today' },
-                { phone: '9876543211', name: 'Suresh Kumar', totalLTV: 1500, balance: 1500, lastSeen: 'Yesterday' },
-                { phone: '9876543212', name: 'Manoj Tiwari', totalLTV: 3200, balance: 1200, lastSeen: '2 days ago' },
-                { phone: '9876543213', name: 'Anita Devi', totalLTV: 5400, balance: 800, lastSeen: 'Today' }
-              ];
-              for (const cust of custs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'customers'), cust);
-              }
+              // Brand-new merchant: launch guided two-step shop setup wizard
+              // instead of silently writing fake revenue/udhaar/customer records.
+              setRole({ uid: u.uid, role: 'merchant' });
+              setNeedsShopSetup(true);
             }
           }
         } catch (error) {
@@ -170,6 +146,7 @@ export default function App() {
         }
       } else {
         setRole(null);
+        setNeedsShopSetup(false);
       }
       setLoading(false);
     });
@@ -206,6 +183,17 @@ export default function App() {
     }
     if (adminOnly && activeRole !== 'superadmin') {
       return <Navigate to="/dashboard" replace />;
+    }
+    if (!adminOnly && user && needsShopSetup) {
+      return (
+        <ShopSetupWizard
+          user={user}
+          onComplete={(newStoreId) => {
+            setRole({ uid: user.uid, role: 'merchant', storeId: newStoreId });
+            setNeedsShopSetup(false);
+          }}
+        />
+      );
     }
     return <>{children}</>;
   };
@@ -289,7 +277,7 @@ export default function App() {
           <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || "sharma-kirana-demo"} />
+              <StoreDashboard storeId={user ? (role?.storeId || "") : (role?.storeId || "sharma-kirana-demo")} />
             </ProtectedRoute>
           } />
           <Route path="/whatsapp" element={

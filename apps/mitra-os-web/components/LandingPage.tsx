@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
@@ -8,11 +8,58 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import {
+  isValidIndianPhone,
+  normalizeIndianPhone,
+  savePendingOnboarding,
+} from "../lib/phoneAuth";
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+
+  const [quickStartName, setQuickStartName] = useState("");
+  const [quickStartPhone, setQuickStartPhone] = useState("");
+  const [quickStartShop, setQuickStartShop] = useState("");
+  const [quickStartError, setQuickStartError] = useState<string | null>(null);
+
+  const handleQuickStartSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = quickStartName.trim();
+    const cleanPhone = normalizeIndianPhone(quickStartPhone);
+    const trimmedShop = quickStartShop.trim();
+
+    if (!trimmedName) {
+      setQuickStartError("Please enter your full name.");
+      return;
+    }
+    if (!isValidIndianPhone(cleanPhone)) {
+      setQuickStartError(
+        "Please enter a valid 10-digit Indian mobile number (starting with 6–9).",
+      );
+      return;
+    }
+    if (!trimmedShop) {
+      setQuickStartError("Please enter your shop name.");
+      return;
+    }
+
+    setQuickStartError(null);
+    savePendingOnboarding({
+      name: trimmedName,
+      phone: cleanPhone,
+      shopName: trimmedShop,
+    });
+
+    const params = new URLSearchParams({
+      mode: "signup",
+      phone: cleanPhone,
+      shopName: trimmedShop,
+      name: trimmedName,
+    });
+    navigate(`/login?${params.toString()}`);
+  };
 
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -582,12 +629,9 @@ const LandingPage: React.FC = () => {
               </p>
               <div className="hero-text flex flex-col sm:flex-row flex-wrap gap-6">
                 <Button
-                  onClick={() => {
-                    const el = document.getElementById("waitlist");
-                    el?.scrollIntoView({ behavior: "smooth" });
-                  }}
+                  onClick={() => navigate("/login?mode=signup")}
                   size="xl"
-                  className="bg-white text-indigo-900 border-none shadow-[12px_12px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all h-24"
+                  className="bg-white text-indigo-900 border-none shadow-[12px_12px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all h-24 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/80"
                 >
                   Start Free ➔
                 </Button>
@@ -838,55 +882,100 @@ const LandingPage: React.FC = () => {
             </div>
             <Card className="p-12 space-y-10 border-4 border-slate-900 shadow-[24px_24px_0px_0px_rgba(79,70,229,1)] bg-white relative">
               <div className="absolute top-[-10px] right-[-10px] bg-emerald-500 text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
-                limited spots left
+                Instant Shop Setup
               </div>
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    WhatsApp Number
-                  </label>
-                  <div className="flex gap-4">
-                    <span className="h-16 px-6 bg-slate-100 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100">
-                      +91
-                    </span>
+              <form onSubmit={handleQuickStartSubmit} className="space-y-8" noValidate>
+                {quickStartError && (
+                  <div
+                    role="alert"
+                    className="p-4 bg-rose-50 border-2 border-rose-200 rounded-2xl text-rose-700 text-xs font-bold"
+                  >
+                    {quickStartError}
+                  </div>
+                )}
+                <div className="space-y-6">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="quickstart-name"
+                      className="block text-[10px] font-black uppercase tracking-[0.3em] text-slate-400"
+                    >
+                      Full Name
+                    </label>
                     <input
-                      type="tel"
-                      placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                      id="quickstart-name"
+                      name="fullName"
+                      type="text"
+                      value={quickStartName}
+                      onChange={(e) => {
+                        setQuickStartName(e.target.value);
+                        if (quickStartError) setQuickStartError(null);
+                      }}
+                      placeholder="e.g. Ramesh Kumar"
+                      required
+                      className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic text-slate-900 focus:border-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="quickstart-phone"
+                      className="block text-[10px] font-black uppercase tracking-[0.3em] text-slate-400"
+                    >
+                      WhatsApp Number
+                    </label>
+                    <div className="flex gap-4">
+                      <span className="h-16 px-6 bg-slate-100 text-slate-900 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100 select-none">
+                        +91
+                      </span>
+                      <input
+                        id="quickstart-phone"
+                        name="phone"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        value={quickStartPhone}
+                        onChange={(e) => {
+                          setQuickStartPhone(normalizeIndianPhone(e.target.value));
+                          if (quickStartError) setQuickStartError(null);
+                        }}
+                        placeholder="9829012345"
+                        required
+                        className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic text-slate-900 focus:border-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="quickstart-shop"
+                      className="block text-[10px] font-black uppercase tracking-[0.3em] text-slate-400"
+                    >
+                      Shop Name
+                    </label>
+                    <input
+                      id="quickstart-shop"
+                      name="shopName"
+                      type="text"
+                      value={quickStartShop}
+                      onChange={(e) => {
+                        setQuickStartShop(e.target.value);
+                        if (quickStartError) setQuickStartError(null);
+                      }}
+                      placeholder="e.g. Krishna Enterprises"
+                      required
+                      className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic text-slate-900 focus:border-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-all"
                     />
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
-                    Shop Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
-                  />
-                </div>
-              </div>
-              <Button
-                size="xl"
-                className="w-full h-20 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all"
-              >
-                CLAIM MY SPOT IN LINE ➔
-              </Button>
-              <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
-                By joining, you agree to receive a WhatsApp invite for Early
-                Access.
-              </p>
+                <Button
+                  type="submit"
+                  size="xl"
+                  className="w-full h-20 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400"
+                >
+                  START FREE SHOP SETUP ➔
+                </Button>
+                <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  Verify your mobile via SMS OTP and launch your digital khata in under 2 minutes.
+                </p>
+              </form>
             </Card>
           </div>
         </section>

@@ -147,6 +147,7 @@ export class EventRouter {
         break;
 
       case EventType.ONBOARD_START:
+      case EventType.ONBOARD_TEMPLATE_SELECTED:
         await this.enqueue('onboarding_agent', savedEvent);
         break;
 

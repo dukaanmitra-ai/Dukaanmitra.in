@@ -128,7 +128,7 @@ if (knowledgeQueue) {
 }
 
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
-app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api', createAppRoutes(eventRouter, prisma, onboardingAgent));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
 app.get('/api/info', (req, res) => {

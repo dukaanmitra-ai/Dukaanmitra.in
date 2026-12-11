@@ -1,38 +1,65 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { auth } from "../../firebase";
 import {
-  signInWithPopup,
-  GoogleAuthProvider,
-  signInWithRedirect,
-  signInWithEmailAndPassword,
+  ConfirmationResult,
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  RecaptchaVerifier,
   sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPhoneNumber,
+  signInWithPopup,
   updateProfile,
 } from "firebase/auth";
 import {
-  X,
-  Mail,
-  Lock,
-  User,
   AlertCircle,
+  ArrowLeft,
   CheckCircle,
-  HelpCircle,
-  ArrowRight,
-  ShieldAlert,
-  Cpu,
+  Lock,
+  Mail,
+  RefreshCw,
+  User,
+  X,
 } from "lucide-react";
 import { Button } from "./Button";
 import { Input } from "./Input";
+import {
+  clearRecaptchaVerifier,
+  createInvisibleRecaptcha,
+  formatIndianPhoneDisplay,
+  getFirebaseAuthErrorMessage,
+  isValidIndianPhone,
+  normalizeIndianPhone,
+  savePendingOnboarding,
+  toE164IndianPhone,
+} from "../../lib/phoneAuth";
 
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-type AuthMode = "login" | "signup" | "forgot" | "instructions";
+type ModalTab = "mobile" | "email";
+type EmailMode = "login" | "signup" | "forgot";
+
+const MODAL_RECAPTCHA_ID = "auth-modal-recaptcha-container";
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const [mode, setMode] = useState<AuthMode>("login");
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<ModalTab>("mobile");
+  const [emailMode, setEmailMode] = useState<EmailMode>("login");
+
+  // Phone OTP state
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [confirmationResult, setConfirmationResult] =
+    useState<ConfirmationResult | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const recaptchaRef = useRef<RecaptchaVerifier | null>(null);
+
+  // Email state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -41,14 +68,54 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      clearRecaptchaVerifier(recaptchaRef.current);
+      recaptchaRef.current = null;
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
+  const clearDemoSession = () => {
+    try {
+      localStorage.removeItem("dm_demo_auth");
+    } catch {
+      // Ignore
+    }
+  };
+
   const resetState = () => {
+    setPhoneNumber("");
+    setOtpCode("");
+    setOtpSent(false);
+    setConfirmationResult(null);
     setEmail("");
     setPassword("");
     setFullName("");
     setError(null);
     setSuccessMessage(null);
+    clearRecaptchaVerifier(recaptchaRef.current);
+    recaptchaRef.current = null;
   };
 
   const handleClose = () => {
@@ -56,59 +123,118 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     onClose();
   };
 
-  const changeMode = (newMode: AuthMode) => {
-    setMode(newMode);
+  const handleSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const cleanPhone = normalizeIndianPhone(phoneNumber);
+    if (!isValidIndianPhone(cleanPhone)) {
+      setError(
+        "Please enter a valid 10-digit Indian mobile number (starting with 6–9).",
+      );
+      return;
+    }
+
+    setLoading(true);
     setError(null);
     setSuccessMessage(null);
+
+    try {
+      clearRecaptchaVerifier(recaptchaRef.current);
+      recaptchaRef.current = createInvisibleRecaptcha(auth, MODAL_RECAPTCHA_ID);
+      savePendingOnboarding({ phone: cleanPhone });
+      const result = await signInWithPhoneNumber(
+        auth,
+        toE164IndianPhone(cleanPhone),
+        recaptchaRef.current,
+      );
+      setConfirmationResult(result);
+      setOtpSent(true);
+      setOtpCode("");
+      setResendCooldown(30);
+      setSuccessMessage(
+        `6-digit OTP sent to ${formatIndianPhoneDisplay(cleanPhone)}.`,
+      );
+    } catch (err: any) {
+      clearRecaptchaVerifier(recaptchaRef.current);
+      recaptchaRef.current = null;
+      setError(getFirebaseAuthErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  // Google Sign-In (Popup)
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanOtp = otpCode.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      setError("Please enter the 6-digit OTP sent to your mobile.");
+      return;
+    }
+    if (!confirmationResult) {
+      setError("OTP session expired. Please request a new OTP.");
+      setOtpSent(false);
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    try {
+      clearDemoSession();
+      await confirmationResult.confirm(cleanOtp);
+      handleClose();
+      navigate("/dashboard");
+    } catch (err: any) {
+      setError(getFirebaseAuthErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleGooglePopup = async () => {
     setLoading(true);
     setError(null);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     try {
+      clearDemoSession();
       await signInWithPopup(auth, provider);
-      onClose();
+      handleClose();
+      navigate("/dashboard");
     } catch (err: any) {
-      console.error("Google Sign-In Popup error:", err);
-      if (err.code === "auth/popup-closed-by-user") {
-        setError("Sign-in popup was closed before completing.");
-      } else if (err.code === "auth/unauthorized-domain") {
-        setError(
-          `Domain not authorized. Please add "${window.location.hostname}" to Authorized Domains in your Firebase console under Authentication > Settings.`,
-        );
-      } else {
-        setError(err.message || "Google Sign-In failed.");
-      }
+      setError(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
-  // Google Sign-In (Redirect fallback)
-  const handleGoogleRedirect = async () => {
-    setLoading(true);
-    setError(null);
-    const provider = new GoogleAuthProvider();
-    try {
-      await signInWithRedirect(auth, provider);
-    } catch (err: any) {
-      console.error("Google Redirect error:", err);
-      setError(err.message || "Google Redirect Sign-In failed.");
-      setLoading(false);
-    }
-  };
-
-  // Email / Password Authentication
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
-      setError("Please fill in all required fields.");
+    if (!email.trim()) {
+      setError("Please enter your email address.");
       return;
     }
-    if (mode === "signup" && !fullName) {
+
+    if (emailMode === "forgot") {
+      setLoading(true);
+      setError(null);
+      setSuccessMessage(null);
+      try {
+        await sendPasswordResetEmail(auth, email.trim());
+        setSuccessMessage("Password reset email sent! Check your inbox.");
+      } catch (err: any) {
+        setError(getFirebaseAuthErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+    if (emailMode === "signup" && !fullName.trim()) {
       setError("Please enter your name.");
       return;
     }
@@ -118,474 +244,410 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setSuccessMessage(null);
 
     try {
-      if (mode === "login") {
-        await signInWithEmailAndPassword(auth, email, password);
-        onClose();
-      } else if (mode === "signup") {
+      clearDemoSession();
+      if (emailMode === "login") {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      } else {
         const userCredential = await createUserWithEmailAndPassword(
           auth,
-          email,
+          email.trim(),
           password,
         );
         if (userCredential.user) {
           await updateProfile(userCredential.user, {
-            displayName: fullName,
+            displayName: fullName.trim(),
           });
         }
-        setSuccessMessage(
-          "Account created successfully! Synchronizing system...",
-        );
-        setTimeout(() => {
-          onClose();
-        }, 1500);
+        savePendingOnboarding({ name: fullName.trim() });
       }
+      handleClose();
+      navigate("/dashboard");
     } catch (err: any) {
-      console.error("Email authentication failed:", err);
-      if (
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password" ||
-        err.code === "auth/user-not-found"
-      ) {
-        setError("Invalid email or password. Please verify your credentials.");
-      } else if (err.code === "auth/email-already-in-use") {
-        setError("This email is already registered. Please sign in instead.");
-      } else if (err.code === "auth/weak-password") {
-        setError("Password should be at least 6 characters.");
-      } else if (err.code === "auth/operation-not-allowed") {
-        setError(
-          "Email/Password provider is disabled. Please enable it in the Firebase console > Authentication > Sign-in method.",
-        );
-      } else {
-        setError(
-          err.message ||
-            "Authentication failed. Make sure your Firebase credentials are correct.",
-        );
-      }
+      setError(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
 
-  // Password Reset Link
-  const handlePasswordReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email) {
-      setError("Please enter your email address.");
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    try {
-      await sendPasswordResetEmail(auth, email);
-      setSuccessMessage("Password reset email sent! Check your inbox.");
-    } catch (err: any) {
-      console.error("Password reset error:", err);
-      setError(err.message || "Failed to send reset link.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Instant Demo bypass (forces matching dummy account generation)
-  const handleDemoBypass = async () => {
-    setLoading(true);
-    setError(null);
-    setSuccessMessage(null);
-
-    const demoEmail = "demo@dukaanmitra.in";
-    const demoPassword = "demoUser1234";
-
-    try {
-      await signInWithEmailAndPassword(auth, demoEmail, demoPassword);
-      setSuccessMessage("Logged in as Demo Merchant!");
-      setTimeout(() => {
-        onClose();
-      }, 1000);
-    } catch (err: any) {
-      // If user does not exist, auto-create it
-      if (
-        err.code === "auth/user-not-found" ||
-        err.code === "auth/invalid-credential" ||
-        err.code === "auth/wrong-password"
-      ) {
-        try {
-          const uCred = await createUserWithEmailAndPassword(
-            auth,
-            demoEmail,
-            demoPassword,
-          );
-          if (uCred.user) {
-            await updateProfile(uCred.user, {
-              displayName: "Demo Indian Merchant",
-            });
-          }
-          setSuccessMessage(
-            "Demo profile generated and signed in successfully!",
-          );
-          setTimeout(() => {
-            onClose();
-          }, 1500);
-        } catch (createErr: any) {
-          console.error("Bypass generation failed:", createErr);
-          if (createErr.code === "auth/operation-not-allowed") {
-            setError(
-              "Email/Password auth is disabled. Enable it in your Firebase console so you can log in.",
-            );
-          } else {
-            setError(
-              "Could not auto-generate demo user. Please use manual registration.",
-            );
-          }
-        }
-      } else {
-        setError(err.message || "Demo login failed.");
-      }
-    } finally {
-      setLoading(false);
-    }
+  const handleTryDemoStore = () => {
+    localStorage.setItem(
+      "dm_demo_auth",
+      JSON.stringify({
+        authenticated: true,
+        role: "merchant",
+        storeId: "sharma-kirana-demo",
+        user: {
+          displayName: "Sharma Ji (Kirana Store)",
+          email: "sharma.kirana@dukaanmitra.in",
+          uid: "usr_demo_merchant_1",
+        },
+      }),
+    );
+    handleClose();
+    navigate("/dashboard");
   };
 
   return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
-      {/* Dark Overlay */}
+    <div
+      className="fixed inset-0 z-[300] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <div id={MODAL_RECAPTCHA_ID} />
+
+      {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-900/80 backdrop-blur-md animate-in fade-in duration-200"
+        className="absolute inset-0 bg-slate-950/80 backdrop-blur-md"
         onClick={handleClose}
       />
 
-      {/* Modal Dialog Card */}
-      <div className="relative w-full max-w-lg bg-white rounded-[2.5rem] border-4 border-slate-900 shadow-[16px_16px_0px_0px_rgba(15,23,42,1)] overflow-hidden z-10 animate-in zoom-in-95 duration-200">
-        {/* Header Header */}
-        <div className="px-8 pt-8 pb-4 flex justify-between items-center border-b border-slate-100">
+      {/* Modal Card */}
+      <div className="relative w-full max-w-md bg-[#0D1326] text-slate-100 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden z-10">
+        {/* Header */}
+        <div className="px-6 pt-6 pb-4 flex justify-between items-center border-b border-slate-800">
           <div>
-            <span className="text-[9px] font-black uppercase tracking-[0.25em] text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full italic">
-              Terminal authentication v2.0
+            <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-400">
+              DukaanMitra Auth
             </span>
-            <h3 className="text-2xl font-black text-slate-900 italic uppercase mt-2 tracking-tight">
-              {mode === "login" && "Merchant Portal Sign In"}
-              {mode === "signup" && "Create Partner Account"}
-              {mode === "forgot" && "Recover Credentials"}
-              {mode === "instructions" && "Configuration Guide"}
+            <h3
+              id="auth-modal-title"
+              className="text-lg font-black text-white uppercase tracking-tight mt-0.5"
+            >
+              Sign In or Create Shop
             </h3>
           </div>
           <button
+            type="button"
             onClick={handleClose}
-            className="p-3 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 rounded-xl transition-all"
+            aria-label="Close authentication modal"
+            className="p-2 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Scrollable Container */}
-        <div className="max-h-[75vh] overflow-y-auto p-8 space-y-6">
-          {/* Messages Alerts */}
+        <div className="max-h-[78vh] overflow-y-auto p-6 space-y-4">
+          {/* Tab Switcher */}
+          <div
+            role="tablist"
+            aria-label="Authentication method"
+            className="grid grid-cols-2 gap-1.5 bg-[#070B19] p-1 rounded-xl border border-slate-800"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "mobile"}
+              onClick={() => {
+                setActiveTab("mobile");
+                setError(null);
+                setSuccessMessage(null);
+              }}
+              className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                activeTab === "mobile"
+                  ? "bg-[#5046E5] text-white"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              Mobile OTP
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "email"}
+              onClick={() => {
+                setActiveTab("email");
+                setError(null);
+                setSuccessMessage(null);
+              }}
+              className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                activeTab === "email"
+                  ? "bg-[#5046E5] text-white"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              Email
+            </button>
+          </div>
+
           {error && (
-            <div className="flex gap-3 bg-rose-50 border-2 border-rose-200 p-4 rounded-2xl text-rose-700 text-xs font-bold leading-relaxed">
-              <AlertCircle size={20} className="shrink-0 text-rose-500" />
-              <div>
-                <p>{error}</p>
-                {error.includes("authorized") && (
-                  <button
-                    onClick={() => changeMode("instructions")}
-                    className="text-indigo-600 underline font-black uppercase tracking-wider text-[10px] mt-2 block hover:text-indigo-800"
-                  >
-                    View Setup Instructions
-                  </button>
-                )}
-              </div>
+            <div
+              role="alert"
+              className="flex gap-2.5 bg-rose-950/60 border border-rose-800/70 p-3 rounded-xl text-rose-200 text-xs"
+            >
+              <AlertCircle size={16} className="shrink-0 text-rose-400 mt-0.5" />
+              <p>{error}</p>
             </div>
           )}
 
           {successMessage && (
-            <div className="flex gap-3 bg-emerald-50 border-2 border-emerald-200 p-4 rounded-2xl text-emerald-700 text-xs font-bold items-center">
-              <CheckCircle size={20} className="shrink-0 text-emerald-500" />
+            <div
+              role="status"
+              className="flex gap-2.5 bg-emerald-950/60 border border-emerald-800/70 p-3 rounded-xl text-emerald-200 text-xs items-center"
+            >
+              <CheckCircle size={16} className="shrink-0 text-emerald-400" />
               <p>{successMessage}</p>
             </div>
           )}
 
-          {/* Core Sign in Forms */}
-          {mode !== "instructions" && (
-            <div className="space-y-6">
-              {/* Google Integration Buttons */}
-              {(mode === "login" || mode === "signup") && (
-                <div className="space-y-3">
+          {/* Mobile OTP Flow */}
+          {activeTab === "mobile" && (
+            <>
+              {!otpSent ? (
+                <form
+                  onSubmit={handleSendOtp}
+                  className="space-y-3.5"
+                  noValidate
+                >
+                  <div>
+                    <label
+                      htmlFor="modal-mobile-number"
+                      className="block text-xs font-semibold text-slate-300 mb-1.5"
+                    >
+                      Mobile Number
+                    </label>
+                    <div className="flex items-center rounded-xl bg-[#070B19] border border-slate-700/80 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500 overflow-hidden">
+                      <span className="px-3.5 py-3 text-sm font-bold text-slate-300 bg-slate-800/60 border-r border-slate-700/80 select-none">
+                        +91
+                      </span>
+                      <input
+                        id="modal-mobile-number"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        value={phoneNumber}
+                        onChange={(e) => {
+                          setPhoneNumber(normalizeIndianPhone(e.target.value));
+                          if (error) setError(null);
+                        }}
+                        placeholder="98290 12345"
+                        required
+                        className="w-full bg-transparent border-0 px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
                   <button
-                    onClick={handleGooglePopup}
+                    type="submit"
                     disabled={loading}
-                    className="w-full h-14 bg-white hover:bg-slate-50 border-[3px] border-slate-900 rounded-2xl flex items-center justify-center gap-4 text-xs font-black uppercase tracking-widest text-slate-800 transition-all active:scale-[0.98]"
+                    className="w-full py-3 px-4 rounded-xl bg-[#5B45FF] hover:bg-indigo-500 disabled:opacity-60 text-white text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                   >
-                    <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                      <path
-                        fill="#EA4335"
-                        d="M12 5.04c1.64 0 3.12.56 4.28 1.67l3.2-3.2C17.52 1.57 14.96 1 12 1 7.35 1 3.39 3.65 1.39 7.5l3.85 2.99c.92-2.76 3.51-4.45 6.76-4.45z"
-                      />
-                      <path
-                        fill="#4285F4"
-                        d="M23.49 12.27c0-.81-.07-1.59-.2-2.35H12v4.51h6.44c-.28 1.48-1.12 2.73-2.38 3.58l3.7 2.87c2.16-1.99 3.43-4.92 3.43-8.61z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.24 14.51c-.24-.72-.38-1.49-.38-2.3c0-.81.14-1.58.38-2.3L1.39 6.92C.5 8.71 0 10.7 0 12.79c0 2.08.5 4.07 1.39 5.86l3.85-4.14z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 23c3.24 0 5.97-1.07 7.96-2.92l-3.7-2.87c-1.11.75-2.53 1.19-4.26 1.19-3.25 0-5.84-1.69-6.76-4.45l-3.85 2.99C3.39 20.35 7.35 23 12 23z"
-                      />
-                    </svg>
-                    Continue with Google (Popup)
+                    {loading ? "Sending OTP..." : "Send 6-Digit OTP"}
                   </button>
-
-                  <div className="flex items-center justify-between gap-2 px-2">
-                    <button
-                      onClick={handleGoogleRedirect}
-                      disabled={loading}
-                      className="text-[10px] text-slate-400 hover:text-indigo-600 hover:underline uppercase font-black tracking-widest flex items-center gap-1"
-                    >
-                      Google Redirect Fallback
-                    </button>
-                    <button
-                      onClick={() => changeMode("instructions")}
-                      className="text-[10px] text-indigo-500 hover:text-indigo-700 hover:underline uppercase font-black tracking-widest flex items-center gap-1"
-                    >
-                      <HelpCircle size={12} /> Debug Google Login
-                    </button>
-                  </div>
-
-                  <div className="relative flex items-center justify-center my-6">
-                    <div className="absolute inset-x-0 h-[3px] bg-slate-100" />
-                    <span className="relative z-10 bg-white px-4 text-[9px] font-black uppercase tracking-[0.3em] text-slate-400 italic">
-                      Or bypass / use secure credentials
+                </form>
+              ) : (
+                <form
+                  onSubmit={handleVerifyOtp}
+                  className="space-y-3.5"
+                  noValidate
+                >
+                  <div className="flex items-center justify-between text-xs text-slate-300 bg-[#070B19] border border-slate-800 rounded-xl px-3.5 py-2.5">
+                    <span>
+                      Sent to{" "}
+                      <strong className="text-white">
+                        {formatIndianPhoneDisplay(phoneNumber)}
+                      </strong>
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpSent(false);
+                        setOtpCode("");
+                        setConfirmationResult(null);
+                      }}
+                      className="text-indigo-400 hover:text-indigo-300 font-semibold inline-flex items-center gap-1"
+                    >
+                      <ArrowLeft className="w-3 h-3" /> Change
+                    </button>
                   </div>
-                </div>
+                  <div>
+                    <label
+                      htmlFor="modal-otp-code"
+                      className="block text-xs font-semibold text-slate-300 mb-1.5"
+                    >
+                      Enter 6-Digit OTP
+                    </label>
+                    <input
+                      id="modal-otp-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) =>
+                        setOtpCode(
+                          e.target.value.replace(/\D/g, "").slice(0, 6),
+                        )
+                      }
+                      placeholder="123456"
+                      required
+                      className="w-full rounded-xl bg-[#070B19] border border-slate-700/80 px-4 py-3 text-center text-lg tracking-[0.4em] font-bold text-white placeholder-slate-600 focus:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-3 px-4 rounded-xl bg-[#5B45FF] hover:bg-indigo-500 disabled:opacity-60 text-white text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  >
+                    {loading ? "Verifying..." : "Verify & Continue"}
+                  </button>
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Didn&apos;t get the SMS?</span>
+                    <button
+                      type="button"
+                      disabled={loading || resendCooldown > 0}
+                      onClick={() => handleSendOtp()}
+                      className="text-indigo-400 hover:text-indigo-300 disabled:text-slate-600 font-semibold inline-flex items-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      {resendCooldown > 0
+                        ? `Resend in ${resendCooldown}s`
+                        : "Resend OTP"}
+                    </button>
+                  </div>
+                </form>
               )}
+            </>
+          )}
 
-              {/* Email / Password Forms */}
-              <form
-                onSubmit={
-                  mode === "forgot" ? handlePasswordReset : handleEmailAuth
-                }
-                className="space-y-4"
-              >
-                {mode === "signup" && (
+          {/* Email Flow */}
+          {activeTab === "email" && (
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between text-[11px] font-semibold">
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailMode("login");
+                      setError(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg ${
+                      emailMode === "login"
+                        ? "bg-indigo-500/20 text-indigo-300 border border-indigo-400/40"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmailMode("signup");
+                      setError(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg ${
+                      emailMode === "signup"
+                        ? "bg-indigo-500/20 text-indigo-300 border border-indigo-400/40"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    Create Account
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailMode("forgot");
+                    setError(null);
+                  }}
+                  className="text-slate-400 hover:text-indigo-300"
+                >
+                  Forgot Password?
+                </button>
+              </div>
+
+              <form onSubmit={handleEmailAuth} className="space-y-3" noValidate>
+                {emailMode === "signup" && (
                   <Input
-                    label="Full Name / दुकान का नाम"
-                    placeholder="E.g., Amit Sharma / Sharma General Store"
+                    label="Full Name"
+                    placeholder="e.g. Ramesh Kumar"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     disabled={loading}
-                    leftIcon={<User size={18} />}
+                    leftIcon={<User size={16} />}
                     required
                   />
                 )}
-
                 <Input
                   label="Email Address"
                   type="email"
-                  placeholder="name@store.com"
+                  placeholder="shop@gmail.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
-                  leftIcon={<Mail size={18} />}
+                  leftIcon={<Mail size={16} />}
                   required
                 />
-
-                {mode !== "forgot" && (
+                {emailMode !== "forgot" && (
                   <Input
-                    label="Secure Password"
+                    label="Password"
                     type="password"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={loading}
-                    leftIcon={<Lock size={18} />}
+                    leftIcon={<Lock size={16} />}
                     required
                   />
                 )}
-
-                {/* Sub-text links */}
-                <div className="flex justify-between items-center px-1 text-[10px] font-black uppercase tracking-widest text-slate-500">
-                  {mode === "login" ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => changeMode("forgot")}
-                        className="hover:text-indigo-600 transition-colors"
-                      >
-                        Forgot Password?
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => changeMode("signup")}
-                        className="text-indigo-600 hover:underline"
-                      >
-                        Create Account
-                      </button>
-                    </>
-                  ) : mode === "signup" ? (
-                    <>
-                      <span>Already a partner?</span>
-                      <button
-                        type="button"
-                        onClick={() => changeMode("login")}
-                        className="text-indigo-600 hover:underline"
-                      >
-                        Sign In Instead
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => changeMode("login")}
-                        className="hover:text-indigo-600 transition-colors"
-                      >
-                        Back to Login
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => changeMode("signup")}
-                        className="text-indigo-600 hover:underline"
-                      >
-                        Register
-                      </button>
-                    </>
-                  )}
-                </div>
-
-                <Button
-                  type="submit"
-                  className="w-full mt-2 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
-                  isLoading={loading}
-                >
-                  {mode === "login" && "Access Console"}
-                  {mode === "signup" && "Register Now"}
-                  {mode === "forgot" && "Request Reset Link"}
+                <Button type="submit" className="w-full" isLoading={loading}>
+                  {emailMode === "login" && "Sign In with Email"}
+                  {emailMode === "signup" && "Create Account"}
+                  {emailMode === "forgot" && "Send Reset Link"}
                 </Button>
               </form>
-
-              {/* Seamless Bypass Option */}
-              {(mode === "login" || mode === "signup") && (
-                <div className="mt-8 pt-6 border-t-[3px] border-dashed border-slate-100 flex flex-col items-center">
-                  <div className="flex items-center gap-2 mb-4 bg-emerald-50 text-emerald-700 px-4 py-1.5 rounded-full border border-emerald-200">
-                    <Cpu size={14} className="animate-spin" />
-                    <span className="text-[9px] font-black uppercase tracking-[0.2em] italic">
-                      Instant Sandbox Environment
-                    </span>
-                  </div>
-                  <Button
-                    onClick={handleDemoBypass}
-                    disabled={loading}
-                    variant="secondary"
-                    size="sm"
-                    className="w-full bg-slate-900 shadow-[4px_4px_0px_0px_rgba(16,185,129,1)]"
-                    rightIcon={<ArrowRight size={14} />}
-                  >
-                    Quick Sandbox Login (Instant Test)
-                  </Button>
-                  <p className="text-[10px] text-slate-400 font-bold text-center mt-3 max-w-sm leading-relaxed">
-                    Stuck in pop-ups or deploying on local / Vercel? Bypass auth
-                    limitations instantly using Indian Test Merchant sandbox
-                    credentials.
-                  </p>
-                </div>
-              )}
             </div>
           )}
 
-          {/* Instructions Mode */}
-          {mode === "instructions" && (
-            <div className="space-y-6 text-slate-600 leading-relaxed text-xs font-medium">
-              <div className="flex gap-4 p-5 bg-indigo-50/70 rounded-2xl border-2 border-indigo-100">
-                <ShieldAlert className="w-10 h-10 text-indigo-600 shrink-0" />
-                <div className="space-y-1">
-                  <h4 className="font-black text-xs text-indigo-900 uppercase tracking-wider">
-                    Authorize Custom Domains in Firebase Console
-                  </h4>
-                  <p className="text-[11px] leading-relaxed">
-                    Google Sign-In will fail with{" "}
-                    <code className="bg-white px-1.5 py-0.5 rounded border">
-                      auth/unauthorized-domain
-                    </code>{" "}
-                    on your live Vercel site unless authorized first.
-                  </p>
-                </div>
-              </div>
+          {/* Divider */}
+          <div className="relative flex items-center my-2">
+            <div className="flex-grow border-t border-slate-800" />
+            <span className="shrink mx-3 text-[11px] font-medium text-slate-500 uppercase">
+              Or
+            </span>
+            <div className="flex-grow border-t border-slate-800" />
+          </div>
 
-              <div className="space-y-4">
-                <h5 className="font-black uppercase tracking-widest text-[10px] text-slate-900">
-                  Step-by-Step Fix:
-                </h5>
-                <ol className="list-decimal list-inside space-y-3 p-1">
-                  <li>
-                    Log in to the{" "}
-                    <a
-                      href="https://console.firebase.google.com"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-indigo-600 underline font-black"
-                    >
-                      Firebase Console
-                    </a>
-                    .
-                  </li>
-                  <li>
-                    Select your project:{" "}
-                    <strong className="text-slate-800 font-black bg-slate-100 px-1 py-0.5 rounded">
-                      amit-ahi
-                    </strong>
-                    .
-                  </li>
-                  <li>
-                    Go to{" "}
-                    <strong className="text-slate-800 font-black">
-                      Authentication &gt; Settings &gt; Authorized Domains
-                    </strong>
-                    .
-                  </li>
-                  <li>
-                    Click{" "}
-                    <strong className="text-slate-800 font-black">
-                      Add domain
-                    </strong>{" "}
-                    and insert these URLs:
-                    <ul className="list-disc list-inside ml-6 mt-1.5 space-y-1 font-mono text-[11px] text-indigo-600">
-                      <li>dukaanmitra.in</li>
-                      <li>dukaanmitra.vercel.app</li>
-                      <li>{window.location.hostname}</li>
-                    </ul>
-                  </li>
-                  <li>
-                    Go to <strong>Authentication &gt; Sign-in method</strong>,
-                    click <strong>Add new provider</strong>, and enable{" "}
-                    <strong>Email/Password</strong> to let users log in without
-                    Google!
-                  </li>
-                </ol>
-              </div>
+          {/* Google Sign-In */}
+          <button
+            type="button"
+            onClick={handleGooglePopup}
+            disabled={loading}
+            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 text-sm font-bold flex items-center justify-center gap-2.5 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          >
+            <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24">
+              <path
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                fill="#4285F4"
+              />
+              <path
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                fill="#34A853"
+              />
+              <path
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                fill="#FBBC05"
+              />
+              <path
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                fill="#EA4335"
+              />
+            </svg>
+            <span>Continue with Google</span>
+          </button>
 
-              <div className="flex gap-4">
-                <Button
-                  onClick={() => changeMode("login")}
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                >
-                  Back to Login
-                </Button>
-                <Button
-                  onClick={handleGoogleRedirect}
-                  size="sm"
-                  className="flex-1"
-                >
-                  Retry (Redirect)
-                </Button>
-              </div>
-            </div>
-          )}
+          {/* Secondary Demo Store option */}
+          <div className="pt-2 text-center">
+            <p className="text-xs text-slate-400">
+              Want to explore first?{" "}
+              <button
+                type="button"
+                onClick={handleTryDemoStore}
+                className="text-indigo-400 hover:text-indigo-300 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded"
+              >
+                Try Demo Store
+              </button>
+            </p>
+          </div>
         </div>
       </div>
     </div>

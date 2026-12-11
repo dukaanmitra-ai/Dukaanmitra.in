@@ -2,14 +2,35 @@ import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
+import { OnboardingAgent } from '../../core/agents/onboarding.agent';
+import { verifyPhoneProof } from '../../core/services/phone-verification.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
-  EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
+  EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, OnboardTemplateSelectedSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
 
-export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
+export function createAppRoutes(
+  eventRouter: EventRouter,
+  prisma: PrismaClient,
+  onboardingAgent?: OnboardingAgent
+): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const onboarding = onboardingAgent ?? new OnboardingAgent(prisma, eventRouter);
+
+  const extractPhoneProofToken = (req: Request): string | undefined => {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.trim().length > 0) {
+      return authHeader;
+    }
+    if (typeof req.body?.verifiedPhoneToken === 'string') {
+      return req.body.verifiedPhoneToken;
+    }
+    if (typeof req.body?.firebaseIdToken === 'string') {
+      return req.body.firebaseIdToken;
+    }
+    return undefined;
+  };
 
   router.post('/sales', async (req: Request, res: Response) => {
     try {
@@ -47,16 +68,61 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ success: true, template });
   });
 
-  /** Start onboarding — phone verified like UPI login; optional template pick. */
+  /** Start onboarding — enforces verified phone proof (OTP/Firebase token); optional template pick. */
   router.post('/onboard', async (req: Request, res: Response) => {
     try {
       const event = OnboardStartSchema.parse({
         type: EventType.ONBOARD_START,
         source: EventSource.APP,
-        payload: req.body,
+        payload: {
+          phone: req.body?.phone,
+          storeName: req.body?.storeName,
+          templateKey: req.body?.templateKey,
+        },
       });
+
+      const proof = verifyPhoneProof(extractPhoneProofToken(req), event.payload.phone);
+      if (!proof.valid) {
+        return res.status(401).json({
+          success: false,
+          error: proof.error || 'Verified phone proof is required for onboarding',
+        });
+      }
+
       await eventRouter.route(event);
       res.status(202).json({ success: true, message: 'Onboarding started' });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  /** Confirm business template selection — enforces verified phone proof and invokes OnboardingAgent.confirmTemplate. */
+  router.post('/onboard/template', async (req: Request, res: Response) => {
+    try {
+      const parsed = OnboardTemplateSelectedSchema.parse({
+        type: EventType.ONBOARD_TEMPLATE_SELECTED,
+        source: EventSource.APP,
+        payload: {
+          phone: req.body?.phone,
+          templateKey: req.body?.templateKey,
+          storeName: req.body?.storeName,
+        },
+      });
+
+      const proof = verifyPhoneProof(extractPhoneProofToken(req), parsed.payload.phone);
+      if (!proof.valid) {
+        return res.status(401).json({
+          success: false,
+          error: proof.error || 'Verified phone proof is required to confirm template',
+        });
+      }
+
+      await onboarding.confirmTemplate(
+        parsed.payload.phone,
+        parsed.payload.templateKey,
+        parsed.payload.storeName
+      );
+      res.status(200).json({ success: true, message: 'Template confirmed and store onboarded' });
     } catch (error) {
       res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }

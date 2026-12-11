@@ -22,6 +22,15 @@ export class OnboardingAgent {
 
   async process(job: Job<BaseEvent>): Promise<void> {
     const event = job.data;
+
+    if (event.type === EventType.ONBOARD_TEMPLATE_SELECTED) {
+      const { phone, templateKey, storeName } = event.payload as {
+        phone: string; templateKey: string; storeName?: string;
+      };
+      await this.confirmTemplate(phone, templateKey, storeName, event);
+      return;
+    }
+
     if (event.type !== EventType.ONBOARD_START) return;
 
     const { phone, storeName, templateKey } = event.payload as {
@@ -45,7 +54,7 @@ export class OnboardingAgent {
     }
 
     // If template unknown, ask for choice (simple numbered list, like UPI app picker)
-    const chosen = templateKey ? getTemplate(templateKey) : undefined;
+    const chosen = templateKey ? this.resolveTemplate(templateKey) : undefined;
     if (!chosen) {
       const lines = BUSINESS_TEMPLATES.map((t, i) => `${i + 1}. ${t.name}`);
       await this.eventRouter.route({
@@ -65,16 +74,50 @@ export class OnboardingAgent {
       return;
     }
 
-    await this.createStore(phone, storeName ?? `${chosen.name}`, chosen.key, event);
+    await this.confirmTemplate(phone, chosen.key, storeName, event);
+  }
+
+  private resolveTemplate(templateKeyOrIndex: string) {
+    const direct = getTemplate(templateKeyOrIndex);
+    if (direct) return direct;
+    const numericIndex = Number.parseInt(templateKeyOrIndex.trim(), 10);
+    if (!Number.isNaN(numericIndex) && numericIndex >= 1 && numericIndex <= BUSINESS_TEMPLATES.length) {
+      return BUSINESS_TEMPLATES[numericIndex - 1];
+    }
+    return undefined;
   }
 
   /** Called when merchant confirms a template (by number, name, voice, or photo). */
-  async confirmTemplate(phone: string, templateKey: string, storeName?: string): Promise<void> {
-    const template = getTemplate(templateKey);
+  async confirmTemplate(
+    phone: string,
+    templateKey: string,
+    storeName?: string,
+    parentEvent?: BaseEvent
+  ): Promise<void> {
+    const template = this.resolveTemplate(templateKey);
     if (!template) throw new Error(`Unknown template: ${templateKey}`);
-    await this.createStore(phone, storeName ?? template.name, templateKey, {
-      id: undefined, metadata: undefined,
-    } as unknown as BaseEvent);
+
+    const existing = await this.prisma.store.findFirst({ where: { phone } });
+    if (existing) {
+      await this.eventRouter.route({
+        type: EventType.OUTBOUND_MESSAGE_READY,
+        source: EventSource.SYSTEM,
+        payload: {
+          phone,
+          message: `Aapki dukaan "${existing.name}" pehle se onboard hai ✅`,
+          confidence: 1,
+        },
+        metadata: { parentEventId: parentEvent?.id },
+      });
+      return;
+    }
+
+    await this.createStore(
+      phone,
+      storeName ?? template.name,
+      template.key,
+      parentEvent ?? ({ id: undefined, metadata: undefined } as unknown as BaseEvent)
+    );
   }
 
   private async createStore(phone: string, storeName: string, templateKey: string, parent: BaseEvent): Promise<void> {

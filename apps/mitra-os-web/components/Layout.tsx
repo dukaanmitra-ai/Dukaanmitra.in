@@ -198,8 +198,8 @@ const Layout: React.FC<LayoutProps> = ({
             </span>
           </div>
           <Link
-            to="/#waitlist"
-            className="px-4 py-1 bg-white text-indigo-600 text-[9px] font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg"
+            to="/login?mode=signup"
+            className="px-4 py-1 bg-white text-indigo-600 text-[9px] font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-600"
           >
             Claim Exclusive Spot
           </Link>
