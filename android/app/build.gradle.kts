@@ -22,15 +22,44 @@ android {
 
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            } else {
-                // Use Android debug certificate when dedicated Play keystore isn't configured so sideload APKs remain installable.
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
+            val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val keyAliasEnv = System.getenv("ANDROID_KEY_ALIAS")
+            val keyPasswordEnv = System.getenv("ANDROID_KEY_PASSWORD")
+            val isCi = System.getenv("CI").equals("true", ignoreCase = true)
+            val allowLocalDebugSigning = findProperty("dukaanmitra.allowDebugReleaseSigning")
+                ?.toString()
+                ?.equals("true", ignoreCase = true) == true
+            val hasReleaseKeystore = !ksPath.isNullOrBlank() &&
+                file(ksPath).exists() &&
+                !ksPassword.isNullOrBlank() &&
+                !keyAliasEnv.isNullOrBlank() &&
+                !keyPasswordEnv.isNullOrBlank()
+
+            if (hasReleaseKeystore) {
+                storeFile = file(ksPath!!)
+                storePassword = ksPassword
+                keyAlias = keyAliasEnv
+                keyPassword = keyPasswordEnv
+            } else if (!isCi && allowLocalDebugSigning) {
+                // Local-only opt-in for non-CI developer sideload builds.
                 initWith(getByName("debug"))
+            } else {
+                val isReleaseRequested = gradle.startParameter.taskNames.any {
+                    it.contains("Release", ignoreCase = true)
+                }
+                val signingError = "Android release signing is not configured. " +
+                    "Set ANDROID_KEYSTORE_PATH (to an existing keystore file), ANDROID_KEYSTORE_PASSWORD, " +
+                    "ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD. " +
+                    "For local non-CI builds only, pass -Pdukaanmitra.allowDebugReleaseSigning=true."
+                if (isReleaseRequested) {
+                    throw org.gradle.api.GradleException(signingError)
+                }
+                gradle.taskGraph.whenReady {
+                    if (allTasks.any { it.name.contains("Release", ignoreCase = true) }) {
+                        throw org.gradle.api.GradleException(signingError)
+                    }
+                }
             }
         }
     }
