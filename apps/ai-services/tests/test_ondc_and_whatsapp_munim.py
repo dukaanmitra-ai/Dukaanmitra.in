@@ -10,6 +10,7 @@ Validates:
 7. WhatsApp Munim Billing & Maker-Checker Confirmation Flows
 """
 import unittest, os, sys, sqlite3, json, uuid
+from unittest.mock import patch
 from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -214,10 +215,20 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     # ─────────────────────────────────────────────────────────────────────────
     def test_08_whatsapp_munim_udhaar_and_approval(self):
         phone = f"+91980{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        captured = {}
+        def _fake_send(target_phone: str, otp_code: str) -> str:
+            captured["otp"] = otp_code
+            return "mock_sms"
+        with patch.object(AccessService, "send_otp", side_effect=_fake_send):
+            otp_res = AccessService.request_otp(self.conn, phone)
+        self.assertNotIn("dev_otp", otp_res)
+        verify_res = AccessService.verify_otp(self.conn, phone, captured["otp"])
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone, shop_name="Verma Kirana", owner_name="Verma Ji", business_kind="kirana"
+            phone=phone,
+            shop_name="Verma Kirana",
+            owner_name="Verma Ji",
+            business_kind="kirana",
+            verification_token=verify_res["verification_token"],
         ))
 
         # Seed customer Ramesh in shop database
