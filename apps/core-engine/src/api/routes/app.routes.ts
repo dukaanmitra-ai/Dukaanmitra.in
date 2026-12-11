@@ -1,11 +1,24 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Product } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
+
+function serializeProduct(product: Product) {
+  return {
+    ...product,
+    packSize: Number(product.packSize),
+    costPrice: Number(product.costPrice),
+    sellPrice: Number(product.sellPrice),
+    taxRate: Number(product.taxRate),
+    openingStock: Number(product.openingStock),
+    currentStock: Number(product.currentStock),
+    lowStockAlert: Number(product.lowStockAlert),
+  };
+}
 
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
@@ -66,12 +79,12 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.get('/stores/:storeId/inventory', async (req: Request, res: Response) => {
     const snapshot = await inventory.stockSnapshot(req.params.storeId);
-    res.json({ success: true, inventory: snapshot });
+    res.json({ success: true, inventory: snapshot.map(serializeProduct) });
   });
 
   router.get('/stores/:storeId/low-stock', async (req: Request, res: Response) => {
     const items = await inventory.lowStockProducts(req.params.storeId);
-    res.json({ success: true, items });
+    res.json({ success: true, items: items.map(serializeProduct) });
   });
 
   /** Emit a structured inventory intent (ADD/EDIT/STOCK_IN/STOCK_OUT/...). */
@@ -93,7 +106,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   router.patch('/products/:id', async (req: Request, res: Response) => {
     try {
       const product = await inventory.editProduct(req.params.id, req.body);
-      res.json({ success: true, product });
+      res.json({ success: true, product: serializeProduct(product) });
     } catch (error) {
       res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }

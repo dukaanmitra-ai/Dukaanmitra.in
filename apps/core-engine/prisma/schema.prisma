@@ -27,11 +27,11 @@ model Customer {
   id                String    @id @default(cuid())
   phone             String    @unique
   name              String?
-  totalSales        Float     @default(0)
+  totalSales        Decimal   @default(0) @db.Decimal(14, 2)
   totalOrders       Int       @default(0)
   lastOrderAt       DateTime?
   preferredMode     String?
-  averageOrderValue Float     @default(0)
+  averageOrderValue Decimal   @default(0) @db.Decimal(14, 2)
   metadata          Json?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -42,18 +42,19 @@ model Customer {
 }
 
 model Sale {
-  id         String    @id @default(cuid())
-  storeId    String?
-  store      Store?    @relation(fields: [storeId], references: [id])
-  customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id])
-  amount     Float
-  mode       String
-  source     String
-  confidence Float?
-  eventId    String?
-  metadata   Json?
-  createdAt  DateTime  @default(now())
+  id              String    @id @default(cuid())
+  storeId         String?
+  store           Store?    @relation(fields: [storeId], references: [id])
+  customerId      String?
+  customer        Customer? @relation(fields: [customerId], references: [id])
+  amount          Decimal   @db.Decimal(14, 2)
+  mode            String
+  source          String
+  confidence      Float?
+  eventId         String?   @unique
+  externalOrderId String?   @unique
+  metadata        Json?
+  createdAt       DateTime  @default(now())
 
   items SaleItem[]
 
@@ -70,9 +71,9 @@ model SaleItem {
   sale      Sale    @relation(fields: [saleId], references: [id])
   productId String
   product   Product @relation(fields: [productId], references: [id])
-  quantity  Float
-  unitPrice Float
-  lineTotal Float
+  quantity  Decimal @db.Decimal(14, 3)
+  unitPrice Decimal @db.Decimal(14, 2)
+  lineTotal Decimal @db.Decimal(14, 2)
 
   @@index([saleId])
   @@index([productId])
@@ -157,13 +158,13 @@ model Product {
   hsn           String? // GST HSN code
   category      String?
   unit          String   @default("pcs") // pcs | kg | litre | ml | packet | service
-  packSize      Float    @default(1)
-  costPrice     Float    @default(0)
-  sellPrice     Float    @default(0)
-  taxRate       Float    @default(0)
-  openingStock  Float    @default(0)
-  currentStock  Float    @default(0)
-  lowStockAlert Float    @default(5)
+  packSize      Decimal  @default(1) @db.Decimal(14, 3)
+  costPrice     Decimal  @default(0) @db.Decimal(14, 2)
+  sellPrice     Decimal  @default(0) @db.Decimal(14, 2)
+  taxRate       Decimal  @default(0) @db.Decimal(14, 2)
+  openingStock  Decimal  @default(0) @db.Decimal(14, 3)
+  currentStock  Decimal  @default(0) @db.Decimal(14, 3)
+  lowStockAlert Decimal  @default(5) @db.Decimal(14, 3)
   barcode       String?
   imageUrl      String?
   isService     Boolean  @default(false)
@@ -189,8 +190,8 @@ model StockMovement {
   productId  String?
   product    Product? @relation(fields: [productId], references: [id])
   type       String // PURCHASE_IN | SALE_OUT | ADJUSTMENT | RETURN | OPENING
-  quantity   Float // signed: + in, - out
-  balance    Float? // stock after movement
+  quantity   Decimal  @db.Decimal(14, 3) // signed: + in, - out
+  balance    Decimal? @db.Decimal(14, 3) // stock after movement
   refType    String? // SALE | PURCHASE | EVENT | MANUAL
   refId      String?
   eventId    String?
@@ -199,6 +200,7 @@ model StockMovement {
   note       String?
   createdAt  DateTime @default(now())
 
+  @@unique([eventId, productId, type])
   @@index([storeId, createdAt])
   @@index([productId])
   @@index([eventId])

@@ -2,13 +2,14 @@ import { Job } from 'bull';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { BaseEvent, EventType, EventSource } from '../events/types';
+import { LedgerService } from '../services/ledger.service';
 
 export class CustomerIntelligenceAgent {
-  private prisma: PrismaClient;
+  private ledgerService: LedgerService;
   private eventRouter: EventRouter;
 
-  constructor(prisma: PrismaClient, eventRouter: EventRouter) {
-    this.prisma = prisma;
+  constructor(prisma: PrismaClient, eventRouter: EventRouter, ledgerService?: LedgerService) {
+    this.ledgerService = ledgerService ?? new LedgerService(prisma);
     this.eventRouter = eventRouter;
   }
 
@@ -23,118 +24,53 @@ export class CustomerIntelligenceAgent {
   }
 
   private async handleBillParsed(event: BaseEvent): Promise<void> {
-    const { amount, mode, confidence, phone } = event.payload;
+    const { amount, mode, confidence, phone, storeId, items } = event.payload;
 
-    let customer = await this.prisma.customer.findUnique({
-      where: { phone },
+    const result = await this.ledgerService.recordSale({
+      amount,
+      mode,
+      source: EventSource.WHATSAPP,
+      confidence,
+      phone,
+      storeId,
+      items,
+      eventId: event.id,
     });
 
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          phone,
-          totalSales: 0,
-          totalOrders: 0,
-        },
-      });
+    if (result.deduplicated || !result.customer) {
+      return;
     }
-
-    const sale = await this.prisma.sale.create({
-      data: {
-        customerId: customer.id,
-        amount,
-        mode,
-        source: EventSource.WHATSAPP,
-        confidence,
-        eventId: event.id,
-      },
-    });
-
-    const updatedCustomer = await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: {
-        totalSales: { increment: amount },
-        totalOrders: { increment: 1 },
-        lastOrderAt: new Date(),
-        preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
-      },
-    });
-
-    const averageOrderValue = updatedCustomer.totalOrders > 0
-      ? updatedCustomer.totalSales / updatedCustomer.totalOrders
-      : 0;
-
-    await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: { averageOrderValue },
-    });
 
     await this.eventRouter.route({
       type: EventType.CUSTOMER_UPDATED,
       source: EventSource.SYSTEM,
       payload: {
-        customerId: updatedCustomer.id,
-        phone: updatedCustomer.phone,
-        totalSales: updatedCustomer.totalSales,
-        totalOrders: updatedCustomer.totalOrders,
-        lastOrderAt: updatedCustomer.lastOrderAt || new Date(),
+        customerId: result.customer.id,
+        phone: result.customer.phone,
+        totalSales: Number(result.customer.totalSales),
+        totalOrders: result.customer.totalOrders,
+        lastOrderAt: result.customer.lastOrderAt || new Date(),
       },
       metadata: {
         parentEventId: event.id,
-        saleId: sale.id,
+        saleId: result.sale.id,
       },
     });
   }
 
   private async handleSaleAdd(event: BaseEvent): Promise<void> {
-    const { amount, mode, phone } = event.payload;
+    const { amount, mode, phone, confidence, storeId, items, externalOrderId } = event.payload;
 
-    if (!phone) {
-      console.log('Sale without phone number, skipping customer intelligence');
-      return;
-    }
-
-    let customer = await this.prisma.customer.findUnique({
-      where: { phone },
-    });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          phone,
-          totalSales: 0,
-          totalOrders: 0,
-        },
-      });
-    }
-
-    await this.prisma.sale.create({
-      data: {
-        customerId: customer.id,
-        amount,
-        mode,
-        source: event.source,
-        confidence: event.payload.confidence || 1.0,
-        eventId: event.id,
-      },
-    });
-
-    const updatedCustomer = await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: {
-        totalSales: { increment: amount },
-        totalOrders: { increment: 1 },
-        lastOrderAt: new Date(),
-      },
-    });
-
-    const averageOrderValue = updatedCustomer.totalOrders > 0
-      ? updatedCustomer.totalSales / updatedCustomer.totalOrders
-      : 0;
-
-    await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: { averageOrderValue },
+    await this.ledgerService.recordSale({
+      amount,
+      mode,
+      source: event.source,
+      confidence: confidence ?? 1.0,
+      phone,
+      storeId,
+      items,
+      eventId: event.id,
+      externalOrderId,
     });
   }
 }

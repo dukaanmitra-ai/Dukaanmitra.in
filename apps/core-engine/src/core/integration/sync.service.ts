@@ -16,9 +16,14 @@ export class SyncService {
     for (const c of customerRows) {
       try {
         await this.baazarSync.syncCustomer({
-          id: c.id, phone: c.phone, name: c.name, totalSales: c.totalSales, totalOrders: c.totalOrders,
-          lastOrderAt: c.lastOrderAt?.toISOString() ?? null, preferredMode: c.preferredMode,
-          averageOrderValue: c.averageOrderValue,
+          id: c.id,
+          phone: c.phone,
+          name: c.name,
+          totalSales: Number(c.totalSales),
+          totalOrders: c.totalOrders,
+          lastOrderAt: c.lastOrderAt?.toISOString() ?? null,
+          preferredMode: c.preferredMode,
+          averageOrderValue: Number(c.averageOrderValue),
         });
         customers++;
       } catch (e) {
@@ -29,8 +34,14 @@ export class SyncService {
     for (const s of saleRows) {
       try {
         await this.baazarSync.syncSale({
-          id: s.id, customerId: s.customerId, amount: s.amount, mode: s.mode, source: s.source,
-          confidence: s.confidence, eventId: s.eventId, createdAt: s.createdAt.toISOString(),
+          id: s.id,
+          customerId: s.customerId,
+          amount: Number(s.amount),
+          mode: s.mode,
+          source: s.source,
+          confidence: s.confidence,
+          eventId: s.eventId,
+          createdAt: s.createdAt.toISOString(),
         });
         sales++;
       } catch (e) {

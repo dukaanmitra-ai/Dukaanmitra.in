@@ -112,16 +112,18 @@ async function runTestSuite() {
   // 4. ONDC Beckn Protocol v1.2 Implementation Suite
   // ─────────────────────────────────────────────────────────────────────────────
   console.log('\n4️⃣ Testing ONDC Protocol v1.2 Full Lifecycle (Search -> Select -> Init -> Confirm -> Status -> Cancel)...');
-  const mockPrisma = {
+  const mockPrisma: any = {
     customer: {
       findUnique: async () => null,
-      create: async (args: any) => ({ id: 'cust_ondc_test', ...args.data }),
-      update: async (args: any) => ({ id: 'cust_ondc_test', ...args.data }),
+      create: async (args: any) => ({ id: 'cust_ondc_test', totalSales: 0, totalOrders: 0, ...args.data }),
+      update: async (args: any) => ({ id: 'cust_ondc_test', phone: '+919811122233', ...args.data }),
     },
     sale: {
+      findUnique: async () => null,
       create: async (args: any) => ({ id: 'sale_ondc_test', ...args.data }),
     },
-  } as any;
+  };
+  mockPrisma.$transaction = async (fn: any) => fn(mockPrisma);
 
   const ondcService = new OndcService(mockPrisma);
 

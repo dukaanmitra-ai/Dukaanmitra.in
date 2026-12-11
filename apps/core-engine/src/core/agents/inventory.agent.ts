@@ -81,7 +81,9 @@ export class InventoryAgent {
           quantity: Math.abs(p.quantity ?? 1), type: 'PURCHASE_IN',
           source, confidence, eventId: event.id, refType: 'EVENT', refId: event.id,
         });
-        await this.emitStockMoved(res, p, 'PURCHASE_IN', event);
+        if (!res.deduplicated) {
+          await this.emitStockMoved(res, p, 'PURCHASE_IN', event);
+        }
         break;
       }
       case 'STOCK_OUT': {
@@ -90,18 +92,26 @@ export class InventoryAgent {
           quantity: Math.abs(p.quantity ?? 1), type: 'SALE_OUT',
           source, confidence, eventId: event.id, refType: 'EVENT', refId: event.id,
         });
-        await this.emitStockMoved(res, p, 'SALE_OUT', event);
+        if (!res.deduplicated) {
+          await this.emitStockMoved(res, p, 'SALE_OUT', event);
+        }
         break;
       }
       case 'ADJUST_STOCK': {
-        const product = await this.inventory.resolveProduct(p.storeId, p.productId, p.sku);
-        if (!product) throw new Error('Product not found for adjustment');
-        const delta = (p.quantity ?? 0) - product.currentStock;
-        const res = await this.inventory.applyStockOp({
-          storeId: p.storeId, productId: product.id, quantity: delta,
-          type: 'ADJUSTMENT', source, confidence, eventId: event.id,
+        const res = await this.inventory.adjustStock({
+          storeId: p.storeId,
+          productId: p.productId,
+          sku: p.sku,
+          targetStock: p.quantity ?? 0,
+          source,
+          confidence,
+          eventId: event.id,
+          refType: 'EVENT',
+          refId: event.id,
         });
-        await this.emitStockMoved(res, { ...p, storeId: p.storeId, sku: product.sku }, 'ADJUSTMENT', event);
+        if (!res.deduplicated && res.delta !== 0) {
+          await this.emitStockMoved(res, { ...p, storeId: p.storeId }, 'ADJUSTMENT', event);
+        }
         break;
       }
       case 'EDIT_PRICE': {
@@ -109,7 +119,7 @@ export class InventoryAgent {
         if (!product) throw new Error('Product not found for price edit');
         await this.inventory.editProduct(product.id, { sellPrice: p.price });
         await this.emitStockMoved(
-          { productId: product.id, balance: product.currentStock, lowStock: false },
+          { productId: product.id, delta: 0, balance: Number(product.currentStock), lowStock: false },
           { ...p, storeId: p.storeId, sku: product.sku }, 'PRICE_EDIT', event,
         );
         break;
@@ -162,7 +172,9 @@ export class InventoryAgent {
           source: 'OCR', confidence: line.confidence ?? p.confidence,
           eventId: event.id, refType: 'MEDIA', refId: p.assetId,
         });
-        await this.emitStockMoved(res, { ...p, storeId, sku: product.sku, name: product.name }, 'PURCHASE_IN', event);
+        if (!res.deduplicated) {
+          await this.emitStockMoved(res, { ...p, storeId, sku: product.sku, name: product.name }, 'PURCHASE_IN', event);
+        }
       } else {
         // Unknown item on invoice → create it (editable later), flagged low-confidence
         await this.inventory.createProduct(storeId, {
@@ -205,14 +217,18 @@ export class InventoryAgent {
       if (det.matchedSku && (det.count ?? 1) > 0) {
         const product = await this.inventory.resolveProduct(storeId, undefined, det.matchedSku);
         if (product) {
-          const delta = det.count! - product.currentStock;
-          if (delta !== 0) {
-            const res = await this.inventory.applyStockOp({
-              storeId, productId: product.id, quantity: delta, type: 'ADJUSTMENT',
-              source: 'PHOTO', confidence: det.confidence,
-              eventId: event.id, refType: 'MEDIA', refId: p.assetId,
-              note: `Shelf count via photo (${p.scene ?? 'unknown scene'})`,
-            });
+          const res = await this.inventory.adjustStock({
+            storeId,
+            productId: product.id,
+            targetStock: det.count!,
+            source: 'PHOTO',
+            confidence: det.confidence,
+            eventId: event.id,
+            refType: 'MEDIA',
+            refId: p.assetId,
+            note: `Shelf count via photo (${p.scene ?? 'unknown scene'})`,
+          });
+          if (!res.deduplicated && res.delta !== 0) {
             await this.emitStockMoved(res, { ...p, storeId, sku: product.sku, name: product.name }, 'ADJUSTMENT', event);
           }
         }
@@ -221,7 +237,7 @@ export class InventoryAgent {
   }
 
   private async emitStockMoved(
-    res: { productId: string; balance: number; lowStock: boolean },
+    res: { productId: string; delta?: number; balance: number; lowStock: boolean },
     p: { storeId: string; productId?: string; sku?: string; name?: string },
     movementType: string,
     event: BaseEvent,
@@ -237,7 +253,7 @@ export class InventoryAgent {
         sku: product?.sku ?? p.sku ?? '',
         name: product?.name ?? p.name ?? '',
         movementType,
-        delta: 0,
+        delta: res.delta ?? 0,
         balance: res.balance,
         lowStock: res.lowStock,
         source: (event.payload as { source?: string })?.source ?? 'SYSTEM',

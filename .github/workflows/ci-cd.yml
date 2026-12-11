@@ -38,8 +38,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r apps/ai-services/requirements.txt
 
-      - name: Build TypeScript Core Engine
+      - name: Generate Prisma Client & Build TypeScript Core Engine
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dukaanmitra
         run: |
+          npm --prefix apps/core-engine run prisma:generate
           npm --prefix apps/core-engine run build
 
       - name: Run Unified Test Matrix (TypeScript & Python)
@@ -49,6 +52,51 @@ jobs:
       - name: Validate Deployment Configurations
         run: |
           node scripts/validate-deployments.js
+
+  prisma-migration-check:
+    name: Core Engine Prisma Migration & Drift Check
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dukaanmitra_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Core Engine Dependencies
+        run: |
+          npm --prefix apps/core-engine install --workspaces=false
+
+      - name: Validate Schema, Deploy Migrations, Check Drift & Run Ledger Tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dukaanmitra_ci
+        run: |
+          npx --prefix apps/core-engine prisma validate
+          npx --prefix apps/core-engine prisma generate
+          npx --prefix apps/core-engine prisma migrate deploy
+          npx --prefix apps/core-engine prisma migrate diff \
+            --from-url "$DATABASE_URL" \
+            --to-schema-datamodel apps/core-engine/prisma/schema.prisma \
+            --exit-code
+          npm --prefix apps/core-engine test
 
   docker-composition-check:
     name: Docker & Multi-Service Composition Check

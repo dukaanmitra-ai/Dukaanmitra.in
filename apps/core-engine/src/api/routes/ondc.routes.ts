@@ -43,7 +43,8 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
       const response = await ondcService.handleConfirm(req.body);
       res.status(200).json(response);
     } catch (err: any) {
-      res.status(400).json({ error: err.message || 'Error processing confirm' });
+      const status = typeof err?.statusCode === 'number' ? err.statusCode : 500;
+      res.status(status).json({ error: err?.message || 'Error processing confirm' });
     }
   });
 

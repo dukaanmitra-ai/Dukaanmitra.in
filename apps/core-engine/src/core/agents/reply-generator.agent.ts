@@ -43,7 +43,7 @@ export class ReplyGeneratorAgent {
     }
 
     const confidence = sale.confidence || 0.7;
-    const message = this.generateReply(sale.amount, sale.mode, confidence, totalSales, totalOrders);
+    const message = this.generateReply(Number(sale.amount), sale.mode, confidence, Number(totalSales), totalOrders);
 
     await this.eventRouter.route({
       type: EventType.OUTBOUND_MESSAGE_READY,
