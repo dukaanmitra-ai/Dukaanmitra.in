@@ -62,12 +62,19 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertFalse(unknown["verified"])
         self.assertIn("No certified DukaanMitra merchant found", unknown["message"])
 
+    def _get_otp_for_phone(self, phone: str) -> str:
+        clean = "".join(c for c in phone if c.isdigit() or c == "+")
+        row = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (clean,)).fetchone()
+        self.assertIsNotNone(row)
+        return row["otp_code"]
+
     # 3. Merchant Access, OTP & Instant Provisioning
     def test_03_merchant_otp_request_and_verify(self):
         phone = f"+91987{uuid.uuid4().hex[:7]}"
         req_res = AccessService.request_otp(self.conn, phone)
         self.assertTrue(req_res["success"])
-        otp_code = req_res["dev_otp"]
+        self.assertNotIn("dev_otp", req_res)
+        otp_code = self._get_otp_for_phone(phone)
 
         # Wrong OTP rejection
         with self.assertRaises(Exception):
@@ -79,8 +86,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     def test_04_instant_merchant_provisioning(self):
         phone = f"+91986{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        AccessService.request_otp(self.conn, phone)
+        AccessService.verify_otp(self.conn, phone, self._get_otp_for_phone(phone))
 
         prov_req = MerchantProvisionIn(
             phone=phone,
@@ -122,8 +129,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     # 5. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker
     def test_06_whatsapp_ai_bot_interactive_ledger_write(self):
         phone = f"+91985{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        AccessService.request_otp(self.conn, phone)
+        AccessService.verify_otp(self.conn, phone, self._get_otp_for_phone(phone))
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
             shop_name="Kisan Kirana WhatsApp",
@@ -165,8 +172,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     def test_07_whatsapp_ai_bot_query_and_rejection(self):
         phone = f"+91984{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        AccessService.request_otp(self.conn, phone)
+        AccessService.verify_otp(self.conn, phone, self._get_otp_for_phone(phone))
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
             shop_name="Ganesh Store WhatsApp",
@@ -219,8 +226,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     def test_10_whatsapp_admin_dev_console_simulation_and_reset(self):
         phone = f"+91983{uuid.uuid4().hex[:7]}"
         # Seed merchant
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        AccessService.request_otp(self.conn, phone)
+        AccessService.verify_otp(self.conn, phone, self._get_otp_for_phone(phone))
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone, shop_name="DevConsole Shop", owner_name="Dev Tester", business_kind="kirana"
         ))

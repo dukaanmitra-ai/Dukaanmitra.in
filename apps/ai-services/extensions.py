@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Phase 1 Vertical Slice Extensions:
 - Atomic Sales & Inventory Ledger Transactions
 - Transactional Outbox for Reliable Events
@@ -8,9 +8,10 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 import json, uuid, os, sqlite3
 from datetime import datetime, timezone
 from typing import Optional, List
-from fastapi import FastAPI, Request, HTTPException, Header
+from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 
+from auth import AuthClaims, get_current_user, require_roles, require_tenant_access
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
 
@@ -169,12 +170,21 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
     init_extended_db(db_path)
 
     @app.post("/api/businesses/{business_id}/sales")
-    def api_record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str] = Header(default=None)):
+    def api_record_sale(
+        business_id: str,
+        body: SaleIn,
+        x_idempotency_key: Optional[str] = Header(default=None),
+        claims: AuthClaims = Depends(get_current_user),
+    ):
+        require_tenant_access(claims, business_id)
+        require_roles(claims, {"owner", "manager", "staff", "admin"})
+        body.actor_id = claims.sub
         with db_getter() as c:
             return record_sale(business_id, body, x_idempotency_key=x_idempotency_key, conn=c)
 
     @app.get("/api/businesses/{business_id}/sales")
-    def list_sales(business_id: str, limit: int = 50):
+    def list_sales(business_id: str, limit: int = 50, claims: AuthClaims = Depends(get_current_user)):
+        require_tenant_access(claims, business_id)
         with db_getter() as c:
             get_biz_func(c, business_id)
             rows = c.execute("SELECT * FROM sales WHERE business_id=? ORDER BY created_at DESC LIMIT ?", (business_id, limit)).fetchall()
@@ -185,7 +195,8 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return result
 
     @app.get("/api/businesses/{business_id}/outbox")
-    def list_outbox_events(business_id: str, status: Optional[str] = None):
+    def list_outbox_events(business_id: str, status: Optional[str] = None, claims: AuthClaims = Depends(get_current_user)):
+        require_tenant_access(claims, business_id)
         with db_getter() as c:
             get_biz_func(c, business_id)
             q = "SELECT * FROM outbox_events WHERE business_id=?"
@@ -198,7 +209,9 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return [{**dict(r), "payload": json.loads(r["payload_json"])} for r in rows]
 
     @app.post("/api/businesses/{business_id}/outbox/dispatch")
-    def dispatch_outbox_events(business_id: str):
+    def dispatch_outbox_events(business_id: str, claims: AuthClaims = Depends(get_current_user)):
+        require_tenant_access(claims, business_id)
+        require_roles(claims, {"owner", "manager", "admin"})
         with db_getter() as c:
             get_biz_func(c, business_id)
             rows = c.execute("SELECT * FROM outbox_events WHERE business_id=? AND status='pending' ORDER BY created_at ASC", (business_id,)).fetchall()
@@ -210,13 +223,22 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return {"dispatched_count": len(dispatched), "event_ids": dispatched}
 
     @app.get("/api/mcp/tools")
-    def mcp_tools():
+    def mcp_tools(claims: AuthClaims = Depends(get_current_user)):
         return {"tools": MCP_TOOL_DEFINITIONS}
 
     @app.post("/api/mcp/call")
-    def mcp_call(body: McpCallIn):
+    def mcp_call(body: McpCallIn, claims: AuthClaims = Depends(get_current_user)):
+        requested_tenant = body.arguments.get("tenant_id")
+        if requested_tenant:
+            require_tenant_access(claims, requested_tenant)
         try:
-            result = execute_mcp_tool(body.tool, body.arguments)
+            result = execute_mcp_tool(
+                body.tool,
+                body.arguments,
+                caller_tenant_id=claims.tenant_id,
+                caller_role=claims.role,
+                caller_id=claims.sub,
+            )
             return {"success": True, "result": result}
         except SecurityPolicyException as spe:
             raise HTTPException(403, str(spe))
@@ -224,13 +246,29 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             raise HTTPException(400, f"MCP execution error: {str(e)}")
 
     @app.post("/api/compliance/validate-invoice")
-    def compliance_validate_invoice(body: dict):
-        return execute_mcp_tool("validate_gst_invoice", body)
+    def compliance_validate_invoice(body: dict, claims: AuthClaims = Depends(get_current_user)):
+        if body.get("tenant_id"):
+            require_tenant_access(claims, body["tenant_id"])
+        return execute_mcp_tool(
+            "validate_gst_invoice",
+            body,
+            caller_tenant_id=claims.tenant_id,
+            caller_role=claims.role,
+            caller_id=claims.sub,
+        )
 
     @app.post("/api/compliance/reconcile-gstr2b")
-    def compliance_reconcile_2b(body: dict):
-        return execute_mcp_tool("reconcile_gstr2b", body)
+    def compliance_reconcile_2b(body: dict, claims: AuthClaims = Depends(get_current_user)):
+        if body.get("tenant_id"):
+            require_tenant_access(claims, body["tenant_id"])
+        return execute_mcp_tool(
+            "reconcile_gstr2b",
+            body,
+            caller_tenant_id=claims.tenant_id,
+            caller_role=claims.role,
+            caller_id=claims.sub,
+        )
 
     @app.get("/api/compliance/calendar")
-    def compliance_calendar(financial_year: str = "2026-27"):
+    def compliance_calendar(financial_year: str = "2026-27", claims: AuthClaims = Depends(get_current_user)):
         return {"financial_year": financial_year, "obligations": get_compliance_calendar(financial_year)}

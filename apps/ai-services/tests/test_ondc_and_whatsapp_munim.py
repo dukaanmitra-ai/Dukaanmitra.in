@@ -213,9 +213,10 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     # 7. WhatsApp Munim Billing & Maker-Checker Flow
     # ─────────────────────────────────────────────────────────────────────────
     def test_08_whatsapp_munim_udhaar_and_approval(self):
-        phone = f"+91980{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        phone = f"+91980{str(uuid.uuid4().int)[:7]}"
+        AccessService.request_otp(self.conn, phone)
+        otp_row = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (phone,)).fetchone()
+        AccessService.verify_otp(self.conn, phone, otp_row["otp_code"])
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone, shop_name="Verma Kirana", owner_name="Verma Ji", business_kind="kirana"
         ))

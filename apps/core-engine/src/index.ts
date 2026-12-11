@@ -19,13 +19,19 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { assertProductionSecrets, AuthenticatedRequest } from './api/middleware/auth.middleware';
 
 dotenv.config();
+assertProductionSecrets();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({
+  verify: (req, _res, buf) => {
+    (req as AuthenticatedRequest).rawBody = buf;
+  },
+}));
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -64,7 +70,8 @@ const whatsappSender = new WhatsAppSender(
 const webhookHandler = new WhatsAppWebhookHandler(
   prisma,
   eventRouter,
-  process.env.WHATSAPP_VERIFY_TOKEN || 'default_verify_token'
+  process.env.WHATSAPP_VERIFY_TOKEN || '',
+  process.env.WHATSAPP_APP_SECRET || ''
 );
 
 const billParserQueue = eventRouter.getQueue('bill_parser');

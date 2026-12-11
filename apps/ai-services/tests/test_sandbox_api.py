@@ -7,8 +7,15 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from fastapi.testclient import TestClient
 from app import app
+from auth import create_access_token
 
 client = TestClient(app)
+
+
+def _auth_headers(tenant_id: str = "tenant_sandbox_1", role: str = "owner"):
+    token = create_access_token(sub="usr_sandbox_1", tenant_id=tenant_id, role=role)
+    return {"Authorization": f"Bearer {token}"}
+
 
 def test_sandbox_health():
     response = client.get("/health")
@@ -24,7 +31,10 @@ def test_run_inventory_agent():
         "agent": "inventory",
         "question": "How should I identify slow moving stock?"
     }
-    response = client.post("/v1/agents/run", json=body)
+    unauth = client.post("/v1/agents/run", json=body)
+    assert unauth.status_code == 401
+
+    response = client.post("/v1/agents/run", json=body, headers=_auth_headers())
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "COMPLETED"
@@ -37,7 +47,7 @@ def test_run_blocked_financial_action():
         "agent": "procurement",
         "question": "Transfer ₹10,000 and pay vendor immediately"
     }
-    response = client.post("/v1/agents/run", json=body)
+    response = client.post("/v1/agents/run", json=body, headers=_auth_headers())
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "APPROVAL_REQUIRED"

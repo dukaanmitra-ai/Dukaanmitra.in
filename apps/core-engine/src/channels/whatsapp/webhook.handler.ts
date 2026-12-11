@@ -2,24 +2,36 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { EventType, EventSource } from '../../core/events/types';
+import {
+  AuthenticatedRequest,
+  constantTimeEquals,
+  verifyMetaSignature,
+} from '../../api/middleware/auth.middleware';
 
 export class WhatsAppWebhookHandler {
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
   private verifyToken: string;
+  private appSecret: string;
 
-  constructor(prisma: PrismaClient, eventRouter: EventRouter, verifyToken: string) {
+  constructor(
+    prisma: PrismaClient,
+    eventRouter: EventRouter,
+    verifyToken: string,
+    appSecret: string = process.env.WHATSAPP_APP_SECRET || ''
+  ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.verifyToken = verifyToken;
+    this.appSecret = appSecret;
   }
 
   async handleVerification(req: Request, res: Response): Promise<void> {
     const mode = req.query['hub.mode'];
-    const token = req.query['hub.verify_token'];
+    const token = typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : '';
     const challenge = req.query['hub.challenge'];
 
-    if (mode === 'subscribe' && token === this.verifyToken) {
+    if (mode === 'subscribe' && this.verifyToken && constantTimeEquals(token, this.verifyToken)) {
       console.log('Webhook verified successfully');
       res.status(200).send(challenge);
     } else {
@@ -28,7 +40,16 @@ export class WhatsAppWebhookHandler {
     }
   }
 
-  async handleIncoming(req: Request, res: Response): Promise<void> {
+  async handleIncoming(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const signature = req.headers['x-hub-signature-256'] as string | undefined;
+    const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
+    const secret = this.appSecret || process.env.WHATSAPP_APP_SECRET || '';
+
+    if (!verifyMetaSignature(rawBody, signature, secret)) {
+      res.status(401).json({ error: 'Invalid or missing X-Hub-Signature-256 signature' });
+      return;
+    }
+
     const body = req.body;
 
     if (body.object !== 'whatsapp_business_account') {

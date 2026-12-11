@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Master Blueprint Phase 1: Vertical Slice & Compliance OS Test Suite
 Validates:
 1. Zero Trust Multi-Tenant Isolation
@@ -152,23 +152,33 @@ class TestVerticalSlice(unittest.TestCase):
         self.assertEqual(draft["status"], "draft")
         po_id = draft["order_id"]
 
-        # Staff approval fails policy check
-        staff_attempt = execute_mcp_tool("approve_purchase_order", {
-            "tenant_id": self.biz_a_id,
-            "order_id": po_id,
-            "action": "approve",
-            "approver_role": "staff"
-        })
-        self.assertFalse(staff_attempt["success"])
-        self.assertIn("Security Policy Violation", staff_attempt["error"])
+        # Staff approval fails policy check even if request body spoofs approver_role="owner"
+        with self.assertRaises(SecurityPolicyException):
+            execute_mcp_tool(
+                "approve_purchase_order",
+                {
+                    "tenant_id": self.biz_a_id,
+                    "order_id": po_id,
+                    "action": "approve",
+                    "approver_role": "owner",
+                },
+                caller_tenant_id=self.biz_a_id,
+                caller_role="staff",
+                caller_id="usr_staff_1",
+            )
 
-        # Owner approval succeeds
-        owner_approval = execute_mcp_tool("approve_purchase_order", {
-            "tenant_id": self.biz_a_id,
-            "order_id": po_id,
-            "action": "approve",
-            "approver_role": "owner"
-        })
+        # Owner approval succeeds using authenticated caller_role
+        owner_approval = execute_mcp_tool(
+            "approve_purchase_order",
+            {
+                "tenant_id": self.biz_a_id,
+                "order_id": po_id,
+                "action": "approve",
+            },
+            caller_tenant_id=self.biz_a_id,
+            caller_role="owner",
+            caller_id="usr_owner_1",
+        )
         self.assertTrue(owner_approval["success"])
         self.assertEqual(owner_approval["status"], "approved")
 

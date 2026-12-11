@@ -160,13 +160,49 @@ export class InventoryService {
     return product;
   }
 
-  /** Edit any product field — used by app UI and by AI "edit" intents. */
-  async editProduct(productId: string, patch: ProductEditInput) {
-    return this.prisma.product.update({ where: { id: productId }, data: patch as any });
+  /** Edit allowlisted product fields with strict tenant storeId ownership enforcement. */
+  async editProduct(productId: string, storeId: string, patch: ProductEditInput) {
+    const existing = await this.prisma.product.findUnique({ where: { id: productId } });
+    if (!existing) {
+      const err = new Error('Product not found');
+      (err as any).statusCode = 404;
+      throw err;
+    }
+    if (existing.storeId !== storeId) {
+      const err = new Error('Cross-tenant product update denied');
+      (err as any).statusCode = 403;
+      throw err;
+    }
+
+    const safePatch: ProductEditInput = {};
+    if (patch.name !== undefined) safePatch.name = patch.name;
+    if (patch.category !== undefined) safePatch.category = patch.category;
+    if (patch.unit !== undefined) safePatch.unit = patch.unit;
+    if (patch.costPrice !== undefined) safePatch.costPrice = patch.costPrice;
+    if (patch.sellPrice !== undefined) safePatch.sellPrice = patch.sellPrice;
+    if (patch.taxRate !== undefined) safePatch.taxRate = patch.taxRate;
+    if (patch.lowStockAlert !== undefined) safePatch.lowStockAlert = patch.lowStockAlert;
+    if (patch.barcode !== undefined) safePatch.barcode = patch.barcode;
+    if (patch.imageUrl !== undefined) safePatch.imageUrl = patch.imageUrl;
+    if (patch.isActive !== undefined) safePatch.isActive = patch.isActive;
+    if (patch.metadata !== undefined) safePatch.metadata = patch.metadata;
+
+    return this.prisma.product.update({ where: { id: productId }, data: safePatch as any });
   }
 
-  /** Soft-delete (keeps ledger history intact). */
-  async archiveProduct(productId: string) {
+  /** Soft-delete (keeps ledger history intact) with strict tenant storeId ownership enforcement. */
+  async archiveProduct(productId: string, storeId: string) {
+    const existing = await this.prisma.product.findUnique({ where: { id: productId } });
+    if (!existing) {
+      const err = new Error('Product not found');
+      (err as any).statusCode = 404;
+      throw err;
+    }
+    if (existing.storeId !== storeId) {
+      const err = new Error('Cross-tenant product archive denied');
+      (err as any).statusCode = 403;
+      throw err;
+    }
     return this.prisma.product.update({ where: { id: productId }, data: { isActive: false } });
   }
 

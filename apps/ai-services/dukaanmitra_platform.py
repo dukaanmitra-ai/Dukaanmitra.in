@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -186,16 +186,22 @@ class AccessService:
         """, (clean_phone, otp_code, exp_dt, now_ts))
         conn.commit()
 
-        return {
+        resp: Dict[str, Any] = {
             "success": True,
             "phone": clean_phone,
             "message": "OTP sent successfully to WhatsApp/SMS",
             "expires_in_seconds": 600,
-            "dev_otp": otp_code # exposed for automated testing/fast-track access
         }
+        from auth import is_production
+        if not is_production() and os.getenv("ALLOW_DEV_OTP", "").strip().lower() == "true":
+            resp["dev_otp"] = otp_code
+        return resp
 
     @staticmethod
     def verify_otp(conn: sqlite3.Connection, phone: str, otp: str) -> Dict[str, Any]:
+        import hmac as _hmac
+        from auth import create_access_token, DEFAULT_JWT_TTL_SECONDS
+
         clean_phone = re.sub(r"[^\d+]", "", phone)
         row = conn.execute("SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)).fetchone()
         if not row:
@@ -204,7 +210,7 @@ class AccessService:
         if datetime.now(timezone.utc).isoformat() > row["expires_at"]:
             raise HTTPException(400, "OTP has expired. Please request a new one.")
 
-        if row["otp_code"] != otp.strip():
+        if not _hmac.compare_digest(str(row["otp_code"]), otp.strip()):
             conn.execute("UPDATE otp_verifications SET attempts = attempts + 1 WHERE phone=?", (clean_phone,))
             conn.commit()
             raise HTTPException(400, "Invalid OTP code")
@@ -215,23 +221,39 @@ class AccessService:
         # Check if already registered
         cred = conn.execute("SELECT * FROM merchant_access_credentials WHERE phone=?", (clean_phone,)).fetchone()
         existing_user = None
+        access_token = None
+        ttl = int(os.getenv("JWT_TTL_SECONDS", str(DEFAULT_JWT_TTL_SECONDS)))
         if cred:
             biz = conn.execute("SELECT * FROM businesses WHERE id=?", (cred["business_id"],)).fetchone()
             usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='owner'", (cred["business_id"],)).fetchone()
             if biz and usr:
+                access_token = create_access_token(
+                    sub=usr["id"],
+                    tenant_id=biz["id"],
+                    role=usr["role"],
+                    ttl_seconds=ttl,
+                )
                 existing_user = {
                     "business_id": biz["id"],
                     "shop_name": biz["name"],
                     "user_id": usr["id"],
-                    "token": cred["secret_token"]
+                    "role": usr["role"],
+                    "access_token": access_token,
+                    "token_type": "bearer",
+                    "expires_in": ttl,
                 }
 
-        return {
+        result: Dict[str, Any] = {
             "verified": True,
             "phone": clean_phone,
             "existing_merchant": existing_user is not None,
-            "merchant_session": existing_user
+            "merchant_session": existing_user,
         }
+        if access_token:
+            result["access_token"] = access_token
+            result["token_type"] = "bearer"
+            result["expires_in"] = ttl
+        return result
 
     @staticmethod
     def provision_merchant_shop(conn: sqlite3.Connection, req: MerchantProvisionIn) -> Dict[str, Any]:
@@ -292,6 +314,15 @@ class AccessService:
 
         conn.commit()
 
+        from auth import create_access_token, DEFAULT_JWT_TTL_SECONDS
+        ttl = int(os.getenv("JWT_TTL_SECONDS", str(DEFAULT_JWT_TTL_SECONDS)))
+        access_token = create_access_token(
+            sub=uid,
+            tenant_id=bid,
+            role="owner",
+            ttl_seconds=ttl,
+        )
+
         return {
             "success": True,
             "business_id": bid,
@@ -300,7 +331,10 @@ class AccessService:
             "owner_name": req.owner_name,
             "api_key": api_key,
             "auth_token": secret_token,
-            "app_url": f"https://dukaanmitra.in/?token={secret_token}&shop={bid}",
+            "access_token": access_token,
+            "token_type": "bearer",
+            "expires_in": ttl,
+            "app_url": f"https://dukaanmitra.in/?shop={bid}",
             "whatsapp_bot": "https://wa.me/919999999999?text=START",
             "message": "Shop provisioned successfully! DukaanMitra OS is ready."
         }
@@ -329,15 +363,26 @@ class WhatsAppAiBotGateway:
         
         business_id = None
         actor_id = None
+        actor_role = "owner"
         if cred:
             business_id = cred["business_id"]
-            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role='owner' LIMIT 1", (business_id,)).fetchone()
-            actor_id = usr["id"] if usr else "usr_owner_default"
+            usr = cur.execute("SELECT id, role FROM users WHERE business_id=? AND role='owner' LIMIT 1", (business_id,)).fetchone()
+            if not usr:
+                raise HTTPException(403, "No authorized merchant user linked to this WhatsApp number")
+            actor_id = usr["id"]
+            actor_role = usr["role"]
         else:
-            # Fallback to default business for demonstration/testing
-            first_biz = cur.execute("SELECT id FROM businesses LIMIT 1").fetchone()
-            business_id = first_biz["id"] if first_biz else "biz_default"
-            actor_id = "usr_owner_default"
+            # Check explicit channel_links mapping before rejecting unknown sender
+            link = cur.execute(
+                "SELECT business_id, role FROM channel_links WHERE channel='whatsapp' AND external_user_id=? LIMIT 1",
+                (clean_phone,),
+            ).fetchone()
+            if not link:
+                raise HTTPException(403, "Unknown WhatsApp sender: phone number is not linked to any merchant")
+            business_id = link["business_id"]
+            actor_role = link["role"]
+            usr = cur.execute("SELECT id FROM users WHERE business_id=? LIMIT 1", (business_id,)).fetchone()
+            actor_id = usr["id"] if usr else f"wa_{clean_phone}"
 
         # Check existing WhatsApp session for pending maker-checker proposals
         session = cur.execute("SELECT * FROM whatsapp_bot_sessions WHERE phone=?", (clean_phone,)).fetchone()
@@ -350,7 +395,7 @@ class WhatsAppAiBotGateway:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
                     # Approve the proposal atomically
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
                     exec_res = ProposalEngine.approve(conn, prop_id, auth_ctx)
                     cur.execute("""
                         UPDATE whatsapp_bot_sessions 
@@ -707,30 +752,43 @@ def register_platform_integration_routes(app, db_path: str):
     @app.post("/api/v1/access/otp-verify")
     def api_otp_verify(req: OtpVerifyIn):
         with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
             return AccessService.verify_otp(conn, req.phone, req.otp)
 
     @app.post("/api/v1/access/provision")
     def api_provision_merchant(req: MerchantProvisionIn):
         with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
             return AccessService.provision_merchant_shop(conn, req)
 
     # 4. WhatsApp AI Bot Webhook Handlers
+    from fastapi import Depends, Header
+    from auth import AuthClaims, require_admin, verify_meta_hmac_signature
+    import hmac as _hmac
+
     @app.get("/api/v1/whatsapp/webhook")
     @app.get("/webhook")
     def api_whatsapp_verify(request: Request):
         mode = request.query_params.get("hub.mode")
-        token = request.query_params.get("hub.verify_token")
+        token = request.query_params.get("hub.verify_token") or ""
         challenge = request.query_params.get("hub.challenge")
-        verify_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "dukaanmitra_verify_token_default")
-        
-        if mode == "subscribe" and token == verify_token:
+        verify_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()
+
+        if mode == "subscribe" and verify_token and _hmac.compare_digest(token, verify_token):
             return Response(content=challenge or "OK", media_type="text/plain")
-        raise HTTPException(403, "Verification token mismatch")
+        raise HTTPException(403, "Verification token mismatch or not configured")
 
     @app.post("/api/v1/whatsapp/webhook")
     @app.post("/webhook")
-    async def api_whatsapp_incoming(request: Request):
-        body = await request.json()
+    async def api_whatsapp_incoming(
+        request: Request,
+        x_hub_signature_256: Optional[str] = Header(default=None),
+    ):
+        raw_body = await request.body()
+        if not verify_meta_hmac_signature(raw_body, x_hub_signature_256):
+            raise HTTPException(401, "Invalid or missing X-Hub-Signature-256 signature")
+
+        body = json.loads(raw_body.decode("utf-8"))
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             
@@ -767,30 +825,30 @@ def register_platform_integration_routes(app, db_path: str):
 
     # 5. WhatsApp Admin Dev Console & Testing APIs
     @app.get("/api/v1/whatsapp/admin/presets")
-    def api_admin_whatsapp_presets():
+    def api_admin_whatsapp_presets(claims: AuthClaims = Depends(require_admin)):
         return {"presets": WhatsAppAdminDevConsoleService.get_presets()}
 
     @app.get("/api/v1/whatsapp/admin/sessions")
-    def api_admin_whatsapp_sessions():
+    def api_admin_whatsapp_sessions(claims: AuthClaims = Depends(require_admin)):
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             return WhatsAppAdminDevConsoleService.list_sessions(conn)
 
     @app.get("/api/v1/whatsapp/admin/telemetry")
-    def api_admin_whatsapp_telemetry(limit: int = 30):
+    def api_admin_whatsapp_telemetry(limit: int = 30, claims: AuthClaims = Depends(require_admin)):
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit)
 
     @app.post("/api/v1/whatsapp/admin/simulate")
-    async def api_admin_whatsapp_simulate(request: Request):
+    async def api_admin_whatsapp_simulate(request: Request, claims: AuthClaims = Depends(require_admin)):
         body = await request.json()
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             return WhatsAppAdminDevConsoleService.simulate_inbound(conn, body)
 
     @app.post("/api/v1/whatsapp/admin/reset-session")
-    async def api_admin_whatsapp_reset(request: Request):
+    async def api_admin_whatsapp_reset(request: Request, claims: AuthClaims = Depends(require_admin)):
         body = await request.json()
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row

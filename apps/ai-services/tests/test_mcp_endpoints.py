@@ -12,6 +12,7 @@ sys.path.insert(0, AI_SERVICES_DIR)
 
 from fastapi.testclient import TestClient
 from app import app, init_db, DB_PATH
+from auth import create_access_token
 from mcp_server import mcp_router, list_mcp_tools, call_mcp_tool, McpToolCallRequest
 
 class TestMcpIntegration(unittest.TestCase):
@@ -28,6 +29,7 @@ class TestMcpIntegration(unittest.TestCase):
         self.assertEqual(data["schema_version"], "v1")
         self.assertIn("dukaanmitra", data["name_for_model"])
         self.assertIn("api", data)
+        self.assertEqual(data["auth"]["authorization_type"], "bearer")
 
     def test_02_mcp_tools_list(self):
         """Verifies MCP tools listing endpoint."""
@@ -42,7 +44,7 @@ class TestMcpIntegration(unittest.TestCase):
         self.assertIn("get_supplier_mandi_arbitrage", tool_names)
 
     def test_03_mcp_tool_execution(self):
-        """Verifies MCP tool call execution."""
+        """Verifies MCP tool call execution requires valid bearer token."""
         payload = {
             "tool_name": "record_voice_transaction",
             "arguments": {
@@ -50,7 +52,15 @@ class TestMcpIntegration(unittest.TestCase):
                 "voice_text": "Sharma ji ne 500 jama karwaye"
             }
         }
-        res = self.client.post("/api/v1/mcp/tools/call", json=payload)
+        unauth = self.client.post("/api/v1/mcp/tools/call", json=payload)
+        self.assertEqual(unauth.status_code, 401)
+
+        token = create_access_token(sub="usr_mcp_1", tenant_id="test_store_mcp", role="owner")
+        res = self.client.post(
+            "/api/v1/mcp/tools/call",
+            json=payload,
+            headers={"Authorization": f"Bearer {token}"},
+        )
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertIn("content", data)

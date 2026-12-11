@@ -724,6 +724,9 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Di
 # 6. FASTAPI ROUTER & REST ENDPOINTS
 # ==============================================================================
 
+from auth import AuthClaims, get_current_user, require_roles, require_tenant_access
+from urllib.parse import urlparse
+
 router = APIRouter(prefix="/api/v1/core-brain", tags=["DukaanMitra Core Brain Engine"])
 
 class VoiceInput(BaseModel):
@@ -731,16 +734,35 @@ class VoiceInput(BaseModel):
     actor_id: Optional[str] = None
 
 class AutopilotRequest(BaseModel):
-    openwa_url: Optional[str] = "http://localhost:2785"
+    # Caller-supplied openwa_url is accepted only for backward compatibility and is ALWAYS ignored to prevent SSRF.
+    openwa_url: Optional[str] = None
     dry_run: bool = True
     customer_phone: Optional[str] = None
 
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
 
+
+def get_allowed_openwa_base_url() -> str:
+    """
+    Returns the server-configured OpenWA base URL validated against an explicit host allowlist.
+    Never trusts caller-supplied URLs.
+    """
+    base_url = os.getenv("OPENWA_BASE_URL", "http://localhost:2785").strip().rstrip("/")
+    parsed = urlparse(base_url)
+    allowed_hosts = {
+        h.strip().lower()
+        for h in os.getenv("OPENWA_ALLOWED_HOSTS", "localhost,127.0.0.1,openwa").split(",")
+        if h.strip()
+    }
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.hostname.lower() not in allowed_hosts:
+        raise HTTPException(503, "Configured OPENWA_BASE_URL is not on the server allowlist")
+    return base_url
+
+
 def get_db_conn():
     from app import DB_PATH
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     try:
@@ -750,7 +772,11 @@ def get_db_conn():
 
 
 @router.get("/magic-insights/{business_id}")
-def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_magic_insights(
+    business_id: str,
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     The 'Magic Button' (Aaj ki AI Insights) endpoint.
     Aggregates:
@@ -758,6 +784,7 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
     2. Missed Customers List (Toote hue regular grahak)
     3. Ready Offers (Hinglish marketing copy with 1-tap WhatsApp wa.me links)
     """
+    require_tenant_access(claims, business_id)
     # 1. Urgent Reorders
     reorders = CoreBrainEngine.detect_urgent_reorders(conn, business_id)
 
@@ -794,11 +821,18 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
 
 
 @router.post("/upload-csv/{business_id}")
-async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
+async def upload_csv(
+    business_id: str,
+    file: UploadFile = File(...),
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
     """
+    require_tenant_access(claims, business_id)
+    require_roles(claims, {"owner", "manager", "staff", "admin"})
     content_bytes = await file.read(5 * 1024 * 1024)
     csv_text = content_bytes.decode("utf-8", errors="replace")
     try:
@@ -810,23 +844,35 @@ async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlit
 
 
 @router.post("/voice-bookkeeping/{business_id}")
-def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
+def voice_bookkeeping(
+    business_id: str,
+    body: VoiceInput,
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li')
     and updates customers, ledger_entries, and sales_log.
     """
+    require_tenant_access(claims, business_id)
+    require_roles(claims, {"owner", "manager", "staff", "admin"})
     result = VoiceBookkeepingParser.parse_speech_command(conn, business_id, body.voice_text)
     conn.commit()
     return result
 
 
 @router.get("/supplier-arbitrage/{business_id}")
-def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_supplier_arbitrage(
+    business_id: str,
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 3: Supplier Rate Analyzer.
     Compares internal cost prices against Mandi benchmark rates.
     """
+    require_tenant_access(claims, business_id)
     return SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id)
 
 
@@ -834,12 +880,15 @@ def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(
 async def autopilot_marketing(
     business_id: str,
     body: AutopilotRequest,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
 ):
     """
-    Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
+    Phase 3: Auto-Pilot WhatsApp Marketing via server-configured OpenWA Gateway.
     Sends or previews automated offers to missed customers.
     """
+    require_tenant_access(claims, business_id)
+    require_roles(claims, {"owner", "manager", "admin"})
     frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
     missed = CoreBrainEngine.detect_missed_customers(frequencies)
 
@@ -849,6 +898,8 @@ async def autopilot_marketing(
 
     if not offers:
         return {"status": "success", "message": "No missed customers requiring offers today."}
+
+    openwa_base_url = None if body.dry_run else get_allowed_openwa_base_url()
 
     results = []
     for off in offers:
@@ -864,9 +915,9 @@ async def autopilot_marketing(
                 "preview": off["message_text"]
             })
         else:
-            # Connect to OpenWA on port 2785
+            # Always use server-configured allowlisted OpenWA base URL; ignore caller openwa_url
             import urllib.request
-            openwa_endpoint = f"{body.openwa_url.rstrip('/')}/api/sendText"
+            openwa_endpoint = f"{openwa_base_url}/api/sendText"
             payload = json.dumps({
                 "chatId": f"{formatted_phone}@c.us",
                 "text": off["message_text"]
@@ -893,8 +944,13 @@ async def autopilot_marketing(
 
 
 @router.get("/subscription/{business_id}")
-def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_subscription(
+    business_id: str,
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """Phase 4: View active monetization plan."""
+    require_tenant_access(claims, business_id)
     return get_or_create_subscription(conn, business_id)
 
 
@@ -902,9 +958,12 @@ def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db
 def upgrade_subscription(
     business_id: str,
     body: SubscriptionUpgrade,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    claims: AuthClaims = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db_conn),
 ):
     """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599)."""
+    require_tenant_access(claims, business_id)
+    require_roles(claims, {"owner", "admin"})
     now_ts = now_iso()
     exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     plan_info = TIER_PLANS[body.target_tier]

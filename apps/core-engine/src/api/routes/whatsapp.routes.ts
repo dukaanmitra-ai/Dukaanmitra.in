@@ -4,6 +4,11 @@ import { WhatsAppMunimService } from '../../core/agents/whatsapp-munim.agent';
 import { OpenWABridge } from '../../channels/whatsapp/openwa.bridge';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
+import {
+  requireAuth,
+  requireOpenWaWebhookSecret,
+  requireRoles,
+} from '../middleware/auth.middleware';
 
 export function createWhatsAppRoutes(
   webhookHandler: WhatsAppWebhookHandler,
@@ -26,7 +31,7 @@ export function createWhatsAppRoutes(
    * OpenWA Webhook receiver:
    * Captures events from OpenWA HTTP gateway (messages, voice notes, bill photos, session updates)
    */
-  router.post('/openwa/webhook', async (req: Request, res: Response) => {
+  router.post('/openwa/webhook', requireOpenWaWebhookSecret, async (req: Request, res: Response) => {
     try {
       if (!openWaBridge) {
         return res.status(200).json({ status: 'ok', warning: 'OpenWA bridge initialized in standalone mode' });
@@ -43,7 +48,7 @@ export function createWhatsAppRoutes(
    * OpenWA Session Status & QR Code for Merchant Onboarding:
    * Returns current connection state (CONNECTED, SCAN_QR_CODE) with base64 QR code
    */
-  router.get('/openwa/status', async (req: Request, res: Response) => {
+  router.get('/openwa/status', requireAuth, async (req: Request, res: Response) => {
     try {
       const session = (req.query.session as string) || 'default';
       if (!openWaBridge) {
@@ -59,21 +64,26 @@ export function createWhatsAppRoutes(
   /**
    * Send WhatsApp text message via OpenWA Gateway
    */
-  router.post('/openwa/send', async (req: Request, res: Response) => {
-    try {
-      const { to, message, session } = req.body;
-      if (!to || !message) {
-        return res.status(400).json({ error: 'Fields "to" and "message" are required' });
+  router.post(
+    '/openwa/send',
+    requireAuth,
+    requireRoles('owner', 'manager', 'admin'),
+    async (req: Request, res: Response) => {
+      try {
+        const { to, message, session } = req.body;
+        if (!to || !message) {
+          return res.status(400).json({ error: 'Fields "to" and "message" are required' });
+        }
+        if (!openWaBridge) {
+          return res.status(200).json({ success: true, mock: true, sent: { to, message } });
+        }
+        const ok = await openWaBridge.sendText(to, message, session);
+        res.status(200).json({ success: ok });
+      } catch (err: any) {
+        res.status(500).json({ error: err.message || 'Failed to send WhatsApp message' });
       }
-      if (!openWaBridge) {
-        return res.status(200).json({ success: true, mock: true, sent: { to, message } });
-      }
-      const ok = await openWaBridge.sendText(to, message, session);
-      res.status(200).json({ success: ok });
-    } catch (err: any) {
-      res.status(500).json({ error: err.message || 'Failed to send WhatsApp message' });
     }
-  });
+  );
 
   // ─── WhatsApp Munim Billing & Ledger Endpoints ──────────────────────────────
 
@@ -81,7 +91,7 @@ export function createWhatsAppRoutes(
    * Parse natural language billing messages (Hindi, Hinglish, English) into structured intents.
    * e.g. "Ramesh ko 200 ka atta udhaar diya" -> intent: UDHAAR_ENTRY, customer: Ramesh, amount: 200
    */
-  router.post('/munim/parse', (req: Request, res: Response) => {
+  router.post('/munim/parse', requireAuth, (req: Request, res: Response) => {
     try {
       const { text } = req.body;
       if (!text) {
@@ -97,7 +107,7 @@ export function createWhatsAppRoutes(
   /**
    * Generates a WhatsApp-native digital invoice slip with GST breakdown and UPI deep-link.
    */
-  router.post('/munim/invoice', (req: Request, res: Response) => {
+  router.post('/munim/invoice', requireAuth, (req: Request, res: Response) => {
     try {
       const slip = munimService.generateInvoiceSlip(req.body);
       res.status(200).json({ success: true, slip });
@@ -109,7 +119,7 @@ export function createWhatsAppRoutes(
   /**
    * Generates a respectful Udhaar payment reminder slip with 1-tap UPI payment link.
    */
-  router.post('/munim/reminder', (req: Request, res: Response) => {
+  router.post('/munim/reminder', requireAuth, (req: Request, res: Response) => {
     try {
       const slip = munimService.generateReminderSlip(req.body);
       res.status(200).json({ success: true, slip });
@@ -121,7 +131,7 @@ export function createWhatsAppRoutes(
   /**
    * Generates an interactive maker-checker confirmation slip for high-value entries.
    */
-  router.post('/munim/confirm-slip', (req: Request, res: Response) => {
+  router.post('/munim/confirm-slip', requireAuth, (req: Request, res: Response) => {
     try {
       const { proposalId, intent } = req.body;
       const slip = munimService.generateConfirmationSlip(proposalId || 'prop_default', intent);

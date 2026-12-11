@@ -138,9 +138,17 @@ MCP_TOOL_DEFINITIONS = [
 # MCP Tool Execution Functions
 # ==============================================================================
 
-def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def execute_mcp_tool(
+    tool_name: str,
+    arguments: Dict[str, Any],
+    caller_tenant_id: Optional[str] = None,
+    caller_role: Optional[str] = None,
+    caller_id: Optional[str] = None,
+) -> Dict[str, Any]:
     with get_db() as conn:
-        tenant_id = arguments.get("tenant_id")
+        tenant_id = arguments.get("tenant_id") or caller_tenant_id
+        if caller_tenant_id and tenant_id and caller_role != "admin" and tenant_id != caller_tenant_id:
+            raise SecurityPolicyException("Cross-tenant access denied.")
         if tenant_id:
             verify_tenant_access(conn, tenant_id)
 
@@ -216,13 +224,13 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
         elif tool_name == "approve_purchase_order":
             order_id = arguments["order_id"]
             action = arguments["action"]
-            role = arguments.get("approver_role", "")
+            # Always authorize against verified caller_role; ignore untrusted approver_role in arguments.
+            role = caller_role or ""
 
-            if role not in ["owner", "manager"]:
-                return {
-                    "success": False,
-                    "error": f"Security Policy Violation: Approvals require 'owner' or 'manager' role. Actor has '{role}'."
-                }
+            if role not in ["owner", "manager", "admin"]:
+                raise SecurityPolicyException(
+                    f"Security Policy Violation: Approvals require 'owner' or 'manager' role. Actor has '{role or 'none'}'."
+                )
 
             row = conn.execute("SELECT * FROM purchase_orders WHERE id=? AND business_id=?", (order_id, tenant_id)).fetchone()
             if not row:
@@ -232,15 +240,16 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
             conn.execute("UPDATE purchase_orders SET status=? WHERE id=?", (new_status, order_id))
             now_iso = datetime.now(timezone.utc).isoformat()
             conn.execute(
-                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                ("aud_" + str(int(datetime.now(timezone.utc).timestamp())), tenant_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
+                "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                ("aud_" + str(int(datetime.now(timezone.utc).timestamp())), tenant_id, caller_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role, "approver_id": caller_id}), now_iso)
             )
             conn.commit()
             return {
                 "success": True,
                 "order_id": order_id,
                 "status": new_status,
-                "approved_by_role": role
+                "approved_by_role": role,
+                "approved_by": caller_id,
             }
 
         elif tool_name == "validate_gst_invoice":
@@ -283,8 +292,9 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
 # Model Context Protocol (MCP) Router & AI Plugin Gateway
 # ==============================================================================
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from auth import AuthClaims, get_current_user, require_roles, require_tenant_access
 
 mcp_router = APIRouter(tags=["Model Context Protocol (MCP) & External AI Integration"])
 
@@ -304,7 +314,7 @@ def get_ai_plugin_manifest():
         "name_for_model": "dukaanmitra_business_os",
         "description_for_human": "Manage retail store inventory, record Udhaar Khata, and run WhatsApp marketing using DukaanMitra.",
         "description_for_model": "Plugin and MCP toolset allowing users to manage MSME retail shops. Supports checking stockouts, recording voice/text Khata udhaar, running supplier Mandi price arbitrage, and sending WhatsApp offers via DukaanMitra.",
-        "auth": {"type": "none"},
+        "auth": {"type": "user_http", "authorization_type": "bearer"},
         "api": {
             "type": "openapi",
             "url": "https://api.dukaanmitra.in/openapi.json"
@@ -365,13 +375,19 @@ def list_mcp_tools():
     }
 
 @mcp_router.post("/api/v1/mcp/tools/call")
-def call_mcp_tool(body: McpToolCallRequest):
+def call_mcp_tool(body: McpToolCallRequest, claims: AuthClaims = Depends(get_current_user)):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
+    requested_tenant = body.arguments.get("tenant_id")
+    if requested_tenant:
+        require_tenant_access(claims, requested_tenant)
+    tenant_id = requested_tenant or claims.tenant_id
+
     try:
         # Check Core Brain tools
         if body.tool_name in ["get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"]:
             import core_brain
-            tenant_id = body.arguments.get("tenant_id", "default")
+            if body.tool_name == "record_voice_transaction":
+                require_roles(claims, {"owner", "manager", "staff", "admin"})
             with get_db() as conn:
                 if body.tool_name == "get_magic_insights":
                     reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, tenant_id)
@@ -397,13 +413,23 @@ def call_mcp_tool(body: McpToolCallRequest):
                     arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, tenant_id)
                     return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}
 
-        res = execute_mcp_tool(body.tool_name, body.arguments)
+        res = execute_mcp_tool(
+            body.tool_name,
+            body.arguments,
+            caller_tenant_id=claims.tenant_id,
+            caller_role=claims.role,
+            caller_id=claims.sub,
+        )
         return {
             "content": [{
                 "type": "text",
                 "text": json.dumps(res, ensure_ascii=False)
             }]
         }
+    except SecurityPolicyException as spe:
+        raise HTTPException(status_code=403, detail=str(spe))
+    except HTTPException:
+        raise
     except Exception as e:
         return {
             "isError": True,
