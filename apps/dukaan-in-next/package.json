@@ -7,7 +7,9 @@
     "build": "tsc -p ../../packages/workflow-guard/tsconfig.json && next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test tests/execute-action.security.test.ts && npm run test:ingest",
+    "test": "vitest run && npm run test:security && npm run test:ingest",
+    "test:vitest": "vitest run",
+    "test:security": "node --test tests/execute-action.security.test.ts",
     "test:ingest": "rm -rf .test-dist && tsc --module commonjs --moduleResolution node --esModuleInterop --target ES2020 --skipLibCheck --outDir .test-dist tests/supabase-ingest.test.ts && node --test .test-dist/tests/supabase-ingest.test.js && rm -rf .test-dist",
     "test:rules": "firebase emulators:exec --project dukaanmitra-rules-test --only firestore \"node --test tests/firestore.rules.test.mjs\""
   },
@@ -76,6 +78,7 @@
     "next-sitemap": "^4.2.3",
     "postcss": "^8.4.45",
     "tailwindcss": "^3.4.10",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vitest": "^4.1.4"
   }
 }

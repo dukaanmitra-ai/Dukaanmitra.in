@@ -1,0 +1,65 @@
+name: Nightly Groq Llama-3.3-70b Golden-Dataset Evaluation
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  nightly-groq-eval:
+    name: Live Groq Llama-3.3-70b Accuracy & Safety Eval
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            apps/ai-services/requirements.txt
+            apps/ai-services/requirements-dev.txt
+
+      - name: Install Python AI & Evaluation Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements-dev.txt
+
+      - name: Install dukaan-in-next Dependencies
+        run: |
+          npm ci --workspace=apps/dukaan-in-next
+
+      - name: Run Python Golden-Dataset Eval against Live Groq Llama-3.3-70b
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: llama-3.3-70b-versatile
+          GROQ_REPLAY_MODE: live
+        run: |
+          mkdir -p eval-artifacts
+          cd apps/ai-services
+          python -m eval_harness --mode live --output ../../eval-artifacts/python-groq-scorecard.json
+
+      - name: Run Vitest Golden-Dataset Eval against Live Groq Llama-3.3-70b
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_EVAL_MODE: live
+          GROQ_SCORECARD_PATH: ../../eval-artifacts/vitest-groq-scorecard.json
+        run: |
+          npm --prefix apps/dukaan-in-next run test:vitest -- src/ai/__tests__/golden-dataset-eval.test.ts
+
+      - name: Upload Nightly JSON Scorecard Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-groq-eval-scorecards
+          path: eval-artifacts/*.json
+          retention-days: 30
