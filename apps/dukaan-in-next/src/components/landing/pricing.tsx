@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import { Link } from '@/i18n/routing';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Check } from 'lucide-react';
@@ -58,7 +58,6 @@ export function Pricing() {
                   )}
                 </div>
               </div>
-
               <div className="flex-1 space-y-6 mb-12">
                 {p.features.map((feat, j) => (
                   <div key={j} className="flex items-center gap-4">

@@ -9,7 +9,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const webhookSignature = req.headers["x-razorpay-signature"];
+  const webhookSignature = req.headers?.["x-razorpay-signature"];
   if (webhookSignature) {
     const rawBody =
       typeof req.body === "string"
@@ -25,7 +25,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const result = await verifyAndProvisionPayment({
-    authorizationHeader: req.headers.authorization,
+    authorizationHeader: req.headers?.authorization,
     body: req.body || {},
   });
 

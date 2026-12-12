@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-variant": "#dae2fd", "on-secondary-fixed": "#2a1700", "on-secondary-container": "#684000", "primary-container": "#008376", "surface-container-highest": "#dae2fd", "error-container": "#ffdad6", "surface-dim": "#d2d9f4", "on-surface-variant": "#3d4946", "secondary-fixed-dim": "#ffb95f", "tertiary-fixed-dim": "#3de273", "on-tertiary-fixed": "#002109", "on-primary-fixed": "#00201c", "tertiary-fixed": "#66ff8e", "surface-container-high": "#e2e7ff", "tertiary-container": "#00873c", "on-tertiary-container": "#f7fff3", "on-primary-fixed-variant": "#005047", "primary-fixed": "#8ff4e3", "background": "#faf8ff", "on-primary-container": "#f4fffb", "surface-container-low": "#f2f3ff", "surface-container": "#eaedff", "on-tertiary": "#ffffff", "secondary-fixed": "#ffddb8", "inverse-on-surface": "#eef0ff", "on-error-container": "#93000a", "inverse-surface": "#283044", "surface-bright": "#faf8ff", "outline-variant": "#bdc9c5", "primary": "#00685d", "primary-fixed-dim": "#72d8c8", "on-primary": "#ffffff", "surface-container-lowest": "#ffffff", "on-tertiary-fixed-variant": "#005322", "secondary": "#855300", "on-background": "#131b2e", "on-secondary-fixed-variant": "#653e00", "outline": "#6d7a77", "tertiary": "#006b2e", "surface": "#faf8ff", "error": "#ba1a1a", "on-surface": "#131b2e", "on-secondary": "#ffffff", "on-error": "#ffffff", "inverse-primary": "#72d8c8", "surface-tint": "#006b5f", "secondary-container": "#fea619" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "margin": "1rem", "space-xl": "2rem", "margin-tablet": "1.5rem", "space-sm": "0.5rem", "gutter": "1rem", "space-lg": "1.25rem", "gutter-desktop": "1.5rem", "space-md": "0.75rem", "gutter-tablet": "1.25rem", "margin-desktop": "2rem" }, "fontFamily": { "currency-md": ["Space Grotesk"], "headline-lg": ["Plus Jakarta Sans"], "display-lg-mobile": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "label-md": ["Space Grotesk"], "headline-md": ["Plus Jakarta Sans"], "label-sm": ["Space Grotesk"], "display-lg": ["Plus Jakarta Sans"], "currency-display": ["Space Grotesk"], "headline-lg-mobile": ["Plus Jakarta Sans"] }, "fontSize": { "currency-md": ["18px", { "lineHeight": "24px", "fontWeight": "700" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "500" }], "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }], "label-md": ["13px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }], "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "currency-display": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=arrow_back,check_circle,clean_hands,collections,grain,kitchen,oil_barrel,person,photo_camera,receipt_long,refresh,shield_lock,shopping_cart_checkout,smart_toy,verified,videocam&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-4 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0 flex-1"><button aria-label="Go back" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors -ml-2" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0"><h1 class="font-headline-sm text-headline-sm text-on-surface truncate leading-tight">Billing Sandbox</h1><div class="flex items-center gap-1.5 mt-0.5"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container font-label-sm text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>SANDBOX MODE</span></div></div></div><div class="flex items-center gap-2 flex-shrink-0"><button aria-label="Toggle bilingual script" class="min-h-[44px] px-2.5 py-1 rounded-full bg-surface-container-low hover:bg-surface-container active:bg-surface-container-high transition-colors flex items-center justify-center" type="button"><span class="font-label-md text-label-md text-primary tracking-wide">अ / EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 bg-surface flex-1 pb-safe"><div class="flex flex-col w-full">
+<!-- Zero Risk Training Simulator Strip -->
+<div class="px-4 py-3 bg-surface-container-high">
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary-container animate-ping"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-secondary-container font-bold">
+          प्रैक्टिस मोड • ZERO RISK SIMULATOR
+        </span>
+</div>
+<span class="font-label-md text-label-md px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed">
+        चरण 2.2 / 4
+      </span>
+</div>
+<div class="mt-2 flex items-center justify-between gap-2">
+<p class="font-body-sm text-body-sm text-on-surface-variant font-medium">
+        हाथ की लिखी पर्ची स्कैन करें (Handwritten Kirana Slip)
+      </p>
+<span class="font-label-sm text-label-sm text-primary font-bold">65% पूर्ण</span>
+</div>
+<!-- Progress Track -->
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full mt-1.5 overflow-hidden">
+<div class="h-full bg-primary rounded-full transition-all duration-500" style="width: 65%;"></div>
+</div>
+</div>
+<div class="p-4 space-y-4">
+<!-- AI Coach Guidance Callout -->
+<div class="p-3.5 rounded-xl bg-surface-container-low shadow-sm flex items-start gap-3">
+<div class="w-10 h-10 rounded-full bg-primary flex items-center justify-center flex-shrink-0 text-on-primary shadow-sm">
+<span class="material-symbols-outlined text-[24px]">smart_toy</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-primary">मुनीम जी AI कोच</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 bg-primary-container text-on-primary-container rounded">LIVE ASSIST</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface mt-1 leading-relaxed">
+          “शाबाश रामेश्वर जी! कैमरा पर्ची के ऊपर रखें। ऐप खुद-ब-खुद हिंदी लिखावट और कीमतों को पढ़कर कार्ट में बदल देगा।”
+        </p>
+</div>
+</div>
+<!-- Interactive OCR Camera Viewfinder Card -->
+<div class="rounded-xl overflow-hidden bg-surface-container-lowest shadow-md flex flex-col relative">
+<!-- Camera Viewport Header -->
+<div class="p-3 bg-inverse-surface text-inverse-on-surface flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-tertiary-fixed animate-pulse">videocam</span>
+<span class="font-label-sm text-label-sm tracking-wide uppercase">AI Viewfinder (लाइव कैमरा दृश्य)</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-variant/20 text-inverse-on-surface">
+          1080p • 60 FPS
+        </span>
+</div>
+<!-- Viewfinder Stage -->
+<div class="relative w-full aspect-[4/3] bg-inverse-surface overflow-hidden flex items-center justify-center">
+<!-- Handwritten Parchi Image Placeholder -->
+<img class="w-full h-full object-cover opacity-85" data-alt="Close-up overhead photography of an authentic Indian grocery kirana store paper memo parchi with blue ballpen handwriting in Hindi listing Fortune Tel, Sugar, Tata Salt, and Surf Excel with rupee amounts on rustic weathered wooden counter with natural warm sunlight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBFhBo766DluLXJlH9hoJzA27xntka8Jg-BsClBPT2c62YOrrxWCBlXNEClTN4bZIxaQEB-Gs4HRRWNRiMtk0MmpUkncRjffhyBt0CP4e4mEr9IRLVUM7wKXgB4b-aLcZZQO2CVGps_6UmQ1xMqugnF2DDgqmBLbGXZyTAzFEwQm5Vd6_Bjfwurrye3cIrQUT2VygFGwh2i7HdXAFni9YYuI6SYNqSrHRoMYE8Lsw"/>
+<!-- Scanner Laser Sweep Effect -->
+<div class="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-tertiary-fixed to-transparent opacity-90 animate-[bounce_3s_infinite] pointer-events-none"></div>
+<!-- Corner Viewfinder Reticles -->
+<div class="absolute top-3 left-3 w-6 h-6 border-t-2 border-l-2 border-primary-fixed pointer-events-none"></div>
+<div class="absolute top-3 right-3 w-6 h-6 border-t-2 border-r-2 border-primary-fixed pointer-events-none"></div>
+<div class="absolute bottom-3 left-3 w-6 h-6 border-b-2 border-l-2 border-primary-fixed pointer-events-none"></div>
+<div class="absolute bottom-3 right-3 w-6 h-6 border-b-2 border-r-2 border-primary-fixed pointer-events-none"></div>
+<!-- AR Bounding Boxes Overlay on Slip Items -->
+<div class="absolute inset-0 p-4 flex flex-col justify-around pointer-events-none">
+<!-- Bounding Box 1 -->
+<div class="self-start ml-2 px-2.5 py-1 rounded-lg bg-inverse-surface/85 backdrop-blur-md shadow-sm transform -rotate-1 flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed animate-ping"></span>
+<span class="font-label-sm text-label-sm text-inverse-on-surface font-semibold">
+              पहचाना गया: फॉर्च्यून तेल 1L • ₹145 ✓
+            </span>
+</div>
+<!-- Bounding Box 2 -->
+<div class="self-start ml-6 px-2.5 py-1 rounded-lg bg-inverse-surface/85 backdrop-blur-md shadow-sm transform rotate-1 flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span>
+<span class="font-label-sm text-label-sm text-inverse-on-surface font-semibold">
+              पहचाना गया: चीनी 2kg • ₹88 ✓
+            </span>
+</div>
+<!-- Bounding Box 3 -->
+<div class="self-start ml-4 px-2.5 py-1 rounded-lg bg-inverse-surface/85 backdrop-blur-md shadow-sm flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span>
+<span class="font-label-sm text-label-sm text-inverse-on-surface font-semibold">
+              पहचाना गया: टाटा नमक 1kg • ₹28 ✓
+            </span>
+</div>
+<!-- Bounding Box 4 -->
+<div class="self-start ml-8 px-2.5 py-1 rounded-lg bg-inverse-surface/85 backdrop-blur-md shadow-sm transform -rotate-0.5 flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span>
+<span class="font-label-sm text-label-sm text-inverse-on-surface font-semibold">
+              पहचाना गया: सर्फ एक्सेल 500g • ₹65 ✓
+            </span>
+</div>
+</div>
+<!-- On-Device SLM AI Confidence Badge -->
+<div class="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between">
+<div class="px-2.5 py-1 rounded-full bg-inverse-surface/90 backdrop-blur-md text-tertiary-fixed flex items-center gap-1.5 shadow-md">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+<span class="font-label-sm text-label-sm tracking-tight font-bold">
+              99.2% AI विज़न मैच • मुनीम SLM ऑन-डिवाइस
+            </span>
+</div>
+<div class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label-sm text-label-sm">
+            हिंदी OCR
+          </div>
+</div>
+</div>
+<!-- Shutter Action Bar within Card -->
+<div class="p-3 bg-surface-container flex items-center justify-between gap-2">
+<button class="min-h-[48px] px-4 rounded-xl bg-surface-container-lowest text-on-surface shadow-sm font-headline-sm text-headline-sm flex-1 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform" type="button">
+<span class="material-symbols-outlined text-primary text-[20px]">collections</span>
+<span>सैंपल पर्ची बदलें</span>
+</button>
+<button class="min-h-[48px] px-4 rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm shadow-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform" type="button">
+<span class="material-symbols-outlined text-[22px]">photo_camera</span>
+<span>फोटो खींचें</span>
+</button>
+</div>
+</div>
+<!-- Extracted Live Items Sandbox Table -->
+<div class="rounded-xl bg-surface-container-lowest shadow-sm overflow-hidden">
+<!-- Section Header -->
+<div class="p-3.5 bg-surface-container flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">receipt_long</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">लाइव पार्स किए गए आइटम (4)</h2>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-tertiary-container text-on-tertiary-container font-bold">
+          ऑटो-डिटेक्टेड
+        </span>
+</div>
+<!-- Item Rows -->
+<div class="p-3 space-y-2.5">
+<!-- Item 1 -->
+<div class="p-3 rounded-lg bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">oil_barrel</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-lg text-body-lg text-on-surface truncate font-semibold">फॉर्च्यून कच्ची घानी 1L</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">मात्रा: 1 पाउच</span>
+<span class="font-label-sm text-label-sm px-1.5 rounded bg-primary-fixed text-on-primary-fixed-variant">AI मैच</span>
+</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="font-currency-md text-currency-md text-on-surface">₹145.00</span>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="p-3 rounded-lg bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">kitchen</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-lg text-body-lg text-on-surface truncate font-semibold">मधुर शुद्ध चीनी (Sugar)</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">मात्रा: 2 kg</span>
+<span class="font-label-sm text-label-sm px-1.5 rounded bg-primary-fixed text-on-primary-fixed-variant">AI मैच</span>
+</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="font-currency-md text-currency-md text-on-surface">₹88.00</span>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="p-3 rounded-lg bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">grain</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-lg text-body-lg text-on-surface truncate font-semibold">टाटा नमक (Iodized Salt)</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">मात्रा: 1 kg</span>
+<span class="font-label-sm text-label-sm px-1.5 rounded bg-primary-fixed text-on-primary-fixed-variant">AI मैच</span>
+</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="font-currency-md text-currency-md text-on-surface">₹28.00</span>
+</div>
+</div>
+<!-- Item 4 -->
+<div class="p-3 rounded-lg bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex items-center gap-3 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">clean_hands</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-lg text-body-lg text-on-surface truncate font-semibold">सर्फ एक्सेल डिटर्जेंट बार</span>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant">मात्रा: 500 g</span>
+<span class="font-label-sm text-label-sm px-1.5 rounded bg-primary-fixed text-on-primary-fixed-variant">AI मैच</span>
+</div>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="font-currency-md text-currency-md text-on-surface">₹65.00</span>
+</div>
+</div>
+</div>
+<!-- Financial Calculations Breakdown -->
+<div class="p-3.5 bg-surface-container-high space-y-1.5">
+<div class="flex items-center justify-between">
+<span class="font-body-md text-body-md text-on-surface-variant">कुल सामान (Subtotal):</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹326.00</span>
+</div>
+<div class="flex items-center justify-between">
+<span class="font-body-md text-body-md text-on-surface-variant">अनुमानित GST (5%):</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹16.30</span>
+</div>
+<div class="pt-2 mt-1 flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">डेमो फाइनल बिल योग:</span>
+<span class="font-currency-display text-currency-display text-primary font-bold">₹342.30</span>
+</div>
+</div>
+</div>
+<!-- Merchant Practice Bottom Action Triggers -->
+<div class="space-y-3 pt-1">
+<button class="w-full min-h-[52px] px-4 rounded-xl bg-primary text-on-primary font-headline-md text-headline-md flex items-center justify-center gap-2 shadow-md hover:bg-primary/95 active:scale-[0.99] transition-all" id="confirm-bill-btn" type="button">
+<span class="material-symbols-outlined text-[24px]">shopping_cart_checkout</span>
+<span>कार्ट में जोड़ें और बिल बनाएं</span>
+</button>
+<button class="w-full min-h-[48px] px-4 rounded-xl bg-surface-container-high text-on-surface font-headline-sm text-headline-sm flex items-center justify-center gap-2 hover:bg-surface-container-highest active:scale-[0.99] transition-all" type="button">
+<span class="material-symbols-outlined text-[20px] text-on-surface-variant">refresh</span>
+<span>दोबारा स्कैन करें (Retake Test Photo)</span>
+</button>
+<!-- SafeLearn Sandbox Guarantee Strip -->
+<div class="p-3 rounded-lg bg-surface-container-low flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-[20px] flex-shrink-0">shield_lock</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+<strong class="font-bold text-on-surface">SafeLearn Sandbox:</strong> यह सिर्फ अभ्यास स्क्रीन है। वास्तविक इन्वेंटरी, नकद खता या GST लेजर में कोई बदलाव नहीं होगा।
+        </p>
+</div>
+</div>
+</div>
+<!-- Micro-interaction Confirmation Toast (Simulated) -->
+<div class="hidden fixed bottom-6 inset-x-4 max-w-sm mx-auto p-4 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-xl flex items-center gap-3 z-50 transition-all" id="demo-toast">
+<span class="material-symbols-outlined text-tertiary-fixed text-[24px]">check_circle</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm">सफलतापूर्वक कार्ट में जोड़ा गया!</span>
+<span class="font-body-sm text-body-sm text-inverse-on-surface/80">डेमो पर्ची से बिल तैयार हो गया।</span>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    const confirmBtn = document.getElementById('confirm-bill-btn');
+    const toast = document.getElementById('demo-toast');
+    if (confirmBtn && toast) {
+      confirmBtn.addEventListener('click', function() {
+        toast.classList.remove('hidden');
+        setTimeout(function() {
+          toast.classList.add('hidden');
+        }, 3200);
+      });
+    }
+  })();
+</script></main></body></html>

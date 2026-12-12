@@ -42,6 +42,7 @@ import {
 } from '@/firebase';
 import type { Shop } from '@/docs/backend-types';
 import { cn } from '@/lib/utils';
+import { Link } from '@/i18n/routing';
 import WhatsAppOnboarding from './whatsapp-onboarding';
 import {
   CANONICAL_PLANS,
@@ -314,11 +315,16 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
-          <CardTitle>Subscription &amp; Plan Switcher</CardTitle>
-          <CardDescription>
-            View your current DukaanMitra tier, renewal date, or upgrade instantly via Razorpay.
-          </CardDescription>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <CardTitle>Subscription &amp; Plan Switcher</CardTitle>
+            <CardDescription>
+              View your current DukaanMitra tier, renewal date, or upgrade instantly via Razorpay.
+            </CardDescription>
+          </div>
+          <Button asChild variant="outline" size="sm" className="rounded-xl">
+            <Link href="/pricing">Compare All Plans</Link>
+          </Button>
         </CardHeader>
         <CardContent className="space-y-6">
           {activation && (

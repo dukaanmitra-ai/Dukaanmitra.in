@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
 import Razorpay from 'razorpay';
-import shortid from 'shortid';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from 'firebase-admin';
 import { getPaidPlanById } from '@/lib/plans';
@@ -54,7 +54,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
     const { shopId } = validation.data;
     const requestedPlanId = validation.data.planId || validation.data.plan;
     const canonicalPlan = getPaidPlanById(requestedPlanId);
@@ -69,7 +68,7 @@ export async function POST(request: Request) {
     if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
       return NextResponse.json(
         { message: 'Payment gateway credentials are not configured on the server' },
-        { status: 500 }
+        { status: 503 }
       );
     }
 
@@ -82,7 +81,7 @@ export async function POST(request: Request) {
     // Server-computed amount strictly from canonical plan catalog; client-supplied amount is ignored.
     const amountInr = canonicalPlan.monthlyPriceInr;
     const amountInPaise = canonicalPlan.monthlyPricePaise;
-    const receipt = `rcpt_${shortid.generate()}`;
+    const receipt = `rcpt_${randomBytes(12).toString('base64url')}`;
 
     const razorpay = new Razorpay({
       key_id: RAZORPAY_KEY_ID,

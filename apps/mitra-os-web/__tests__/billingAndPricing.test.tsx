@@ -18,6 +18,7 @@ import {
 } from "../lib/server/billingService";
 import Pricing from "../components/Pricing";
 import { LoginPage } from "../components/LoginPage";
+import { AuthSessionProvider } from "../contexts/AuthSessionContext";
 
 function createInMemoryFirestore(initial: {
   stores?: Record<string, Record<string, any>>;
@@ -383,9 +384,11 @@ describe("Unified pricing and login UI surfaces", () => {
   it("displays canonical plan price summary (₹0 / ₹299 / ₹899) on LoginPage", () => {
     render(
       <HelmetProvider>
-        <MemoryRouter initialEntries={["/login?plan=khata_basic"]}>
-          <LoginPage />
-        </MemoryRouter>
+        <AuthSessionProvider>
+          <MemoryRouter initialEntries={["/login?plan=khata_basic"]}>
+            <LoginPage />
+          </MemoryRouter>
+        </AuthSessionProvider>
       </HelmetProvider>
     );
 

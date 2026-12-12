@@ -1,175 +1,176 @@
+// =========================================================================
+// UNIFIED PRODUCTION FIRESTORE RULES (Canonical copy of apps/dukaan-in-next/firestore.rules)
+// Legacy mitra-os-web collections (stores, merchants, admins) are retired.
+// Migrate existing records with: node scripts/migrate-mitra-os-to-unified-schema.js
+// =========================================================================
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: stores
-    // Document ID: storeId
-    // Fields:
-    //   - id: string (required)
-    //   - name: string (required)
-    //   - ownerUid: string (required, immutable)
-    //   - whatsappNumber: string (required)
-    //   - createdAt: timestamp (required)
-    //   - totalSales: number
-    //   - totalUdhaar: number
-    //
-    // Collection: stores/{storeId}/transactions
-    // Document ID: transactionId
-    // Fields:
-    //   - id: string (required)
-    //   - storeId: string (required)
-    //   - customerId: string (optional)
-    //   - type: string (required, enum: ["sale", "udhaar", "payment"])
-    //   - amount: number (required)
-    //   - description: string
-    //   - timestamp: timestamp (required)
-    //
-    // Collection: stores/{storeId}/customers
-    // Document ID: customerId
-    // Fields:
-    //   - id: string (required)
-    //   - storeId: string (required)
-    //   - name: string (required)
-    //   - whatsappNumber: string
-    //   - balance: number
-    //   - lastTransactionAt: timestamp
-    //
-    // Collection: admins
-    // Document ID: adminUid
-    // Fields:
-    //   - uid: string (required)
-    //   - email: string (required)
-    //   - role: string (required, enum: ["superadmin"])
-    //
-    // ===============================================================
-
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
-    
-    function isSignedIn() {
+    // =================================
+    // Helper Functions (Enterprise Optimized)
+    // =================================
+    function isAuthenticated() {
       return request.auth != null;
     }
 
-    function isAuthenticated() {
-      return isSignedIn();
+    // Centralized profile fetch to keep rules readable and performant
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function isEmailVerified() {
-      return isSignedIn();
+    function hasRole(role) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             getUserProfile().role == role;
     }
 
-    function isValidId(id) {
-       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    function isSuperAdmin() {
+      return hasRole('super_admin');
     }
 
-    function incoming() {
-      return request.resource.data;
+    function isFranchiseAdmin() {
+      return hasRole('franchise_admin');
     }
 
-    function existing() {
-      return resource.data;
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function isAdmin() {
-      return isSignedIn() && 
-        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-         request.auth.token.email == "AMITSHARMA99976@gmail.com");
+    function isShopOwner(shopId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/shops/$(shopId)) &&
+             get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid;
     }
 
-    function isStoreOwner(storeId) {
-      return isSignedIn() && 
-        get(/databases/$(database)/documents/stores/$(storeId)).data.ownerUid == request.auth.uid;
+    function isShopMember(shopId) {
+      return isShopOwner(shopId) || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.status == 'active'
+      );
     }
 
-    // Validation Helpers
-    function isValidStore(data) {
-      return data.keys().hasAll(['name', 'ownerUid', 'whatsappNumber']) &&
-             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
-             data.ownerUid == request.auth.uid;
+    function isValidInitialShopBind() {
+      return (!('shopId' in resource.data) || resource.data.shopId == null) &&
+             ('shopId' in request.resource.data) &&
+             request.resource.data.shopId is string &&
+             existsAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)) &&
+             getAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.owner_id == request.auth.uid;
     }
 
-    function isValidTransaction(data) {
-      return data.keys().hasAll(['type', 'amount']) &&
-             data.type in ["sale", "udhaar", "payment"] &&
-             data.amount is number && data.amount > 0;
+    // =================================
+    // Public & System Collections
+    // =================================
+    match /posts/{postId} {
+      allow read: if true;
+      allow update: if (request.resource.data.likes == resource.data.likes + 1 || request.resource.data.views == resource.data.views + 1) &&
+                      request.resource.data.diff(resource.data).affectedKeys().size() == 1;
+      allow create, delete: if isSuperAdmin();
     }
 
-    function isValidCustomer(data) {
-      return data.keys().hasAll(['name']) &&
-             data.name is string && data.name.size() > 0 && data.name.size() < 100;
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isAuthenticated();
+      allow update, delete: if isSuperAdmin();
     }
 
-    // ===============================================================
-    // Rules
-    // ===============================================================
+    match /contactFormSubmissions/{submissionId} {
+      allow create: if true;
+      allow read, update, delete: if isSuperAdmin();
+    }
 
-    // Default Deny
+    match /interactions/{interactionId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || isFranchiseAdmin();
+    }
+
+    match /logs/{logId} {
+      allow write: if false;
+      allow read: if isSuperAdmin();
+    }
+
+    match /auditLogs/{auditLogId} {
+      allow write: if false; // System only
+      allow read: if isSuperAdmin() || isFranchiseAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || isShopMember(resource.data.shopId);
+    }
+
+    match /metrics/{docId=**} {
+      allow read: if isSuperAdmin() || isFranchiseAdmin();
+      allow write: if false;
+    }
+
+    // =================================
+    // User & Order Collections
+    // =================================
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isSuperAdmin() || isFranchiseAdmin();
+      allow list: if isSuperAdmin() || isFranchiseAdmin();
+      allow create: if isOwner(userId) &&
+                       request.resource.data.role == 'owner' &&
+                       !('shopId' in request.resource.data);
+      allow update: if isSuperAdmin() ||
+                    (isOwner(userId) &&
+                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']) &&
+                     (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
+                      isValidInitialShopBind()));
+      allow delete: if isSuperAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow create: if isOwner(request.resource.data.userId);
+      allow read: if isSuperAdmin() || isOwner(resource.data.userId);
+      allow update, delete: if false;
+    }
+
+    // =================================
+    // Main Multi-Tenant Shop Collections (Hardened)
+    // =================================
+    match /shops/{shopId} {
+      allow create: if isAuthenticated() && isOwner(request.resource.data.owner_id);
+      allow read: if isSuperAdmin() || isFranchiseAdmin() || isShopMember(shopId);
+      allow update: if isSuperAdmin() ||
+                       (isShopOwner(shopId) &&
+                        ('owner_id' in request.resource.data) &&
+                        request.resource.data.owner_id == resource.data.owner_id);
+      allow delete: if isSuperAdmin() || isShopOwner(shopId);
+
+      match /members/{memberId} {
+        allow read: if isShopOwner(shopId) || isOwner(memberId) || isSuperAdmin() || isFranchiseAdmin();
+        allow write: if isShopOwner(shopId) || isSuperAdmin();
+      }
+
+      match /customers/{customerId} {
+        allow write: if isShopMember(shopId);
+        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
+      }
+
+      match /ledger/{ledgerId} {
+        // Enforce deterministic isolation: shopId in path must match data
+        allow create: if isShopMember(shopId) && request.resource.data.shop_id == shopId;
+        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
+        allow update, delete: if false; // Ledger is immutable
+      }
+
+      match /insights/{insightId} {
+        allow read: if isShopMember(shopId);
+        allow write: if false; // System only
+        allow delete: if isShopMember(shopId);
+      }
+
+      match /{subcollection}/{docId=**} {
+        allow read, write: if false; // Strict fallback
+      }
+    }
+
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
     match /{document=**} {
       allow read, write: if false;
-    }
-
-    // Stores
-    match /stores/{storeId} {
-      allow read: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow create: if isEmailVerified() &&
-                    isValidStore(incoming()) &&
-                    isValidId(storeId) &&
-                    !incoming().keys().hasAny(['plan', 'status', 'paid_till']);
-      allow update: if (existing().ownerUid == request.auth.uid || isAdmin()) && 
-                    isValidStore(incoming()) && 
-                    incoming().ownerUid == existing().ownerUid &&
-                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'totalSales', 'totalUdhaar']);
-      allow delete: if isAdmin();
-
-      // Transactions
-      match /transactions/{transactionId} {
-        allow read: if isStoreOwner(storeId) || isAdmin();
-        allow create: if isStoreOwner(storeId) && isValidTransaction(incoming()) && isValidId(transactionId);
-        allow update: if isAdmin();
-        allow delete: if isAdmin();
-      }
-
-      // Customers
-      match /customers/{customerId} {
-        allow read: if isStoreOwner(storeId) || isAdmin();
-        allow create: if isStoreOwner(storeId) && isValidCustomer(incoming()) && isValidId(customerId);
-        allow update: if (isStoreOwner(storeId) || isAdmin()) && 
-                      isValidCustomer(incoming()) &&
-                      incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'balance', 'lastTransactionAt']);
-        allow delete: if isAdmin();
-      }
-    }
-
-    // Mem0g Graph Memory
-    match /memory_nodes/{nodeId} {
-      allow read: if isAuthenticated() && (resource.data.storeId == 'demo-mode' || isStoreOwner(resource.data.storeId) || isAdmin());
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (isStoreOwner(resource.data.storeId) || isAdmin());
-      allow delete: if isAdmin();
-    }
-
-    match /memory_relations/{relId} {
-      allow read: if isAuthenticated() && (resource.data.storeId == 'demo-mode' || isStoreOwner(resource.data.storeId) || isAdmin());
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (isStoreOwner(resource.data.storeId) || isAdmin());
-      allow delete: if isAdmin();
-    }
-
-    // Admins
-    match /admins/{adminUid} {
-      allow read: if isAuthenticated() && (request.auth.uid == adminUid || isAdmin());
-      allow write: if isAdmin();
-    }
-
-    // Merchants
-    match /merchants/{merchantUid} {
-      allow read: if isAuthenticated() && (request.auth.uid == merchantUid || isAdmin());
-      allow write: if isAuthenticated() && (request.auth.uid == merchantUid || isAdmin());
     }
   }
 }

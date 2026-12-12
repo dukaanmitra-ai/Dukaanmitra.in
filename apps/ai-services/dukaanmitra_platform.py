@@ -1,15 +1,177 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
 3. Merchant Access & Self-Serve Phone/OTP Onboarding
 4. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker
 """
-import os, sys, sqlite3, uuid, json, hashlib, hmac, re
+import os, sqlite3, uuid, json, hashlib, hmac, re, secrets, base64, time, threading, logging
+import urllib.request
+from collections import defaultdict, deque
+from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, Response, Query
+from pydantic import BaseModel
+from fastapi import Body, HTTPException, Request, Response, Query
+
+logger = logging.getLogger(__name__)
+
+MAX_OTP_ATTEMPTS = 5
+OTP_TTL_SECONDS = 600
+VERIFICATION_TOKEN_TTL_SECONDS = 900
+OTP_SESSION_TTL_HOURS = int(os.getenv("OTP_SESSION_TTL_HOURS", "24"))
+OTP_PBKDF2_ITERATIONS = 100_000
+
+OTP_RATE_WINDOW_SECONDS = int(os.getenv("OTP_RATE_WINDOW_SECONDS", "900"))
+OTP_REQUEST_PHONE_LIMIT = int(os.getenv("OTP_REQUEST_PHONE_LIMIT", "5"))
+OTP_REQUEST_IP_LIMIT = int(os.getenv("OTP_REQUEST_IP_LIMIT", "20"))
+OTP_VERIFY_PHONE_LIMIT = int(os.getenv("OTP_VERIFY_PHONE_LIMIT", "10"))
+OTP_VERIFY_IP_LIMIT = int(os.getenv("OTP_VERIFY_IP_LIMIT", "30"))
+
+_EPHEMERAL_SIGNING_SECRET = secrets.token_hex(32)
+
+
+def _get_signing_secret() -> bytes:
+    secret = os.getenv("APP_SECRET", "").strip()
+    if not secret or secret == "dev-only-change-me":
+        secret = _EPHEMERAL_SIGNING_SECRET
+    return secret.encode("utf-8")
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+
+def _hash_otp(phone: str, otp_code: str, salt: Optional[str] = None) -> str:
+    salt_hex = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        f"{phone}:{otp_code}".encode("utf-8"),
+        bytes.fromhex(salt_hex),
+        OTP_PBKDF2_ITERATIONS,
+    ).hex()
+    return f"{salt_hex}${digest}"
+
+
+def _verify_otp_hash(phone: str, otp_code: str, stored_value: str) -> bool:
+    if not stored_value or "$" not in stored_value:
+        return False
+    salt_hex, stored_digest = stored_value.split("$", 1)
+    try:
+        computed_full = _hash_otp(phone, otp_code, salt=salt_hex)
+    except ValueError:
+        return False
+    _, computed_digest = computed_full.split("$", 1)
+    return hmac.compare_digest(computed_digest, stored_digest)
+
+
+def _create_verification_token(phone: str, ttl_seconds: int = VERIFICATION_TOKEN_TTL_SECONDS) -> str:
+    now_epoch = int(datetime.now(timezone.utc).timestamp())
+    payload = {
+        "phone": phone,
+        "purpose": "merchant_provision",
+        "iat": now_epoch,
+        "exp": now_epoch + ttl_seconds,
+        "jti": secrets.token_hex(16),
+    }
+    payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    sig = hmac.new(_get_signing_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    return f"{payload_b64}.{_b64url_encode(sig)}"
+
+
+def _verify_and_consume_verification_token(conn: sqlite3.Connection, token: Optional[str], expected_phone: str) -> Dict[str, Any]:
+    if not token or "." not in token:
+        raise HTTPException(400, "Valid OTP verification token is required")
+    payload_b64, sig_b64 = token.split(".", 1)
+    expected_sig = _b64url_encode(
+        hmac.new(_get_signing_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    )
+    if not hmac.compare_digest(sig_b64, expected_sig):
+        raise HTTPException(400, "Invalid OTP verification token")
+
+    try:
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except Exception:
+        raise HTTPException(400, "Malformed OTP verification token")
+
+    if payload.get("purpose") != "merchant_provision" or payload.get("phone") != expected_phone:
+        raise HTTPException(400, "OTP verification token does not match phone number")
+
+    now_epoch = int(datetime.now(timezone.utc).timestamp())
+    if int(payload.get("exp", 0)) < now_epoch:
+        raise HTTPException(400, "OTP verification token has expired. Please verify your phone again.")
+
+    jti = payload.get("jti")
+    if not jti:
+        raise HTTPException(400, "Invalid OTP verification token")
+
+    # Ensure single-use consumption of verification token
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS otp_verification_tokens (
+            jti TEXT PRIMARY KEY,
+            phone TEXT NOT NULL,
+            consumed_at TEXT NOT NULL
+        )
+    """)
+    try:
+        conn.execute(
+            "INSERT INTO otp_verification_tokens (jti, phone, consumed_at) VALUES (?, ?, ?)",
+            (jti, expected_phone, utc_now()),
+        )
+    except sqlite3.IntegrityError:
+        raise HTTPException(400, "OTP verification token has already been used. Please verify your phone again.")
+
+    return payload
+
+
+class SlidingWindowRateLimiter:
+    """Thread-safe in-memory sliding-window rate limiter keyed by scope/identifier."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._buckets: Dict[str, deque] = defaultdict(deque)
+
+    def check_and_record(self, key: str, limit: int, window_seconds: int, detail: str) -> None:
+        now = time.monotonic()
+        cutoff = now - window_seconds
+        with self._lock:
+            bucket = self._buckets[key]
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                raise HTTPException(status_code=429, detail=detail)
+            bucket.append(now)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
+otp_rate_limiter = SlidingWindowRateLimiter()
+
+
+def _extract_client_ip(request: Request) -> str:
+    forwarded_for = request.headers.get("x-forwarded-for")
+    if forwarded_for:
+        first_ip = forwarded_for.split(",")[0].strip()
+        if first_ip:
+            return first_ip
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _normalize_phone(phone: str) -> str:
+    clean_phone = re.sub(r"[^\d+]", "", phone or "")
+    digits_only = re.sub(r"\D", "", clean_phone)
+    if len(digits_only) < 7:
+        raise HTTPException(400, "Valid phone number is required")
+    return clean_phone
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -29,6 +191,12 @@ def init_platform_db(db_path: str):
         attempts INTEGER DEFAULT 0,
         verified INTEGER DEFAULT 0,
         created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS otp_verification_tokens (
+        jti TEXT PRIMARY KEY,
+        phone TEXT NOT NULL,
+        consumed_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS merchant_access_credentials (
@@ -165,88 +333,164 @@ class MerchantProvisionIn(BaseModel):
     shop_name: str
     owner_name: str
     business_kind: str = "kirana"
+    verification_token: Optional[str] = None
 
 class AccessService:
     @staticmethod
+    def send_otp(phone: str, otp_code: str) -> str:
+        """Delivers OTP exclusively via configured out-of-band WhatsApp or SMS provider."""
+        wa_token = os.getenv("WHATSAPP_ACCESS_TOKEN", "").strip()
+        wa_phone_id = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+        if wa_token and wa_phone_id:
+            url = f"https://graph.facebook.com/v21.0/{wa_phone_id}/messages"
+            payload = json.dumps({
+                "messaging_product": "whatsapp",
+                "to": re.sub(r"\D", "", phone),
+                "type": "text",
+                "text": {
+                    "body": f"Your DukaanMitra verification code is {otp_code}. It expires in 10 minutes. Do not share this code."
+                }
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {wa_token}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    resp.read()
+                return "whatsapp"
+            except Exception as exc:
+                logger.error("Failed to deliver OTP via WhatsApp provider: %s", type(exc).__name__)
+                raise HTTPException(502, "Failed to deliver OTP via WhatsApp provider")
+
+        sms_url = os.getenv("SMS_PROVIDER_URL", "").strip()
+        if sms_url:
+            headers = {"Content-Type": "application/json"}
+            sms_api_key = os.getenv("SMS_PROVIDER_API_KEY", "").strip()
+            if sms_api_key:
+                headers["Authorization"] = f"Bearer {sms_api_key}"
+            payload = json.dumps({
+                "to": phone,
+                "message": f"Your DukaanMitra verification code is {otp_code}. It expires in 10 minutes.",
+            }).encode("utf-8")
+            req = urllib.request.Request(sms_url, data=payload, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    resp.read()
+                return "sms"
+            except Exception as exc:
+                logger.error("Failed to deliver OTP via SMS provider: %s", type(exc).__name__)
+                raise HTTPException(502, "Failed to deliver OTP via SMS provider")
+
+        logger.warning("No WhatsApp or SMS OTP provider configured; OTP generated but not dispatched externally.")
+        return "unconfigured"
+
+    @staticmethod
     def request_otp(conn: sqlite3.Connection, phone: str) -> Dict[str, Any]:
-        clean_phone = re.sub(r"[^\d+]", "", phone)
-        # Generate predictable OTP for test/staging, or random 6-digit
-        otp_code = "998877" if "998877" in clean_phone or clean_phone.endswith("0000") else f"{hash_sha256(clean_phone + utc_now()[:13])[:6]}".upper()
-        if not otp_code.isdigit():
-            # generate numerical 6-digit
-            otp_code = str(100000 + int(hash_sha256(clean_phone + utc_now()[:14]), 16) % 900000)
-            
+        clean_phone = _normalize_phone(phone)
+        otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
+        otp_hash = _hash_otp(clean_phone, otp_code)
+
         now_dt = datetime.now(timezone.utc)
-        exp_dt = (now_dt + timedelta(minutes=10)).isoformat()
+        exp_dt = (now_dt + timedelta(seconds=OTP_TTL_SECONDS)).isoformat()
         now_ts = now_dt.isoformat()
 
         conn.execute("""
             INSERT OR REPLACE INTO otp_verifications (phone, otp_code, expires_at, attempts, verified, created_at)
             VALUES (?, ?, ?, 0, 0, ?)
-        """, (clean_phone, otp_code, exp_dt, now_ts))
+        """, (clean_phone, otp_hash, exp_dt, now_ts))
         conn.commit()
+
+        AccessService.send_otp(clean_phone, otp_code)
 
         return {
             "success": True,
             "phone": clean_phone,
             "message": "OTP sent successfully to WhatsApp/SMS",
-            "expires_in_seconds": 600,
-            "dev_otp": otp_code # exposed for automated testing/fast-track access
+            "expires_in_seconds": OTP_TTL_SECONDS,
         }
 
     @staticmethod
     def verify_otp(conn: sqlite3.Connection, phone: str, otp: str) -> Dict[str, Any]:
-        clean_phone = re.sub(r"[^\d+]", "", phone)
+        conn.row_factory = sqlite3.Row
+        clean_phone = _normalize_phone(phone)
         row = conn.execute("SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)).fetchone()
         if not row:
             raise HTTPException(400, "No OTP requested for this phone number")
 
-        if datetime.now(timezone.utc).isoformat() > row["expires_at"]:
+        now_dt = datetime.now(timezone.utc)
+        if now_dt > datetime.fromisoformat(row["expires_at"]):
+            conn.execute("DELETE FROM otp_verifications WHERE phone=?", (clean_phone,))
+            conn.commit()
             raise HTTPException(400, "OTP has expired. Please request a new one.")
 
-        if row["otp_code"] != otp.strip():
-            conn.execute("UPDATE otp_verifications SET attempts = attempts + 1 WHERE phone=?", (clean_phone,))
+        if (row["attempts"] or 0) >= MAX_OTP_ATTEMPTS:
+            raise HTTPException(429, "Too many failed OTP attempts. Please request a new OTP.")
+
+        if not _verify_otp_hash(clean_phone, (otp or "").strip(), row["otp_code"]):
+            new_attempts = (row["attempts"] or 0) + 1
+            conn.execute("UPDATE otp_verifications SET attempts = ? WHERE phone=?", (new_attempts, clean_phone))
             conn.commit()
+            if new_attempts >= MAX_OTP_ATTEMPTS:
+                raise HTTPException(429, "Too many failed OTP attempts. Please request a new OTP.")
             raise HTTPException(400, "Invalid OTP code")
 
-        conn.execute("UPDATE otp_verifications SET verified = 1 WHERE phone=?", (clean_phone,))
-        conn.commit()
+        # Single-use invalidation: remove OTP row immediately on successful verification
+        conn.execute("DELETE FROM otp_verifications WHERE phone=?", (clean_phone,))
 
-        # Check if already registered
-        cred = conn.execute("SELECT * FROM merchant_access_credentials WHERE phone=?", (clean_phone,)).fetchone()
+        verification_token = _create_verification_token(clean_phone)
+
+        # Check if already registered and issue a freshly generated, short-lived session token
+        cred = conn.execute("SELECT * FROM merchant_access_credentials WHERE phone=? ORDER BY created_at DESC LIMIT 1", (clean_phone,)).fetchone()
         existing_user = None
         if cred:
             biz = conn.execute("SELECT * FROM businesses WHERE id=?", (cred["business_id"],)).fetchone()
             usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='owner'", (cred["business_id"],)).fetchone()
             if biz and usr:
+                session_token = f"sess_{secrets.token_urlsafe(32)}"
+                session_exp = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
+                conn.execute(
+                    "INSERT INTO auth_tokens (token, user_id, business_id, role, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (session_token, usr["id"], biz["id"], usr["role"], session_exp, now_dt.isoformat()),
+                )
                 existing_user = {
                     "business_id": biz["id"],
                     "shop_name": biz["name"],
                     "user_id": usr["id"],
-                    "token": cred["secret_token"]
+                    "token": session_token,
+                    "expires_at": session_exp,
                 }
+
+        conn.commit()
 
         return {
             "verified": True,
             "phone": clean_phone,
+            "verification_token": verification_token,
             "existing_merchant": existing_user is not None,
             "merchant_session": existing_user
         }
 
     @staticmethod
     def provision_merchant_shop(conn: sqlite3.Connection, req: MerchantProvisionIn) -> Dict[str, Any]:
-        clean_phone = re.sub(r"[^\d+]", "", req.phone)
-        
-        # Verify phone is verified
-        otp_row = conn.execute("SELECT verified FROM otp_verifications WHERE phone=?", (clean_phone,)).fetchone()
-        if not otp_row or otp_row["verified"] != 1:
-            raise HTTPException(400, "Phone number must be OTP-verified first")
+        conn.row_factory = sqlite3.Row
+        clean_phone = _normalize_phone(req.phone)
 
-        now_ts = utc_now()
-        bid = f"biz_{uuid.uuid4().hex[:8]}"
-        uid = f"usr_{uuid.uuid4().hex[:8]}"
-        api_key = f"dm_live_{uuid.uuid4().hex}"
-        secret_token = f"tok_{uuid.uuid4().hex}"
+        # Bind phone verification to a short-lived signed verification token
+        _verify_and_consume_verification_token(conn, req.verification_token, clean_phone)
+
+        now_dt = datetime.now(timezone.utc)
+        now_ts = now_dt.isoformat()
+        bid = f"biz_{secrets.token_hex(4)}"
+        uid = f"usr_{secrets.token_hex(4)}"
+        api_key = f"dm_live_{secrets.token_hex(16)}"
+        secret_token = f"tok_{secrets.token_hex(24)}"
+        session_token = f"sess_{secrets.token_urlsafe(32)}"
 
         # 1. Create Business
         conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
@@ -258,12 +502,12 @@ class AccessService:
 
         # 3. Create Access Credentials
         conn.execute("INSERT INTO merchant_access_credentials VALUES (?, ?, ?, ?, ?, ?)",
-                     (f"mac_{uuid.uuid4().hex[:6]}", bid, clean_phone, api_key, secret_token, now_ts))
+                     (f"mac_{secrets.token_hex(3)}", bid, clean_phone, api_key, secret_token, now_ts))
 
-        # 4. Create Auth Token for Superintelligence Write Gateway
-        exp_auth = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
+        # 4. Create Short-Lived Session Auth Token for Superintelligence Write Gateway
+        exp_auth = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
         conn.execute("INSERT INTO auth_tokens VALUES (?, ?, ?, ?, ?, ?)",
-                     (secret_token, uid, bid, "owner", exp_auth, now_ts))
+                     (session_token, uid, bid, "owner", exp_auth, now_ts))
 
         # 5. Seed Starter Inventory based on Template
         starter_skus = [
@@ -299,8 +543,9 @@ class AccessService:
             "shop_name": req.shop_name,
             "owner_name": req.owner_name,
             "api_key": api_key,
-            "auth_token": secret_token,
-            "app_url": f"https://dukaanmitra.in/?token={secret_token}&shop={bid}",
+            "auth_token": session_token,
+            "token_expires_at": exp_auth,
+            "app_url": f"https://dukaanmitra.in/?shop={bid}",
             "whatsapp_bot": "https://wa.me/919999999999?text=START",
             "message": "Shop provisioned successfully! DukaanMitra OS is ready."
         }
@@ -400,7 +645,6 @@ class WhatsAppAiBotGateway:
         # --- B. Voice & OCR Multi-Modal Inbound ---
         if media_kind == "image":
             # Document / Bill OCR simulation
-            proposal_title = "OCR Purchase Invoice: Atta 5kg (x10) @ ₹200, Rice 1kg (x20) @ ₹85"
             prop_id = f"prop_{uuid.uuid4().hex[:8]}"
             cur.execute("""
                 INSERT INTO proposals (id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at)
@@ -664,13 +908,26 @@ class WhatsAppAdminDevConsoleService:
 # -----------------------------------------------------------------------------
 # FastAPI Route Registration
 # -----------------------------------------------------------------------------
+@contextmanager
+def _connect_db(db_path: str):
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 def register_platform_integration_routes(app, db_path: str):
     init_platform_db(db_path)
 
     # 1. Canonical Domain & Well-Known Verification
     @app.get("/.well-known/dukaanmitra-verification.json")
     def api_well_known():
-        with sqlite3.connect(db_path) as conn:
+        with _connect_db(db_path) as conn:
             return PublicVerificationService.get_corporate_verification_record(conn)
 
     @app.get("/api/v1/public/domain-info")
@@ -690,28 +947,56 @@ def register_platform_integration_routes(app, db_path: str):
     # 2. Public Verification System
     @app.get("/api/v1/public/verify/corporate")
     def api_verify_corporate():
-        with sqlite3.connect(db_path) as conn:
+        with _connect_db(db_path) as conn:
             return PublicVerificationService.get_corporate_verification_record(conn)
 
     @app.get("/api/v1/public/verify/merchant")
     def api_verify_merchant(q: str = Query(..., description="Business ID, Phone or Shop Name")):
-        with sqlite3.connect(db_path) as conn:
+        with _connect_db(db_path) as conn:
             return PublicVerificationService.verify_merchant(conn, q)
 
     # 3. Merchant Access & Self-Serve Onboarding
     @app.post("/api/v1/access/otp-request")
-    def api_otp_request(req: OtpRequestIn):
-        with sqlite3.connect(db_path) as conn:
+    def api_otp_request(req: OtpRequestIn, request: Request):
+        client_ip = _extract_client_ip(request)
+        clean_phone = _normalize_phone(req.phone)
+        otp_rate_limiter.check_and_record(
+            f"otp_req:ip:{client_ip}",
+            OTP_REQUEST_IP_LIMIT,
+            OTP_RATE_WINDOW_SECONDS,
+            "Too many OTP requests from this IP. Please try again later.",
+        )
+        otp_rate_limiter.check_and_record(
+            f"otp_req:phone:{clean_phone}",
+            OTP_REQUEST_PHONE_LIMIT,
+            OTP_RATE_WINDOW_SECONDS,
+            "Too many OTP requests for this phone number. Please try again later.",
+        )
+        with _connect_db(db_path) as conn:
             return AccessService.request_otp(conn, req.phone)
 
     @app.post("/api/v1/access/otp-verify")
-    def api_otp_verify(req: OtpVerifyIn):
-        with sqlite3.connect(db_path) as conn:
+    def api_otp_verify(req: OtpVerifyIn, request: Request):
+        client_ip = _extract_client_ip(request)
+        clean_phone = _normalize_phone(req.phone)
+        otp_rate_limiter.check_and_record(
+            f"otp_verify:ip:{client_ip}",
+            OTP_VERIFY_IP_LIMIT,
+            OTP_RATE_WINDOW_SECONDS,
+            "Too many OTP verification attempts from this IP. Please try again later.",
+        )
+        otp_rate_limiter.check_and_record(
+            f"otp_verify:phone:{clean_phone}",
+            OTP_VERIFY_PHONE_LIMIT,
+            OTP_RATE_WINDOW_SECONDS,
+            "Too many OTP verification attempts for this phone number. Please try again later.",
+        )
+        with _connect_db(db_path) as conn:
             return AccessService.verify_otp(conn, req.phone, req.otp)
 
     @app.post("/api/v1/access/provision")
     def api_provision_merchant(req: MerchantProvisionIn):
-        with sqlite3.connect(db_path) as conn:
+        with _connect_db(db_path) as conn:
             return AccessService.provision_merchant_shop(conn, req)
 
     # 4. WhatsApp AI Bot Webhook Handlers
@@ -729,11 +1014,8 @@ def register_platform_integration_routes(app, db_path: str):
 
     @app.post("/api/v1/whatsapp/webhook")
     @app.post("/webhook")
-    async def api_whatsapp_incoming(request: Request):
-        body = await request.json()
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
-            
+    def api_whatsapp_incoming(body: Dict[str, Any] = Body(...)):
+        with _connect_db(db_path) as conn:
             # Simple format: { "phone": "...", "message": "..." }
             if "phone" in body and "message" in body:
                 return WhatsAppAiBotGateway.process_incoming_whatsapp_message(
@@ -772,26 +1054,20 @@ def register_platform_integration_routes(app, db_path: str):
 
     @app.get("/api/v1/whatsapp/admin/sessions")
     def api_admin_whatsapp_sessions():
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with _connect_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.list_sessions(conn)
 
     @app.get("/api/v1/whatsapp/admin/telemetry")
     def api_admin_whatsapp_telemetry(limit: int = 30):
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+        with _connect_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit)
 
     @app.post("/api/v1/whatsapp/admin/simulate")
-    async def api_admin_whatsapp_simulate(request: Request):
-        body = await request.json()
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+    def api_admin_whatsapp_simulate(body: Dict[str, Any] = Body(...)):
+        with _connect_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.simulate_inbound(conn, body)
 
     @app.post("/api/v1/whatsapp/admin/reset-session")
-    async def api_admin_whatsapp_reset(request: Request):
-        body = await request.json()
-        with sqlite3.connect(db_path) as conn:
-            conn.row_factory = sqlite3.Row
+    def api_admin_whatsapp_reset(body: Dict[str, Any] = Body(...)):
+        with _connect_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.reset_session(conn, body.get("phone", ""))
