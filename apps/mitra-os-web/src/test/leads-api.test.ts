@@ -78,9 +78,10 @@ describe("handleLeadSubmission", () => {
   it("persists to Firestore, dispatches signed n8n webhook, and returns HTTP 201 with delivered status", async () => {
     const store = createMockStore();
     const webhookSecret = "super-secret-n8n-key";
-    const webhookCalls: Array<{ url: string; init: RequestInit }> = [];
+    type FetchInit = NonNullable<Parameters<typeof fetch>[1]>;
+    const webhookCalls: Array<{ url: string; init: FetchInit }> = [];
 
-    const mockFetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const mockFetch = vi.fn(async (url: string | URL | Request, init?: FetchInit) => {
       webhookCalls.push({ url: String(url), init: init ?? {} });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     }) as unknown as typeof fetch;
