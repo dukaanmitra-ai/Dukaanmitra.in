@@ -59,9 +59,9 @@ const Features: React.FC = () => {
             className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100 hover:shadow-xl transition-all"
           >
             <div className="text-4xl mb-4">{f.icon}</div>
-            <h3 className="text-xl font-black text-slate-900 mb-2">
+            <h2 className="text-xl font-black text-slate-900 mb-2">
               {f.title}
-            </h3>
+            </h2>
             <p className="text-slate-500 font-medium">{f.desc}</p>
           </div>
         ))}

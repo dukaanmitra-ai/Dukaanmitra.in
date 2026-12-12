@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "tertiary-container": "#007f36",
+        "on-primary": "#ffffff",
+        "on-surface": "#0b1c30",
+        "secondary": "#565e71",
+        "secondary-container": "#d8dff5",
+        "surface-variant": "#d3e4fe",
+        "inverse-primary": "#b4c5ff",
+        "on-primary-fixed": "#00174b",
+        "surface": "#f8f9ff",
+        "surface-dim": "#cbdbf5",
+        "on-error": "#ffffff",
+        "on-tertiary-fixed-variant": "#005320",
+        "outline-variant": "#c3c6d7",
+        "surface-bright": "#f8f9ff",
+        "background": "#f8f9ff",
+        "on-secondary": "#ffffff",
+        "surface-container-low": "#eff4ff",
+        "tertiary": "#006329",
+        "on-background": "#0b1c30",
+        "secondary-fixed-dim": "#bec6dc",
+        "primary-fixed-dim": "#b4c5ff",
+        "on-secondary-container": "#5b6375",
+        "surface-container-lowest": "#ffffff",
+        "on-primary-fixed-variant": "#003ea8",
+        "inverse-on-surface": "#eaf1ff",
+        "on-secondary-fixed": "#131c2b",
+        "outline": "#737686",
+        "error-container": "#ffdad6",
+        "primary-container": "#2563eb",
+        "on-error-container": "#93000a",
+        "on-primary-container": "#eeefff",
+        "on-surface-variant": "#434655",
+        "error": "#ba1a1a",
+        "secondary-fixed": "#dbe2f8",
+        "surface-container-high": "#dce9ff",
+        "on-secondary-fixed-variant": "#3f4758",
+        "on-tertiary-container": "#c7ffca",
+        "on-tertiary": "#ffffff",
+        "surface-container": "#e5eeff",
+        "surface-container-highest": "#d3e4fe",
+        "inverse-surface": "#213145",
+        "tertiary-fixed-dim": "#62df7d",
+        "on-tertiary-fixed": "#002109",
+        "primary": "#004ac6",
+        "surface-tint": "#0053db",
+        "tertiary-fixed": "#7ffc97",
+        "primary-fixed": "#dbe1ff"
+      },
+      "borderRadius": {
+        "DEFAULT": "0.125rem",
+        "lg": "0.25rem",
+        "xl": "0.5rem",
+        "full": "0.75rem"
+      },
+      "spacing": {
+        "space-xs": "0.25rem",
+        "space-sm": "0.5rem",
+        "gutter": "1rem",
+        "margin-desktop": "2rem",
+        "margin": "1rem",
+        "space-xl": "2rem",
+        "gutter-desktop": "1.5rem",
+        "space-lg": "1.25rem",
+        "space-md": "0.75rem"
+      },
+      "fontFamily": {
+        "body-md": ["Inter"],
+        "body-lg": ["Inter"],
+        "label-mono-sm": ["JetBrains Mono"],
+        "caption": ["Inter"],
+        "label-mono-lg": ["JetBrains Mono"],
+        "headline-lg": ["Inter"],
+        "label-mono-md": ["JetBrains Mono"],
+        "headline-xl-mobile": ["Inter"],
+        "body-sm": ["Inter"],
+        "headline-md": ["Inter"],
+        "headline-xl": ["Inter"],
+        "headline-lg-mobile": ["Inter"]
+      },
+      "fontSize": {
+        "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }],
+        "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }],
+        "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+        "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+        "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+        "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+        "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+        "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }],
+        "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+        "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+        "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+      }
+    }
+  }
+}</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=add_chart,arrow_forward,block,chat,check,check_circle,chevron_right,close,description,difference,dock_to_left,edit_note,grid_view,history,history_edu,hub,keyboard_arrow_down,logout,notifications,open_in_new,pending_actions,person,receipt_long,rule_folder,search,settings,smart_toy,support_agent,tactic,trending_down,tune,unfold_more,update,verified,visibility,warning&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-[#020817] text-slate-100 z-50 flex flex-col border-r border-slate-800 transition-all"><div class="p-space-md border-b border-slate-800 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida/ALJJyrB2ByUC9O_rQSwW2vwPDj3WYYO6PLHbn0NdGLS9N0sydEXQQZP_MIG_PM1xtfZyuQxhKRokoLyZBNSm1bws2stkNLiL6-okkTSqUPRE20v2EjWaOwiSSRK8wpxGmhpdtQRST-6hKj4w-B5QwgefSSkwS_4ipIsdYMlFEbhUNya42i6S2Ce1hGyYVIIMsuAiqssGCduIAlpcbAhVpPoFsV50ZT3L_FOkHkMsi266pZA"/><div class="min-w-0 flex-1"><div class="font-headline-md text-slate-100 tracking-tight leading-none truncate text-[15px]">DukaanMitra</div><div class="font-caption text-slate-400 truncate text-[11px] mt-0.5">1nsharma-labs</div></div></div><button class="flex items-center justify-center p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"><span class="material-symbols-outlined text-[18px]">unfold_more</span></button></div><div class="px-space-md py-space-sm border-b border-slate-800/60"><div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-800"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span><span class="font-label-mono-sm text-slate-300 text-[11px]">Studio Core OS</span></div><span class="font-label-mono-sm text-slate-400 text-[10px] uppercase bg-slate-800 px-1.5 py-0.5 rounded">v2.4</span></div></div><div class="flex-1 overflow-y-auto px-space-sm py-space-md space-y-space-lg"><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Main</div><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">grid_view</span><span>Dashboard</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="leads" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">hub</span><span>Leads (CRM)</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="proposals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">description</span><span>Proposals &amp; Pricing</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">tactic</span><span>Projects</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Finance</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="invoices" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">receipt_long</span><span>Invoices</span></div><span class="font-label-mono-sm text-[10px] text-tertiary-fixed bg-tertiary/20 px-1.5 py-0.5 rounded">₹ GST</span></a><a aria-current="page" class="flex items-center gap-3 px-3 py-2 transition-colors bg-primary-container text-on-primary font-medium rounded-lg" data-path="approvals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">verified</span><span>Approvals</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">System</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="notifications" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">notifications</span><span>Notifications</span></div><span class="font-label-mono-sm text-[10px] text-white bg-error px-1.5 py-0.2 rounded-full">3</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">settings</span><span>Settings</span></a></nav></div><div class="p-space-md border-t border-slate-800 bg-slate-950/50 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-slate-700 flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><div class="min-w-0 flex-1"><div class="font-body-sm text-slate-200 font-medium leading-none truncate">Ishaan Sharma</div><div class="mt-1 flex items-center gap-1.5"><span class="font-label-mono-sm text-[10px] text-purple-300 bg-purple-950/80 border border-purple-800 px-1 py-0.2 rounded">Pro Studio</span></div></div></div><button class="p-1.5 rounded-lg text-slate-400 hover:text-error hover:bg-slate-800 transition-colors" title="Logout"><span class="material-symbols-outlined text-[18px]">logout</span></button></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/30 z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">dock_to_left</span></button><div class="h-4 w-[1px] bg-outline-variant/50"></div><div class="flex items-center gap-2 font-caption text-on-surface-variant"><span class="hover:text-on-surface transition-colors cursor-pointer">DukaanMitra</span><span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span><span class="font-medium text-on-surface">Overview</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/10 border border-tertiary/20 text-tertiary"><span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-mono-sm text-[11px] font-semibold">Production</span></div><button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 hover:border-outline text-on-surface-variant hover:text-on-surface transition-all shadow-none"><span class="material-symbols-outlined text-[16px]">search</span><span class="font-body-sm text-[13px]">Quick jump...</span><kbd class="font-label-mono-sm text-[10px] bg-surface-container-high px-1.5 py-0.5 rounded border border-outline-variant/50 text-secondary">⌘K</kbd></button><div class="relative"><button class="relative p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest"></span></button></div><div class="h-5 w-[1px] bg-outline-variant/40"></div><div class="flex items-center gap-2 pl-1 cursor-pointer"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant/50" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><span class="material-symbols-outlined text-[16px] text-on-surface-variant">keyboard_arrow_down</span></div></div></header><main class="w-full pt-16 bg-[#f8fafc] min-h-screen"><div class="flex flex-col w-full">
+<div class="p-space-lg max-w-[1400px] w-full mx-auto space-y-space-xl">
+<!-- Header Bar -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div class="space-y-space-xs">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-mono-sm text-primary uppercase tracking-widest text-[10px] bg-primary/10 px-2 py-0.5 rounded-full">Governance Layer</span>
+<span class="font-label-mono-sm text-secondary text-[11px]">• Realtime Audit Active</span>
+</div>
+<div class="flex items-center gap-space-md flex-wrap">
+<h1 class="font-headline-xl text-on-surface tracking-tight leading-none">Approval Queue</h1>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-container text-on-error-container font-label-mono-sm text-caption">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-ping"></span>
+            3 Pending Decision
+          </span>
+</div>
+<p class="font-body-md text-on-surface-variant max-w-2xl">
+          Founder oversight for AI agent proposals, scope changes, and low-margin overrides.
+        </p>
+</div>
+<div class="flex items-center gap-space-sm self-start md:self-auto">
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[18px] text-secondary">history_edu</span>
+<span>Audit Log</span>
+<span class="font-label-mono-sm text-[10px] bg-surface-container-highest px-1.5 py-0.5 rounded text-on-surface-variant">248 logs</span>
+</button>
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-primary text-on-primary font-body-sm shadow-sm hover:opacity-95 transition-opacity">
+<span class="material-symbols-outlined text-[18px]">rule_folder</span>
+<span>Configure Thresholds</span>
+</button>
+</div>
+</div>
+<!-- Filter Tabs & Quick Stat Metric Mosaic -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-md items-center">
+<!-- Tabs Segment -->
+<div class="lg:col-span-8 flex items-center gap-1 p-1 bg-surface-container rounded-xl overflow-x-auto">
+<button class="px-3.5 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface shadow-sm font-body-sm font-medium flex items-center gap-2 transition-all">
+<span>All Approvals</span>
+<span class="font-label-mono-sm text-[11px] bg-surface-container px-1.5 py-0.5 rounded text-secondary">7</span>
+</button>
+<button class="px-3.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-body-sm flex items-center gap-2 transition-all">
+<span class="w-2 h-2 rounded-full bg-error"></span>
+<span>Pending</span>
+<span class="font-label-mono-sm text-[11px] bg-error-container text-on-error-container px-1.5 py-0.5 rounded font-semibold">3</span>
+</button>
+<button class="px-3.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-body-sm flex items-center gap-2 transition-all">
+<span>Approved</span>
+<span class="font-label-mono-sm text-[11px] bg-surface-container px-1.5 py-0.5 rounded text-secondary">3</span>
+</button>
+<button class="px-3.5 py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-body-sm flex items-center gap-2 transition-all">
+<span>Rejected</span>
+<span class="font-label-mono-sm text-[11px] bg-surface-container px-1.5 py-0.5 rounded text-secondary">1</span>
+</button>
+</div>
+<!-- Live Pipeline Velocity Spark Strip -->
+<div class="lg:col-span-4 bg-surface-container-lowest p-3 rounded-xl shadow-sm flex items-center justify-between gap-space-md">
+<div class="min-w-0">
+<div class="font-caption text-secondary uppercase tracking-wider text-[10px]">Avg Response SLA</div>
+<div class="font-headline-md text-on-surface mt-0.5">14m 20s</div>
+</div>
+<!-- Micro sparkline SVG -->
+<div class="w-28 h-8 flex items-end gap-1">
+<span class="flex-1 bg-surface-container-high rounded-t" style="height: 40%"></span>
+<span class="flex-1 bg-surface-container-high rounded-t" style="height: 60%"></span>
+<span class="flex-1 bg-surface-container-high rounded-t" style="height: 35%"></span>
+<span class="flex-1 bg-surface-container-high rounded-t" style="height: 75%"></span>
+<span class="flex-1 bg-primary rounded-t" style="height: 90%"></span>
+<span class="flex-1 bg-tertiary-container rounded-t" style="height: 50%"></span>
+</div>
+</div>
+</div>
+<!-- Section 1: Pending Approval -->
+<div class="space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-error text-[20px]">pending_actions</span>
+<h2 class="font-headline-md text-on-surface">Pending Approval</h2>
+<span class="font-label-mono-sm text-error bg-error-container px-2 py-0.5 rounded-full text-[10px] font-bold">3 CRITICAL</span>
+</div>
+<span class="font-caption text-secondary">Strict 2-hour SLA threshold prior to AI auto-escalation</span>
+</div>
+<!-- Card 1: DISCOUNT_OVERRIDE_15% -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md">
+<!-- Card Ribbon Header -->
+<div class="p-space-md bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-3">
+<span class="font-label-mono-md text-on-surface font-semibold bg-surface-container-lowest px-2.5 py-1 rounded shadow-sm text-primary">DISCOUNT_OVERRIDE_15%</span>
+<div class="flex items-center gap-1.5 text-secondary font-caption">
+<span class="material-symbols-outlined text-[15px] text-primary">smart_toy</span>
+<span>Requested by: <strong class="text-on-surface">AI Sales Agent (Automated)</strong></span>
+</div>
+<span class="font-caption text-secondary">• 12m ago</span>
+</div>
+<div class="flex items-center gap-2 self-start md:self-auto">
+<span class="font-label-mono-sm text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-semibold shadow-xs">
+              PENDING FOUNDER REVIEW
+            </span>
+</div>
+</div>
+<!-- Body & Explanation -->
+<div class="p-space-lg space-y-space-md">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-error-container/40 rounded-xl">
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-error text-[20px] mt-0.5">warning</span>
+<div>
+<p class="font-body-md text-on-surface font-medium">
+                  Client requested 15% discount on E-commerce project. Resulting margin drops to <span class="font-label-mono-sm text-error font-bold">8.2%</span> (below mandatory 10% threshold).
+                </p>
+<p class="font-caption text-secondary mt-0.5">Deal ID: <span class="font-label-mono-sm">DL-2025-BLR-094</span> • Prospective ARR: <span class="font-label-mono-sm">₹4,05,000</span></p>
+</div>
+</div>
+<div class="flex items-center gap-1 px-2.5 py-1 bg-surface-container-lowest rounded-lg font-label-mono-sm text-error self-start sm:self-center shadow-xs">
+<span class="material-symbols-outlined text-[14px]">trending_down</span>
+<span>-6.6% Margin Delta</span>
+</div>
+</div>
+<!-- Visual Diff Viewer (json-diff-kit style) -->
+<div class="rounded-xl overflow-hidden shadow-inner bg-[#0f172a] text-slate-100 font-label-mono-sm text-[12px] leading-5">
+<!-- Diff Bar Header -->
+<div class="flex items-center justify-between px-4 py-2 bg-[#020817] text-slate-400 text-[11px]">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[14px] text-slate-400">difference</span>
+<span class="font-medium text-slate-300">financial_contract_v1.2.json</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="flex items-center gap-1 text-red-400"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span> - 4 deletions</span>
+<span class="flex items-center gap-1 text-emerald-400"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> + 4 insertions</span>
+<span class="text-slate-400">Split View</span>
+</div>
+</div>
+<!-- Diff Content Columns -->
+<div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800">
+<!-- Left: Baseline (Before) -->
+<div class="p-3 bg-slate-950/60 overflow-x-auto">
+<div class="flex items-center justify-between pb-2 mb-2 text-slate-400 text-[10px] uppercase font-semibold">
+<span>Standard Policy (Baseline)</span>
+<span class="text-slate-400">Original State</span>
+</div>
+<div class="space-y-0.5 select-text">
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">1</span><span class="text-slate-400">{</span></div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">2</span><span class="pl-4 text-purple-300">"dealId"</span>: <span class="text-amber-200">"DL-2025-BLR-094"</span>,</div>
+<div class="flex items-center bg-red-950/40 text-red-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-500 font-bold select-none">-</span><span class="pl-4 text-purple-300">"discountPercent"</span>: <span class="text-sky-300 font-bold">5</span>,</div>
+<div class="flex items-center bg-red-950/40 text-red-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-500 font-bold select-none">-</span><span class="pl-4 text-purple-300">"recommendedPrice"</span>: <span class="text-sky-300 font-bold">450000</span>,</div>
+<div class="flex items-center bg-red-950/40 text-red-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-500 font-bold select-none">-</span><span class="pl-4 text-purple-300">"marginPercent"</span>: <span class="text-emerald-400 font-bold">14.8</span>,</div>
+<div class="flex items-center bg-red-950/40 text-red-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-500 font-bold select-none">-</span><span class="pl-4 text-purple-300">"requiresApproval"</span>: <span class="text-amber-400">false</span></div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">7</span><span class="text-slate-400">}</span></div>
+</div>
+</div>
+<!-- Right: Requested (After) -->
+<div class="p-3 bg-slate-900/60 overflow-x-auto">
+<div class="flex items-center justify-between pb-2 mb-2 text-slate-400 text-[10px] uppercase font-semibold">
+<span class="text-emerald-400">Proposed Override (Agent Output)</span>
+<span class="text-emerald-400">Requires Sign-off</span>
+</div>
+<div class="space-y-0.5 select-text">
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">1</span><span class="text-slate-400">{</span></div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">2</span><span class="pl-4 text-purple-300">"dealId"</span>: <span class="text-amber-200">"DL-2025-BLR-094"</span>,</div>
+<div class="flex items-center bg-emerald-950/50 text-emerald-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-emerald-400 font-bold select-none">+</span><span class="pl-4 text-purple-300">"discountPercent"</span>: <span class="text-sky-300 font-bold">15</span>,</div>
+<div class="flex items-center bg-emerald-950/50 text-emerald-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-emerald-400 font-bold select-none">+</span><span class="pl-4 text-purple-300">"recommendedPrice"</span>: <span class="text-sky-300 font-bold">405000</span>,</div>
+<div class="flex items-center bg-emerald-950/50 text-emerald-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-400 font-bold select-none">+</span><span class="pl-4 text-purple-300">"marginPercent"</span>: <span class="text-red-400 font-bold">8.2</span>,</div>
+<div class="flex items-center bg-emerald-950/50 text-emerald-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-emerald-400 font-bold select-none">+</span><span class="pl-4 text-purple-300">"requiresApproval"</span>: <span class="text-amber-400">true</span></div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">7</span><span class="text-slate-400">}</span></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Action Suite -->
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-sm pt-2">
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container text-secondary hover:text-on-surface font-body-sm transition-colors" onclick="toggleNoteField('note-1')">
+<span class="material-symbols-outlined text-[16px]">edit_note</span>
+<span>Add Note / Counter-Offer</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container text-secondary hover:text-on-surface font-body-sm transition-colors">
+<span class="material-symbols-outlined text-[16px]">open_in_new</span>
+<span>Inspect Scope Brief</span>
+</button>
+</div>
+<div class="flex items-center gap-space-sm justify-end">
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-error-container text-on-error-container font-body-sm font-medium hover:bg-error hover:text-on-error transition-all shadow-sm">
+<span class="material-symbols-outlined text-[18px]">close</span>
+<span>Reject Request</span>
+</button>
+<button class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-tertiary text-on-tertiary font-body-sm font-semibold hover:opacity-90 transition-opacity shadow-sm">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+<span>Approve Override</span>
+</button>
+</div>
+</div>
+<!-- Collapsible Note Field -->
+<div class="hidden pt-2" id="note-1">
+<div class="p-3 bg-surface-container-low rounded-xl space-y-2">
+<label class="font-caption text-secondary uppercase font-semibold tracking-wider">Internal Decision Note for Agent Model</label>
+<textarea class="w-full p-2.5 rounded-lg bg-surface-container-lowest font-body-sm text-on-surface shadow-xs focus:ring-2 focus:ring-primary outline-none" placeholder="e.g. Approve this deal since client committed to a 12-month retainer renewal in writing..." rows="2"></textarea>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 2: SCOPE_EXTENSION_HOURS -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md">
+<!-- Card Ribbon Header -->
+<div class="p-space-md bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-3">
+<span class="font-label-mono-md text-on-surface font-semibold bg-surface-container-lowest px-2.5 py-1 rounded shadow-sm text-primary">SCOPE_EXTENSION_HOURS</span>
+<div class="flex items-center gap-1.5 text-secondary font-caption">
+<span class="material-symbols-outlined text-[15px] text-tertiary">person</span>
+<span>Requested by: <strong class="text-on-surface">Priyesh Shah (Tech Lead)</strong></span>
+</div>
+<span class="font-caption text-secondary">• 45m ago</span>
+</div>
+<div class="flex items-center gap-2 self-start md:self-auto">
+<span class="font-label-mono-sm text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-semibold shadow-xs">
+              PENDING
+            </span>
+</div>
+</div>
+<!-- Body & Scope Change Explanation -->
+<div class="p-space-lg space-y-space-md">
+<div class="p-3 bg-surface-container-low rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="flex items-start gap-2.5">
+<span class="material-symbols-outlined text-primary text-[20px] mt-0.5">add_chart</span>
+<div>
+<p class="font-body-md text-on-surface font-medium">
+                  Added 40 additional hours for Supabase Realtime synchronization &amp; Razorpay webhook reconciliation.
+                </p>
+<p class="font-caption text-secondary mt-0.5">Project: QuickCommerce Multi-vendor Portal • Target Launch: 15 Oct</p>
+</div>
+</div>
+<div class="flex items-center gap-1 px-2.5 py-1 bg-surface-container-lowest rounded-lg font-label-mono-sm text-tertiary self-start sm:self-center shadow-xs">
+<span class="material-symbols-outlined text-[14px]">update</span>
+<span>+40 Dev Hours</span>
+</div>
+</div>
+<!-- Visual Diff Viewer -->
+<div class="rounded-xl overflow-hidden shadow-inner bg-[#0f172a] text-slate-100 font-label-mono-sm text-[12px] leading-5">
+<div class="flex items-center justify-between px-4 py-2 bg-[#020817] text-slate-400 text-[11px]">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[14px]">tune</span>
+<span class="font-medium text-slate-300">sow_deliverables_budget.json</span>
+</div>
+<span class="text-slate-400">Sprint 4 Adjustment</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-800">
+<!-- Before -->
+<div class="p-3 bg-slate-950/60 overflow-x-auto">
+<div class="text-[10px] text-slate-400 uppercase font-semibold pb-2">Approved Estimate</div>
+<div class="space-y-0.5">
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">1</span><span>{</span></div>
+<div class="flex items-center bg-red-950/40 text-red-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-500 font-bold select-none">-</span><span class="pl-4 text-purple-300">"estimatedHours"</span>: <span class="text-sky-300">120</span>,</div>
+<div class="flex items-center bg-red-950/40 text-red-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-red-500 font-bold select-none">-</span><span class="pl-4 text-purple-300">"deliveryCost"</span>: <span class="text-sky-300">300000</span>,</div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">4</span><span class="pl-4 text-purple-300">"hourlyRate"</span>: <span class="text-sky-300">2500</span></div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">5</span><span>}</span></div>
+</div>
+</div>
+<!-- After -->
+<div class="p-3 bg-slate-900/60 overflow-x-auto">
+<div class="text-[10px] text-emerald-400 uppercase font-semibold pb-2">Proposed Variance</div>
+<div class="space-y-0.5">
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">1</span><span>{</span></div>
+<div class="flex items-center bg-emerald-950/50 text-emerald-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-emerald-400 font-bold select-none">+</span><span class="pl-4 text-purple-300">"estimatedHours"</span>: <span class="text-sky-300 font-bold">160</span>,</div>
+<div class="flex items-center bg-emerald-950/50 text-emerald-200 -mx-3 px-3 py-0.5"><span class="w-6 text-right pr-2 text-emerald-400 font-bold select-none">+</span><span class="pl-4 text-purple-300">"deliveryCost"</span>: <span class="text-sky-300 font-bold">400000</span>,</div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">4</span><span class="pl-4 text-purple-300">"hourlyRate"</span>: <span class="text-sky-300">2500</span></div>
+<div class="flex items-center text-slate-400"><span class="w-6 text-right pr-2 text-slate-600 select-none">5</span><span>}</span></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex items-center justify-between pt-2">
+<div class="font-caption text-secondary">
+              Client agreement required: <span class="font-semibold text-on-surface">Auto-trigger Addendum SOW upon approval</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-error-container text-on-error-container font-body-sm font-medium hover:bg-error hover:text-on-error transition-all shadow-sm">
+<span class="material-symbols-outlined text-[18px]">close</span>
+<span>Reject</span>
+</button>
+<button class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-primary text-on-primary font-body-sm font-semibold hover:opacity-90 transition-opacity shadow-sm">
+<span class="material-symbols-outlined text-[18px]">check</span>
+<span>Approve &amp; Send SOW</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Card 3: SLA_TIER_UPGRADE -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden transition-all duration-200 hover:shadow-md">
+<div class="p-space-md bg-surface-container-low flex flex-col md:flex-row md:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-3">
+<span class="font-label-mono-md text-on-surface font-semibold bg-surface-container-lowest px-2.5 py-1 rounded shadow-sm text-primary">SLA_TIER_UPGRADE</span>
+<div class="flex items-center gap-1.5 text-secondary font-caption">
+<span class="material-symbols-outlined text-[15px] text-primary">support_agent</span>
+<span>Requested by: <strong class="text-on-surface">AI Support Agent</strong></span>
+</div>
+<span class="font-caption text-secondary">• 2h ago</span>
+</div>
+<span class="font-label-mono-sm text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 font-semibold shadow-xs self-start md:self-auto">
+            PENDING
+          </span>
+</div>
+<div class="p-space-lg space-y-space-md">
+<div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-3 bg-surface-container-low rounded-xl">
+<p class="font-body-md text-on-surface font-medium">
+              Client ZenFin requested immediate upgrade to 24/7 Priority SLA during critical payment gateway migration week.
+            </p>
+<div class="flex items-center gap-2">
+<span class="font-label-mono-sm text-secondary bg-surface-container px-2 py-1 rounded">Silver Tier → Gold Tier</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-caption text-secondary">Added billing delta: <strong class="text-on-surface font-label-mono-sm">₹45,000 / week</strong></span>
+<div class="flex items-center gap-space-sm">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container text-secondary hover:text-on-surface font-body-sm transition-colors">
+<span class="material-symbols-outlined text-[16px]">chat</span>
+<span>Review Chat Log</span>
+</button>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-error-container text-on-error-container font-body-sm font-medium hover:bg-error hover:text-on-error transition-all shadow-sm">
+<span>Reject</span>
+</button>
+<button class="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-primary text-on-primary font-body-sm font-semibold hover:opacity-90 transition-opacity shadow-sm">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+<span>Approve SLA</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Section 2: Recent History -->
+<div class="space-y-space-md pt-4">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[20px]">history</span>
+<h2 class="font-headline-md text-on-surface">Recent History</h2>
+<span class="font-label-mono-sm text-secondary bg-surface-container px-2 py-0.5 rounded-full text-[10px]">Resolved</span>
+</div>
+<button class="font-caption text-primary hover:underline flex items-center gap-1">
+<span>View all 42 archived decisions</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+<div class="space-y-space-sm">
+<!-- History Card 1: APPROVED -->
+<div class="p-space-md bg-surface-container-lowest rounded-xl shadow-sm hover:shadow transition-shadow flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-tertiary/10 text-tertiary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">check</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-label-mono-md text-on-surface font-semibold">PAYMENT_TERMS_MILESTONE</span>
+<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-label-mono-sm text-[11px] font-semibold">
+                  APPROVED
+                </span>
+</div>
+<p class="font-body-sm text-secondary mt-0.5">
+                50-25-25 split custom schedule approved for Enterprise Fintech client.
+              </p>
+</div>
+</div>
+<div class="flex items-center gap-4 text-right self-end md:self-auto font-caption text-secondary">
+<div>
+<div class="font-body-sm text-on-surface font-medium">Ishaan Sharma</div>
+<div class="text-[11px]">4 hours ago</div>
+</div>
+<button class="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+</div>
+</div>
+<!-- History Card 2: REJECTED -->
+<div class="p-space-md bg-surface-container-lowest rounded-xl shadow-sm hover:shadow transition-shadow flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-error-container text-on-error-container flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">block</span>
+</div>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-label-mono-md text-on-surface font-semibold">HOURLY_RATE_EXCEPTION</span>
+<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 font-label-mono-sm text-[11px] font-semibold">
+                  REJECTED
+                </span>
+</div>
+<p class="font-body-sm text-secondary mt-0.5">
+                Reason: <span class="italic text-on-surface">"Below minimum viable rate. Must maintain ₹2,200/hr floor for custom design systems."</span>
+</p>
+</div>
+</div>
+<div class="flex items-center gap-4 text-right self-end md:self-auto font-caption text-secondary">
+<div>
+<div class="font-body-sm text-on-surface font-medium">Ishaan Sharma</div>
+<div class="text-[11px]">Yesterday at 6:40 PM</div>
+</div>
+<button class="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  function toggleNoteField(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.toggle('hidden');
+    }
+  }
+</script></main></div></body></html>
