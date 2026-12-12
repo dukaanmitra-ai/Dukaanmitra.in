@@ -60,6 +60,21 @@ vi.mock("firebase/firestore", () => ({
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 }));
 
+// --- Core Engine storeService Mocks ---
+const mockFetchStore = vi.fn();
+const mockFetchStoreTransactions = vi.fn();
+const mockFetchStoreCustomers = vi.fn();
+const mockFetchStoresPage = vi.fn();
+const mockFetchPlatformMrrSummary = vi.fn();
+
+vi.mock("../../services/storeService", () => ({
+  fetchStore: (...args: unknown[]) => mockFetchStore(...args),
+  fetchStoreTransactions: (...args: unknown[]) => mockFetchStoreTransactions(...args),
+  fetchStoreCustomers: (...args: unknown[]) => mockFetchStoreCustomers(...args),
+  fetchStoresPage: (...args: unknown[]) => mockFetchStoresPage(...args),
+  fetchPlatformMrrSummary: (...args: unknown[]) => mockFetchPlatformMrrSummary(...args),
+}));
+
 // --- Gemini Service Mocks ---
 const mockGenerateAlertAction = vi.fn();
 const mockGenerateMarketingContent = vi.fn();
@@ -165,45 +180,30 @@ describe("StoreDashboard", () => {
     vi.clearAllMocks();
   });
 
-  it("preserves demo mode without attaching Firestore listeners", () => {
+  it("preserves demo mode without calling core-engine store APIs", () => {
     renderWithToast(<StoreDashboard storeId="demo-mode" />);
     expect(
       screen.getByText("Sharma Kirana & General Store (Live Demo)"),
     ).toBeInTheDocument();
-    expect(mockOnSnapshot).not.toHaveBeenCalled();
+    expect(mockFetchStore).not.toHaveBeenCalled();
   });
 
-  it("clears loading and shows ErrorBanner with working Retry Sync when Firestore fails", async () => {
-    let attempt = 0;
-    mockOnSnapshot.mockImplementation(
-      (
-        target: { type: string; path?: string },
-        onNext: (snap: unknown) => void,
-        onError: (err: Error) => void,
-      ) => {
-        attempt += 1;
-        if (attempt <= 3) {
-          setTimeout(() => onError(new Error("Firestore permission denied")), 0);
-        } else if (target.type === "document") {
-          setTimeout(
-            () =>
-              onNext({
-                exists: () => true,
-                id: "store-1",
-                data: () => ({
-                  name: "Gupta Kirana",
-                  totalSales: 12000,
-                  totalUdhaar: 1500,
-                }),
-              }),
-            0,
-          );
-        } else {
-          setTimeout(() => onNext({ docs: [] }), 0);
-        }
-        return vi.fn();
-      },
-    );
+  it("clears loading and shows ErrorBanner with working Retry Sync when Core Engine fails", async () => {
+    mockFetchStore
+      .mockRejectedValueOnce(new Error("Core Engine permission denied"))
+      .mockResolvedValueOnce({
+        id: "store-1",
+        name: "Gupta Kirana",
+        phone: "+919876543210",
+        totalSales: 12000,
+        totalUdhaar: 1500,
+      });
+    mockFetchStoreTransactions
+      .mockRejectedValueOnce(new Error("Core Engine permission denied"))
+      .mockResolvedValueOnce([]);
+    mockFetchStoreCustomers
+      .mockRejectedValueOnce(new Error("Core Engine permission denied"))
+      .mockResolvedValueOnce([]);
 
     renderWithToast(<StoreDashboard storeId="store-1" />);
 
@@ -213,7 +213,7 @@ describe("StoreDashboard", () => {
     // Error clears loading and displays ErrorBanner with Retry Sync
     await waitFor(() => {
       expect(screen.getByText("Unable to sync live store data")).toBeInTheDocument();
-      expect(screen.getByText("Firestore permission denied")).toBeInTheDocument();
+      expect(screen.getByText("Core Engine permission denied")).toBeInTheDocument();
     });
 
     const retryButtons = screen.getAllByRole("button", { name: /Retry Sync/i });
@@ -228,28 +228,15 @@ describe("StoreDashboard", () => {
   });
 
   it("renders guided EmptyState cards when transactions and customers are empty and switches to Live Desk", async () => {
-    mockOnSnapshot.mockImplementation(
-      (target: { type: string }, onNext: (snap: unknown) => void) => {
-        if (target.type === "document") {
-          setTimeout(
-            () =>
-              onNext({
-                exists: () => true,
-                id: "store-empty",
-                data: () => ({
-                  name: "Fresh Kirana",
-                  totalSales: 0,
-                  totalUdhaar: 0,
-                }),
-              }),
-            0,
-          );
-        } else {
-          setTimeout(() => onNext({ docs: [] }), 0);
-        }
-        return vi.fn();
-      },
-    );
+    mockFetchStore.mockResolvedValue({
+      id: "store-empty",
+      name: "Fresh Kirana",
+      phone: "+919876543210",
+      totalSales: 0,
+      totalUdhaar: 0,
+    });
+    mockFetchStoreTransactions.mockResolvedValue([]);
+    mockFetchStoreCustomers.mockResolvedValue([]);
 
     renderWithToast(<StoreDashboard storeId="store-empty" />);
 
@@ -266,20 +253,15 @@ describe("StoreDashboard", () => {
   });
 
   it("resets spinners and shows retryable inline errors when AI generators reject", async () => {
-    mockOnSnapshot.mockImplementation(
-      (target: { type: string }, onNext: (snap: unknown) => void) => {
-        if (target.type === "document") {
-          onNext({
-            exists: () => true,
-            id: "store-ai",
-            data: () => ({ name: "AI Kirana", totalSales: 5000, totalUdhaar: 500 }),
-          });
-        } else {
-          onNext({ docs: [] });
-        }
-        return vi.fn();
-      },
-    );
+    mockFetchStore.mockResolvedValue({
+      id: "store-ai",
+      name: "AI Kirana",
+      phone: "+919876543210",
+      totalSales: 5000,
+      totalUdhaar: 500,
+    });
+    mockFetchStoreTransactions.mockResolvedValue([]);
+    mockFetchStoreCustomers.mockResolvedValue([]);
 
     mockGenerateAlertAction
       .mockRejectedValueOnce(new Error("Gemini quota exceeded"))
@@ -350,17 +332,20 @@ describe("AdminDashboard", () => {
     vi.clearAllMocks();
   });
 
-  it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on Firestore error", async () => {
+  it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on Core Engine error", async () => {
     let call = 0;
-    mockGetAggregateFromServer.mockResolvedValue({
-      data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
+    mockFetchPlatformMrrSummary.mockResolvedValue({
+      totalStores: 0,
+      totalSales: 0,
+      totalUdhaar: 0,
+      totalMrr: 0,
     });
-    mockGetDocs.mockImplementation(async () => {
+    mockFetchStoresPage.mockImplementation(async () => {
       call += 1;
       if (call === 1) {
         throw new Error("Admin read denied");
       }
-      return { docs: [] };
+      return { stores: [], hasNextPage: false, nextCursor: null };
     });
 
     renderWithToast(<AdminDashboard />);

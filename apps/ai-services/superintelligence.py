@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
 from hinglish_parser import parse_hinglish_command
+import core_engine_client
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -148,6 +149,28 @@ class DatabaseWriteGateway:
             raise ValueError("Amount must be greater than zero")
         if entry_type not in ("debit", "credit"):
             raise ValueError("entry_type must be 'debit' or 'credit'")
+
+        # Route directly to core-engine PostgreSQL when CORE_ENGINE_URL is configured
+        if core_engine_client.is_core_engine_enabled():
+            ce_res = core_engine_client.record_ledger_entry(
+                store_id=business_id,
+                customer_phone=customer_id,
+                entry_type=entry_type,
+                amount=amount,
+                actor_id=actor_id,
+                actor_role="finance",
+                notes=notes,
+                idempotency_key=idempotency_key,
+                source="AI",
+            )
+            entry_obj = ce_res.get("entry") or {}
+            return {
+                "idempotent_replay": bool(ce_res.get("duplicate", False)),
+                "entry_id": entry_obj.get("id", ""),
+                "amount": amount,
+                "entry_type": entry_type,
+                "current_balance": float(entry_obj.get("balanceAfter", 0.0)),
+            }
 
         # Idempotency check
         if idempotency_key:
@@ -809,21 +832,46 @@ class ProposalEngine:
             if item_recorded:
                 payload["item_recorded"] = item_recorded
 
-        conn.execute(
-            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (
-                proposal_id,
-                business_id,
-                actor_id,
-                action_type,
-                json.dumps(payload, ensure_ascii=False),
-                "pending_approval",
-                expires_at,
-                ts,
-                None,
-                None,
-            ),
-        )
+        if core_engine_client.is_core_engine_enabled():
+            ce_payload = {
+                "shopId": business_id,
+                "customerPhone": customer_id or customer_name,
+                "transaction": {
+                    "customer_name": customer_name,
+                    "amount": amount,
+                    "type": "credit" if entry_type == "debit" else "payment",
+                    "items": item_recorded or notes,
+                },
+                "notes": notes,
+                "source": source,
+            }
+            ce_res = core_engine_client.create_proposal(
+                store_id=business_id,
+                actor_id=actor_id,
+                actor_role="client",
+                action_type="ADD_LEDGER_ENTRY",
+                payload=ce_payload,
+                idempotency_key=idempotency_key,
+                risk_level="HIGH",
+            )
+            ce_prop = ce_res.get("proposal") or {}
+            proposal_id = ce_prop.get("id", proposal_id)
+        else:
+            conn.execute(
+                "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (
+                    proposal_id,
+                    business_id,
+                    actor_id,
+                    action_type,
+                    json.dumps(payload, ensure_ascii=False),
+                    "pending_approval",
+                    expires_at,
+                    ts,
+                    None,
+                    None,
+                ),
+            )
 
         label = "udhaari" if entry_type == "debit" else "jama (payment)"
         msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
@@ -862,6 +910,26 @@ class ProposalEngine:
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
             raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
+
+        if core_engine_client.is_core_engine_enabled():
+            ce_res = core_engine_client.approve_proposal(
+                proposal_id=proposal_id,
+                actor_id=approver_ctx.user_id,
+                actor_role=approver_ctx.role,
+            )
+            committed = ce_res.get("committedEntry") or {}
+            return {
+                "success": True,
+                "proposal_id": proposal_id,
+                "status": "approved",
+                "action_type": (ce_res.get("proposal") or {}).get("actionType", "ADD_LEDGER_ENTRY"),
+                "execution_result": {
+                    "idempotent_replay": False,
+                    "entry_id": committed.get("id"),
+                    "amount": committed.get("amount"),
+                    "current_balance": committed.get("balanceAfter"),
+                },
+            }
 
 
         # Fetch proposal
@@ -950,6 +1018,15 @@ class ProposalEngine:
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
         require_role(actor_ctx, {"owner", "manager"})
+
+        if core_engine_client.is_core_engine_enabled():
+            core_engine_client.reject_proposal(
+                proposal_id=proposal_id,
+                actor_id=actor_ctx.user_id,
+                actor_role=actor_ctx.role,
+                note=reason,
+            )
+            return {"success": True, "proposal_id": proposal_id, "status": "rejected"}
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:

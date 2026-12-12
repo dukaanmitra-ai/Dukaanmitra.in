@@ -1,18 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { db } from "../firebase";
 import {
-  collection,
-  getDocs,
-  query,
-  orderBy,
-  limit,
-  startAfter,
-  getAggregateFromServer,
-  count,
-  sum,
-  type QueryDocumentSnapshot,
-  type DocumentData,
-} from "firebase/firestore";
+  fetchStoresPage,
+  fetchPlatformMrrSummary,
+  type PlatformKpis,
+} from "../services/storeService";
 import {
   LayoutDashboard,
   Store,
@@ -43,13 +34,7 @@ interface StoreData {
   whatsappNumber: string;
   totalSales: number;
   totalUdhaar: number;
-  createdAt: { toMillis?: () => number } | null;
-}
-
-interface PlatformKpis {
-  totalStores: number;
-  totalSales: number;
-  totalUdhaar: number;
+  createdAt: string | { toMillis?: () => number } | null;
 }
 
 const DUMMY_STORES: StoreData[] = [
@@ -109,38 +94,28 @@ export const AdminDashboard: React.FC = () => {
     totalSales: 0,
     totalUdhaar: 0,
   });
-  const [cursorStack, setCursorStack] = useState<
-    QueryDocumentSnapshot<DocumentData>[]
-  >([]);
+  const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
-  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
-    null,
-  );
+  const nextCursorRef = useRef<string | null>(null);
 
-  // Fetch server-side platform KPIs without downloading the full stores collection
+  // Fetch authoritative platform KPIs from core-engine PostgreSQL
   useEffect(() => {
     let cancelled = false;
-    const storesRef = collection(db, "stores");
 
-    getAggregateFromServer(storesRef, {
-      totalStores: count(),
-      totalSales: sum("totalSales"),
-      totalUdhaar: sum("totalUdhaar"),
-    })
-      .then((aggregateSnapshot) => {
+    fetchPlatformMrrSummary()
+      .then((summary) => {
         if (cancelled) return;
-        const data = aggregateSnapshot.data();
         setKpis({
-          totalStores: Number(data.totalStores ?? 0),
-          totalSales: Number(data.totalSales ?? 0),
-          totalUdhaar: Number(data.totalUdhaar ?? 0),
+          totalStores: Number(summary.totalStores ?? 0),
+          totalSales: Number(summary.totalSales ?? 0),
+          totalUdhaar: Number(summary.totalUdhaar ?? 0),
         });
       })
-      .catch((error) => {
+      .catch((err) => {
         if (cancelled) return;
-        console.error("Failed to fetch platform KPI aggregations:", error);
+        console.error("Failed to fetch platform KPI aggregations:", err);
       });
 
     return () => {
@@ -148,44 +123,38 @@ export const AdminDashboard: React.FC = () => {
     };
   }, [refreshToken]);
 
-  // Fetch cursor-paginated stores ordered by createdAt desc
+  // Fetch cursor-paginated stores from core-engine PostgreSQL ordered by createdAt desc
   useEffect(() => {
     let cancelled = false;
     setIsPageLoading(true);
 
-    const storesRef = collection(db, "stores");
     const activeCursor =
       cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
-    const q = activeCursor
-      ? query(
-          storesRef,
-          orderBy("createdAt", "desc"),
-          startAfter(activeCursor),
-          limit(PAGE_SIZE),
-        )
-      : query(storesRef, orderBy("createdAt", "desc"), limit(PAGE_SIZE));
 
-    getDocs(q)
-      .then((snapshot) => {
+    fetchStoresPage({ cursor: activeCursor, limit: PAGE_SIZE })
+      .then((page) => {
         if (cancelled) return;
-        const storesList = snapshot.docs.map(
-          (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-        );
+        const storesList: StoreData[] = page.stores.map((s) => ({
+          id: s.id,
+          name: s.name,
+          ownerUid: s.ownerUid || s.ownerId || "",
+          whatsappNumber: s.whatsappNumber || s.phone || "",
+          totalSales: s.totalSales || 0,
+          totalUdhaar: s.totalUdhaar || 0,
+          createdAt: s.createdAt ?? null,
+        }));
 
         // Add dummy data if completely empty on first page so admin dashboard doesn't look blank
         if (cursorStack.length === 0 && storesList.length === 0) {
           setStores(DUMMY_STORES);
           setIsUsingDummyData(true);
           setHasNextPage(false);
-          lastVisibleDocRef.current = null;
+          nextCursorRef.current = null;
         } else {
           setStores(storesList);
           setIsUsingDummyData(false);
-          setHasNextPage(snapshot.docs.length === PAGE_SIZE);
-          lastVisibleDocRef.current =
-            snapshot.docs.length > 0
-              ? snapshot.docs[snapshot.docs.length - 1]
-              : null;
+          setHasNextPage(page.hasNextPage);
+          nextCursorRef.current = page.nextCursor;
         }
         setError(null);
         setLoading(false);
@@ -197,7 +166,7 @@ export const AdminDashboard: React.FC = () => {
         setError(
           err instanceof Error
             ? err
-            : new Error("We could not connect to Firestore to load store metrics."),
+            : new Error("We could not connect to Core Engine to load store metrics."),
         );
         if (cursorStack.length === 0) {
           setStores(DUMMY_STORES);
@@ -216,7 +185,7 @@ export const AdminDashboard: React.FC = () => {
   const hasPrevPage = cursorStack.length > 0;
 
   const handleNextPage = useCallback(() => {
-    const cursor = lastVisibleDocRef.current;
+    const cursor = nextCursorRef.current;
     if (!hasNextPage || isPageLoading || !cursor) return;
     setCursorStack((prev) => [...prev, cursor]);
   }, [hasNextPage, isPageLoading]);

@@ -1,4 +1,41 @@
 services:
+  # 0a. PostgreSQL Primary System of Record
+  postgres:
+    image: postgres:16-alpine
+    container_name: dukaanmitra-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-dukaanmitra}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-dukaanmitra_dev_password}
+      - POSTGRES_DB=${POSTGRES_DB:-dukaanmitra}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - dukaanmitra-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dukaanmitra} -d ${POSTGRES_DB:-dukaanmitra}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # 0b. Redis Backing Store for Bull Queues & Event Caching
+  redis:
+    image: redis:7-alpine
+    container_name: dukaanmitra-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - dukaanmitra-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   # 1. DukaanMitra Core & Superintelligence Unified Runner
   dukaanmitra-enterprise:
     build:
@@ -16,15 +53,24 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - AI_BRAIN_PORT=8000
+      - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-dukaanmitra}:${POSTGRES_PASSWORD:-dukaanmitra_dev_password}@postgres:5432/${POSTGRES_DB:-dukaanmitra}?schema=public}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - CORE_ENGINE_URL=http://127.0.0.1:3000
       - DUKAANMITRA_DB=/app/data/dukaanmitra.db
-      - QUEUE_MODE=memory
       - OPENWA_URL=http://openwa-gateway:2785
+      - INTEGRATION_SERVICE_TOKEN=${INTEGRATION_SERVICE_TOKEN:-}
+      - INTEGRATION_HMAC_SECRET=${INTEGRATION_HMAC_SECRET:-}
       - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-dukaanmitra_verify_token_default}
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
       - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
     networks:
       - dukaanmitra-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/v1/health && curl -fsS http://localhost:8000/api/v1/health"]
       interval: 30s
@@ -38,14 +84,14 @@ services:
       context: ./apps/mitra-os-web
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
     container_name: dukaanmitra-mitraos-web
     restart: unless-stopped
     ports:
       - "5173:3000"
     environment:
       - NODE_ENV=production
-      - VITE_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
+      - VITE_API_URL=${PUBLIC_API_URL:-http://localhost:3000}
     networks:
       - dukaanmitra-net
     depends_on:
@@ -57,7 +103,7 @@ services:
       context: ./apps/dukaan-in-next
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
     container_name: dukaanmitra-dukaanin-next
     restart: unless-stopped
     ports:
@@ -65,7 +111,10 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3002
-      - NEXT_PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
+      - NEXT_PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:3000}
+      - CORE_ENGINE_URL=http://dukaanmitra-enterprise:3000
+      - INTEGRATION_SERVICE_TOKEN=${INTEGRATION_SERVICE_TOKEN:-}
+      - INTEGRATION_HMAC_SECRET=${INTEGRATION_HMAC_SECRET:-}
     networks:
       - dukaanmitra-net
     depends_on:
@@ -98,5 +147,7 @@ networks:
     driver: bridge
 
 volumes:
+  postgres-data:
+  redis-data:
   dukaanmitra-data:
   openwa-data:

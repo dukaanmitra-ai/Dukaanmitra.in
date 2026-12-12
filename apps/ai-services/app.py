@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import core_engine_client
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
@@ -183,7 +184,13 @@ def home(shop_id: Optional[str] = None):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service":"dukaanmitra", "version":"0.1.0", "whatsapp_configured":bool(WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID)}
+    return {
+        "ok": True,
+        "service": "dukaanmitra",
+        "version": "0.1.0",
+        "whatsapp_configured": bool(WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID),
+        "core_engine_connected": core_engine_client.is_core_engine_enabled(),
+    }
 
 @app.get("/api/templates")
 def templates():
@@ -193,6 +200,22 @@ def templates():
 def create_business(body: BusinessIn):
     if body.kind not in TEMPLATES: raise HTTPException(400, "Unknown business template")
     bid, uid = str(uuid.uuid4()), str(uuid.uuid4())
+    if core_engine_client.is_core_engine_enabled():
+        res = core_engine_client.create_store(
+            name=body.name,
+            phone=f"+91{uuid.uuid4().int % 10**10:010d}",
+            owner_id=uid,
+            template_key=body.kind,
+            store_id=bid,
+        )
+        store = res.get("store") or {}
+        return {
+            "business_id": store.get("id", bid),
+            "owner_id": uid,
+            "name": body.name,
+            "kind": body.kind,
+            "template": TEMPLATES[body.kind],
+        }
     with db() as c:
         c.execute("INSERT INTO businesses VALUES(?,?,?,?,?)",(bid,body.name,body.kind,"INR",now()))
         c.execute("INSERT INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"owner",now()))

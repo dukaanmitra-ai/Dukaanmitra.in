@@ -115,6 +115,55 @@ class InMemoryFirestore {
 
 const fakeDb = new InMemoryFirestore();
 const verifyCalls: VerifyCall[] = [];
+const coreEngineLedgerCalls: Array<{
+  url: string;
+  actorId: string | null;
+  actorRole: string | null;
+  storeId: string | null;
+  body: Record<string, unknown>;
+}> = [];
+
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input);
+  const method = init?.method || 'GET';
+  const headers = new Headers(init?.headers);
+
+  if (method === 'GET' && url.includes('/api/v1/stores/')) {
+    const storeId = decodeURIComponent(url.split('/api/v1/stores/')[1].split('?')[0]);
+    return new Response(
+      JSON.stringify({
+        success: true,
+        store: { id: storeId, name: storeId, status: 'active', totalSales: 0, totalUdhaar: 0 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  if (method === 'POST' && url.includes('/api/v1/stores/') && url.endsWith('/ledger')) {
+    const parsedBody = init?.body ? JSON.parse(String(init.body)) : {};
+    coreEngineLedgerCalls.push({
+      url,
+      actorId: headers.get('x-actor-id'),
+      actorRole: headers.get('x-actor-role'),
+      storeId: headers.get('x-store-id'),
+      body: parsedBody,
+    });
+    return new Response(
+      JSON.stringify({
+        success: true,
+        duplicate: false,
+        entry: { id: `ledg_core_${coreEngineLedgerCalls.length}`, balanceAfter: parsedBody.amount || 0 },
+      }),
+      { status: 201, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  return new Response(JSON.stringify({ success: true }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}) as typeof fetch;
+
 let verifyIdTokenImpl: (token: string, checkRevoked?: boolean) => Promise<{ uid: string }> = async () => {
   throw new Error('auth/invalid-id-token');
 };
@@ -257,12 +306,10 @@ describe('POST /api/execute-action security', () => {
   beforeEach(() => {
     fakeDb.reset();
     verifyCalls.length = 0;
+    coreEngineLedgerCalls.length = 0;
     verifyIdTokenImpl = async () => {
       throw new Error('auth/invalid-id-token');
     };
-
-    fakeDb.seed('shops/shop-canary-1', { status: 'active', owner_id: 'uid-owner-1' });
-    fakeDb.seed('shops/shop-other-2', { status: 'active', owner_id: 'uid-owner-2' });
   });
 
   it('rejects unauthenticated request with self-asserted super_admin actor (HTTP 401, zero writes)', async () => {
@@ -386,15 +433,11 @@ describe('POST /api/execute-action security', () => {
     const body = await res.json();
     assert.equal(body.success, true);
 
-    const ledgerEntries = fakeDb.getByPrefix('shops/shop-canary-1/ledger/');
-    assert.equal(ledgerEntries.length, 1);
-    assert.equal(ledgerEntries[0].data.actorId, 'uid-owner-1');
-    assert.equal(ledgerEntries[0].data.shop_id, 'shop-canary-1');
-
-    const auditLogs = fakeDb.getByPrefix('auditLogs/');
-    assert.equal(auditLogs.length, 1);
-    assert.equal(auditLogs[0].data.actorId, 'uid-owner-1');
-    assert.equal(auditLogs[0].data.actorRole, 'owner');
+    // Zero Firestore shops writes; write routed to core-engine PostgreSQL API
+    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(coreEngineLedgerCalls.length, 1);
+    assert.equal(coreEngineLedgerCalls[0].actorId, 'uid-owner-1');
+    assert.equal(coreEngineLedgerCalls[0].storeId, 'shop-canary-1');
   });
 
   it('allows active shop staff for their own shop (HTTP 200)', async () => {
@@ -411,9 +454,9 @@ describe('POST /api/execute-action security', () => {
     const body = await res.json();
     assert.equal(body.success, true);
 
-    const ledgerEntries = fakeDb.getByPrefix('shops/shop-canary-1/ledger/');
-    assert.equal(ledgerEntries.length, 1);
-    assert.equal(ledgerEntries[0].data.actorId, 'uid-staff-1');
+    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(coreEngineLedgerCalls.length, 1);
+    assert.equal(coreEngineLedgerCalls[0].actorId, 'uid-staff-1');
   });
 
   it('allows active super_admin across shops (HTTP 200)', async () => {
@@ -429,8 +472,9 @@ describe('POST /api/execute-action security', () => {
     const body = await res.json();
     assert.equal(body.success, true);
 
-    const ledgerEntries = fakeDb.getByPrefix('shops/shop-other-2/ledger/');
-    assert.equal(ledgerEntries.length, 1);
-    assert.equal(ledgerEntries[0].data.actorId, 'uid-super-admin');
+    assert.equal(fakeDb.getByPrefix('shops/shop-other-2/ledger/').length, 0);
+    assert.equal(coreEngineLedgerCalls.length, 1);
+    assert.equal(coreEngineLedgerCalls[0].actorId, 'uid-super-admin');
+    assert.equal(coreEngineLedgerCalls[0].storeId, 'shop-other-2');
   });
 });

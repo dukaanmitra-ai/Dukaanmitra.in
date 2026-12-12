@@ -99,6 +99,7 @@ model ApprovalCheckpoint {
 
 model IntegrationAuditLog {
   id         String   @id @default(cuid())
+  storeId    String?
   actorId    String?
   actorRole  String?
   action     String
@@ -109,6 +110,7 @@ model IntegrationAuditLog {
   metadata   Json?
   createdAt  DateTime @default(now())
 
+  @@index([storeId])
   @@index([actorRole])
   @@index([outcome])
   @@index([createdAt])
@@ -116,10 +118,15 @@ model IntegrationAuditLog {
 
 model Customer {
   id                String    @id @default(cuid())
+  storeId           String?
+  store             Store?    @relation(fields: [storeId], references: [id])
   phone             String    @unique
   name              String?
   totalSales        Float     @default(0)
   totalOrders       Int       @default(0)
+  balance           Float     @default(0) // Outstanding udhaar balance in INR
+  visitCount        Int       @default(0)
+  lifecycleStatus   String    @default("NEW") // NEW | REGULAR | LOYAL
   lastOrderAt       DateTime?
   preferredMode     String?
   averageOrderValue Float     @default(0)
@@ -127,9 +134,12 @@ model Customer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  sales Sale[]
+  sales         Sale[]
+  ledgerEntries KhataLedgerEntry[]
 
   @@index([phone])
+  @@index([storeId])
+  @@index([storeId, balance])
 }
 
 model Sale {
@@ -218,23 +228,103 @@ model Store {
   templateId  String?
   template    BusinessTemplate? @relation(fields: [templateId], references: [id])
   type        String            @default("retail") // retail | services | hybrid
+  status      String            @default("active") // active | locked | suspended
   address     String?
   gstin       String?
   currency    String            @default("INR")
+  totalSales  Float             @default(0)
+  totalUdhaar Float             @default(0)
+  mrr         Float             @default(0)
   settings    Json? // per-store overrides of template config
   onboardedAt DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
-  products       Product[]
-  stockMovements StockMovement[]
-  mediaAssets    MediaAsset[]
-  annotations    Annotation[]
-  knowledgeDocs  KnowledgeDoc[]
-  sales          Sale[]
+  products          Product[]
+  stockMovements    StockMovement[]
+  mediaAssets       MediaAsset[]
+  annotations       Annotation[]
+  knowledgeDocs     KnowledgeDoc[]
+  sales             Sale[]
+  customers         Customer[]
+  memberships       StoreMembership[]
+  ledgerEntries     KhataLedgerEntry[]
+  approvalProposals ApprovalProposal[]
 
   @@index([templateId])
   @@index([type])
+  @@index([status])
+  @@index([createdAt])
+}
+
+// ─── 5-Tier RBAC Memberships & Unified Khata / Approval System of Record ────
+
+model StoreMembership {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  userId    String
+  role      String   // super_admin | sales_rep | delivery_lead | finance | client
+  status    String   @default("active") // active | suspended | invited
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([storeId, userId])
+  @@index([userId])
+  @@index([role])
+}
+
+model KhataLedgerEntry {
+  id             String    @id @default(cuid())
+  storeId        String
+  store          Store     @relation(fields: [storeId], references: [id])
+  customerId     String?
+  customer       Customer? @relation(fields: [customerId], references: [id])
+  customerPhone  String
+  customerName   String?
+  entryType      String    // credit | payment | sale
+  amount         Float
+  balanceAfter   Float?
+  item           String?
+  notes          String?
+  source         String    @default("APP") // APP | WHATSAPP | VOICE | AI | POS | MIGRATION
+  idempotencyKey String    @unique
+  actorId        String?
+  actorRole      String?
+  eventId        String?
+  correlationId  String?
+  metadata       Json?
+  createdAt      DateTime  @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([storeId, customerPhone])
+  @@index([customerId])
+}
+
+model ApprovalProposal {
+  id               String    @id @default(cuid())
+  storeId          String
+  store            Store     @relation(fields: [storeId], references: [id])
+  actorId          String
+  actorRole        String
+  actionType       String    // ADD_LEDGER_ENTRY | STOCK_ADJUSTMENT | REFUND | ...
+  payload          Json
+  riskLevel        String    @default("HIGH") // MEDIUM | HIGH | CRITICAL
+  requiredRoles    String[]  @default(["super_admin", "finance"])
+  status           String    @default("PENDING") // PENDING | APPROVED | REJECTED | EXPIRED
+  idempotencyKey   String    @unique
+  checkpointId     String?
+  committedEntryId String?
+  resolvedBy       String?
+  resolvedRole     String?
+  resolutionNote   String?
+  expiresAt        DateTime?
+  resolvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([storeId, status])
+  @@index([status, createdAt])
 }
 
 // ─── Inventory: pre-generated from template + fully editable by AI/merchant ─
