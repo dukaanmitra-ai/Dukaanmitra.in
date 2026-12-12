@@ -186,7 +186,13 @@ if (n8nQueue) {
   n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use(
+  '/whatsapp',
+  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
+    sttConfigured: Boolean(sttProvider),
+    ocrConfigured: Boolean(ocrProvider),
+  })
+);
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));

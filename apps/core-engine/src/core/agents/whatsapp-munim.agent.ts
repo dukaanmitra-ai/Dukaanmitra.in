@@ -73,7 +73,7 @@ export class WhatsAppMunimService {
     const udhaarRegex = /(?:([a-zA-Z\u0900-\u097F]+)\s*(?:ko|ka|ne|se)?\s*)?(?:₹|rs\.?|rupees?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:₹|rs\.?|rupees?|rupaye|ka|ki)?\s*(?:(?:ke|ka|ki)?\s*([a-zA-Z\u0900-\u097F\s]+))?\s*(?:udhaar|credit|baki|khata)\s*(?:diya|likho|chadhao|karo)?/i;
     const udhaarMatch = lower.match(udhaarRegex) || lower.match(/(?:udhaar|credit|baki)\s*(?:₹|rs\.?|rupees?)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:ko|to)?\s*([a-zA-Z\u0900-\u097F]+)/i);
 
-    if (lower.includes('udhaar') || lower.includes('credit') || lower.includes('baki') || lower.includes('khate')) {
+    if (lower.includes('udhaar') || lower.includes('udhar') || lower.includes('credit') || lower.includes('baki') || lower.includes('khate')) {
       const amtMatch = lower.match(/(?:₹|rs\.?|rupees?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:₹|rs\.?|rupees?|rupaye)?/);
       const amount = amtMatch ? parseFloat(amtMatch[1].replace(/,/g, '')) : undefined;
 
@@ -82,7 +82,7 @@ export class WhatsAppMunimService {
       let customerName = 'Grahak';
       for (const w of words) {
         const clean = w.replace(/[^\w\u0900-\u097F]/g, '');
-        if (clean && !['udhaar', 'credit', 'baki', 'khata', 'ko', 'ka', 'ki', 'diya', 'likho', 'rs', 'rupees', 'inr', 'sale', 'me', 'mein'].includes(clean.toLowerCase()) && isNaN(Number(clean))) {
+        if (clean && !['udhaar', 'udhar', 'credit', 'baki', 'khata', 'ko', 'ka', 'ki', 'diya', 'likho', 'rs', 'rupees', 'inr', 'sale', 'me', 'mein'].includes(clean.toLowerCase()) && isNaN(Number(clean))) {
           customerName = clean;
           break;
         }
