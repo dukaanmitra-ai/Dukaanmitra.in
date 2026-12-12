@@ -322,10 +322,10 @@ export const AdminCatalogEditor: React.FC = () => {
                 className="p-5 rounded-2xl border border-slate-200 bg-slate-50 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-indigo-600">
+                  <span className="text-xs font-black uppercase tracking-widest text-indigo-600">
                     {plan.id}
                   </span>
-                  <span className="text-[10px] font-bold uppercase text-slate-500">
+                  <span className="text-xs font-bold uppercase text-slate-500">
                     {plan.isFree ? "Free Tier" : "Paid INR"}
                   </span>
                 </div>

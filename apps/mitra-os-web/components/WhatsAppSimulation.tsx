@@ -125,14 +125,14 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             </p>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
-              <span className="text-[10px] font-black uppercase tracking-widest text-muted-on-dark italic">
+              <span className="text-xs font-black uppercase tracking-widest text-muted-on-dark">
                 {copy.whatsapp.statusOnline}
               </span>
             </div>
           </div>
         </div>
         <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/10 hidden sm:block">
-          <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-200 italic">
+          <span className="text-xs font-black uppercase tracking-[0.2em] text-slate-200">
             {copy.whatsapp.headerBadge}
           </span>
         </div>
@@ -156,9 +156,16 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <p className="text-sm font-bold text-slate-800 leading-relaxed italic">
               {msg.text}
             </p>
-
+            {msg.triage && (
+              <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
+                <div className="p-1 px-2 bg-indigo-600 text-white rounded text-xs font-black uppercase tracking-widest flex items-center gap-1 shadow-sm">
+                  <Sparkles size={8} className="animate-pulse" />
+                  Saved to Khata
+                </div>
+              </div>
+            )}
             <div className="flex items-center justify-end gap-2 mt-2">
-              <span className="text-[9px] font-black text-muted-on-light">
+              <span className="text-xs font-black text-muted-on-light">
                 {msg.timestamp.toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -189,7 +196,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
         ))}
         {isTyping && (
           <div className="bg-white border-2 border-slate-100 p-4 px-6 rounded-[2rem] rounded-tl-none shadow-sm w-max flex items-center gap-3 animate-pulse">
-            <span className="text-[9px] font-black uppercase tracking-widest text-muted-on-light italic">
+            <span className="text-xs font-black uppercase tracking-widest text-muted-on-light">
               Munim is writing
             </span>
             <div className="flex gap-1">
@@ -213,7 +220,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             className="w-full bg-slate-50 p-5 px-8 rounded-[1.5rem] border-2 border-slate-100 focus:border-indigo-600 focus:bg-white focus:ring-0 transition-all font-bold italic text-slate-900 shadow-inner group-hover:border-slate-200"
           />
           <div className="absolute right-6 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-50 group-focus-within:opacity-100 transition-opacity">
-            <kbd className="bg-white px-2 py-0.5 rounded border border-slate-200 text-[8px] font-black shadow-sm">
+            <kbd className="bg-white px-2 py-0.5 rounded border border-slate-200 text-xs font-black shadow-sm">
               ENTER
             </kbd>
           </div>

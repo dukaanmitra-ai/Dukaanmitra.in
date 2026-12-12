@@ -1,30 +1,14 @@
-import React, { useEffect, useRef, useState, lazy, Suspense } from "react";
+import React, { useState, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { LeadCaptureModal } from "./LeadCaptureModal";
 import { Link, useNavigate } from "react-router-dom";
-import anime from "animejs";
 import { Helmet } from "react-helmet-async";
+import { ChevronDown, Play } from "lucide-react";
 import { DEFAULT_OG_IMAGE_URL } from "../lib/brandLinks";
-import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
 import { useCatalog } from "../hooks/useCatalog";
-import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
-import {
-  submitLead,
-  LeadSubmissionError,
-  WHATSAPP_CHANNEL_URL,
-} from "../lib/leads-client";
-
-const LANDING_CONTACT_INITIAL = {
-  name: "",
-  phone: "",
-  businessName: "",
-  email: "",
-  planInterest: "Khata Basic (Free Forever)",
-  website: "",
-};
 
 const WhatsAppSimulation = lazy(() =>
   import("./WhatsAppSimulation").then((module) => ({
@@ -33,77 +17,11 @@ const WhatsAppSimulation = lazy(() =>
 );
 
 const LandingPage: React.FC = () => {
-  const heroRef = useRef<HTMLDivElement>(null);
-  const mockupRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const { plans, trialPolicy, copy, locale, minPriceInr, maxPriceInr } = useCatalog();
-  const { trackEvent } = useAnalyticsEvent();
+  const { plans, copy, minPriceInr, maxPriceInr } = useCatalog();
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
-  const [contactForm, setContactForm] = useState(LANDING_CONTACT_INITIAL);
-  const [contactSubmitting, setContactSubmitting] = useState(false);
-  const [contactError, setContactError] = useState<string | null>(null);
-  const [contactRefId, setContactRefId] = useState<string | null>(null);
-
-  const handleLandingContactSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setContactError(null);
-    setContactSubmitting(true);
-
-    try {
-      const result = await submitLead({
-        name: contactForm.name,
-        phone: contactForm.phone,
-        businessName: contactForm.businessName.trim() || undefined,
-        email: contactForm.email.trim() || undefined,
-        planInterest: contactForm.planInterest,
-        sourceRoute: "/#contact",
-        ctaAction: "landing_contact_form",
-        website: contactForm.website,
-      });
-
-      trackEvent("form_submission", {
-        form_id: "landing_contact_form",
-        lead_id: result.leadId,
-        plan_interest: contactForm.planInterest,
-        source_route: "/#contact",
-      });
-
-      setContactRefId(result.referenceId);
-      setContactForm(LANDING_CONTACT_INITIAL);
-    } catch (err) {
-      if (err instanceof LeadSubmissionError) {
-        setContactError(err.message);
-      } else {
-        setContactError("We could not save your request. Please try again.");
-      }
-    } finally {
-      setContactSubmitting(false);
-    }
-  };
-
-  useEffect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const tl = (anime as any).timeline({
-      easing: "easeOutExpo",
-      duration: 1200,
-    });
-
-    tl.add({
-      targets: ".hero-text",
-      translateY: [50, 0],
-      opacity: [0, 1],
-      delay: anime.stagger(150),
-    }).add(
-      {
-        targets: mockupRef.current,
-        scale: [0.9, 1],
-        rotate: [5, 2],
-        opacity: [0, 1],
-        duration: 1500,
-      },
-      "-=800",
-    );
-  }, []);
 
   const webPageSchema = {
     "@context": "https://schema.org",
@@ -210,8 +128,6 @@ const LandingPage: React.FC = () => {
       "AI Accounting",
       "GST Reports",
       "Analytics",
-      "System Optimization",
-      "Immersive Analytics",
     ],
   };
 
@@ -308,7 +224,7 @@ const LandingPage: React.FC = () => {
     },
   };
 
-  const faqs = [
+  const topFaqs = [
     {
       q: "What is DukaanMitra?",
       a: "DukaanMitra is an AI-powered WhatsApp Business Operating System designed specifically for Indian Retailers, Shopkeepers and MSMEs to manage billing, inventory, and udhaar automatically.",
@@ -332,82 +248,6 @@ const LandingPage: React.FC = () => {
     {
       q: "How do I start using DukaanMitra?",
       a: "Simply send 'START' to our official WhatsApp number. No app download is required to begin managing your shop.",
-    },
-    {
-      q: "Is my business data safe?",
-      a: "Yes, we use enterprise-grade encryption and secure cloud storage (Firebase) to ensure your shop's data is always protected and backed up.",
-    },
-    {
-      q: "Do I need to download an app?",
-      a: "No! As a merchant, you can do everything from WhatsApp. We do offer a web dashboard for detailed analytics if you want deeper insights.",
-    },
-    {
-      q: "Do my customers need to download an app?",
-      a: "Not at all. Customers receive their bills, receipts, and udhaar reminders directly on their own WhatsApp.",
-    },
-    {
-      q: "Can it handle Udhaar (credit) recovery?",
-      a: "Yes. Simply log the udhaar in WhatsApp. The AI tracks it and can send polite automated reminders to customers to pay their dues.",
-    },
-    {
-      q: "Does it support GST billing?",
-      a: "Yes, you can configure your GSTIN and generate compliant GST invoices instantly via WhatsApp.",
-    },
-    {
-      q: "Can I use it for multiple shops?",
-      a: "Yes, DukaanMitra supports multi-store management. You can link multiple WhatsApp numbers or separate branches under one dashboard.",
-    },
-    {
-      q: "What happens if I lose my phone?",
-      a: "Your data is safely backed up in the cloud. Just log in from a new device, and your entire ledger and inventory will be restored instantly.",
-    },
-    {
-      q: "Does it work offline?",
-      a: "Since it relies on WhatsApp, you need an internet connection to send commands. However, pending messages will automatically sync once you're back online.",
-    },
-    {
-      q: "Can I import my existing items?",
-      a: "Yes! Open the Inventory tab in your web dashboard to download a CSV or Excel (.xlsx) starter template—or upload your existing Vyapar or myBillBook item export directly. Columns are auto-mapped with inline row validation, and re-uploading the same file safely updates existing SKUs without duplicates.",
-    },
-    {
-      q: "Who is this software built for?",
-      a: "It is built for Retailers, MSMEs, Wholesalers, Pharmacy Shops, Hardware Stores, and Electronics shops looking to digitize without complexity.",
-    },
-    {
-      q: "How does the AI know my items?",
-      a: "The AI matches your Hinglish text against your inventory database. If you type 'Chini', it knows you mean 'Sugar' based on your catalog.",
-    },
-    {
-      q: "Can I track my daily sales?",
-      a: "Yes, at the end of the day, Munim AI sends you a complete day-end report on WhatsApp showing total sales, udhaar given, and top-selling items.",
-    },
-    {
-      q: "Is customer support available?",
-      a: "We provide 24/7 dedicated support via WhatsApp and phone to help you with any issues.",
-    },
-    {
-      q: "Can I manage staff access?",
-      a: "Yes, you can add your staff members. They can log sales, but they won't have access to your core business analytics and profit margins.",
-    },
-    {
-      q: "What is the pricing?",
-      a: locale === "hinglish" ? trialPolicy.summaryHinglish : trialPolicy.summaryEn,
-    },
-    {
-      q: "Are there any hidden charges?",
-      a: "No, there are no hidden charges. Our pricing is completely transparent.",
-    },
-    {
-      q: "Can I cancel my subscription?",
-      a: "Yes, you can cancel at any time. Your data can be exported to Excel before cancellation.",
-    },
-    {
-      q: "Do you provide hardware?",
-      a: "No, DukaanMitra is a 100% software solution that runs on your existing smartphone or PC.",
-    },
-    {
-      q: "How fast is the onboarding?",
-      a: "You can set up your store and start billing within 2 minutes. No technical knowledge required.",
     },
   ];
 
@@ -453,65 +293,6 @@ const LandingPage: React.FC = () => {
       benefit: "Make data-backed decisions.",
       icon: "💡",
       link: "/crm",
-    },
-  ];
-
-  const dukaanFlow = [
-    {
-      title: "Smart Ingress",
-      desc: "Customer buys an item. Shopkeeper types 'Rahul 500 Chini' in WhatsApp.",
-      icon: "📱",
-      color: "indigo",
-      tech: "WhatsApp API + NLP",
-      detail: "99.9% extraction accuracy for Indian names and items.",
-    },
-    {
-      title: "AI Reasoning",
-      desc: "Munim AI parses the message: Customer, Amount, and Item extraction.",
-      icon: "🧠",
-      color: "emerald",
-      tech: "Gemini / BERT",
-      detail: "Context-aware parsing handles slang and local dialects.",
-    },
-    {
-      title: "Ledger Update",
-      desc: "Transaction is logged in Google Sheets or SQL DB automatically.",
-      icon: "📑",
-      color: "blue",
-      tech: "Firebase + Sheets API",
-      detail: "Real-time sync with 0.5s latency across all devices.",
-    },
-    {
-      title: "Auto Statement",
-      desc: "Customer gets receipt. Shopkeeper gets EOD report with sales & udhaar.",
-      icon: "📄",
-      color: "amber",
-      tech: "Automated Triggers",
-      detail: "Reduces manual calculation time by 95% daily.",
-    },
-  ];
-
-  const testimonials = [
-    {
-      name: "Rajesh",
-      shop: "Wholesale Trader, Kanpur",
-      quote:
-        "DukaanMitra ne mere 4 ghante ka kaam 10 minute ka kar diya. Ab WhatsApp pe hi sab ho jaata hai!",
-      icon: "👨‍🌾",
-    },
-    {
-      name: "Suresh",
-      shop: "Hardware Store, Lucknow",
-      quote:
-        "Udhaar mangne mein sharam aati thi, ab AI OS apne aap reminder bhej deta hai. Paisa time pe mil raha hai.",
-      icon: "🏪",
-    },
-    {
-      name: "Meena",
-      shop: "Electronics Retail, Delhi",
-      quote:
-        "Inventory management ab bahut asaan hai. WhatsApp pe hi pata chal jata hai kya khatam ho raha hai.",
-      icon: "💻",
     },
   ];
 
@@ -602,49 +383,50 @@ const LandingPage: React.FC = () => {
           </script>
         </Helmet>
 
-        {/* Hero Section */}
-        <section className="px-6 lg:px-20 py-24 lg:py-48 gradient-bg text-white relative overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
-            <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-white rounded-full blur-[120px]"></div>
-            <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-emerald-400 rounded-full blur-[120px]"></div>
-          </div>
-          <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center relative z-10">
-            <div className="space-y-12 hero-text-container" ref={heroRef}>
-              <div className="hero-text inline-flex items-center space-x-3 bg-white/20 px-5 py-2 rounded-full border border-white/10 shadow-sm backdrop-blur-md">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span className="text-[10px] font-black text-white uppercase tracking-[0.3em]">
-                  System Core Online
-                </span>
-              </div>
-              <h1 className="hero-text text-5xl sm:text-6xl md:text-7xl lg:text-[6rem] xl:text-[7rem] font-black text-white leading-[0.9] tracking-tighter italic break-words">
-                India's AI WhatsApp Business <br />
-                <span className="text-emerald-400">Operating System</span>{" "}
+        {/* 1. Hero Section */}
+        <section className="min-h-[calc(100vh-5rem)] flex items-center bg-gradient-to-br from-[#1e3a8a] via-[#2541b2] to-[#3730a3] text-white relative overflow-hidden">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 py-10 lg:py-12 w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center relative z-10">
+            <div className="lg:col-span-7 space-y-6">
+              <h1 className="text-4xl sm:text-5xl lg:text-[3.25rem] font-extrabold text-white leading-[1.15] tracking-tight">
+                India&apos;s AI WhatsApp
                 <br />
-                for Retail Businesses
+                Business <span className="text-emerald-400">Operating System</span>
+                <br />
+                for Retail
+                <br />
+                Businesses
               </h1>
-              <p className="hero-text text-2xl lg:text-3xl text-white/90 leading-relaxed max-w-xl font-bold tracking-tight">
+              <p className="text-lg sm:text-xl text-indigo-100/90 font-normal leading-relaxed max-w-xl">
                 Manage Billing, Inventory, Udhaar, CRM, Orders and Business
                 Operations through WhatsApp AI.
               </p>
-              <div className="hero-text flex flex-col sm:flex-row flex-wrap gap-6">
-                <Button
+              <div className="flex flex-wrap items-center gap-4 pt-2">
+                <button
+                  type="button"
                   onClick={() => {
-                    const el = document.getElementById("waitlist");
+                    const el = document.getElementById("pricing");
                     el?.scrollIntoView({ behavior: "smooth" });
                   }}
-                  size="xl"
-                  className="bg-white text-indigo-900 border-none shadow-[12px_12px_0px_0px_rgba(0,0,0,0.2)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all h-24"
+                  className="inline-flex items-center justify-center bg-white hover:bg-indigo-50 text-indigo-950 font-bold text-base px-8 py-3.5 rounded-xl shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400"
                 >
-                  Start Free ➔
-                </Button>
+                  Start Free
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/demo")}
+                  className="inline-flex items-center justify-center bg-transparent hover:bg-white/10 text-white border-2 border-white/40 hover:border-white font-semibold text-base px-8 py-3.5 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400"
+                >
+                  Open Demo
+                </button>
               </div>
             </div>
-            <div className="relative" ref={mockupRef}>
-              <div className="sm:p-4 rounded-[2rem] sm:rounded-[3rem] shadow-[0_60px_120px_-30px_rgba(0,0,0,0.5)] border-[8px] sm:border-[12px] border-slate-800 rotate-2 transform hover:rotate-0 transition-transform duration-1000 group max-w-[420px] mx-auto bg-slate-800 overflow-hidden relative">
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-40 h-7 bg-slate-900 rounded-b-3xl z-20 flex items-center justify-center">
-                  <div className="w-14 h-1 bg-slate-800 rounded-full"></div>
+
+            <div className="lg:col-span-5 flex justify-center lg:justify-end">
+              <div className="w-[320px] sm:w-[340px] bg-slate-900 rounded-[2.75rem] p-3 border-[4px] border-slate-700/80 shadow-[0_25px_50px_-12px_rgba(15,23,42,0.55)] relative">
+                <div className="w-28 h-5 bg-slate-950 rounded-b-2xl mx-auto mb-1 flex items-center justify-center">
+                  <div className="w-10 h-1 bg-slate-800 rounded-full" />
                 </div>
-                <div className="bg-[#efe7de] w-full h-[600px] flex flex-col relative z-10 pointer-events-auto">
+                <div className="bg-[#efe7de] rounded-[2rem] overflow-hidden border border-slate-800 h-[470px] flex flex-col relative z-10 pointer-events-auto">
                   <Suspense
                     fallback={
                       <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
@@ -667,136 +449,92 @@ const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Product Demo Video Section */}
-        <section className="py-24 px-6 lg:px-20 bg-slate-50 border-b border-slate-200">
-          <div className="max-w-5xl mx-auto space-y-12 text-center">
-            <div className="space-y-4">
-              <h2 className="text-3xl md:text-5xl font-black italic tracking-tighter text-slate-900 uppercase">
+        {/* 2. Click-to-Play Product Demo Video Section */}
+        <section className="py-20 px-6 lg:px-8 bg-slate-50 border-b border-slate-200">
+          <div className="max-w-5xl mx-auto space-y-10 text-center">
+            <div className="space-y-3">
+              <h2 className="text-3xl md:text-5xl font-black italic tracking-tight text-slate-900 uppercase">
                 See How It Works
               </h2>
-              <p className="text-xl font-bold text-slate-500">
-                Watch the product demo of DukaanMitra AI.
+              <p className="text-lg font-medium text-slate-600">
+                Watch the product demo of DukaanMitra AI in action.
               </p>
             </div>
-            <div className="relative rounded-[2rem] overflow-hidden shadow-2xl border-4 border-slate-900 aspect-video bg-slate-900">
-              <iframe
-                width="100%"
-                height="100%"
-                src="https://www.youtube.com/embed/AgjXUeejXDk?autoplay=1&mute=1&loop=1&playlist=AgjXUeejXDk&controls=1&rel=0"
-                title="DukaanMitra AI Demo"
-                frameBorder="0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              ></iframe>
+
+            <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-slate-900 aspect-video bg-slate-950">
+              {isVideoPlaying ? (
+                <iframe
+                  width="100%"
+                  height="100%"
+                  src="https://www.youtube.com/embed/AgjXUeejXDk?autoplay=1&rel=0"
+                  title="DukaanMitra AI Demo"
+                  frameBorder="0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsVideoPlaying(true)}
+                  aria-label="Play DukaanMitra AI product demo video"
+                  className="group relative w-full h-full flex flex-col items-center justify-center gap-6 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-8 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-emerald-400"
+                >
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shadow-[0_0_40px_rgba(52,211,153,0.45)] group-hover:scale-110 transition-transform">
+                    <Play className="w-9 h-9 sm:w-10 sm:h-10 fill-current ml-1" />
+                  </div>
+                  <div className="space-y-2 max-w-lg">
+                    <p className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                      Watch DukaanMitra AI Demo
+                    </p>
+                    <p className="text-sm text-indigo-200/80 font-medium">
+                      Click to load YouTube walkthrough — automated billing,
+                      inventory &amp; udhaar recovery via WhatsApp
+                    </p>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
         </section>
 
-        {/* Semantic Content Expansion Section */}
-        <section className="py-24 px-6 lg:px-20 bg-slate-50 border-b border-slate-200">
-          <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-16 items-center">
-            <div className="col-span-1 lg:col-span-2">
-              <div className="text-center mb-16">
-                <h2 className="text-4xl md:text-5xl font-black italic tracking-tighter uppercase text-slate-900 mb-4">
-                  Why DukaanMitra?
-                </h2>
-                <p className="text-xl text-slate-500 font-medium">
-                  From chaos to clarity in 4 simple steps.
-                </p>
-              </div>
-              <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-                <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-rose-100 transition-colors shadow-lg">
-                  <div className="w-12 h-12 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center font-black text-xl mb-6">
-                    1
-                  </div>
-                  <h3 className="text-xl font-black italic uppercase text-slate-900 mb-3">
-                    The Problem
-                  </h3>
-                  <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    Messy paper ledgers, lost udhaar entries, complicated
-                    billing software, and no time to learn complex POS machines.
-                  </p>
-                </div>
-                <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-indigo-100 transition-colors shadow-lg">
-                  <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl mb-6">
-                    2
-                  </div>
-                  <h3 className="text-xl font-black italic uppercase text-slate-900 mb-3">
-                    The Solution
-                  </h3>
-                  <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    A smart AI Munim that lives directly inside your WhatsApp.
-                    No new apps to download, no hardware to buy.
-                  </p>
-                </div>
-                <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-emerald-100 transition-colors shadow-lg">
-                  <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center font-black text-xl mb-6">
-                    3
-                  </div>
-                  <h3 className="text-xl font-black italic uppercase text-slate-900 mb-3">
-                    How AI Works
-                  </h3>
-                  <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    Just type naturally: "Ramesh 40 Chini". AI automatically
-                    deducts inventory, adds ₹40 to Ramesh's Udhaar, and sends
-                    him a WhatsApp receipt.
-                  </p>
-                </div>
-                <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-amber-100 transition-colors shadow-lg">
-                  <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-2xl flex items-center justify-center font-black text-xl mb-6">
-                    4
-                  </div>
-                  <h3 className="text-xl font-black italic uppercase text-slate-900 mb-3">
-                    The Benefits
-                  </h3>
-                  <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    Zero onboarding time, 100% udhaar recovery, real-time
-                    analytics, and professional receipts that build customer
-                    trust.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Key Features Section */}
-        <section id="features" className="py-32 px-6 lg:px-20 bg-white">
-          <div className="max-w-[1600px] mx-auto space-y-24">
-            <div className="text-center space-y-6">
-              <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none text-slate-900 break-words">
-                🌟 Key Features
+        {/* 3. Key Features Section */}
+        <section id="features" className="py-24 px-6 lg:px-8 bg-white">
+          <div className="max-w-7xl mx-auto space-y-16">
+            <div className="text-center space-y-4">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tight uppercase text-slate-900">
+                Key Features
               </h2>
-              <p className="text-xl text-indigo-600 font-bold tracking-widest uppercase">
+              <p className="text-base sm:text-lg text-indigo-600 font-bold tracking-widest uppercase">
                 Designed for the Bharat Retail Ecosystem
               </p>
             </div>
 
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-12">
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
               {features.map((f, i) => (
-                <Link to={f.link} key={i} className="block">
-                  <Card className="p-12 space-y-8 group hover:bg-indigo-600 transition-all duration-500 border-b-8 border-slate-900 hover:border-indigo-900 relative h-full">
-                    <div className="w-20 h-20 bg-indigo-50 rounded-[1.5rem] flex items-center justify-center text-4xl shadow-inner group-hover:scale-110 transition-transform group-hover:bg-white/20">
+                <Link
+                  to={f.link}
+                  key={i}
+                  className="block rounded-3xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                >
+                  <Card className="p-8 space-y-6 group hover:bg-indigo-600 transition-all duration-300 border-b-4 border-slate-900 hover:border-indigo-900 relative h-full">
+                    <div className="w-14 h-14 bg-indigo-50 rounded-2xl flex items-center justify-center text-3xl shadow-inner group-hover:scale-105 transition-transform group-hover:bg-white/20">
                       {f.icon}
                     </div>
-                    <div className="space-y-4">
-                      <Card.Title className="text-4xl group-hover:text-white leading-none tracking-tighter">
+                    <div className="space-y-3">
+                      <h3 className="text-2xl font-black italic tracking-tight text-slate-900 group-hover:text-white leading-tight">
                         {f.title}
-                      </Card.Title>
-                      <Card.Description className="text-lg group-hover:text-indigo-50 font-bold italic">
-                        "{f.desc}"
-                      </Card.Description>
-                      <div className="pt-6 border-t border-slate-100 group-hover:border-indigo-400">
-                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-600 group-hover:text-white mb-2">
+                      </h3>
+                      <p className="text-base text-slate-600 group-hover:text-indigo-50 font-medium">
+                        {f.desc}
+                      </p>
+                      <div className="pt-4 border-t border-slate-100 group-hover:border-indigo-400">
+                        <p className="text-xs font-black uppercase tracking-[0.25em] text-indigo-600 group-hover:text-white mb-1">
                           Bharat Advantage
                         </p>
-                        <p className="text-sm font-black italic text-slate-800 group-hover:text-white underline decoration-emerald-400 decoration-4 underline-offset-4">
+                        <p className="text-sm font-bold text-slate-800 group-hover:text-white">
                           {f.benefit}
                         </p>
                       </div>
-                    </div>
-                    <div className="absolute top-10 right-10 text-slate-100/10 group-hover:text-white/10 text-9xl font-black italic pointer-events-none uppercase tracking-tighter leading-none select-none italic">
-                      {i + 1}
                     </div>
                   </Card>
                 </Link>
@@ -805,247 +543,43 @@ const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Problem-First intent section */}
-        <section className="py-32 px-6 lg:px-20 bg-slate-50 border-y border-slate-200">
-          <div className="max-w-[1600px] mx-auto space-y-24">
-            <div className="text-center space-y-6">
-              <h2 className="text-4xl md:text-6xl font-black italic tracking-tighter uppercase leading-none text-slate-900">
-                What problem can I solve for you today?
-              </h2>
-              <p className="text-xl text-slate-500 font-bold italic">
-                Stop searching for features, start finding solutions.
-              </p>
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-12">
-              {[
-                {
-                  problem: "Udhaar ka hisaab kaise rakhe?",
-                  icon: "📉",
-                  link: "/blog/udhaar-ka-hisaab-kaise-rakhe",
-                  cta: "Manage Khaata",
-                },
-                {
-                  problem: "Daily Sales record nahi ho rahi?",
-                  icon: "📊",
-                  link: "/blog/Business-shop-daily-sales-system",
-                  cta: "Setup Sales Tracker",
-                },
-                {
-                  problem: "WhatsApp se order kaise le?",
-                  icon: "📱",
-                  link: "/blog/whatsapp-se-order-kaise-le",
-                  cta: "Start WhatsApp Shop",
-                },
-              ].map((p, i) => (
-                <Card
-                  key={i}
-                  className="p-12 flex flex-col items-center text-center space-y-8 border-b-8 border-indigo-600 hover:translate-y-[-8px] transition-all duration-500 bg-white group shadow-[12px_12px_0px_0px_rgba(0,0,0,0.05)]"
-                >
-                  <div className="text-8xl group-hover:scale-110 transition-transform duration-500">
-                    {p.icon}
-                  </div>
-                  <Card.Title className="text-3xl leading-tight italic tracking-tighter uppercase">
-                    {p.problem}
-                  </Card.Title>
-                  <Button
-                    onClick={() => navigate(p.link)}
-                    className="w-full h-14 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all"
-                  >
-                    {p.cta} ➔
-                  </Button>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Waitlist Section */}
-        <section id="waitlist" className="py-32 px-6 lg:px-20 bg-indigo-50">
-          <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center">
-            <div className="space-y-8">
-              <div className="inline-flex items-center px-4 py-2 bg-indigo-100 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-200">
-                Phase 3: Beta Scale-Up
-              </div>
-              <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none text-slate-900 break-words">
-                Join the Future of <br />
-                <span className="text-indigo-600">Business Tech</span>
-              </h2>
-              <p className="text-2xl text-slate-500 font-bold italic leading-relaxed">
-                We are onboarding shops in batches to ensure every merchant gets
-                personalized support. Join our 10,000+ strong waitlist to get
-                your business digitised.
-              </p>
-              <div className="flex items-center gap-4 py-4">
-                <div className="flex -space-x-4">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <div
-                      key={i}
-                      className="w-12 h-12 rounded-full border-4 border-white bg-slate-200 flex items-center justify-center font-black italic text-xs overflow-hidden"
-                    >
-                      <img
-                        loading="lazy"
-                        src={`/assets/avatars/user${(i % 3) + 1}.svg`}
-                        alt="User"
-                      />
-                    </div>
-                  ))}
-                </div>
-                <p className="text-sm font-black uppercase tracking-widest text-muted-on-light">
-                  <span className="text-indigo-600">842 shops</span> joined
-                  today
-                </p>
-              </div>
-            </div>
-            <Card className="p-12 space-y-10 border-4 border-slate-900 shadow-[24px_24px_0px_0px_rgba(79,70,229,1)] bg-white relative">
-              <div className="absolute top-[-10px] right-[-10px] bg-success-solid text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
-                limited spots left
-              </div>
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
-                    WhatsApp Number
-                  </label>
-                  <div className="flex gap-4">
-                    <span className="h-16 px-6 bg-slate-100 flex items-center justify-center rounded-3xl font-black italic border-2 border-slate-100">
-                      +91
-                    </span>
-                    <input
-                      type="tel"
-                      placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
-                    Shop Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
-                  />
-                </div>
-              </div>
-              <Button
-                size="xl"
-                className="w-full h-20 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 transition-all"
-              >
-                CLAIM MY SPOT IN LINE ➔
-              </Button>
-              <p className="text-center text-[10px] font-black uppercase tracking-widest text-muted-on-light">
-                By joining, you agree to receive a WhatsApp invite for Early
-                Access.
-              </p>
-            </Card>
-          </div>
-        </section>
-
-        {/* Munim Flow Section */}
+        {/* 4. Pricing Section */}
         <section
-          id="flow"
-          className="py-32 px-6 lg:px-20 bg-slate-900 text-white overflow-hidden"
+          id="pricing"
+          className="py-24 px-6 lg:px-8 bg-slate-50 border-y border-slate-200"
         >
-          <div className="max-w-[1600px] mx-auto space-y-24">
+          <div className="max-w-7xl mx-auto space-y-16">
             <div className="text-center space-y-4">
-              <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none break-words">
-                The Munim Flow
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tight uppercase text-slate-900">
+                Simple Pricing
               </h2>
-              <p className="text-xl text-indigo-400 font-bold tracking-widest uppercase">
-                End-to-End Digital Transformation
+              <p className="text-base sm:text-lg text-indigo-600 font-bold tracking-widest uppercase">
+                Transparent &amp; Scalable Plans
               </p>
             </div>
 
-            <div className="grid lg:grid-cols-4 gap-12 relative">
-              <div className="hidden lg:block absolute top-1/2 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500/0 via-indigo-500/50 to-indigo-500/0 -translate-y-1/2"></div>
-
-              {dukaanFlow.map((step, i) => (
-                <div
-                  key={i}
-                  className="flow-step relative z-10 flex flex-col items-center text-center space-y-8"
-                >
-                  <div
-                    className={`w-24 h-24 rounded-[2.5rem] bg-${step.color}-600 shadow-2xl shadow-${step.color}-900/50 flex items-center justify-center text-4xl transform hover:scale-110 hover:rotate-6 transition-all duration-500`}
-                  >
-                    {step.icon}
-                  </div>
-                  <div className="space-y-3 px-6">
-                    <h3 className="text-3xl font-black italic tracking-tighter uppercase">
-                      {step.title}
-                    </h3>
-                    <p className="text-slate-400 text-sm font-medium leading-relaxed italic mb-2">
-                      "{step.desc}"
-                    </p>
-                    <p className="text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-2">
-                      {step.detail}
-                    </p>
-                    <span className="inline-block px-3 py-1 bg-white/10 rounded-full text-[9px] font-black uppercase tracking-widest text-indigo-300">
-                      {step.tech}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-center pt-12">
-              <div className="bg-white/5 border border-white/10 p-8 rounded-[3rem] max-w-3xl w-full text-center">
-                <p className="text-sm font-black uppercase tracking-[0.3em] text-indigo-400 mb-4">
-                  Visual Flow
-                </p>
-                <p className="text-2xl font-black italic tracking-tight text-white">
-                  Customer → WhatsApp Message → AI Parsing → Ledger Update →
-                  Auto-Receipt → EOD Report
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Pricing Section */}
-        <section id="pricing" className="py-32 px-6 lg:px-20 bg-white">
-          <div className="max-w-[1600px] mx-auto space-y-24">
-            <div className="text-center space-y-6">
-              <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none text-slate-900 break-words">
-                💰 Simple Pricing
-              </h2>
-              <p className="text-xl text-indigo-600 font-bold tracking-widest uppercase">
-                Transparent & Scalable Plans
-              </p>
-            </div>
-
-            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-stretch">
               {pricing.map((p, i) => (
                 <Card
                   key={i}
                   className={cn(
-                    "p-10 flex flex-col border-b-8 transition-all duration-500 relative overflow-hidden h-full",
+                    "p-8 flex flex-col border-b-8 transition-all duration-300 relative overflow-hidden h-full",
                     p.name === "Growth + Supply"
-                      ? "bg-slate-900 text-white border-indigo-500 scale-105 shadow-2xl z-10"
-                      : "bg-white text-slate-900 border-slate-200 shadow-xl",
+                      ? "bg-slate-900 text-white border-indigo-500 shadow-2xl"
+                      : "bg-white text-slate-900 border-slate-200 shadow-lg",
                   )}
                 >
                   <div className="mb-8">
-                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-4 opacity-70 leading-none">
+                    <h3 className="text-xl font-black italic tracking-tight uppercase mb-3 opacity-80 leading-none">
                       {p.name}
                     </h3>
                     <div className="flex flex-col">
-                      <span className="text-5xl font-black italic tracking-tighter">
+                      <span className="text-4xl font-black italic tracking-tighter">
                         {p.price}
                       </span>
                       <span
                         className={cn(
-                          "text-[10px] font-black uppercase tracking-[0.3em] mt-1 italic",
+                          "text-xs font-black uppercase tracking-[0.25em] mt-1",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -1055,22 +589,22 @@ const LandingPage: React.FC = () => {
                       </span>
                     </div>
                   </div>
-                  <div className="flex-1 space-y-5 mb-10">
+                  <div className="flex-1 space-y-4 mb-8">
                     {p.features.map((feat, j) => (
                       <div key={j} className="flex items-center gap-3">
-                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-[10px] font-black italic">
+                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-xs font-black shrink-0">
                           ✓
                         </div>
-                        <span className="text-sm font-bold opacity-80 italic tracking-tight">
+                        <span className="text-sm font-semibold opacity-90 tracking-tight">
                           {feat}
                         </span>
                       </div>
                     ))}
                   </div>
-                  <div className="space-y-6">
+                  <div className="space-y-5">
                     <div
                       className={cn(
-                        "p-5 rounded-3xl border-2 italic",
+                        "p-4 rounded-2xl border italic",
                         p.name === "Growth + Supply"
                           ? "bg-white/5 border-white/10"
                           : "bg-slate-50 border-slate-100",
@@ -1078,7 +612,7 @@ const LandingPage: React.FC = () => {
                     >
                       <p
                         className={cn(
-                          "text-[9px] font-black uppercase tracking-widest mb-2",
+                          "text-xs font-black uppercase tracking-widest mb-1",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -1086,7 +620,7 @@ const LandingPage: React.FC = () => {
                       >
                         Mission Fit
                       </p>
-                      <p className="text-xs font-black tracking-tight leading-relaxed">
+                      <p className="text-xs font-bold tracking-tight leading-relaxed">
                         {p.bestFor}
                       </p>
                     </div>
@@ -1094,12 +628,7 @@ const LandingPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedFreePlan(p.name)}
-                        className={cn(
-                          "flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
-                          p.name === "Growth + Supply"
-                            ? "bg-indigo-600 text-white"
-                            : "bg-slate-200 text-slate-900",
-                        )}
+                        className="flex items-center justify-center w-full h-14 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-900 transition-colors italic tracking-tight font-black text-sm uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
                       >
                         {p.ctaLabel || "CHOOSE THIS PLAN"} ➔
                       </button>
@@ -1110,621 +639,83 @@ const LandingPage: React.FC = () => {
                         planName={p.name}
                         sourceRoute="/#pricing"
                         className={cn(
-                          "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
+                          "w-full h-14 rounded-2xl transition-colors italic tracking-tight font-black text-sm uppercase",
                           p.name === "Growth + Supply"
-                            ? "bg-indigo-600 text-white"
-                            : "bg-slate-200 text-slate-900",
+                            ? "bg-indigo-600 hover:bg-indigo-500 text-white"
+                            : "bg-slate-200 hover:bg-slate-300 text-slate-900",
                         )}
                       />
                     )}
                   </div>
-                  <div className="absolute -top-4 -right-4 text-9xl font-black italic opacity-[0.03] select-none pointer-events-none italic uppercase">
-                    {p.name[0]}
-                  </div>
                 </Card>
               ))}
             </div>
-            <p className="text-center text-muted-on-light font-bold italic">
+            <p className="text-center text-muted-on-light font-medium">
               {copy.pricing.footnote}
             </p>
           </div>
         </section>
 
-
-        {/* Testimonial Section */}
-        <section className="py-32 px-6 lg:px-20 bg-slate-50">
-          <div className="max-w-[1600px] mx-auto space-y-24">
-            <div className="text-center space-y-6">
-              <h2 className="text-4xl md:text-5xl lg:text-7xl font-black italic tracking-tighter uppercase leading-none text-slate-900">
-                🗣️ Shopkeeper Stories
+        {/* 5. Collapsible FAQ Section */}
+        <section id="faq" className="py-24 px-6 lg:px-8 bg-white">
+          <div className="max-w-3xl mx-auto space-y-12">
+            <div className="text-center space-y-3">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tight uppercase text-slate-900">
+                Common Questions
               </h2>
-              <p className="text-xl text-indigo-600 font-bold tracking-widest uppercase">
-                Trusted by 10,000+ Businesses
+              <p className="text-base sm:text-lg text-indigo-600 font-bold tracking-widest uppercase">
+                Quick Answers Before You Start
               </p>
             </div>
-            <div className="grid md:grid-cols-3 gap-12">
-              {testimonials.map((t, i) => (
-                <Card
-                  key={i}
-                  className="p-12 border-b-8 border-indigo-100 hover:border-indigo-600 space-y-8 relative group hover:scale-105 transition-all duration-500 bg-white shadow-xl"
-                >
-                  <div className="text-8xl text-indigo-100 absolute top-4 left-4 opacity-30 group-hover:opacity-60 transition-opacity italic font-black">
-                    “
-                  </div>
-                  <p className="text-2xl font-black italic tracking-tight text-slate-900 leading-tight relative z-10 pt-8">
-                    {t.quote}
-                  </p>
-                  <div className="flex items-center gap-5 pt-8 border-t-2 border-slate-50">
-                    <div className="w-16 h-16 bg-slate-900 text-white rounded-2xl flex items-center justify-center text-3xl shadow-lg italic">
-                      {t.icon}
-                    </div>
-                    <div>
-                      <p className="text-xl font-black italic tracking-tight text-slate-900 leading-none mb-1">
-                        {t.name}
-                      </p>
-                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500 italic">
-                        {t.shop}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </section>
 
-        {/* Founder Section */}
-        
-
-        {/* Insights Section */}
-        <section className="py-32 px-6 lg:px-20 bg-slate-50">
-          <div className="max-w-[1600px] mx-auto space-y-20">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 border-b border-slate-200 pb-12">
-              <div className="space-y-4">
-                <div className="inline-flex items-center space-x-3 bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
-                  Retail Intelligence
-                </div>
-                <h2 className="text-4xl md:text-5xl lg:text-7xl font-black text-slate-900 tracking-tighter italic">
-                  The Bharat Retail Feed
-                </h2>
-              </div>
-              <Link
-                to="/blog"
-                className="text-indigo-600 font-black text-xl uppercase tracking-tighter italic hover:underline"
-              >
-                Explore Daily Insights ➔
-              </Link>
-            </div>
-
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-12">
-              {[
-                {
-                  title: "UPI Lite: The Game Changer for Fast Checkout",
-                  tag: "Tech",
-                  excerpt:
-                    "How low-latency payments are reducing queue times in Delhi's busy wholesale markets.",
-                },
-                {
-                  title: "Managing Winter Stocks in Northern India",
-                  tag: "Inventory",
-                  excerpt:
-                    "Strategic stock management for Tier-2 cities during the coldest months.",
-                },
-                {
-                  title: "Building Trust with Digital Udhaar Reminders",
-                  tag: "Retention",
-                  excerpt:
-                    "Data shows 40% faster recovery when reminders are sent via WhatsApp.",
-                },
-              ].map(
-                (b, i) =>
-                  b && (
-                    <Card
-                      key={i}
-                      className="p-10 border-b-8 border-slate-100 hover:border-indigo-600 hover:scale-105 transition-all duration-500 group bg-white"
-                    >
-                      <span className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors italic">
-                        {b.tag}
-                      </span>
-                      <Card.Title className="text-3xl mt-4 mb-6 leading-none italic">
-                        {b.title}
-                      </Card.Title>
-                      <Card.Description className="mb-8 italic font-bold">
-                        "{b.excerpt}"
-                      </Card.Description>
-                      <Button
-                        onClick={() => navigate("/blog")}
-                        variant="ghost"
-                        className="text-[11px] font-black uppercase tracking-widest text-slate-900 p-0 h-auto hover:bg-transparent underline decoration-emerald-400 decoration-4 underline-offset-8 hover:decoration-indigo-600"
-                      >
-                        READ ANALYSIS ➔
-                      </Button>
-                    </Card>
-                  ),
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Detailed SEO Content Section */}
-        <section className="py-32 px-6 lg:px-20 bg-slate-50">
-          <div className="max-w-4xl mx-auto space-y-16">
-            <div className="space-y-8">
-              <h2 className="text-4xl md:text-6xl font-black italic tracking-tighter uppercase text-slate-900 leading-tight">
-                DukaanMitra – India's AI Business Operating System
-              </h2>
-              <div className="prose prose-lg text-slate-600 font-bold italic leading-relaxed space-y-6">
-                <p>
-                  In the rapidly evolving landscape of Indian commerce, managing
-                  an inventory-driven business requires more than just a basic
-                  software.
-                  <strong> DukaanMitra</strong> is designed to be your ultimate{" "}
-                  <strong>AI Business Operating System (BOS)</strong>,
-                  specifically built for the unique needs of retailers,
-                  distributors, wholesalers, and manufacturers. Whether you are
-                  in a bustling metro or a Tier 2 city, our platform empowers
-                  you to
-                  <strong> automate business operations</strong> and transition
-                  into the digital age without the complexity of traditional ERP
-                  systems.
-                </p>
-                <p>
-                  Why is DukaanMitra considered the{" "}
-                  <strong>best AI Business OS</strong>? It's because we
-                  understand that your time is valuable. Instead of spending
-                  hours on manual entries, our{" "}
-                  <strong>WhatsApp-first architecture</strong> allows you to log
-                  sales, track inventory, and manage udhaar by simply sending a
-                  message. This <strong>inventory management software</strong>{" "}
-                  is not just an app; it's a comprehensive{" "}
-                  <strong>AI Commerce OS</strong> that lives where you already
-                  are—on WhatsApp.
-                </p>
-                <h3 className="text-2xl font-black italic text-slate-900 uppercase">
-                  How to Manage Your Business Digitally with AI
-                </h3>
-                <p>
-                  Many owners ask,{" "}
-                  <em>"Inventory aur business ka hisaab kaise rakhe?"</em> The
-                  answer lies in simplicity and intelligence. DukaanMitra uses
-                  advanced Natural Language Processing (NLP) to understand your
-                  business language. When you type "Rahul 500 Chini", our AI
-                  automatically identifies the customer, amount, and item. It
-                  then updates your digital ledger in real-time, providing you
-                  with an accurate{" "}
-                  <strong>inventory management platform</strong>
-                  experience without the data entry fatigue.
-                </p>
-                <p>
-                  Our <strong>business automation in India</strong> initiative
-                  aims to bridge the digital divide. By providing
-                  <strong>an AI Business Operating System</strong> that requires
-                  zero training, we ensure that every merchant can benefit from
-                  <strong>AI retail analytics</strong>. You get daily reports on
-                  your sales, pending udhaar, and stock alerts, helping you make
-                  data-backed decisions to grow your business.
-                </p>
-                <h3 className="text-2xl font-black italic text-slate-900 uppercase">
-                  The Future of Business Operating Systems
-                </h3>
-                <p>
-                  The future of business is smart, connected, and automated.
-                  DukaanMitra is leading this change by offering
-                  <strong>a comprehensive AI platform</strong> that scales with
-                  your business. From automated udhaar reminders that help you
-                  recover payments 40% faster to AI-driven marketing tools that
-                  help you engage with your local customers, we provide
-                  everything you need to thrive in a competitive market.
-                </p>
-                <p>
-                  Stop struggling with manual calculations and lost records.
-                  Join the thousands of smart business owners who have chosen
-                  DukaanMitra as their trusted{" "}
-                  <strong>AI Operating System</strong>. Start your journey today
-                  and see how easy it is to{" "}
-                  <strong>manage your business digitally</strong>. Bas WhatsApp
-                  chalana hai, baaki kaam DukaanMitra sambhal lega!
-                </p>
-              </div>
-            </div>
-
-            <div className="grid sm:grid-cols-2 gap-8 pt-12">
-              <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-xl space-y-4">
-                <h4 className="text-xl font-black italic text-indigo-600 uppercase">
-                  AI CRM for Retail
-                </h4>
-                <p className="text-sm font-bold text-slate-500 italic">
-                  Manage customer relationships and loyalty automatically via
-                  WhatsApp interactions.
-                </p>
-              </div>
-              <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-xl space-y-4">
-                <h4 className="text-xl font-black italic text-indigo-600 uppercase">
-                  Smart Inventory
-                </h4>
-                <p className="text-sm font-bold text-slate-500 italic">
-                  Real-time stock tracking and low-inventory alerts sent
-                  directly to your phone.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Internal Navigation for Discovery Crawl */}
-        <section className="py-32 px-6 lg:px-20 bg-white border-y border-slate-100">
-          <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-20">
-            <div className="space-y-12">
-              <h2 className="text-4xl md:text-5xl font-black italic tracking-tighter uppercase text-slate-900 leading-tight">
-                Top Growth Guides
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                {[
-                  {
-                    title: "Manage Udhaar Safely",
-                    link: "/p/bahi-khata-alternative",
-                  },
-                  {
-                    title: "Increase Shop GMV",
-                    link: "/p/Business-store-ko-grow-kaise-kare",
-                  },
-                  {
-                    title: "WhatsApp Billing Setup",
-                    link: "/p/Business-store-software",
-                  },
-                  {
-                    title: "Inventory Masterclass",
-                    link: "/p/inventory-management-Business",
-                  },
-                  {
-                    title: "Automate Reviews",
-                    link: "/get-more-google-reviews-for-shop",
-                  },
-                  {
-                    title: "Zero Cost Shop Launch",
-                    link: "/p/dukaan-online-kaise-laye",
-                  },
-                ].map((guide, i) => (
-                  <Link
-                    key={i}
-                    to={guide.link}
-                    className="p-6 bg-slate-50 hover:bg-slate-100 rounded-3xl border border-slate-100 transition-colors flex justify-between items-center group"
-                  >
-                    <span className="font-bold text-slate-700 italic group-hover:text-indigo-600 transition-colors">
-                      {guide.title}
-                    </span>
-                    <span className="text-slate-400 group-hover:text-indigo-600 transition-colors">
-                      ➔
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-12">
-              <h2 className="text-4xl md:text-5xl font-black italic tracking-tighter uppercase text-slate-900 leading-tight">
-                Areas We Serve
-              </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-6">
-                {[
-                  "Lucknow",
-                  "Kanpur",
-                  "Delhi",
-                  "Mumbai",
-                  "Bangalore",
-                  "Pune",
-                  "Ahmedabad",
-                  "Hyderabad",
-                  "Chennai",
-                  "Kolkata",
-                  "Jaipur",
-                  "Surat",
-                ].map((city, i) => (
-                  <Link
-                    key={i}
-                    to={`/${city.toLowerCase()}`}
-                    className="p-6 bg-indigo-50 hover:bg-indigo-600 rounded-3xl border border-indigo-100 transition-colors flex justify-between items-center group"
-                  >
-                    <span className="font-black tracking-tight text-indigo-900 group-hover:text-white transition-colors">
-                      {city}
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Android Studio Companion App Promotion Section */}
-        <section className="py-24 px-6 lg:px-20 bg-indigo-900 text-white border-y-8 border-slate-950 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-[100px] pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-[100px] pointer-events-none" />
-
-          <div className="max-w-[1600px] mx-auto grid lg:grid-cols-12 gap-16 items-center relative z-10">
-            <div className="lg:col-span-8 space-y-8">
-              <span className="bg-emerald-950/60 text-emerald-200 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em] border border-emerald-400/40">
-                📱 Native Wrapper Technology
-              </span>
-              <h2 className="text-4xl md:text-7xl font-black italic tracking-tighter uppercase leading-none">
-                RUN DUKAANMITRA AS A <br />
-                <span className="text-emerald-400">NATIVE SYSTEM</span> APP
-              </h2>
-              <p className="text-xl text-slate-300 font-bold max-w-3xl leading-relaxed">
-                Want a fully integrated APK working on your Android smartphone?
-                We provide step-by-step instructions to compile your own package
-                using Android Studio. If you prefer to get a completed compile
-                right away, you can also contact our Admin on WhatsApp to
-                deliver your real working app tool!
-              </p>
-              <div className="flex flex-wrap gap-4">
-                <Link
-                  to="/android-app"
-                  className="px-8 py-4 bg-white text-indigo-950 font-black text-sm uppercase tracking-wider rounded-2xl transition-transform hover:scale-[1.02] shadow-[8px_8px_0px_0px_rgba(15,23,42,1)]"
-                >
-                  Access App compiler manual 🛠️
-                </Link>
-                <Link
-                  to="/android-app#whatsapp-admin"
-                  className="px-8 py-4 bg-emerald-500 text-slate-950 font-black text-sm uppercase tracking-wider rounded-2xl transition-transform hover:scale-[1.02] shadow-[8px_8px_0px_0px_rgba(15,23,42,1)]"
-                >
-                  Contact Admin for pre-compiled APK ➔
-                </Link>
-              </div>
-            </div>
-
-            <div className="lg:col-span-4 flex justify-center">
-              <div className="relative w-64 h-96 bg-slate-950 rounded-[2.5rem] border-4 border-slate-800 p-3 shadow-2xl flex flex-col justify-between select-none">
-                <div className="flex justify-between items-center text-[8px] font-mono text-slate-400 border-b border-slate-800 pb-2">
-                  <span>DukaanMitra Companion</span>
-                  <span className="text-emerald-400">● 100% Active</span>
-                </div>
-                <div className="space-y-3 flex-1 flex flex-col justify-center text-center">
-                  <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg">
-                    <span className="text-white text-xl font-black italic">
-                      D
-                    </span>
-                  </div>
-                  <h3 className="font-black text-xs uppercase tracking-widest text-slate-400">
-                    Sync status
-                  </h3>
-                  <div className="h-2 bg-slate-800 rounded-full overflow-hidden w-2/3 mx-auto">
-                    <div className="h-full bg-emerald-500 w-full animate-pulse" />
-                  </div>
-                  <p className="text-[10px] text-muted-on-dark font-bold italic">
-                    "Connected with secure WhatsApp ledger engine"
-                  </p>
-                </div>
-                <div className="bg-slate-900 p-3 rounded-2xl text-[9px] text-center text-indigo-400 font-black uppercase tracking-wider">
-                  Android Build Live Tool
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* FAQ Section */}
-        <section className="py-32 px-6 lg:px-20 bg-white">
-          <div className="max-w-4xl mx-auto space-y-20">
-            <div className="text-center space-y-6">
-              <h2 className="text-4xl md:text-5xl lg:text-7xl font-black italic tracking-tighter uppercase leading-none text-slate-900">
-                🤔 Common Questions
-              </h2>
-              <p className="text-xl text-indigo-600 font-bold tracking-widest uppercase">
-                Everything you need to know
-              </p>
-            </div>
-            <div className="space-y-8">
-              {faqs.map((faq, i) => (
-                <div
-                  key={i}
-                  className="p-8 rounded-[2.5rem] bg-slate-50 border border-slate-100 space-y-4"
-                >
-                  <h3 className="text-2xl font-black italic tracking-tighter text-slate-900 uppercase">
-                    Q: {faq.q}
-                  </h3>
-                  <p className="text-slate-600 font-bold leading-relaxed italic">
-                    A: {faq.a}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* CTA Section */}
-        <section
-          id="contact"
-          className="py-32 px-6 lg:px-20 bg-slate-900 text-white rounded-[3rem] lg:rounded-[6rem] mx-4 lg:mx-10 my-20 relative overflow-hidden shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)]"
-        >
-          <div className="max-w-5xl mx-auto text-center space-y-16 relative z-10">
-            <div className="space-y-6">
-              <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter leading-none break-words">
-                Jahan Inventory, Wahan DukaanMitra.
-              </h2>
-              <p className="text-2xl font-bold italic text-indigo-400">
-                Aapka Business, Ab Digital. Bas WhatsApp Chalana Hai!
-              </p>
-            </div>
-            <div className="flex flex-col items-center justify-center gap-12">
-              <div className="grid sm:grid-cols-2 gap-8 w-full max-w-3xl">
-                <div className="bg-white/5 p-8 rounded-[3rem] border border-white/10 space-y-4">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
-                    Step 1
-                  </p>
-                  <h3 className="text-2xl font-black italic tracking-tighter uppercase">
-                    Start Free Trial
-                  </h3>
-                  <p className="text-sm font-bold opacity-60">
-                    Join our WhatsApp Channel to activate your Munim.
-                  </p>
-                </div>
-                <div className="bg-white/5 p-8 rounded-[3rem] border border-white/10 space-y-4">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-indigo-400">
-                    Step 2
-                  </p>
-                  <h3 className="text-2xl font-black italic tracking-tighter uppercase">
-                    Try Live Demo
-                  </h3>
-                  <p className="text-sm font-bold opacity-60">
-                    Experience the Dashboard instantly.
-                  </p>
-                  <button
-                    onClick={() => navigate("/demo")}
-                    className="mt-4 px-6 py-2 bg-indigo-600 rounded-full font-bold text-xs uppercase tracking-widest hover:bg-indigo-500 transition-colors"
-                  >
-                    Open Demo
-                  </button>
-                </div>
-              </div>
-              <div className="w-full max-w-2xl bg-white/5 border border-white/10 rounded-[2.5rem] p-8 sm:p-10 text-left">
-                {contactRefId ? (
-                  <div
-                    role="status"
-                    className="text-center space-y-5 py-4"
-                  >
-                    <p className="text-xs font-black uppercase tracking-widest text-emerald-400">
-                      Lead Confirmed
-                    </p>
-                    <h3 className="text-3xl font-black italic uppercase tracking-tight">
-                      We&apos;ve Reserved Your Onboarding Slot!
-                    </h3>
-                    <p className="text-sm text-slate-300 font-medium">
-                      Reference ID:{" "}
-                      <span className="font-mono font-bold text-white bg-white/10 px-3 py-1 rounded-full">
-                        {contactRefId}
-                      </span>
-                    </p>
-                    <div className="pt-2 flex flex-col sm:flex-row gap-4 justify-center">
-                      <a
-                        href={WHATSAPP_CHANNEL_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() =>
-                          trackEvent("whatsapp_contact", {
-                            source: "landing_contact_confirmed",
-                            lead_id: contactRefId,
-                          })
-                        }
-                        className="inline-block px-10 py-4 bg-emerald-500 text-slate-900 rounded-2xl font-black text-lg hover:bg-emerald-400 transition-all shadow-xl active:scale-95 italic tracking-tighter text-center"
-                      >
-                        Join WhatsApp Channel ➔
-                      </a>
+            <div className="divide-y divide-slate-200 border-y border-slate-200">
+              {topFaqs.map((faq, i) => {
+                const isOpen = openFaqIndex === i;
+                const triggerId = `faq-trigger-${i}`;
+                const panelId = `faq-panel-${i}`;
+                return (
+                  <div key={i} className="py-2">
+                    <h3>
                       <button
                         type="button"
-                        onClick={() => setContactRefId(null)}
-                        className="px-6 py-4 bg-white/10 text-white rounded-2xl font-bold text-sm hover:bg-white/20 transition"
+                        id={triggerId}
+                        aria-expanded={isOpen}
+                        aria-controls={panelId}
+                        onClick={() => setOpenFaqIndex(isOpen ? null : i)}
+                        className="w-full py-4 px-2 flex items-center justify-between gap-4 text-left font-bold text-lg text-slate-900 hover:text-indigo-700 transition-colors rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
                       >
-                        Submit Another Inquiry
+                        <span>{faq.q}</span>
+                        <ChevronDown
+                          className={cn(
+                            "w-5 h-5 shrink-0 text-slate-500 transition-transform duration-200",
+                            isOpen && "rotate-180 text-indigo-600",
+                          )}
+                          aria-hidden="true"
+                        />
                       </button>
-                    </div>
-                  </div>
-                ) : (
-                  <form onSubmit={handleLandingContactSubmit} className="space-y-4">
-                    <div className="text-center mb-4">
-                      <h3 className="text-2xl font-black italic uppercase tracking-tight">
-                        Activate Your WhatsApp Munim or Book a Studio OS Demo
-                      </h3>
-                      <p className="text-sm text-slate-300 font-medium mt-1">
-                        Share your details to connect with our growth team and unlock instant WhatsApp onboarding.
-                      </p>
-                    </div>
-
-                    {/* Hidden honeypot field */}
-                    <div
-                      className="absolute -left-[9999px] opacity-0 pointer-events-none"
-                      aria-hidden="true"
-                    >
-                      <label htmlFor="landing-contact-website">Website</label>
-                      <input
-                        id="landing-contact-website"
-                        name="website"
-                        type="text"
-                        tabIndex={-1}
-                        autoComplete="off"
-                        value={contactForm.website}
-                        onChange={(e) =>
-                          setContactForm({ ...contactForm, website: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    {contactError && (
+                    </h3>
+                    {isOpen && (
                       <div
-                        role="alert"
-                        className="bg-rose-500/15 border border-rose-500/40 text-rose-200 p-4 rounded-2xl text-sm font-medium"
+                        id={panelId}
+                        role="region"
+                        aria-labelledby={triggerId}
+                        className="px-2 pb-4 text-slate-600 leading-relaxed font-medium"
                       >
-                        {contactError}
+                        {faq.a}
                       </div>
                     )}
+                  </div>
+                );
+              })}
+            </div>
 
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <input
-                        type="text"
-                        required
-                        aria-label="Your Name"
-                        value={contactForm.name}
-                        onChange={(e) =>
-                          setContactForm({ ...contactForm, name: e.target.value })
-                        }
-                        placeholder="Your Name *"
-                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
-                      />
-                      <input
-                        type="tel"
-                        required
-                        aria-label="WhatsApp Number"
-                        value={contactForm.phone}
-                        onChange={(e) =>
-                          setContactForm({ ...contactForm, phone: e.target.value })
-                        }
-                        placeholder="WhatsApp Number (10-digit) *"
-                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
-                      />
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <input
-                        type="text"
-                        aria-label="Shop or Company Name"
-                        value={contactForm.businessName}
-                        onChange={(e) =>
-                          setContactForm({
-                            ...contactForm,
-                            businessName: e.target.value,
-                          })
-                        }
-                        placeholder="Shop / Company Name"
-                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
-                      />
-                      <select
-                        aria-label="Plan Interest"
-                        value={contactForm.planInterest}
-                        onChange={(e) =>
-                          setContactForm({
-                            ...contactForm,
-                            planInterest: e.target.value,
-                          })
-                        }
-                        className="w-full px-5 py-4 rounded-2xl bg-slate-800 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400"
-                      >
-                        <option value="Khata Basic (Free Forever)">Khata Basic (Free Forever)</option>
-                        <option value="Merchant Pro (₹299/mo)">Merchant Pro (₹299/mo)</option>
-                        <option value="Growth + Supply (₹899/mo)">Growth + Supply (₹899/mo)</option>
-                        <option value="Studio OS Demo">Studio OS Demo</option>
-                      </select>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={contactSubmitting}
-                      className="w-full py-5 bg-emerald-500 text-slate-900 rounded-2xl font-black text-xl hover:bg-emerald-400 transition-all shadow-2xl active:scale-95 italic tracking-tighter uppercase disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      {contactSubmitting
-                        ? "Saving Your Details..."
-                        : "Start Free Trial & Join WhatsApp ➔"}
-                    </button>
-                  </form>
-                )}
-              </div>
+            <div className="text-center pt-2">
+              <Link
+                to="/faq"
+                className="inline-flex items-center gap-2 text-indigo-600 hover:text-indigo-800 font-bold text-base underline decoration-indigo-300 underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 rounded"
+              >
+                View all frequently asked questions →
+              </Link>
             </div>
           </div>
         </section>

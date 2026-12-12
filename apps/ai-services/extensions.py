@@ -6,7 +6,6 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
 import json, uuid, sqlite3
-from datetime import datetime, timezone
 from typing import Optional, List
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
@@ -20,9 +19,13 @@ from mcp_server import (
     get_db,
 )
 from superintelligence import verify_token
+from shared_runtime import open_db, utc_now as now
 
-def now():
-    return datetime.now(timezone.utc).isoformat()
+SQLITE_IN_CHUNK_SIZE = 500
+
+def _chunked(items, size: int = SQLITE_IN_CHUNK_SIZE):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
 
 def migrate_canonical_sales_schema(conn: sqlite3.Connection):
     """
@@ -49,6 +52,7 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
       FOREIGN KEY(business_id) REFERENCES businesses(id)
     );
     CREATE INDEX IF NOT EXISTS idx_sales_business ON sales(business_id);
+    CREATE INDEX IF NOT EXISTS idx_sales_business_created ON sales(business_id, created_at DESC);
     """)
 
     existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(sales)").fetchall()}
@@ -118,10 +122,8 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
         """
     )
 
-
 def init_extended_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         migrate_canonical_sales_schema(conn)
         conn.executescript("""
@@ -130,12 +132,15 @@ def init_extended_db(db_path: str):
           quantity REAL NOT NULL, unit_price REAL NOT NULL, total_price REAL NOT NULL,
           FOREIGN KEY(sale_id) REFERENCES sales(id), FOREIGN KEY(product_id) REFERENCES products(id)
         );
+        CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
         CREATE TABLE IF NOT EXISTS outbox_events(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, event_type TEXT NOT NULL,
           payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
           created_at TEXT NOT NULL, processed_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events(status);
+        CREATE INDEX IF NOT EXISTS idx_outbox_business_status_created ON outbox_events(business_id, status, created_at ASC);
+        CREATE INDEX IF NOT EXISTS idx_outbox_business_created ON outbox_events(business_id, created_at ASC);
         CREATE TABLE IF NOT EXISTS purchase_orders(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, supplier_name TEXT NOT NULL,
           items_json TEXT NOT NULL, total_amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
@@ -302,14 +307,26 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
 
     @app.get("/api/businesses/{business_id}/sales")
     def list_sales(business_id: str, limit: int = 50):
+        clamped_limit = min(max(limit, 1), 500)
         with db_getter() as c:
             get_biz_func(c, business_id)
-            rows = c.execute("SELECT * FROM sales WHERE business_id=? ORDER BY created_at DESC LIMIT ?", (business_id, limit)).fetchall()
-            result = []
-            for r in rows:
-                items = c.execute("SELECT si.*, p.name as product_name FROM sale_items si JOIN products p ON si.product_id=p.id WHERE si.sale_id=?", (r["id"],)).fetchall()
-                result.append({**dict(r), "items": [dict(i) for i in items]})
-            return result
+            rows = c.execute(
+                "SELECT * FROM sales WHERE business_id=? ORDER BY created_at DESC LIMIT ?",
+                (business_id, clamped_limit),
+            ).fetchall()
+            if not rows:
+                return []
+            sale_ids = [r["id"] for r in rows]
+            items_by_sale = {}
+            for chunk in _chunked(sale_ids):
+                placeholders = ",".join("?" for _ in chunk)
+                items = c.execute(
+                    f"SELECT si.*, p.name AS product_name FROM sale_items si JOIN products p ON si.product_id = p.id WHERE si.sale_id IN ({placeholders})",
+                    chunk,
+                ).fetchall()
+                for item in items:
+                    items_by_sale.setdefault(item["sale_id"], []).append(dict(item))
+            return [{**dict(r), "items": items_by_sale.get(r["id"], [])} for r in rows]
 
     @app.get("/api/businesses/{business_id}/outbox")
     def list_outbox_events(business_id: str, status: Optional[str] = None):
@@ -325,15 +342,23 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return [{**dict(r), "payload": json.loads(r["payload_json"])} for r in rows]
 
     @app.post("/api/businesses/{business_id}/outbox/dispatch")
-    def dispatch_outbox_events(business_id: str):
+    def dispatch_outbox_events(business_id: str, limit: int = 500):
+        clamped_limit = min(max(limit, 1), 1000)
         with db_getter() as c:
             get_biz_func(c, business_id)
-            rows = c.execute("SELECT * FROM outbox_events WHERE business_id=? AND status='pending' ORDER BY created_at ASC", (business_id,)).fetchall()
-            dispatched = []
-            ts = now()
-            for r in rows:
-                c.execute("UPDATE outbox_events SET status='processed', processed_at=? WHERE id=?", (ts, r["id"]))
-                dispatched.append(r["id"])
+            rows = c.execute(
+                "SELECT id FROM outbox_events WHERE business_id=? AND status='pending' ORDER BY created_at ASC LIMIT ?",
+                (business_id, clamped_limit),
+            ).fetchall()
+            dispatched = [r["id"] for r in rows]
+            if dispatched:
+                ts = now()
+                for chunk in _chunked(dispatched):
+                    placeholders = ",".join("?" for _ in chunk)
+                    c.execute(
+                        f"UPDATE outbox_events SET status='processed', processed_at=? WHERE id IN ({placeholders})",
+                        [ts, *chunk],
+                    )
             return {"dispatched_count": len(dispatched), "event_ids": dispatched}
 
     @app.get("/api/mcp/tools")

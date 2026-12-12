@@ -364,7 +364,7 @@ export const LoginPage: React.FC = () => {
 
           <div className="relative flex py-0.5 items-center">
             <div className="flex-grow border-t border-[#1a243d]" />
-            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-bold uppercase tracking-wider">
+            <span className="flex-shrink mx-3 text-slate-500 text-xs font-bold uppercase tracking-wider">
               Or
             </span>
             <div className="flex-grow border-t border-[#1a243d]" />

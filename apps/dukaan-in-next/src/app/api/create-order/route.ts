@@ -41,7 +41,6 @@ export async function POST(request: Request) {
     if (!shopDoc.exists || shopDoc.data()?.owner_id !== userId) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
-
     // Fail closed: resolve authoritative INR amount from live core-engine catalog
     const planResult = await fetchAuthoritativePlan(planId);
     if (!planResult.ok) {
@@ -50,7 +49,6 @@ export async function POST(request: Request) {
         { status: planResult.status }
       );
     }
-
     if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
       return NextResponse.json(
         { message: 'Payment gateway is not configured.' },

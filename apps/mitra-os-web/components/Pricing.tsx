@@ -67,7 +67,7 @@ const Pricing: React.FC = () => {
               className={`p-10 rounded-[3rem] shadow-xl relative overflow-hidden flex flex-col ${cardColor}`}
             >
               {(p.badge || p.isPopular) && (
-                <span className="absolute top-6 right-6 bg-amber-400 text-black text-[10px] font-black px-3 py-1 rounded-full uppercase">
+                <span className="absolute top-6 right-6 bg-amber-400 text-black text-xs font-black px-3 py-1 rounded-full uppercase">
                   {p.badge || "Popular"}
                 </span>
               )}
@@ -95,6 +95,7 @@ const Pricing: React.FC = () => {
               ) : (
                 <RazorpayCheckoutButton
                   planId={p.id}
+                  planKey={p.id === "merchant-pro" ? "merchant_pro" : "growth_supply"}
                   amount={p.priceInr}
                   planName={p.name}
                   sourceRoute="/pricing"

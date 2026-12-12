@@ -403,7 +403,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="overflow-x-auto pb-4">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] italic">
+                  <tr className="bg-slate-50/50 text-xs font-black text-slate-400 uppercase tracking-[0.2em]">
                     <th className="px-8 py-5">Store Name</th>
                     <th className="px-8 py-5">WhatsApp</th>
                     <th className="px-8 py-5 text-right">Sales</th>
@@ -452,7 +452,7 @@ export const AdminDashboard: React.FC = () => {
                           </span>
                         </td>
                         <td className="px-8 py-6">
-                          <span className="px-3 py-1 bg-emerald-100 text-emerald-600 rounded-full text-[10px] font-black uppercase tracking-widest leading-none">
+                          <span className="px-3 py-1 bg-emerald-100 text-emerald-600 rounded-full text-xs font-black uppercase tracking-widest leading-none">
                             Active
                           </span>
                         </td>
@@ -521,7 +521,7 @@ export const AdminDashboard: React.FC = () => {
 
             <div className="space-y-8">
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 leading-none">
+                <div className="flex items-center justify-between text-xs font-black uppercase tracking-[0.2em] text-slate-400 leading-none">
                   <span>Sales Growth</span>
                   <span className="text-emerald-500 font-black">+24%</span>
                 </div>
@@ -531,7 +531,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 leading-none">
+                <div className="flex items-center justify-between text-xs font-black uppercase tracking-[0.2em] text-slate-400 leading-none">
                   <span>Udhaar Recovery</span>
                   <span className="text-rose-500 font-black">-12%</span>
                 </div>

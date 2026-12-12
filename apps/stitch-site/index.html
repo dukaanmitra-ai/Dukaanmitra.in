@@ -11,7 +11,7 @@
     :root {
       --primary: #5A5CE3;
       --slate: #2D3137;
-      --amber: #C2773B;
+      --amber: #9a5520;
       --bg: #FAFBFD;
       --border: #DEE1E6;
       --muted: #6B7280;
@@ -32,7 +32,7 @@
     .pill { border: 1px solid var(--border); background: var(--bg); padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .btn { background: var(--primary); color: #fff; border: 0; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .btn-outline { background: #fff; color: var(--slate); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn-green { background: #16A34A; color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-green { background: #15803d; color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .btn-amber { background: var(--amber); color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .content { padding: 24px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-top: 16px; }
@@ -72,8 +72,8 @@
         <div class="nav" id="nav"></div>
       </div>
       <div style="padding:16px;border-top:1px solid var(--border);font-size:12px;">
-        <div style="font-weight:600;color:var(--muted);margin-bottom:6px;">5-TIER RBAC ROLE</div>
-        <select id="rbac" class="input" onchange="state.role=this.value;addAudit('AUTH','ROLE_SWITCH | active='+this.value);render()">
+        <label for="rbac" style="display:block;font-weight:600;color:var(--muted);margin-bottom:6px;">5-TIER RBAC ROLE</label>
+        <select id="rbac" aria-label="Active workspace role" class="input" onchange="state.role=this.value;addAudit('AUTH','ROLE_SWITCH | active='+this.value);render()">
           <option value="super_admin">super_admin (Founder)</option>
           <option value="sales_rep">sales_rep (Growth)</option>
           <option value="delivery_lead">delivery_lead (Ops)</option>
@@ -91,7 +91,7 @@
           <button class="pill" onclick="state.stitchSlug=null;state.active='consumer';render()">Consumer App</button>
           <button class="pill" onclick="state.stitchSlug=null;state.active='desktop';render()">Desktop (.exe)</button>
           <button class="pill" onclick="state.stitchSlug=null;state.active='n8n';render()">AI → n8n</button>
-          <div class="pill mono">MRR: ₹4,82,500 <span style="color:#16a34a;">+14.2%</span></div>
+          <div class="pill mono">MRR: ₹4,82,500 <span style="color:#15803d;">+14.2%</span></div>
           <div class="pill">● Groq Llama-3.3-70b</div>
           <button class="btn" onclick="toggleCopilot()">AI Copilot</button>
         </div>
@@ -103,7 +103,7 @@
   <!-- ⌘K Modal -->
   <div class="modal-bg" id="cmdModal" onclick="if(event.target===this)closeCmd()">
     <div class="card" style="width:100%;max-width:440px;padding:12px;">
-      <input id="cmdInput" class="input" placeholder="Search DukaanMitra OS modules..." oninput="renderCmd()" />
+      <input id="cmdInput" aria-label="Search DukaanMitra OS modules" class="input" placeholder="Search DukaanMitra OS modules..." oninput="renderCmd()" />
       <div id="cmdList" style="margin-top:8px;display:flex;flex-direction:column;gap:4px;"></div>
     </div>
   </div>
@@ -118,7 +118,7 @@
       Groq Llama-3.3-70b ready. Ask for MRR forecast, pending approvals, or Hinglish khata parsing.
     </div>
     <div style="display:flex;gap:6px;">
-      <input id="copilotIn" class="input" placeholder="Ask AI Copilot..." />
+      <input id="copilotIn" aria-label="Ask AI Copilot" class="input" placeholder="Ask AI Copilot..." />
       <button class="btn" onclick="askCopilot()">Ask</button>
     </div>
   </div>
@@ -373,17 +373,17 @@
             '<h2 style="margin:10px 0 4px;">WhatsApp &amp; Phone OTP Entry</h2>' +
             '<label style="display:block;font-size:12px;font-weight:600;margin-top:10px;">Mobile Number (WhatsApp)<input class="input mono" style="margin-top:6px;" value="' + state.authPhone + '" oninput="state.authPhone=this.value" /></label>' +
             '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"><button class="btn" onclick="state.otpSent=true;render()">Send WhatsApp OTP</button>' +
-            (state.otpSent ? '<input class="input mono" style="width:100px;text-align:center;" value="4829" /><button class="btn-green" onclick="state.authStatus=\'Consumer verified (\'+state.authPhone+\')\';addAudit(\'AUTH\',\'CONSUMER_OTP_LOGIN\');state.active=\'consumer\';render()">Verify &amp; Open Consumer App</button>' : '') +
+            (state.otpSent ? '<input aria-label="WhatsApp OTP code" class="input mono" style="width:100px;text-align:center;" value="4829" /><button class="btn-green" onclick="state.authStatus=\'Consumer verified (\'+state.authPhone+\')\';addAudit(\'AUTH\',\'CONSUMER_OTP_LOGIN\');state.active=\'consumer\';render()">Verify &amp; Open Consumer App</button>' : '') +
             '</div>';
         } else if (state.loginSurface === 'merchant') {
           surfHtml = '<span class="pill" style="background:#FFFBEB;color:var(--amber);border:0;">Merchant / Shop / Restaurant / GST Login</span>' +
             '<h2 style="margin:10px 0 4px;">Store Owner &amp; Staff PIN Portal</h2>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><input class="input mono" value="' + state.merchantStoreId + '" oninput="state.merchantStoreId=this.value" /><input class="input mono" type="password" value="1234" /></div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><label style="display:block;font-size:11px;font-weight:600;color:var(--muted);">Store ID<input class="input mono" style="margin-top:4px;" value="' + state.merchantStoreId + '" oninput="state.merchantStoreId=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;color:var(--muted);">Staff PIN<input class="input mono" style="margin-top:4px;" type="password" value="1234" /></label></div>' +
             '<button class="btn" onclick="state.authStatus=\'Merchant \'+state.merchantStoreId+\' signed in\';addAudit(\'AUTH\',\'MERCHANT_LOGIN\');state.active=\'pos\';render()">Enter Merchant &amp; RestaurantOS Panel</button>';
         } else if (state.loginSurface === 'desktop') {
           surfHtml = '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Desktop App (.exe / Tauri) Counter Login</span>' +
             '<h2 style="margin:10px 0 4px;">Offline-First Counter Terminal</h2>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><input class="input mono" value="' + state.desktopTerminalId + '" oninput="state.desktopTerminalId=this.value" /><input class="input mono" type="password" value="0000" /></div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><label style="display:block;font-size:11px;font-weight:600;color:var(--muted);">Terminal ID<input class="input mono" style="margin-top:4px;" value="' + state.desktopTerminalId + '" oninput="state.desktopTerminalId=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;color:var(--muted);">Counter PIN<input class="input mono" style="margin-top:4px;" type="password" value="0000" /></label></div>' +
             '<button class="btn" style="background:var(--slate);" onclick="state.authStatus=\'Desktop \'+state.desktopTerminalId+\' unlocked (PGlite)\';addAudit(\'AUTH\',\'DESKTOP_UNLOCK\');state.active=\'desktop\';render()">Unlock Desktop Counter (.exe / Tauri)</button>';
         } else {
           surfHtml = '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Admin &amp; Client Portal Role Login</span>' +
@@ -411,7 +411,7 @@
           '<div class="card"><div style="font-size:12px;color:var(--muted);">GST Invoices Filed</div><div class="val mono">1,248</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">GSTR-1 &amp; Razorpay synced</div></div>' +
           '</div>' +
           '<div class="two-col">' +
-          '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:14px;">MRR Velocity (6 Months)</strong><span class="mono" style="font-size:12px;color:#16A34A;font-weight:700;">+48.6% QoQ</span></div>' +
+          '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:14px;">MRR Velocity (6 Months)</strong><span class="mono" style="font-size:12px;color:#15803d;font-weight:700;">+48.6% QoQ</span></div>' +
           '<div class="chart-bars">' + bars.map(([m, v, pct]) => '<div class="chart-col"><span class="mono" style="font-size:10px;color:var(--muted);">₹' + v + 'k</span><div class="chart-bar" style="height:' + pct + '%;background:' + (m === 'Nov' ? 'var(--primary)' : '#C7D2FE') + ';"></div><span style="font-size:11px;font-weight:600;">' + m + '</span></div>').join('') + '</div></div>' +
           '<div class="card"><strong style="font-size:14px;display:block;margin-bottom:10px;">Live Studio Activity</strong>' +
           state.auditLogs.slice(0, 4).map(l => '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;font-size:11px;"><div class="mono" style="color:var(--muted);font-size:10px;">' + l.cat + ' &bull; ' + l.hash + '</div><div style="font-weight:600;margin-top:2px;">' + l.detail + '</div></div>').join('') +
@@ -419,7 +419,7 @@
       } else if (state.active === 'pipeline') {
         view.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
           '<div><h1 style="margin:0;font-size:20px;">Kanban Lead Pipeline</h1><div class="mono" style="font-size:12px;color:var(--muted);">Weighted Pipeline: ₹' + weightedPipeline.toLocaleString('en-IN') + '/yr</div></div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" style="width:190px;" placeholder="Search client or city..." value="' + state.leadSearch + '" oninput="state.leadSearch=this.value;render()" />' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;"><input aria-label="Search client or city" class="input" style="width:190px;" placeholder="Search client or city..." value="' + state.leadSearch + '" oninput="state.leadSearch=this.value;render()" />' +
           ['All', 'Hot', 'Warm', 'Cold'].map(sc => '<button class="' + (state.leadFilter === sc ? 'btn' : 'btn-outline') + '" onclick="state.leadFilter=\'' + sc + '\';render()">' + sc + '</button>').join('') + '</div></div>' +
           '<div class="kanban">' +
           stages.map(s => {
@@ -444,10 +444,16 @@
         const gst = Math.round(totalSell * 0.18);
         view.innerHTML = '<div class="two-col">' +
           '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">Dynamic Pricing &amp; Proposal Editor</h2><div class="mono" style="font-size:11px;color:var(--muted);">sellPrice = cost / (1 - margin)</div></div><button class="btn" onclick="state.proposalRows.push({name:\'Custom Integration Module\',cost:6000,margin:30});render()">+ Add Row</button></div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"><input class="input" value="' + state.proposalClient + '" oninput="state.proposalClient=this.value" /><select class="input" onchange="state.proposalTier=this.value;render()"><option>Standard MSME</option><option>Enterprise Multi-Store</option><option>48h Fast-Track</option></select></div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">' +
+          '<div><label for="proposalClient" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">Client Name</label><input id="proposalClient" aria-label="Proposal client name" class="input" value="' + state.proposalClient + '" oninput="state.proposalClient=this.value" /></div>' +
+          '<div><label for="proposalTier" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">Proposal Tier</label><select id="proposalTier" aria-label="Proposal pricing tier" class="input" onchange="state.proposalTier=this.value;render()"><option>Standard MSME</option><option>Enterprise Multi-Store</option><option>48h Fast-Track</option></select></div></div>' +
           state.proposalRows.map((r, i) => {
             const sell = Math.round(r.cost / (1 - Math.min(0.95, Math.max(0.01, r.margin / 100))));
-            return '<div style="display:grid;grid-template-columns:5fr 3fr 2fr 2fr;gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;"><input class="input" value="' + r.name + '" oninput="state.proposalRows[' + i + '].name=this.value" /><input class="input mono" type="number" value="' + r.cost + '" oninput="state.proposalRows[' + i + '].cost=Number(this.value)||0;render()" /><input class="input mono" type="number" min="1" max="95" value="' + r.margin + '" oninput="state.proposalRows[' + i + '].margin=Number(this.value)||1;render()" /><strong class="mono" style="text-align:right;font-size:12px;">₹' + sell.toLocaleString('en-IN') + '</strong></div>';
+            return '<div style="display:grid;grid-template-columns:5fr 3fr 2fr 2fr;gap:8px;align-items:end;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;">' +
+              '<div><label for="proposalRowName' + i + '" style="display:block;font-size:10px;font-weight:600;color:var(--muted);margin-bottom:3px;">Line Item ' + (i + 1) + '</label><input id="proposalRowName' + i + '" aria-label="Line item ' + (i + 1) + ' name" class="input" value="' + r.name + '" oninput="state.proposalRows[' + i + '].name=this.value" /></div>' +
+              '<div><label for="proposalRowCost' + i + '" style="display:block;font-size:10px;font-weight:600;color:var(--muted);margin-bottom:3px;">Cost (₹)</label><input id="proposalRowCost' + i + '" aria-label="Line item ' + (i + 1) + ' base cost" class="input mono" type="number" value="' + r.cost + '" oninput="state.proposalRows[' + i + '].cost=Number(this.value)||0;render()" /></div>' +
+              '<div><label for="proposalRowMargin' + i + '" style="display:block;font-size:10px;font-weight:600;color:var(--muted);margin-bottom:3px;">Margin (%)</label><input id="proposalRowMargin' + i + '" aria-label="Line item ' + (i + 1) + ' margin percentage" class="input mono" type="number" min="1" max="95" value="' + r.margin + '" oninput="state.proposalRows[' + i + '].margin=Number(this.value)||1;render()" /></div>' +
+              '<strong class="mono" style="text-align:right;font-size:12px;padding-bottom:8px;">₹' + sell.toLocaleString('en-IN') + '</strong></div>';
           }).join('') +
           '</div>' +
           '<div class="card"><div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;">Live Proposal Preview</div><h3 style="margin:4px 0 12px;">' + state.proposalClient + '</h3>' +
@@ -476,7 +482,7 @@
           list.map(inv => {
             const gstAmt = Math.round(inv.taxable * inv.rate / 100);
             return '<tr><td class="mono">' + inv.id + '</td><td>' + inv.shop + '</td><td class="mono">₹' + inv.taxable.toLocaleString('en-IN') + '</td><td>' + inv.gstType + ' (₹' + gstAmt.toLocaleString('en-IN') + ')</td><td class="mono"><strong>₹' + (inv.taxable + gstAmt).toLocaleString('en-IN') + '</strong></td><td>' + inv.status + ' &bull; ' + inv.mode + '</td><td>' +
-              (inv.status !== 'Paid' ? '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="state.activeRzpId=\'' + inv.id + '\';render()">Razorpay / UPI</button>' : '<span style="color:#16A34A;font-weight:600;">Settled</span>') + '</td></tr>';
+              (inv.status !== 'Paid' ? '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="state.activeRzpId=\'' + inv.id + '\';render()">Razorpay / UPI</button>' : '<span style="color:#15803d;font-weight:600;">Settled</span>') + '</td></tr>';
           }).join('') + '</tbody></table>' +
           (state.activeRzpId ? '<div style="margin-top:14px;padding:12px;border:1px solid var(--primary);border-radius:10px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;"><div><strong style="font-size:12px;color:var(--primary);">Razorpay Checkout &bull; ' + state.activeRzpId + '</strong><div class="mono" style="font-size:11px;color:var(--muted);">UPI VPA: dukaanmitra@icici</div></div><div style="display:flex;gap:8px;"><button class="btn-green" onclick="const inv=state.invoices.find(x=>x.id===state.activeRzpId);inv.status=\'Paid\';inv.mode=\'Razorpay (Settled)\';addAudit(\'LEDGER\',\'SETTLED | \'+inv.id);state.activeRzpId=null;render()">Confirm Settlement</button><button class="btn-outline" onclick="state.activeRzpId=null;render()">Close</button></div></div>' : '') +
           '</div>';
@@ -485,27 +491,31 @@
           state.portalChecklist.map((c, idx) => '<div onclick="state.portalChecklist[' + idx + '].done=!state.portalChecklist[' + idx + '].done;render()" style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;cursor:pointer;"><strong style="font-size:12px;">' + (c.done ? '✓ ' : '○ ') + c.title + '</strong><div style="font-size:11px;color:var(--muted);">' + c.desc + '</div></div>').join('') +
           '</div><div class="card"><h3 style="margin-top:0;font-size:14px;">Deliverable Sign-Off &amp; Annotation</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
           ['Looks great! Approved.', 'Verify mobile spacing', 'Minor copy tweak'].map(tag => '<button class="pill" onclick="state.portalNote=\'' + tag + '\';render()">+ ' + tag + '</button>').join('') +
-          '</div><textarea class="input" rows="3" placeholder="Add review notes..." oninput="state.portalNote=this.value">' + state.portalNote + '</textarea>' +
+          '</div><label for="portalNote" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">Review Notes</label><textarea id="portalNote" aria-label="Deliverable review notes" class="input" rows="3" placeholder="Add review notes..." oninput="state.portalNote=this.value">' + state.portalNote + '</textarea>' +
           '<button class="btn-green" style="width:100%;margin-top:10px;padding:10px;" onclick="state.portalSignedOff=true;addAudit(\'APPROVAL\',\'CLIENT_SIGNOFF | Zepto Sprint 3\');render()">' + (state.portalSignedOff ? 'Signed Off &amp; Approved ✓' : 'Sign-off &amp; Approve Deliverable') + '</button></div></div>';
       } else if (state.active === 'audit') {
         const logs = state.auditLogs.filter(l => (state.auditCategory === 'ALL' || l.cat === state.auditCategory) && l.detail.toLowerCase().includes(state.auditSearch.toLowerCase()));
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">Append-Only Audit Log Viewer</h2><div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" style="width:180px;" placeholder="Filter events..." value="' + state.auditSearch + '" oninput="state.auditSearch=this.value;render()" />' +
+        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">Append-Only Audit Log Viewer</h2><div style="display:flex;gap:6px;flex-wrap:wrap;"><input aria-label="Filter audit events" class="input" style="width:180px;" placeholder="Filter events..." value="' + state.auditSearch + '" oninput="state.auditSearch=this.value;render()" />' +
           ['ALL', 'COMPLIANCE', 'LEDGER', 'APPROVAL', 'AUTH'].map(cat => '<button class="' + (state.auditCategory === cat ? 'btn' : 'btn-outline') + '" onclick="state.auditCategory=\'' + cat + '\';render()">' + cat + '</button>').join('') +
           '</div></div><div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">' +
           logs.map(l => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span>[' + l.ts + '] ' + l.hash + ' | ' + l.cat + ' | ' + l.detail + '</span><span style="color:var(--muted);">actor=' + l.actor + '</span></div>').join('') +
           '</div></div>';
       } else if (state.active === 'intake') {
         view.innerHTML = '<div class="card" style="max-width:480px;"><h2 style="margin-top:0;">Lead Intake</h2>' +
-          '<input id="ln" class="input" placeholder="Shop / Restaurant Name" style="margin-bottom:10px;" />' +
-          '<input id="lc" class="input" placeholder="City (e.g. Jaipur)" style="margin-bottom:10px;" />' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"><input id="lm" class="input mono" type="number" value="2999" /><select id="ls" class="input"><option value="Hot">Hot Lead</option><option value="Warm">Warm Lead</option><option value="Cold">Cold Lead</option></select></div>' +
+          '<label for="ln" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">Shop / Restaurant Name</label>' +
+          '<input id="ln" aria-label="Shop or restaurant name" class="input" placeholder="Shop / Restaurant Name" style="margin-bottom:10px;" />' +
+          '<label for="lc" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">City</label>' +
+          '<input id="lc" aria-label="City" class="input" placeholder="City (e.g. Jaipur)" style="margin-bottom:10px;" />' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">' +
+          '<div><label for="lm" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">Expected MRR (₹)</label><input id="lm" aria-label="Expected monthly revenue" class="input mono" type="number" value="2999" /></div>' +
+          '<div><label for="ls" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;">Lead Priority</label><select id="ls" aria-label="Lead priority" class="input"><option value="Hot">Hot Lead</option><option value="Warm">Warm Lead</option><option value="Cold">Cold Lead</option></select></div></div>' +
           '<button class="btn" onclick="const n=document.getElementById(\'ln\').value.trim();if(n){state.leads.unshift({id:\'LD-0\'+ (state.leads.length+1),name:n,city:document.getElementById(\'lc\').value||\'Delhi\',stage:\'New Lead\',mrr:Number(document.getElementById(\'lm\').value)||2999,score:document.getElementById(\'ls\').value,owner:\'Ishaan\'});state.active=\'pipeline\';render();}">Add to Lead Pipeline</button></div>';
       } else if (state.active === 'pos') {
         const subModes = [['kirana', 'Kirana Hinglish POS'], ['restaurant', 'RestaurantOS KOT'], ['gst', 'Bharat GST & UPI']];
         let body = '';
         if (state.posSubMode === 'kirana') {
-          body = '<div style="display:flex;gap:8px;margin-bottom:12px;"><input id="posIn" class="input" placeholder="Ramesh 2kg chini 80 rupaye" /><button class="btn" onclick="const v=document.getElementById(\'posIn\').value.trim();if(v){const m=v.match(/(\\d+)\\s*(?:rs|rupaye|₹)?$/i);const mode=/jama|paid|diye/i.test(v)?\'PAYMENT\':(/udha+r/i.test(v)?\'UDHAAR\':\'SALE\');const amt=m?Number(m[1]):100;state.pos.unshift({text:v,mode:mode,amount:amt});addAudit(\'LEDGER\',\'POS_ENTRY | \'+mode+\' ₹\'+amt);render();}">Post to Khata</button></div>' +
-            state.pos.map(p => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:6px;display:flex;justify-content:space-between;"><span>' + p.text + '</span><strong class="mono" style="color:' + (p.mode==='UDHAAR'?'var(--amber)':'#16A34A') + ';">' + p.mode + ' &bull; ₹' + p.amount + '</strong></div>').join('');
+          body = '<div style="display:flex;gap:8px;margin-bottom:12px;"><input id="posIn" aria-label="Kirana Hinglish POS entry" class="input" placeholder="Ramesh 2kg chini 80 rupaye" /><button class="btn" onclick="const v=document.getElementById(\'posIn\').value.trim();if(v){const m=v.match(/(\\d+)\\s*(?:rs|rupaye|₹)?$/i);const mode=/jama|paid|diye/i.test(v)?\'PAYMENT\':(/udha+r/i.test(v)?\'UDHAAR\':\'SALE\');const amt=m?Number(m[1]):100;state.pos.unshift({text:v,mode:mode,amount:amt});addAudit(\'LEDGER\',\'POS_ENTRY | \'+mode+\' ₹\'+amt);render();}">Post to Khata</button></div>' +
+            state.pos.map(p => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:6px;display:flex;justify-content:space-between;"><span>' + p.text + '</span><strong class="mono" style="color:' + (p.mode==='UDHAAR'?'var(--amber)':'#15803d') + ';">' + p.mode + ' &bull; ₹' + p.amount + '</strong></div>').join('');
         } else if (state.posSubMode === 'restaurant') {
           body = '<div class="grid">' + state.kotTables.map((t, i) => '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="display:flex;justify-content:space-between;"><strong>Table ' + t.table + '</strong><span class="pill" style="font-size:10px;">' + t.status + '</span></div><div style="font-size:12px;color:var(--muted);margin:6px 0;">' + t.items + '</div><div style="display:flex;justify-content:space-between;align-items:center;"><strong class="mono">₹' + t.total + '</strong><button class="btn-green" onclick="state.kotTables[' + i + '].status=state.kotTables[' + i + '].status===\'Settled\'?\'KOT Preparing\':\'Settled\';render()">KOT / Settle</button></div></div>').join('') + '</div>';
         } else {
@@ -533,9 +543,9 @@
           ['04', 'DB / Panel Update', state.n8nLastRun.dbResult, 'Committed']
         ];
         view.innerHTML = '<div class="card"><h2 style="margin:0 0 6px;">WhatsApp → AI Agent → n8n Integration Pipeline</h2><div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Live 4-stage pipeline with configurable endpoints &amp; interactive Test Payload simulator</div>' +
-          '<div class="grid">' + stages4.map(([n, t, d, st]) => '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div class="mono" style="font-size:10px;font-weight:700;color:var(--primary);">STAGE ' + n + '</div><div style="font-size:13px;font-weight:700;margin:4px 0;">' + t + '</div><div class="mono" style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + d + '</div><div style="font-size:11px;font-weight:600;color:#16A34A;margin-top:6px;">' + st + '</div></div>').join('') + '</div>' +
+          '<div class="grid">' + stages4.map(([n, t, d, st]) => '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div class="mono" style="font-size:10px;font-weight:700;color:var(--primary);">STAGE ' + n + '</div><div style="font-size:13px;font-weight:700;margin:4px 0;">' + t + '</div><div class="mono" style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + d + '</div><div style="font-size:11px;font-weight:600;color:#15803d;margin-top:6px;">' + st + '</div></div>').join('') + '</div>' +
           '<div class="two-col"><div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:8px;">n8n Webhook URL<input class="input mono" value="' + state.n8nWebhookUrl + '" oninput="state.n8nWebhookUrl=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;margin-bottom:8px;">AI Parser Endpoint<input class="input mono" value="' + state.aiParserUrl + '" oninput="state.aiParserUrl=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;">WhatsApp Endpoint<input class="input mono" value="' + state.waEndpointUrl + '" oninput="state.waEndpointUrl=this.value" /></label></div>' +
-          '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><strong style="font-size:12px;">Interactive Test Payload Simulator</strong><div style="display:flex;gap:6px;margin:8px 0;"><input id="n8nMsg" class="input" value="' + state.n8nTestMsg + '" /><button class="btn" onclick="const v=document.getElementById(\'n8nMsg\').value;state.n8nTestMsg=v;const m=v.match(/(\\d+)/);const amt=m?Number(m[1]):100;state.n8nLastRun={stage:4,intent:/udha+r/i.test(v)?\'UDHAAR_ENTRY\':\'SALE_ENTRY\',entity:{customer:v.split(\' \')[0],amount:amt},n8nStatus:\'200 OK (118ms) • Dispatched\',dbResult:\'Committed ₹\'+amt+\' to Ledger\'};addAudit(\'LEDGER\',\'N8N_TEST | \'+v);render()">Test Payload</button></div><pre class="mono" style="font-size:11px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;overflow-x:auto;margin:0;">' + JSON.stringify(state.n8nLastRun, null, 2) + '</pre></div></div></div>';
+          '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><strong style="font-size:12px;">Interactive Test Payload Simulator</strong><label for="n8nMsg" style="display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:8px;">Test Payload Message</label><div style="display:flex;gap:6px;margin:4px 0 8px;"><input id="n8nMsg" aria-label="Test payload message" class="input" value="' + state.n8nTestMsg + '" /><button class="btn" onclick="const v=document.getElementById(\'n8nMsg\').value;state.n8nTestMsg=v;const m=v.match(/(\\d+)/);const amt=m?Number(m[1]):100;state.n8nLastRun={stage:4,intent:/udha+r/i.test(v)?\'UDHAAR_ENTRY\':\'SALE_ENTRY\',entity:{customer:v.split(\' \')[0],amount:amt},n8nStatus:\'200 OK (118ms) • Dispatched\',dbResult:\'Committed ₹\'+amt+\' to Ledger\'};addAudit(\'LEDGER\',\'N8N_TEST | \'+v);render()">Test Payload</button></div><pre class="mono" style="font-size:11px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;overflow-x:auto;margin:0;">' + JSON.stringify(state.n8nLastRun, null, 2) + '</pre></div></div></div>';
       }
     }
     render();

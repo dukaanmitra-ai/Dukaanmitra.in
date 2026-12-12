@@ -66,7 +66,7 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
     expect(screen.getByText("₹899/mo")).toBeTruthy();
   });
 
-  it("sends planId (not client amount) to /api/create-order in RazorpayCheckoutButton", async () => {
+  it("sends planId (not client amount) to /api/create-subscription in RazorpayCheckoutButton", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_test_catalog");
     (window as any).Razorpay = vi.fn();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
@@ -98,7 +98,7 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
         />
       );
 
-      fireEvent.click(screen.getByRole("button", { name: /Pay ₹299/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Subscribe ₹299/i }));
 
       // Complete buyer details modal before checkout
       fireEvent.change(screen.getByLabelText(/your name/i), {
@@ -111,18 +111,18 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
 
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith(
-          "/api/create-order",
+          "/api/create-subscription",
           expect.objectContaining({
             method: "POST",
           })
         );
       });
 
-      const createOrderCall = fetchMock.mock.calls.find(
-        ([url]) => url === "/api/create-order"
+      const createSubCall = fetchMock.mock.calls.find(
+        ([url]) => url === "/api/create-subscription"
       );
-      expect(createOrderCall).toBeTruthy();
-      const parsedBody = JSON.parse(String(createOrderCall?.[1]?.body));
+      expect(createSubCall).toBeTruthy();
+      const parsedBody = JSON.parse(String(createSubCall?.[1]?.body));
       expect(parsedBody.planId).toBe("merchant-pro");
       expect(parsedBody.amount).toBeUndefined();
       const alertNode = await screen.findByRole("alert");

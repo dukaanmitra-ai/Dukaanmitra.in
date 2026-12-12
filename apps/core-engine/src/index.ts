@@ -51,6 +51,18 @@ app.use(
     },
   })
 );
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,x-staff-token,x-staff-id,x-razorpay-signature'
+  );
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -177,7 +189,13 @@ if (n8nQueue) {
   n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use(
+  '/whatsapp',
+  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
+    sttConfigured: Boolean(sttProvider),
+    ocrConfigured: Boolean(ocrProvider),
+  })
+);
 app.use('/api/catalog', createCatalogRoutes(catalogService));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
