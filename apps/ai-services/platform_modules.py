@@ -7,10 +7,10 @@ Ports and consolidates core capabilities from all ecosystem repositories:
 4. Specialized Business Verticals (Petsjanu, Tulika Salon, Kanha Construction)
 5. Safety, CallGuard & Business Intelligence (Power-BI-AI-Guru, AmitAI-CallGuard, Sentinel)
 """
-import json, uuid, re
+import uuid, re
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -184,8 +184,8 @@ class SafetyAnalyticsService:
 # ==============================================================================
 # FASTAPI ROUTE REGISTRATION FOR ECOSYSTEM PLATFORM MODULES
 # ==============================================================================
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI
+from pydantic import BaseModel
 
 class MarketingReq(BaseModel):
     product_name: str
