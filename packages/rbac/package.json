@@ -1,0 +1,25 @@
+{
+  "name": "@dukaanmitra/rbac",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Canonical five-tier RBAC roles, permission matrix, legacy migration map, and Firebase custom claims helpers for DukaanMitra",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/emit-dual.mjs",
+    "test": "tsx test/rbac.test.ts && tsx test/firestore-rules.test.ts"
+  }
+}

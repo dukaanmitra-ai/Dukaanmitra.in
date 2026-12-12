@@ -17,6 +17,7 @@
     "start": "node dist/server.cjs"
   },
   "dependencies": {
+    "@dukaanmitra/rbac": "file:../../packages/rbac",
     "@google/genai": "^1.48.0",
     "@tailwindcss/vite": "^4.2.2",
     "@vercel/sandbox": "^1.10.0",

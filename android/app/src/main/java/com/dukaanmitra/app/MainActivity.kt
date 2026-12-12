@@ -105,7 +105,13 @@ class MainActivity : AppCompatActivity() {
                 return handleExternalUri(url)
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                clearLegacyDemoAuth(view)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
+                clearLegacyDemoAuth(view)
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
             }
@@ -175,6 +181,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun clearLegacyDemoAuth(view: WebView?) {
+        view?.evaluateJavascript(
+            "try { window.localStorage.removeItem('dm_demo_auth'); } catch (e) {}",
+            null
+        )
     }
 
     private fun handleExternalUri(url: String): Boolean {

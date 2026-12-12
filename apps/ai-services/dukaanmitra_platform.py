@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -252,9 +252,9 @@ class AccessService:
         conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
                      (bid, req.shop_name, req.business_kind, "INR", now_ts))
 
-        # 2. Create Owner User
+        # 2. Create Merchant Client User
         conn.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)",
-                     (uid, bid, req.owner_name, "owner", now_ts))
+                     (uid, bid, req.owner_name, "client", now_ts))
 
         # 3. Create Access Credentials
         conn.execute("INSERT INTO merchant_access_credentials VALUES (?, ?, ?, ?, ?, ?)",
