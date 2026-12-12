@@ -4,13 +4,15 @@ import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService, BulkImportRequestSchema, StrictProductEditSchema } from '../../core/services/inventory.service';
+import { OnboardingAgent } from '../../core/agents/onboarding.agent';
+import { verifyPhoneProof } from '../../core/services/phone-verification.service';
 import { QuotaService } from '../../core/services/quota.service';
 import { StaffService } from '../../core/services/staff.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { CANONICAL_PLANS } from '../../core/services/plan.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
-  EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
+  EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, OnboardTemplateSelectedSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
 import {
   AuthenticatedRequest,
@@ -34,9 +36,14 @@ const AnnotationCreateSchema = z.object({
   targetId: z.string().min(1).optional(),
 });
 
-export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
+export function createAppRoutes(
+  eventRouter: EventRouter,
+  prisma: PrismaClient,
+  onboardingAgent?: OnboardingAgent
+): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const onboarding = onboardingAgent ?? new OnboardingAgent(prisma, eventRouter);
   const quotaService = new QuotaService(prisma);
   const staffService = new StaffService(prisma, eventRouter);
   const subscriptionService = new SubscriptionService(prisma);
@@ -51,6 +58,20 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       return next();
     }
     return merchantAuth(req, res, next);
+  };
+
+  const extractPhoneProofToken = (req: Request): string | undefined => {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader === 'string' && authHeader.trim().length > 0) {
+      return authHeader;
+    }
+    if (typeof req.body?.verifiedPhoneToken === 'string') {
+      return req.body.verifiedPhoneToken;
+    }
+    if (typeof req.body?.firebaseIdToken === 'string') {
+      return req.body.firebaseIdToken;
+    }
+    return undefined;
   };
 
   // ─── Public health & template catalog reads ───────────────────────────────
@@ -120,16 +141,61 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   // ─── Onboarding (UPI-simple) ───────────────────────────────────────────────
 
-  /** Start onboarding — phone verified like UPI login; optional template pick. */
-  router.post('/onboard', merchantOrStaffAuth, async (req: Request, res: Response) => {
+  /** Start onboarding — enforces verified phone proof (OTP/Firebase token); optional template pick. */
+  router.post('/onboard', async (req: Request, res: Response) => {
     try {
       const event = OnboardStartSchema.parse({
         type: EventType.ONBOARD_START,
         source: EventSource.APP,
-        payload: req.body,
+        payload: {
+          phone: req.body?.phone,
+          storeName: req.body?.storeName,
+          templateKey: req.body?.templateKey,
+        },
       });
+
+      const proof = verifyPhoneProof(extractPhoneProofToken(req), event.payload.phone);
+      if (!proof.valid) {
+        return res.status(401).json({
+          success: false,
+          error: proof.error || 'Verified phone proof is required for onboarding',
+        });
+      }
+
       await eventRouter.route(event);
       res.status(202).json({ success: true, message: 'Onboarding started' });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  /** Confirm business template selection — enforces verified phone proof and invokes OnboardingAgent.confirmTemplate. */
+  router.post('/onboard/template', async (req: Request, res: Response) => {
+    try {
+      const parsed = OnboardTemplateSelectedSchema.parse({
+        type: EventType.ONBOARD_TEMPLATE_SELECTED,
+        source: EventSource.APP,
+        payload: {
+          phone: req.body?.phone,
+          templateKey: req.body?.templateKey,
+          storeName: req.body?.storeName,
+        },
+      });
+
+      const proof = verifyPhoneProof(extractPhoneProofToken(req), parsed.payload.phone);
+      if (!proof.valid) {
+        return res.status(401).json({
+          success: false,
+          error: proof.error || 'Verified phone proof is required to confirm template',
+        });
+      }
+
+      await onboarding.confirmTemplate(
+        parsed.payload.phone,
+        parsed.payload.templateKey,
+        parsed.payload.storeName
+      );
+      res.status(200).json({ success: true, message: 'Template confirmed and store onboarded' });
     } catch (error) {
       res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }

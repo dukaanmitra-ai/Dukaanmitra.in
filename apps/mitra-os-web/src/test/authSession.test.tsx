@@ -6,18 +6,31 @@ import { HelmetProvider } from "react-helmet-async";
 
 const mockSignOut = vi.fn().mockResolvedValue(undefined);
 
-vi.mock("firebase/auth", () => ({
-  getAuth: vi.fn(() => ({})),
-  onAuthStateChanged: vi.fn((_auth, cb: (user: unknown) => void) => {
-    cb(null);
-    return vi.fn();
-  }),
-  signOut: (...args: unknown[]) => mockSignOut(...args),
-  GoogleAuthProvider: vi.fn(),
-  sendEmailVerification: vi.fn(),
-  signInWithPopup: vi.fn(),
-  signInWithEmailAndPassword: vi.fn(),
-}));
+vi.mock("firebase/auth", () => {
+  class MockRecaptchaVerifier {
+    clear = vi.fn();
+  }
+  class MockGoogleAuthProvider {
+    setCustomParameters = vi.fn();
+  }
+  return {
+    getAuth: vi.fn(() => ({})),
+    onAuthStateChanged: vi.fn((_auth, cb: (user: unknown) => void) => {
+      cb(null);
+      return vi.fn();
+    }),
+    signOut: (...args: unknown[]) => mockSignOut(...args),
+    GoogleAuthProvider: MockGoogleAuthProvider,
+    RecaptchaVerifier: MockRecaptchaVerifier,
+    sendEmailVerification: vi.fn(),
+    signInWithPhoneNumber: vi.fn(),
+    signInWithPopup: vi.fn(),
+    signInWithEmailAndPassword: vi.fn(),
+    createUserWithEmailAndPassword: vi.fn(),
+    sendPasswordResetEmail: vi.fn(),
+    updateProfile: vi.fn(),
+  };
+});
 
 vi.mock("firebase/firestore", () => ({
   getFirestore: vi.fn(() => ({})),
@@ -136,7 +149,7 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: /DukaanMitra Merchant Portal/i,
+        name: /Sign In or Create Shop/i,
       })
     ).toBeInTheDocument();
     expect(
@@ -162,7 +175,7 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: /DukaanMitra Merchant Portal/i,
+        name: /Sign In or Create Shop/i,
       })
     ).toBeInTheDocument();
   });
@@ -171,13 +184,13 @@ describe("Unified Merchant Login & Session Provider", () => {
     renderApp(["/login"]);
 
     expect(
-      screen.getByRole("heading", { name: /DukaanMitra Merchant Portal/i })
+      screen.getByRole("heading", { name: /Sign In or Create Shop/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
+      screen.getByRole("button", { name: /Try Demo Store/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Sign In to Store/i })
+      screen.getByRole("button", { name: /Send 6-Digit OTP/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Continue with Google/i })
@@ -196,7 +209,7 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: /DukaanMitra Merchant Portal/i,
+        name: /Sign In or Create Shop/i,
       })
     ).toBeInTheDocument();
     expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
@@ -219,7 +232,7 @@ describe("Unified Merchant Login & Session Provider", () => {
     renderApp(["/login"]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
+      screen.getByRole("button", { name: /Try Demo Store/i })
     );
 
     expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
@@ -252,7 +265,7 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: /DukaanMitra Merchant Portal/i,
+        name: /Sign In or Create Shop/i,
       })
     ).toBeInTheDocument();
     expect(screen.queryByTestId("admin-dashboard")).not.toBeInTheDocument();

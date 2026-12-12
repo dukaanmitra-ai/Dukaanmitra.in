@@ -20,6 +20,7 @@ export enum EventType {
 
   // Onboarding (UPI-simple) & store knowledge base
   ONBOARD_START = 'ONBOARD_START',
+  ONBOARD_TEMPLATE_SELECTED = 'ONBOARD_TEMPLATE_SELECTED',
   STORE_ONBOARDED = 'STORE_ONBOARDED',
   KNOWLEDGE_CAPTURED = 'KNOWLEDGE_CAPTURED',
 
@@ -281,6 +282,16 @@ export const OnboardStartSchema = BaseEventSchema.extend({
   }),
 });
 export type OnboardStart = z.infer<typeof OnboardStartSchema>;
+
+export const OnboardTemplateSelectedSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.ONBOARD_TEMPLATE_SELECTED),
+  payload: z.object({
+    phone: z.string(),
+    templateKey: z.string(),
+    storeName: z.string().optional(),
+  }),
+});
+export type OnboardTemplateSelected = z.infer<typeof OnboardTemplateSelectedSchema>;
 
 export const StoreOnboardedSchema = BaseEventSchema.extend({
   type: z.literal(EventType.STORE_ONBOARDED),

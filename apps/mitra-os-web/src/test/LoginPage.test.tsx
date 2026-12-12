@@ -79,13 +79,14 @@ describe("LoginPage email verification flow", () => {
 
     renderLoginPage();
 
+    fireEvent.click(screen.getByRole("tab", { name: /^Email$/i }));
     fireEvent.change(screen.getByLabelText(/Email Address/i), {
       target: { value: "merchant@example.com" },
     });
     fireEvent.change(screen.getByLabelText(/Password/i), {
       target: { value: "securePass123" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Sign In to Store/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Sign In with Email/i }));
 
     expect(
       await screen.findByText(
@@ -117,13 +118,14 @@ describe("LoginPage email verification flow", () => {
 
     renderLoginPage();
 
+    fireEvent.click(screen.getByRole("tab", { name: /^Email$/i }));
     fireEvent.change(screen.getByLabelText(/Email Address/i), {
       target: { value: "verified@example.com" },
     });
     fireEvent.change(screen.getByLabelText(/Password/i), {
       target: { value: "securePass123" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Sign In to Store/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Sign In with Email/i }));
 
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
   });

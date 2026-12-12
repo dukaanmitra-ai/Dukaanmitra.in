@@ -424,10 +424,7 @@ const LandingPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const el = document.getElementById("pricing");
-                    el?.scrollIntoView({ behavior: "smooth" });
-                  }}
+                  onClick={() => navigate("/login?mode=signup")}
                   className="inline-flex items-center justify-center bg-white hover:bg-indigo-50 text-indigo-950 font-bold text-base px-8 py-3.5 rounded-xl shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-400"
                 >
                   Start Free

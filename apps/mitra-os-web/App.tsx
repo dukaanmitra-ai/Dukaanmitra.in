@@ -10,6 +10,7 @@ import { Helmet } from 'react-helmet-async';
 import { OfflineSyncProvider } from './hooks/useOfflineSync';
 import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
 import { ToastProvider } from './components/ui/ToastProvider';
+import { ShopSetupWizard } from './components/ShopSetupWizard';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
@@ -100,7 +101,7 @@ function CityRedirect() {
 }
 
 function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
-  const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
+  const { user, loading, isAdmin, needsShopSetup, completeShopSetup, syncDemoSession } = useAuthSession();
 
   useEffect(() => {
     if (!user) {
@@ -134,6 +135,18 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
   // Admin routes strictly require a Firebase-authenticated user verified via unified users/{uid}
   if (adminOnly && !isAdmin) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // Brand-new real Firebase merchants complete the guided two-step shop setup wizard
+  if (!adminOnly && user && needsShopSetup) {
+    return (
+      <ShopSetupWizard
+        user={user}
+        onComplete={(newStoreId) => {
+          completeShopSetup(newStoreId);
+        }}
+      />
+    );
   }
 
   return <>{children}</>;

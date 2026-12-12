@@ -27,7 +27,7 @@ const navLinks = [
   { href: "/blog", label: "Blog" },
 ];
 
-const IS_PUBLIC_ONLY = false;
+const IS_PUBLIC_ONLY = process.env.NEXT_PUBLIC_PUBLIC_ONLY === "true";
 
 export default function Header() {
   const pathname = usePathname();
@@ -150,6 +150,53 @@ export default function Header() {
                 <nav className="flex flex-col gap-4 text-lg font-medium">
                   {navLinks.map((link) => <NavLink key={link.href} {...link} />)}
                 </nav>
+                {!IS_PUBLIC_ONLY && !isUserLoading && (
+                  <div className="flex flex-col gap-3 border-t border-border pt-6">
+                    {user ? (
+                      <>
+                        <div className="flex items-center gap-3 px-1 pb-2">
+                          <Avatar className="w-8 h-8">
+                            <AvatarImage src={user.photoURL || undefined} alt={user.displayName || user.email || 'User'} />
+                            <AvatarFallback>{getAvatarFallback(user.email)}</AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm font-semibold truncate">{user.displayName || user.email}</span>
+                        </div>
+                        <Button
+                          variant="default"
+                          className="w-full justify-start"
+                          onClick={() => {
+                            setMobileMenuOpen(false);
+                            router.push('/dashboard');
+                          }}
+                        >
+                          <LayoutDashboard className="mr-2 h-4 w-4" />
+                          Dashboard
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="w-full justify-start text-destructive"
+                          onClick={async () => {
+                            setMobileMenuOpen(false);
+                            await handleSignOut();
+                          }}
+                        >
+                          <LogOut className="mr-2 h-4 w-4" />
+                          Sign Out
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        className="w-full"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          router.push('/login');
+                        }}
+                      >
+                        <span>Enter MitraOS</span>
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <div className="mt-auto flex flex-col gap-4 border-t border-border pt-6">
                     <div className="flex items-center justify-between">
                         <span className="text-sm font-medium">Language</span>

@@ -22,12 +22,14 @@ export interface AuthSessionContextValue {
   user: User | null;
   demoSession: DemoSession | null;
   role: UserRole | null;
+  needsShopSetup: boolean;
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
   isDemo: boolean;
   startDemoSession: () => DemoSession;
   syncDemoSession: () => DemoSession | null;
+  completeShopSetup: (storeId: string) => void;
   logout: () => Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [firebaseRole, setFirebaseRole] = useState<UserRole | null>(null);
+  const [needsShopSetup, setNeedsShopSetup] = useState<boolean>(false);
   const [demoSession, setDemoSession] = useState<DemoSession | null>(() =>
     readDemoSession()
   );
@@ -73,25 +76,34 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
             const profile = userDoc.data();
             if (profile.role === "super_admin" || profile.role === "superadmin") {
               setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
+              setNeedsShopSetup(false);
             } else {
+              const storeId = (profile.shopId || profile.storeId) as
+                | string
+                | undefined;
               setFirebaseRole({
                 uid: firebaseUser.uid,
                 role: "merchant",
-                storeId: profile.shopId as string | undefined,
+                storeId,
               });
+              setNeedsShopSetup(!storeId);
             }
           } else {
+            // Brand-new merchant: launch guided two-step shop setup wizard
             setFirebaseRole({
               uid: firebaseUser.uid,
               role: "merchant",
             });
+            setNeedsShopSetup(true);
           }
         } catch (error) {
           console.error("Unified auth init error:", error);
           setFirebaseRole(null);
+          setNeedsShopSetup(false);
         }
       } else {
         setFirebaseRole(null);
+        setNeedsShopSetup(false);
         // Re-hydrate validated demo session if present so demo reloads never stall
         setDemoSession(readDemoSession());
       }
@@ -118,6 +130,16 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     return session;
   }, []);
 
+  const completeShopSetup = useCallback(
+    (storeId: string) => {
+      if (user) {
+        setFirebaseRole({ uid: user.uid, role: "merchant", storeId });
+      }
+      setNeedsShopSetup(false);
+    },
+    [user]
+  );
+
   const logout = useCallback(async (): Promise<void> => {
     try {
       await signOut(auth);
@@ -127,6 +149,7 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       clearDemoSession();
       setDemoSession(null);
       setFirebaseRole(null);
+      setNeedsShopSetup(false);
       setUser(null);
     }
   }, []);
@@ -155,24 +178,28 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       user,
       demoSession,
       role,
+      needsShopSetup,
       loading,
       isAuthenticated,
       isAdmin,
       isDemo,
       startDemoSession,
       syncDemoSession,
+      completeShopSetup,
       logout,
     }),
     [
       user,
       demoSession,
       role,
+      needsShopSetup,
       loading,
       isAuthenticated,
       isAdmin,
       isDemo,
       startDemoSession,
       syncDemoSession,
+      completeShopSetup,
       logout,
     ]
   );

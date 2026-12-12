@@ -43,6 +43,7 @@ const EVENT_ROLE_PERMISSIONS: Record<EventType, readonly ActorRole[]> = {
   [EventType.MERCHANT_ONBOARDING_HANDOFF]: ['super_admin', 'sales_rep'],
   [EventType.STORE_ONBOARDED]: ['super_admin', 'sales_rep'],
   [EventType.ONBOARD_START]: ['super_admin', 'sales_rep', 'client'],
+  [EventType.ONBOARD_TEMPLATE_SELECTED]: ['super_admin', 'sales_rep', 'client'],
 
   // Delivery & logistics workflows
   [EventType.DELIVERY_STATUS_UPDATED]: ['super_admin', 'delivery_lead'],
