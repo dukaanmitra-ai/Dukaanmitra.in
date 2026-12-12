@@ -5,13 +5,13 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Model Context Protocol (MCP) Tool Gateway
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
-import json, uuid, os, sqlite3
+import json, uuid, sqlite3
 from datetime import datetime, timezone
 from typing import Optional, List
-from fastapi import FastAPI, Request, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
-from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+from compliance_rules import get_compliance_calendar
 from fastapi import Depends
 from auth_dependencies import AuthContext, get_current_auth
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
@@ -19,18 +19,107 @@ from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyExc
 def now():
     return datetime.now(timezone.utc).isoformat()
 
+def migrate_canonical_sales_schema(conn: sqlite3.Connection):
+    """
+    Idempotently upgrades the canonical `sales` table to support multi-channel
+    records (POS, CSV, voice), backfills any legacy `sales_log` table rows into
+    `sales`, and exposes a read-only `sales_log` compatibility view.
+    """
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS sales(
+      id TEXT PRIMARY KEY,
+      business_id TEXT NOT NULL,
+      idempotency_key TEXT UNIQUE,
+      customer_id TEXT,
+      customer_name TEXT,
+      customer_phone TEXT,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      total_amount REAL NOT NULL,
+      payment_mode TEXT NOT NULL DEFAULT 'cash',
+      status TEXT NOT NULL DEFAULT 'completed',
+      sale_date TEXT,
+      source TEXT NOT NULL DEFAULT 'pos',
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(business_id) REFERENCES businesses(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_sales_business ON sales(business_id);
+    """)
+
+    existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(sales)").fetchall()}
+    migrations = [
+        ("customer_id", "ALTER TABLE sales ADD COLUMN customer_id TEXT"),
+        ("items_json", "ALTER TABLE sales ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]'"),
+        ("sale_date", "ALTER TABLE sales ADD COLUMN sale_date TEXT"),
+        ("source", "ALTER TABLE sales ADD COLUMN source TEXT NOT NULL DEFAULT 'pos'"),
+        ("notes", "ALTER TABLE sales ADD COLUMN notes TEXT"),
+    ]
+    for col_name, ddl in migrations:
+        if col_name not in existing_cols:
+            conn.execute(ddl)
+
+    conn.execute(
+        "UPDATE sales SET sale_date = substr(created_at, 1, 10) WHERE sale_date IS NULL AND created_at IS NOT NULL"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sales_biz_date ON sales(business_id, sale_date)")
+
+    # Backfill legacy sales_log table into canonical sales, then replace with read-only view
+    legacy = conn.execute(
+        "SELECT type FROM sqlite_master WHERE name='sales_log'"
+    ).fetchone()
+    if legacy and legacy[0] == "table":
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO sales (
+                id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
+                items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
+            )
+            SELECT
+                id,
+                business_id,
+                'legacy_sales_log_' || id,
+                customer_id,
+                customer_name,
+                customer_phone,
+                COALESCE(items_json, '[]'),
+                total_amount,
+                COALESCE(payment_mode, 'cash'),
+                'completed',
+                COALESCE(sale_date, substr(created_at, 1, 10)),
+                'legacy_sales_log',
+                notes,
+                created_at
+            FROM sales_log
+            """
+        )
+        conn.execute("DROP TABLE sales_log")
+
+    conn.execute(
+        """
+        CREATE VIEW IF NOT EXISTS sales_log AS
+        SELECT
+            id,
+            business_id,
+            customer_id,
+            COALESCE(customer_name, '') AS customer_name,
+            customer_phone,
+            COALESCE(items_json, '[]') AS items_json,
+            total_amount,
+            payment_mode,
+            COALESCE(sale_date, substr(created_at, 1, 10)) AS sale_date,
+            notes,
+            created_at
+        FROM sales
+        """
+    )
+
+
 def init_extended_db(db_path: str):
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys=ON")
     with conn:
+        migrate_canonical_sales_schema(conn)
         conn.executescript("""
-        CREATE TABLE IF NOT EXISTS sales(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, idempotency_key TEXT UNIQUE,
-          customer_name TEXT, customer_phone TEXT, total_amount REAL NOT NULL,
-          payment_mode TEXT NOT NULL DEFAULT 'cash', status TEXT NOT NULL DEFAULT 'completed',
-          created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
-        );
-        CREATE INDEX IF NOT EXISTS idx_sales_business ON sales(business_id);
         CREATE TABLE IF NOT EXISTS sale_items(
           id TEXT PRIMARY KEY, sale_id TEXT NOT NULL, product_id TEXT NOT NULL,
           quantity REAL NOT NULL, unit_price REAL NOT NULL, total_price REAL NOT NULL,
@@ -130,8 +219,39 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
                 "total_price": line_total
             })
 
-        conn.execute("INSERT INTO sales VALUES(?,?,?,?,?,?,?,?,?)",
-            (sale_id, business_id, x_idempotency_key, body.customer_name, body.customer_phone, round(total_sale_amount, 2), body.payment_mode, "completed", ts))
+        items_summary = [
+            {
+                "name": pi["product_name"],
+                "product_id": pi["product_id"],
+                "quantity": pi["quantity"],
+                "price": pi["total_price"],
+            }
+            for pi in processed_items
+        ]
+        conn.execute(
+            """
+            INSERT INTO sales (
+                id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
+                items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                sale_id,
+                business_id,
+                x_idempotency_key,
+                None,
+                body.customer_name,
+                body.customer_phone,
+                json.dumps(items_summary, ensure_ascii=False),
+                round(total_sale_amount, 2),
+                body.payment_mode,
+                "completed",
+                ts[:10],
+                "pos",
+                None,
+                ts,
+            ),
+        )
 
         for pi in processed_items:
             conn.execute("INSERT INTO sale_items VALUES(?,?,?,?,?,?)",

@@ -5,7 +5,6 @@ Unit tests for DukaanMitra MCP (Model Context Protocol) & External AI Integratio
 import unittest
 import os
 import sys
-import json
 import uuid
 from datetime import datetime, timezone, timedelta
 
@@ -15,7 +14,6 @@ sys.path.insert(0, AI_SERVICES_DIR)
 from fastapi.testclient import TestClient
 from app import app, init_db, db, DB_PATH, now
 from superintelligence import init_superintelligence_db
-from mcp_server import mcp_router, list_mcp_tools, call_mcp_tool, McpToolCallRequest
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
@@ -23,6 +21,14 @@ class TestMcpIntegration(unittest.TestCase):
         init_db()
         init_superintelligence_db(DB_PATH)
         cls.client = TestClient(app)
+        import sqlite3
+        from datetime import datetime, timezone
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("test_store_mcp", "MCP Test Store", "retail", "INR", datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
 
     def setUp(self):
         self.biz_id = f"test_store_mcp_{uuid.uuid4().hex[:6]}"

@@ -4,18 +4,16 @@ Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 """
 
 import uuid
-from typing import Dict, Any, List
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from .schemas import (
     AgentRunRequest,
     AgentRunResponse,
     HealthStatus,
-    PolicyEvaluationResult,
     AgentRecommendation,
     EvidenceItem,
 )
 from .config import config
-from .agents.registry import AGENTS, list_registered_agents, get_agent_info
+from .agents.registry import AGENTS, list_registered_agents
 from .security.policy import evaluate_request
 from .providers.factory import get_model
 from auth_dependencies import (

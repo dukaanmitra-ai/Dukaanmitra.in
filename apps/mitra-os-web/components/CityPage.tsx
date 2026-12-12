@@ -4,6 +4,12 @@ import { Helmet } from "react-helmet-async";
 import { motion } from "motion/react";
 import { NotFound } from "./NotFound";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import {
+  resolveCityCoords,
+  buildLocalBusinessSchema,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+} from "../lib/cityGeoSeo";
 
 // ... (skipping to the city array)
 const validCities = [
@@ -431,47 +437,7 @@ const CityPage: React.FC = () => {
     ).description ||
     `Transforming ${data.name}'s ${(data as { retailProfile?: string }).retailProfile} with AI-powered billing. Connect with ${data.name}'s smartest shop management tool.`;
 
-  // Dynamic dynamic coordinates logic for high-fidelity LocalBusiness GEO tagging
-  const coords = (() => {
-    const normalized = data.name.toLowerCase().trim();
-    const knownCoords: Record<string, { lat: number; lng: number }> = {
-      mumbai: { lat: 19.076, lng: 72.8777 },
-      delhi: { lat: 28.7041, lng: 77.1025 },
-      bangalore: { lat: 12.9716, lng: 77.5946 },
-      bengaluru: { lat: 12.9716, lng: 77.5946 },
-      hyderabad: { lat: 17.385, lng: 78.4867 },
-      ahmedabad: { lat: 23.0225, lng: 72.5714 },
-      chennai: { lat: 13.0827, lng: 80.2707 },
-      kolkata: { lat: 22.5726, lng: 88.3639 },
-      pune: { lat: 18.5204, lng: 73.8567 },
-      surat: { lat: 21.1702, lng: 72.8311 },
-      jaipur: { lat: 26.9124, lng: 75.7873 },
-      lucknow: { lat: 26.8467, lng: 80.9462 },
-      kanpur: { lat: 26.4499, lng: 80.3319 },
-      patna: { lat: 25.5941, lng: 85.1376 },
-      indore: { lat: 22.7196, lng: 75.8577 },
-      bhopal: { lat: 23.2599, lng: 77.4126 },
-      ludhiana: { lat: 30.901, lng: 75.8573 },
-      varanasi: { lat: 25.3176, lng: 82.9739 },
-      agra: { lat: 27.1767, lng: 78.0081 },
-      saharanpur: { lat: 29.964, lng: 77.546 },
-      gurgaon: { lat: 28.4595, lng: 77.0266 },
-      gurugram: { lat: 28.4595, lng: 77.0266 },
-      noida: { lat: 28.5355, lng: 77.391 },
-    };
-    if (knownCoords[normalized]) return knownCoords[normalized];
-    let tempHash = 0;
-    for (let i = 0; i < normalized.length; i++) {
-      tempHash = (tempHash << 5) - tempHash + normalized.charCodeAt(i);
-      tempHash |= 0;
-    }
-    const factorLat = Math.abs(tempHash % 1000) / 1000;
-    const factorLng = Math.abs((tempHash >> 3) % 1000) / 1000;
-    return {
-      lat: Math.round((12 + factorLat * 18) * 10000) / 10000,
-      lng: Math.round((72 + factorLng * 15) * 10000) / 10000,
-    };
-  })();
+  const coords = resolveCityCoords(data.name);
 
   const canonicalUrl = `https://dukaanmitra.in/solutions/retail-ai-${city.toLowerCase()}`;
 
@@ -496,94 +462,33 @@ const CityPage: React.FC = () => {
     url: canonicalUrl,
   };
 
-  const localBusinessSchema = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    "@id": `${canonicalUrl}#local-business`,
-    name: `DukaanMitra AI Retail & CRM - ${data.name}`,
-    image: "https://dukaanmitra.in/assets/logo.svg",
+  const localBusinessSchema = buildLocalBusinessSchema({
+    canonicalUrl,
+    cityName: data.name,
+    addressRegion: data.state || "India",
     description: `Voice-powered automated AI accounting, WhatsApp billing, inventory trackers and automated ledger entries specialized for merchants from ${data.name}, India.`,
-    telephone: "+919876543210",
-    url: canonicalUrl,
-    priceRange: "₹₹",
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: data.name,
-      addressRegion: data.state || "India",
-      addressCountry: "IN",
-    },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: coords.lat,
-      longitude: coords.lng,
-    },
-    openingHoursSpecification: {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-      ],
-      opens: "00:00",
-      closes: "23:59",
-    },
-  };
+    coords,
+  });
 
-  const breadcrumbSchema = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "@id": `${canonicalUrl}#breadcrumb`,
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Home",
-        item: "https://dukaanmitra.in/",
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: data.name,
-        item: canonicalUrl,
-      },
-    ],
-  };
+  const breadcrumbSchema = buildBreadcrumbSchema(canonicalUrl, [
+    { name: "Home", item: "https://dukaanmitra.in/" },
+    { name: data.name, item: canonicalUrl },
+  ]);
 
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "@id": `${canonicalUrl}#faq`,
-    mainEntity: [
-      {
-        "@type": "Question",
-        name: `Is DukaanMitra billing software available in ${data.name}?`,
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: `Yes, DukaanMitra is fully available for all retail & wholesale stores in ${data.name}. You can manage all transactions, billing and udhaar directly inside WhatsApp.`,
-        },
-      },
-      {
-        "@type": "Question",
-        name: `Do I need to buy computer hardware to use DukaanMitra in ${data.name}?`,
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: `No computers or laptops are needed! All features run directly on your smartphone inside WhatsApp, making it highly affordable and easy for any shopkeeper in ${data.name}.`,
-        },
-      },
-      {
-        "@type": "Question",
-        name: `Can it send automated payment reminders to buyers in ${data.name}?`,
-        acceptedAnswer: {
-          "@type": "Answer",
-          text: `Absolutely. DukaanMitra tracks all pending customer balances (Udhaar) and lets you send automated, friendly WhatsApp payment reminders to recover credit 3x faster.`,
-        },
-      },
-    ],
-  };
+  const faqSchema = buildFaqSchema(canonicalUrl, [
+    {
+      question: `Is DukaanMitra billing software available in ${data.name}?`,
+      answer: `Yes, DukaanMitra is fully available for all retail & wholesale stores in ${data.name}. You can manage all transactions, billing and udhaar directly inside WhatsApp.`,
+    },
+    {
+      question: `Do I need to buy computer hardware to use DukaanMitra in ${data.name}?`,
+      answer: `No computers or laptops are needed! All features run directly on your smartphone inside WhatsApp, making it highly affordable and easy for any shopkeeper in ${data.name}.`,
+    },
+    {
+      question: `Can it send automated payment reminders to buyers in ${data.name}?`,
+      answer: `Absolutely. DukaanMitra tracks all pending customer balances (Udhaar) and lets you send automated, friendly WhatsApp payment reminders to recover credit 3x faster.`,
+    },
+  ]);
 
   return (
     <HybridMovieWrapper>
