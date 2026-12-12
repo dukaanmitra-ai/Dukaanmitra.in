@@ -16,7 +16,9 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isAuthenticated() && getUserProfile().role == role;
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             getUserProfile().role == role;
     }
 
     function isSuperAdmin() {
@@ -45,18 +47,26 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function isShopMember(shopId) {
-      return isAuthenticated() &&
-             getUserProfile().status == 'active' &&
-             getUserProfile().shopId == shopId &&
-             (getUserProfile().role == 'owner' || getUserProfile().role == 'staff');
-    }
-    
     function isShopOwner(shopId) {
       return isAuthenticated() &&
-             getUserProfile().status == 'active' &&
-             getUserProfile().shopId == shopId &&
-             getUserProfile().role == 'owner';
+             exists(/databases/$(database)/documents/shops/$(shopId)) &&
+             get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid;
+    }
+
+    function isShopMember(shopId) {
+      return isShopOwner(shopId) || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isValidInitialShopBind() {
+      return (!('shopId' in resource.data) || resource.data.shopId == null) &&
+             ('shopId' in request.resource.data) &&
+             request.resource.data.shopId is string &&
+             existsAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)) &&
+             getAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.owner_id == request.auth.uid;
     }
 
     // =================================
@@ -116,7 +126,10 @@ service cloud.firestore {
                     !request.resource.data.keys().hasAny(['shopId', 'franchiseId']) &&
                     (!request.resource.data.keys().hasAny(['status']) || request.resource.data.status in ['active', 'pending']);
       allow update: if isSuperAdmin() ||
-                    (isOwner(userId) && !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'shopId', 'franchiseId'])));
+                    (isOwner(userId) &&
+                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'franchiseId']) &&
+                     (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
+                      isValidInitialShopBind()));
       allow delete: if isSuperAdmin();
     }
     
@@ -132,7 +145,16 @@ service cloud.firestore {
     match /shops/{shopId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.owner_id);
       allow read: if isSuperAdmin() || (isFranchiseAdmin() && resource.data.franchiseId == getUserProfile().franchiseId) || isShopMember(shopId);
-      allow update, delete: if isSuperAdmin() || isShopOwner(shopId);
+      allow update: if isSuperAdmin() ||
+                       (isShopOwner(shopId) &&
+                        ('owner_id' in request.resource.data) &&
+                        request.resource.data.owner_id == resource.data.owner_id);
+      allow delete: if isSuperAdmin() || isShopOwner(shopId);
+
+      match /members/{memberId} {
+        allow read: if isShopOwner(shopId) || isOwner(memberId) || isSuperAdmin() || isFranchiseAdminForShop(shopId);
+        allow write: if isShopOwner(shopId) || isSuperAdmin();
+      }
       
       match /customers/{customerId} {
         allow write: if isShopMember(shopId);

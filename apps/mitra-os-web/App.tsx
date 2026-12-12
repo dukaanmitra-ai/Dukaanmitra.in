@@ -1,19 +1,14 @@
 
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
-import { auth, db } from './firebase';
-import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import React, { useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
 import FeaturePage from './components/FeaturePage';
 import StaticPage from './components/StaticPage';
-import { UserRole } from './types';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
-import { AuthModal } from './components/ui/AuthModal';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { TermsOfService } from './components/TermsOfService';
 import { StoreDashboard } from './components/StoreDashboard';
@@ -48,6 +43,8 @@ import { KeywordsDirectory } from './components/KeywordsDirectory';
 import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
 import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
 import { LoginPage } from './components/LoginPage';
+import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
+import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -69,12 +66,50 @@ function CityRedirect() {
   return <NotFound />;
 }
 
-export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
+  const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
+
+  useEffect(() => {
+    if (!user) {
+      syncDemoSession();
+    }
+  }, [user, syncDemoSession]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-white">
+        <div className="relative group">
+          <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
+            <span className="text-white text-4xl font-black italic">D</span>
+          </div>
+          <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap">
+             <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">Initialising Munim AI v2.0...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Re-validate demo storage safely (clears corrupted or tampered entries automatically)
+  const validDemoSession = user ? null : readDemoSession();
+  const isAuthed = Boolean(user || validDemoSession);
+
+  if (!isAuthed) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Admin routes strictly require a Firebase-authenticated user verified via admins/{uid}
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+function AppContent() {
+  const { user, role, isAdmin } = useAuthSession();
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Dynamic initialization of Google Analytics (GA4)
   useEffect(() => {
@@ -115,113 +150,8 @@ export default function App() {
     }
   }, [location]);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      if (u) {
-        try {
-          // Check role
-          const adminDoc = await getDoc(doc(db, 'admins', u.uid));
-          if (adminDoc.exists()) {
-            setRole({ uid: u.uid, role: 'superadmin' });
-          } else {
-            // Check if merchant has a store
-            const merchantDoc = await getDoc(doc(db, 'merchants', u.uid));
-            if (merchantDoc.exists()) {
-              const storeId = merchantDoc.data().storeId;
-              setRole({ uid: u.uid, role: 'merchant', storeId });
-            } else {
-              // New user, create a default store for demo
-              const storeRef = await addDoc(collection(db, 'stores'), {
-                name: `${u.displayName}'s Retail Store`,
-                ownerUid: u.uid,
-                whatsappNumber: "+91 98765 43210",
-                createdAt: serverTimestamp(),
-                totalSales: 45200,
-                totalUdhaar: 12500
-              });
-              await setDoc(doc(db, 'merchants', u.uid), { storeId: storeRef.id });
-              setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
-              
-              // Seed transactions
-              const txs = [
-                { type: 'sale', amount: 500, items: '2kg Sugar, Milk', date: 'Just now', timestamp: Date.now() },
-                { type: 'udhaar', amount: 1500, items: 'Flour 10kg, Cooking Oil', date: '2 hours ago', timestamp: Date.now() - 7200000 },
-                { type: 'payment', amount: 800, items: 'Paid old udhaar', date: 'Yesterday', timestamp: Date.now() - 86400000 }
-              ];
-              for (const tx of txs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'transactions'), tx);
-              }
-              
-              // Seed customers
-              const custs = [
-                { phone: '9876543210', name: 'Ramesh Singh', totalLTV: 4500, balance: 2500, lastSeen: 'Today' },
-                { phone: '9876543211', name: 'Suresh Kumar', totalLTV: 1500, balance: 1500, lastSeen: 'Yesterday' },
-                { phone: '9876543212', name: 'Manoj Tiwari', totalLTV: 3200, balance: 1200, lastSeen: '2 days ago' },
-                { phone: '9876543213', name: 'Anita Devi', totalLTV: 5400, balance: 800, lastSeen: 'Today' }
-              ];
-              for (const cust of custs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'customers'), cust);
-              }
-            }
-          }
-        } catch (error) {
-          console.error("Auth init error:", error);
-        }
-      } else {
-        setRole(null);
-      }
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
   const handleLogin = () => {
-    setIsAuthModalOpen(true);
-  };
-
-  const ProtectedRoute = ({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) => {
-    if (loading) return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-white">
-        <div className="relative group">
-          <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
-            <span className="text-white text-4xl font-black italic">D</span>
-          </div>
-          <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap">
-             <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">Initialising Munim AI v2.0...</p>
-          </div>
-        </div>
-      </div>
-    );
-
-    // Admin routes strictly require a verified Firebase Auth user with a Firestore-backed superadmin record.
-    if (adminOnly) {
-      if (!user) {
-        return <Navigate to="/login" replace />;
-      }
-      if (role?.role !== 'superadmin') {
-        return <Navigate to="/dashboard" replace />;
-      }
-      return <>{children}</>;
-    }
-
-    // Merchant routes support verified Firebase Auth sessions or sandboxed merchant-only demo sessions.
-    let demoAuth: { authenticated?: boolean } | null = null;
-    if (typeof window !== 'undefined') {
-      try {
-        const demoAuthStr = localStorage.getItem("dm_demo_auth");
-        demoAuth = demoAuthStr ? JSON.parse(demoAuthStr) : null;
-      } catch {
-        demoAuth = null;
-      }
-    }
-    const isAuthed = !!user || Boolean(demoAuth?.authenticated);
-
-    if (!isAuthed) {
-      return <Navigate to="/login" replace />;
-    }
-    return <>{children}</>;
+    navigate('/login');
   };
 
   return (
@@ -232,7 +162,7 @@ export default function App() {
         <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
         <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
       </Helmet>
-      <Layout isAdmin={role?.role === 'superadmin'} user={user} onLogin={handleLogin}>
+      <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
       <ScrollToTop />
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -273,8 +203,8 @@ export default function App() {
           <Route path="/official-domain" element={<OfficialDomainWarning />} />
           <Route path="/ai-ecosystem" element={<AiEngineeringEcosystem />} />
           <Route path="/ecosystem" element={<AiEngineeringEcosystem />} />
-          <Route path="/login" element={<LoginPage onLoginSuccess={(_r, s) => setRole({ uid: 'usr_demo', role: 'merchant', storeId: s })} />} />
-          <Route path="/auth" element={<LoginPage onLoginSuccess={(_r, s) => setRole({ uid: 'usr_demo', role: 'merchant', storeId: s })} />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/auth" element={<LoginPage />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/blog" element={<Blog />} />
@@ -303,7 +233,7 @@ export default function App() {
           <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || "sharma-kirana-demo"} />
+              <StoreDashboard storeId={role?.storeId || DEMO_STORE_ID} />
             </ProtectedRoute>
           } />
           <Route path="/whatsapp" element={
@@ -349,7 +279,14 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Layout>
-    <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthSessionProvider>
+      <AppContent />
+    </AuthSessionProvider>
   );
 }

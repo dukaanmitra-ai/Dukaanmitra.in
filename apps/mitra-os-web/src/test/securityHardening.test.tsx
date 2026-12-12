@@ -42,6 +42,7 @@ import * as geminiService from "../../services/geminiService";
 import { createAiProxyRouter } from "../../server/aiProxy";
 import App from "../../App";
 import { LoginPage } from "../../components/LoginPage";
+import { AuthSessionProvider } from "../../contexts/AuthSessionContext";
 
 describe("apps/mitra-os-web security hardening", () => {
   const originalFetch = global.fetch;
@@ -60,7 +61,9 @@ describe("apps/mitra-os-web security hardening", () => {
     render(
       <HelmetProvider>
         <MemoryRouter initialEntries={["/login"]}>
-          <LoginPage />
+          <AuthSessionProvider>
+            <LoginPage />
+          </AuthSessionProvider>
         </MemoryRouter>
       </HelmetProvider>
     );
@@ -90,7 +93,7 @@ describe("apps/mitra-os-web security hardening", () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText(/DukaanMitra Login/i)).toBeInTheDocument();
+        expect(screen.getByText(/DukaanMitra Merchant Portal/i)).toBeInTheDocument();
       });
     }
   );
