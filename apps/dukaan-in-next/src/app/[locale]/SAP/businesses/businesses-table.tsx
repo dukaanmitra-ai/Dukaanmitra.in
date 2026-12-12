@@ -3,12 +3,13 @@
 
 import { useState } from 'react';
 import { collection, query, orderBy } from 'firebase/firestore';
-import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { usePaginatedCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import type { Shop, UserProfile } from '@/docs/backend-types';
 import { Loader2, MoreHorizontal, Eye, Edit, Lock, Unlock, AlertTriangle, ShieldCheck, ShieldAlert, Activity } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PaginationControls } from '@/components/ui/pagination-controls';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { format, formatDistanceToNowStrict, isFuture, differenceInDays } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
@@ -95,7 +96,15 @@ export default function BusinessesTable() {
         return query(collection(firestore, "shops"), orderBy("created_at", "desc"));
     }, [firestore]);
 
-    const { data: shops, isLoading } = useCollection<Shop>(shopsQuery);
+    const {
+        data: shops,
+        isLoading,
+        hasNextPage,
+        hasPrevPage,
+        nextPage,
+        prevPage,
+        refresh,
+    } = usePaginatedCollection<Shop>(shopsQuery, 50);
     
     const handleStatusChange = () => {
         if (!currentUser?.role || !shopToSuspend) return;
@@ -104,6 +113,7 @@ export default function BusinessesTable() {
         startTransition(async () => {
             try {
                 await updateShopStatus(firestore, { id: currentUser.uid, role: actorRole }, shopToSuspend.id, newStatus);
+                refresh();
                 toast({
                     title: 'Success',
                     description: `Business has been ${newStatus}.`,
@@ -125,7 +135,23 @@ export default function BusinessesTable() {
     }
 
     if (!shops || shops.length === 0) {
-      return <p className="text-center text-muted-foreground p-8">No businesses found.</p>
+      return (
+        <>
+          <p className="text-center text-muted-foreground p-8">
+            {hasPrevPage ? 'No more businesses on this page.' : 'No businesses found.'}
+          </p>
+          {hasPrevPage && (
+            <PaginationControls
+              hasPrevPage={hasPrevPage}
+              hasNextPage={hasNextPage}
+              isLoading={isLoading}
+              onPrevPage={prevPage}
+              onNextPage={nextPage}
+              onRefresh={() => refresh()}
+            />
+          )}
+        </>
+      );
     }
 
     return (
@@ -192,6 +218,15 @@ export default function BusinessesTable() {
             </Table>
         </div>
 
+        <PaginationControls
+            hasPrevPage={hasPrevPage}
+            hasNextPage={hasNextPage}
+            isLoading={isLoading}
+            onPrevPage={prevPage}
+            onNextPage={nextPage}
+            onRefresh={() => refresh()}
+        />
+
         <Dialog open={!!editingShop} onOpenChange={(isOpen) => !isOpen && setEditingShop(null)}>
             <DialogContent>
                 <DialogHeader>
@@ -200,7 +235,15 @@ export default function BusinessesTable() {
                         Modify the details for this business. Changes are saved live.
                     </DialogDescription>
                 </DialogHeader>
-                {editingShop && <EditBusinessForm shop={editingShop} onFinished={() => setEditingShop(null)} />}
+                {editingShop && (
+                  <EditBusinessForm
+                    shop={editingShop}
+                    onFinished={() => {
+                      setEditingShop(null);
+                      refresh();
+                    }}
+                  />
+                )}
             </DialogContent>
         </Dialog>
         

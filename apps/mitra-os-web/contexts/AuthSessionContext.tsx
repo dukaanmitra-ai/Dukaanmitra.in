@@ -89,7 +89,7 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
                 role: "merchant",
                 storeId,
               });
-            } else {
+            } else if (firebaseUser.emailVerified) {
               // New merchant signup: initialize a clean store with zero totals and no seeded records
               const storeName = `${
                 firebaseUser.displayName ||

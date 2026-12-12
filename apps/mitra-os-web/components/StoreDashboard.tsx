@@ -704,9 +704,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                           className={cn(
                             "w-10 h-10 rounded-full flex items-center justify-center",
                             tx.type === "sale"
-                              ? "bg-emerald-100 text-emerald-600"
+                              ? "bg-emerald-100 text-success-fg"
                               : tx.type === "udhaar"
-                                ? "bg-rose-100 text-rose-600"
+                                ? "bg-rose-100 text-danger-fg"
                                 : "bg-blue-100 text-blue-600",
                           )}
                         >
@@ -732,16 +732,16 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                           className={cn(
                             "text-sm font-bold",
                             tx.type === "sale"
-                              ? "text-emerald-600"
+                              ? "text-success-fg"
                               : tx.type === "udhaar"
-                                ? "text-rose-600"
+                                ? "text-danger-fg"
                                 : "text-blue-600",
                           )}
                         >
                           {tx.type === "udhaar" ? "-" : "+"}₹
                           {Number(tx.amount || 0).toLocaleString("en-IN")}
                         </p>
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-[10px] text-muted-on-light">
                           {formatTimestamp(tx.timestamp, tx.date || "Recent")}
                         </p>
                       </div>
@@ -790,7 +790,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm font-bold text-rose-600">
+                        <p className="text-sm font-bold text-danger-fg">
                           ₹{Number(cust.balance || 0).toLocaleString("en-IN")}
                         </p>
                         <Button
