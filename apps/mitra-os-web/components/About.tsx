@@ -1,5 +1,6 @@
 import React from "react";
 import { Helmet } from "react-helmet-async";
+import { DEFAULT_OG_IMAGE_URL, FOUNDER_LINKEDIN_URL } from "../lib/brandLinks";
 
 const About: React.FC = () => {
   const unifiedSchema = {
@@ -21,7 +22,7 @@ const About: React.FC = () => {
           name: "Kanpur, Uttar Pradesh, India",
         },
         sameAs: [
-          "https://www.linkedin.com/in/aemy29",
+          FOUNDER_LINKEDIN_URL,
           "https://github.com/ameyinside",
           "https://dev.to/ameyinside",
           "https://twitter.com/ameyinside",
@@ -84,6 +85,22 @@ const About: React.FC = () => {
           name="description"
           content="DukaanMitra is an AI-powered WhatsApp assistant for Inventory Business owners that helps them manage bills, track customers, and increase repeat sales without using any app."
         />
+        <link rel="canonical" href="https://dukaanmitra.in/about" />
+        <meta
+          property="og:title"
+          content="What is DukaanMitra and how does it help Inventory Businesss grow?"
+        />
+        <meta
+          property="og:description"
+          content="DukaanMitra is an AI-powered WhatsApp assistant for Inventory Business owners that helps them manage bills, track customers, and increase repeat sales without using any app."
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://dukaanmitra.in/about" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
         <script type="application/ld+json">
           {JSON.stringify(unifiedSchema)}
         </script>
@@ -192,7 +209,7 @@ const About: React.FC = () => {
                 </p>
                 <div className="flex gap-4 mt-2">
                   <a
-                    href="https://linkedin.com/in/aemy29"
+                    href={FOUNDER_LINKEDIN_URL}
                     className="text-indigo-400 hover:text-white transition-colors text-sm font-bold uppercase tracking-widest italic"
                     target="_blank"
                     rel="noopener noreferrer"

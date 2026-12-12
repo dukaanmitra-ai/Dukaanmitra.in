@@ -69,12 +69,25 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
   it("sends planId (not client amount) to /api/create-order in RazorpayCheckoutButton", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_test_catalog");
     (window as any).Razorpay = vi.fn();
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ error: "Unable to verify live plan pricing" }), {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/leads")) {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            leadId: "DM-20261211-CAT01",
+            referenceId: "DM-20261211-CAT01",
+            webhookStatus: "delivered",
+            message: "Saved",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ error: "Unable to verify live plan pricing" }), {
         status: 503,
         headers: { "Content-Type": "application/json" },
-      })
-    );
+      });
+    });
 
     try {
       render(
@@ -87,6 +100,15 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Pay ₹299/i }));
 
+      // Complete buyer details modal before checkout
+      fireEvent.change(screen.getByLabelText(/your name/i), {
+        target: { value: "Ramesh Gupta" },
+      });
+      fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
+        target: { value: "9876543210" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /continue to pay/i }));
+
       await waitFor(() => {
         expect(fetchMock).toHaveBeenCalledWith(
           "/api/create-order",
@@ -96,8 +118,11 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
         );
       });
 
-      const [, init] = fetchMock.mock.calls[0];
-      const parsedBody = JSON.parse(String(init?.body));
+      const createOrderCall = fetchMock.mock.calls.find(
+        ([url]) => url === "/api/create-order"
+      );
+      expect(createOrderCall).toBeTruthy();
+      const parsedBody = JSON.parse(String(createOrderCall?.[1]?.body));
       expect(parsedBody.planId).toBe("merchant-pro");
       expect(parsedBody.amount).toBeUndefined();
       const alertNode = await screen.findByRole("alert");

@@ -5,6 +5,7 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -44,6 +45,7 @@ const PORT = process.env.PORT || 3000;
 
 app.use(
   express.json({
+    limit: '2mb',
     verify: (req, _res, buf) => {
       (req as express.Request).rawBody = buf;
     },
@@ -169,9 +171,16 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nDispatcher = new N8nDispatcher(eventStore);
+const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nQueue) {
+  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+}
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api/catalog', createCatalogRoutes(catalogService));
 app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
