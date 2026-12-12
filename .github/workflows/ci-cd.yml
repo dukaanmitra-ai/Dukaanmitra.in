@@ -372,7 +372,7 @@ jobs:
           docker compose -f docker-compose.yml config
 
       - name: Build Unified Production Container
-        run: docker build -t dukaanmitra-os:latest .
+        run: docker build -t dukaanmitra-os:${{ github.sha }} .
 
   ci-gate:
     name: ci-gate

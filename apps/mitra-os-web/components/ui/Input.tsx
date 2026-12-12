@@ -113,7 +113,7 @@ export function Input({
               className={cn(
                 isDark
                   ? "block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
-                  : "block text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
+                  : "block text-xs font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
                 labelClassName,
               )}
             >
@@ -134,7 +134,7 @@ export function Input({
                 ? "sr-only"
                 : isDark
                   ? "block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
-                  : "block text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
+                  : "block text-xs font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
               labelClassName,
             )}
           >
@@ -156,7 +156,7 @@ export function Input({
           className={cn(
             isDark
               ? "text-xs font-semibold text-rose-400"
-              : "text-[10px] font-black text-danger-fg ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1",
+              : "text-xs font-black text-danger-fg ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1",
           )}
         >
           {error}
@@ -168,7 +168,7 @@ export function Input({
           className={cn(
             isDark
               ? "text-xs text-slate-400"
-              : "text-[10px] font-black text-muted-on-light ml-4 uppercase tracking-widest",
+              : "text-xs font-black text-muted-on-light ml-4 uppercase tracking-widest",
             helperClassName,
           )}
         >

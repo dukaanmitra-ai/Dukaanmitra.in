@@ -23,8 +23,62 @@ async function runTest(): Promise<void> {
   console.log('  PASS: Real OpenWABridge module loaded successfully');
 
   console.log('\n[2/4] Testing Catalog Response Parsing...');
-  const mockPrisma = {} as any;
-  const mockRouter = {} as any;
+  const persistedMessages = new Map<string, any>();
+  const routedEvents: any[] = [];
+  const mockPrisma = {
+    whatsAppMessage: {
+      findUnique: async ({ where }: any) => persistedMessages.get(where.messageId) ?? null,
+      create: async ({ data }: any) => {
+        const row = { id: `wa_${persistedMessages.size + 1}`, ...data };
+        persistedMessages.set(data.messageId, row);
+        return row;
+      },
+    },
+    store: {
+      findFirst: async ({ where }: any) => {
+        const candidates: string[] = where?.phone?.in ?? [where?.phone];
+        if (candidates.includes('919876543210') || candidates.includes('+919876543210')) {
+          return { id: 'store_openwa_1', name: 'DukaanMitra Kirana', phone: '+919876543210' };
+        }
+        return null;
+      },
+    },
+    product: {
+      findMany: async ({ where }: any) => {
+        if (where?.storeId !== 'store_openwa_1') return [];
+        return [
+          {
+            id: 'prod_1',
+            storeId: 'store_openwa_1',
+            sku: 'MILK-500',
+            name: 'Amul Taza Milk',
+            unit: '500ml',
+            sellPrice: 27,
+            currentStock: 24,
+            isService: false,
+            isActive: true,
+          },
+          {
+            id: 'prod_2',
+            storeId: 'store_openwa_1',
+            sku: 'ATTA-5KG',
+            name: 'Aashirvaad Atta',
+            unit: '5kg',
+            sellPrice: 240,
+            currentStock: 10,
+            isService: false,
+            isActive: true,
+          },
+        ];
+      },
+    },
+  } as any;
+  const mockRouter = {
+    route: async (ev: any) => {
+      routedEvents.push(ev);
+      return ev;
+    },
+  } as any;
   // Point to an unreachable local port so local services on 2785/8000 cannot cause flaky results
   const bridge = new OpenWABridge(
     mockPrisma,
@@ -60,14 +114,15 @@ async function runTest(): Promise<void> {
   assert.strictEqual(capturedRecipient, '919876543210', 'Catalog reply targets sender phone');
   assert.strictEqual(catResult.reply, capturedMessage, 'Catalog webhook returns sent reply');
   assert(
-    capturedMessage.includes('DukaanMitra AI Store Catalog'),
-    'Reply contains store catalog header'
+    capturedMessage.includes('DukaanMitra Kirana — Store Catalog'),
+    'Reply contains live store catalog header'
   );
   assert(
     capturedMessage.includes('Amul Taza Milk'),
-    'Reply includes real OpenWABridge catalog items'
+    'Reply includes live Prisma store catalog items'
   );
-  console.log('  PASS: Customer catalog inquiry correctly returns digital store items');
+  assert.strictEqual(persistedMessages.size, 1, 'Inbound catalog message persisted in Prisma');
+  console.log('  PASS: Customer catalog inquiry correctly returns live Prisma store items');
 
   console.log('\n[3/4] Testing Kirana Khata / Udhar Automation...');
   const khataEvent = {
@@ -88,11 +143,12 @@ async function runTest(): Promise<void> {
   assert.strictEqual(khataResult.handled, true, 'Khata webhook should be handled');
   assert.strictEqual(capturedRecipient, '919876543210', 'Khata reply targets sender phone');
   assert.strictEqual(khataResult.reply, capturedMessage, 'Khata webhook returns sent reply');
-  assert(capturedMessage.includes('Khata Entry Recorded'), 'Reply confirms Khata recording');
+  assert.strictEqual(routedEvents.length, 1, 'Khata entry routed through EventRouter');
+  assert.strictEqual(routedEvents[0].type, 'BILL_PARSED', 'Khata entry routed as BILL_PARSED');
+  assert(capturedMessage.includes('PUSHTI KIJIYE'), 'High-value udhaar sends confirmation slip');
   assert(capturedMessage.includes('Rahul'), 'Reply includes customer name');
-  assert(capturedMessage.includes('₹500'), 'Reply includes formatted amount');
-  assert(capturedMessage.includes('chini udhar'), 'Reply includes note text');
-  console.log('  PASS: Natural language Kirana Khata command parsed and recorded');
+  assert(capturedMessage.includes('₹500.00'), 'Reply includes formatted amount');
+  console.log('  PASS: Natural language Kirana Khata command parsed, routed, and confirmation slip sent');
 
   console.log('\n[4/4] Testing Session Status and QR Protocol...');
   const statusRes = await bridge.getSessionStatus('mock_session');

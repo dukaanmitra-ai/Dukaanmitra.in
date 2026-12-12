@@ -86,7 +86,7 @@ export const Coverage: React.FC = () => {
 
       <div className="max-w-7xl mx-auto space-y-16">
         <div className="text-center space-y-6">
-          <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-bold uppercase tracking-widest text-[10px] mb-4">
+          <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-bold uppercase tracking-widest text-xs mb-4">
             Global Presence Matrix
           </div>
           <h1 className="text-5xl md:text-7xl font-black text-slate-900 italic tracking-tighter uppercase leading-none">

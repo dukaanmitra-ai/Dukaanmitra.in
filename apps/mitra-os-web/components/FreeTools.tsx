@@ -48,7 +48,7 @@ const FreeTools: React.FC = () => {
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-block bg-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.3em] mb-4"
+            className="inline-block bg-indigo-600 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.3em] mb-4"
           >
             Digital Toolkit
           </motion.div>
@@ -126,7 +126,7 @@ const FreeTools: React.FC = () => {
                   <h5 className="font-black italic text-emerald-700 uppercase">
                     Analysis Complete
                   </h5>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500">
+                  <span className="text-xs font-black uppercase tracking-widest text-emerald-500">
                     {result.status}
                   </span>
                 </div>
