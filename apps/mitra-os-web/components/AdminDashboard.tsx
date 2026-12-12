@@ -29,7 +29,9 @@ import {
 import { BarChart, Bar, Tooltip, ResponsiveContainer } from "recharts";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { ErrorBanner } from "./ui/ErrorBanner";
 import { Input } from "./ui/Input";
+import { SkeletonCard } from "./ui/SkeletonCard";
 import { StatWidget } from "./ui/StatWidget";
 
 const PAGE_SIZE = 50;
@@ -41,7 +43,7 @@ interface StoreData {
   whatsappNumber: string;
   totalSales: number;
   totalUdhaar: number;
-  createdAt: unknown;
+  createdAt: { toMillis?: () => number } | null;
 }
 
 interface PlatformKpis {
@@ -99,6 +101,7 @@ export const AdminDashboard: React.FC = () => {
   const [stores, setStores] = useState<StoreData[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPageLoading, setIsPageLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [isUsingDummyData, setIsUsingDummyData] = useState(false);
   const [kpis, setKpis] = useState<PlatformKpis>({
@@ -184,12 +187,18 @@ export const AdminDashboard: React.FC = () => {
               ? snapshot.docs[snapshot.docs.length - 1]
               : null;
         }
+        setError(null);
         setLoading(false);
         setIsPageLoading(false);
       })
-      .catch((error) => {
+      .catch((err) => {
         if (cancelled) return;
-        console.error("Failed to fetch stores page:", error);
+        console.error("Failed to fetch stores page:", err);
+        setError(
+          err instanceof Error
+            ? err
+            : new Error("We could not connect to Firestore to load store metrics."),
+        );
         if (cursorStack.length === 0) {
           setStores(DUMMY_STORES);
           setIsUsingDummyData(true);
@@ -219,8 +228,11 @@ export const AdminDashboard: React.FC = () => {
 
   const handleRefresh = useCallback(() => {
     if (isPageLoading) return;
+    setError(null);
     setRefreshToken((token) => token + 1);
   }, [isPageLoading]);
+
+  const retry = handleRefresh;
 
   const displayKpis = useMemo(
     () => (isUsingDummyData ? DUMMY_KPIS : kpis),
@@ -247,15 +259,52 @@ export const AdminDashboard: React.FC = () => {
     [stores],
   );
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">
-        Loading Admin Dashboard...
+      <div
+        className="p-8 space-y-10 max-w-7xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Admin Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-slate-200" />
+            <div className="space-y-2">
+              <div className="h-7 w-40 rounded-xl bg-slate-200" />
+              <div className="h-4 w-56 rounded-lg bg-slate-100" />
+            </div>
+          </div>
+          <div className="h-12 w-36 rounded-2xl bg-slate-100" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+          <SkeletonCard variant="table" rows={4} className="lg:col-span-2" />
+          <SkeletonCard variant="panel" />
+        </div>
       </div>
     );
+  }
 
   return (
     <div className="p-8 space-y-10 max-w-7xl mx-auto">
+      {error && (
+        <ErrorBanner
+          title="Unable to sync platform stores"
+          message={
+            error.message ||
+            "We could not connect to Firestore to load store metrics."
+          }
+          onRetry={retry}
+          retryLabel="Retry Sync"
+        />
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">

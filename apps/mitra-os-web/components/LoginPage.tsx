@@ -1,11 +1,13 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { Sparkles, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
+import { Sparkles, ShieldCheck, ArrowRight, AlertCircle, MailCheck } from "lucide-react";
 import {
   GoogleAuthProvider,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  User,
 } from "firebase/auth";
 import { auth } from "../firebase";
 import { useAuthSession } from "../contexts/AuthSessionContext";
@@ -62,9 +64,13 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(null);
+  const [unverifiedUser, setUnverifiedUser] = useState<User | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
 
   const handleLaunchMerchantDemo = () => {
     setErrorMsg(null);
+    setVerificationNotice(null);
     startDemoSession();
     navigate("/dashboard");
   };
@@ -72,6 +78,7 @@ export const LoginPage: React.FC = () => {
   const handleGoogleLogin = async () => {
     setLoading(true);
     setErrorMsg(null);
+    setVerificationNotice(null);
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
@@ -91,13 +98,43 @@ export const LoginPage: React.FC = () => {
     }
     setLoading(true);
     setErrorMsg(null);
+    setVerificationNotice(null);
+    setUnverifiedUser(null);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      const userCredential = await signInWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password
+      );
+      if (userCredential?.user && !userCredential.user.emailVerified) {
+        setUnverifiedUser(userCredential.user);
+        setVerificationNotice(
+          "Please verify your email address before creating a store. Check your inbox for the verification link."
+        );
+        return;
+      }
       navigate("/dashboard");
     } catch (err: unknown) {
       setErrorMsg(getMerchantFriendlyAuthError(err, "email"));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const targetUser = unverifiedUser ?? auth.currentUser;
+    if (!targetUser) return;
+    setResendingVerification(true);
+    setErrorMsg(null);
+    try {
+      await sendEmailVerification(targetUser);
+      setVerificationNotice(
+        "Verification email sent! Please check your inbox and spam folder."
+      );
+    } catch (err: unknown) {
+      setErrorMsg(getMerchantFriendlyAuthError(err, "email"));
+    } finally {
+      setResendingVerification(false);
     }
   };
 
@@ -207,6 +244,33 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
+            {verificationNotice && (
+              <div
+                role="status"
+                className="mb-5 p-3.5 bg-amber-950/60 border border-amber-800/60 rounded-xl text-xs text-amber-100 flex flex-col gap-2.5 leading-relaxed"
+              >
+                <div className="flex items-start gap-2.5">
+                  <MailCheck
+                    className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>{verificationNotice}</span>
+                </div>
+                {unverifiedUser && (
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={resendingVerification}
+                    className="self-start text-xs font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2 disabled:opacity-60 cursor-pointer"
+                  >
+                    {resendingVerification
+                      ? "Sending Verification Email..."
+                      : "Resend Verification Email"}
+                  </button>
+                )}
+              </div>
+            )}
+
             <form
               id="merchant-login-form"
               onSubmit={handleEmailLogin}
@@ -228,7 +292,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="merchant@sharmakirana.in"
                   required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
                 />
               </div>
 
@@ -248,7 +312,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
                 />
               </div>
 

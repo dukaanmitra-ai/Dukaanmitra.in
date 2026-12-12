@@ -17,6 +17,10 @@ class StubEventStore {
       createdAt: event.createdAt || new Date(),
     };
   }
+  async saveWithIdempotency(event: BaseEvent): Promise<{ event: BaseEvent; duplicate: boolean }> {
+    const saved = await this.save(event);
+    return { event: saved, duplicate: false };
+  }
   async updateStatus(_id: string, _status: EventStatus): Promise<void> {
     return;
   }
