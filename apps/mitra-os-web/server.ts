@@ -3,12 +3,13 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
-import crypto from "crypto";
 import compression from "compression";
+import crypto from "crypto";
+import { verifyRazorpaySignature } from "./lib/verifyRazorpaySignature";
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());
@@ -126,24 +127,27 @@ async function startServer() {
 
   app.post("/api/verify-payment", async (req, res) => {
     try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
       const {
         storeId,
         planKey,
         razorpay_subscription_id,
-        razorpay_order_id,
         razorpay_payment_id,
         razorpay_signature,
-      } = req.body;
-      if (
-        !razorpay_payment_id ||
-        !razorpay_signature ||
-        (!razorpay_subscription_id && !razorpay_order_id)
-      ) {
-        return res.status(400).json({ error: "Missing required fields" });
-      }
+      } = body;
 
       const coreEngineUrl = process.env.CORE_ENGINE_URL;
-      if (coreEngineUrl && storeId && razorpay_subscription_id) {
+      if (
+        coreEngineUrl &&
+        typeof storeId === "string" &&
+        storeId.trim() &&
+        typeof razorpay_subscription_id === "string" &&
+        razorpay_subscription_id.trim() &&
+        typeof razorpay_payment_id === "string" &&
+        razorpay_payment_id.trim() &&
+        typeof razorpay_signature === "string" &&
+        razorpay_signature.trim()
+      ) {
         const upstream = await fetch(
           `${coreEngineUrl}/api/stores/${encodeURIComponent(storeId)}/subscription/verify`,
           {
@@ -161,28 +165,20 @@ async function startServer() {
         return res.status(upstream.status).json(data);
       }
 
-      const secret = process.env.RAZORPAY_KEY_SECRET || "";
-      const signingPayload = razorpay_subscription_id
-        ? `${razorpay_payment_id}|${razorpay_subscription_id}`
-        : `${razorpay_order_id}|${razorpay_payment_id}`;
-      const generatedSignature = crypto
-        .createHmac("sha256", secret)
-        .update(signingPayload)
-        .digest("hex");
+      const result = verifyRazorpaySignature(req.body, process.env.RAZORPAY_KEY_SECRET);
 
-      const sigBuf = Buffer.from(razorpay_signature, "utf8");
-      const genBuf = Buffer.from(generatedSignature, "utf8");
-      const isValid =
-        sigBuf.length === genBuf.length && crypto.timingSafeEqual(sigBuf, genBuf);
-
-      if (isValid) {
-        res.json({ success: true, message: "Payment verified successfully" });
-      } else {
-        res.status(400).json({ success: false, error: "Invalid signature" });
+      if ("error" in result) {
+        return res.status(result.status).json({ success: false, error: result.error });
       }
+
+      return res.status(result.status).json({
+        success: true,
+        message: result.message,
+        ...(result.subscription_id ? { subscription_id: result.subscription_id } : {}),
+      });
     } catch (error) {
       console.error("Razorpay verify-payment error:", error);
-      res.status(500).json({ error: "Verification failed" });
+      return res.status(500).json({ success: false, error: "Verification failed" });
     }
   });
 

@@ -1,5 +1,5 @@
-import crypto from "crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { verifyRazorpaySignature } from "../lib/verifyRazorpaySignature";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
@@ -7,25 +7,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
     const {
       storeId,
       planKey,
       razorpay_subscription_id,
-      razorpay_order_id,
       razorpay_payment_id,
       razorpay_signature,
-    } = req.body;
-
-    if (
-      !razorpay_payment_id ||
-      !razorpay_signature ||
-      (!razorpay_subscription_id && !razorpay_order_id)
-    ) {
-      return res.status(400).json({ error: "Missing required fields" });
-    }
+    } = body;
 
     const coreEngineUrl = process.env.CORE_ENGINE_URL;
-    if (coreEngineUrl && storeId && razorpay_subscription_id) {
+    if (
+      coreEngineUrl &&
+      typeof storeId === "string" &&
+      storeId.trim() &&
+      typeof razorpay_subscription_id === "string" &&
+      razorpay_subscription_id.trim() &&
+      typeof razorpay_payment_id === "string" &&
+      razorpay_payment_id.trim() &&
+      typeof razorpay_signature === "string" &&
+      razorpay_signature.trim()
+    ) {
       const upstream = await fetch(
         `${coreEngineUrl}/api/stores/${encodeURIComponent(storeId)}/subscription/verify`,
         {
@@ -43,34 +45,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(upstream.status).json(data);
     }
 
-    const secret = process.env.RAZORPAY_KEY_SECRET || "";
-    const signingPayload = razorpay_subscription_id
-      ? `${razorpay_payment_id}|${razorpay_subscription_id}`
-      : `${razorpay_order_id}|${razorpay_payment_id}`;
+    const result = verifyRazorpaySignature(req.body, process.env.RAZORPAY_KEY_SECRET);
 
-    const generatedSignature = crypto
-      .createHmac("sha256", secret)
-      .update(signingPayload)
-      .digest("hex");
-
-    const sigBuf = Buffer.from(razorpay_signature, "utf8");
-    const genBuf = Buffer.from(generatedSignature, "utf8");
-    const isValid =
-      sigBuf.length === genBuf.length && crypto.timingSafeEqual(sigBuf, genBuf);
-
-    if (isValid) {
-      return res.status(200).json({
-        success: true,
-        message: razorpay_subscription_id
-          ? "Subscription verified successfully"
-          : "Payment verified successfully",
-        subscription_id: razorpay_subscription_id,
-      });
-    } else {
-      return res.status(400).json({ success: false, error: "Invalid signature" });
+    if ("error" in result) {
+      return res.status(result.status).json({ success: false, error: result.error });
     }
+
+    return res.status(result.status).json({
+      success: true,
+      message: result.message,
+      ...(result.subscription_id ? { subscription_id: result.subscription_id } : {}),
+    });
   } catch (error) {
     console.error("Razorpay verify-payment error:", error);
-    return res.status(500).json({ error: "Verification failed" });
+    return res.status(500).json({ success: false, error: "Verification failed" });
   }
 }

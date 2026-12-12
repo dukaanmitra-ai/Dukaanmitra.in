@@ -1,4 +1,4 @@
-﻿"""
+"""
 Mowglai Website Delivery Agent v0.1
 ===================================
 Automates AI-assisted website delivery from client brief to reviewed preview.
@@ -10,7 +10,6 @@ Enforces:
 5. Human Approval Gate prior to live publishing
 """
 
-import os
 import json
 import re
 import uuid
@@ -148,7 +147,7 @@ class MowglaiDeliveryService:
             cls.generate_ai_plan(project_id)
 
         brief = json.loads(brief_file.read_text(encoding="utf-8"))
-        plan = json.loads(plan_file.read_text(encoding="utf-8"))
+        json.loads(plan_file.read_text(encoding="utf-8"))
 
         p_color = brief.get("brand_primary_color", "#16a34a")
         a_color = brief.get("brand_accent_color", "#ea580c")

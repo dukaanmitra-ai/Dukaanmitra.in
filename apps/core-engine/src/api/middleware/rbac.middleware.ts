@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { verifyMerchantToken } from './auth.middleware';
 
 export type StaffRoleType = 'OWNER' | 'MANAGER' | 'CASHIER' | 'VIEWER';
 
@@ -22,7 +23,6 @@ export interface ActorContext {
 
 export interface AuthenticatedRequest extends Request {
   actor?: ActorContext;
-  rawBody?: string;
 }
 
 const DEFAULT_DEV_SECRET = 'dukaanmitra-rbac-dev-secret-change-in-prod';
@@ -108,6 +108,32 @@ export function createActorMiddleware(prisma?: PrismaClient) {
     const staffToken = bearerToken || (req.headers['x-staff-token'] as string | undefined);
 
     if (staffToken) {
+      // Interoperate with 3-part HS256 merchant JWTs from auth.middleware.ts
+      if (staffToken.split('.').length === 3) {
+        const jwtSecret = (process.env.JWT_SECRET ?? process.env.CORE_ENGINE_JWT_SECRET ?? '').trim();
+        const merchant = jwtSecret ? verifyMerchantToken(staffToken, jwtSecret) : null;
+        if (merchant) {
+          req.merchant = merchant;
+          const validRoles: StaffRoleType[] = ['OWNER', 'MANAGER', 'CASHIER', 'VIEWER'];
+          const merchantRole =
+            merchant.role && validRoles.includes(merchant.role as StaffRoleType)
+              ? (merchant.role as StaffRoleType)
+              : 'OWNER';
+          req.actor = {
+            role: merchantRole,
+            storeId: merchant.storeId,
+            phone: merchant.phone,
+            authenticated: true,
+          };
+        } else {
+          req.actor = {
+            role: 'OWNER',
+            authenticated: false,
+          };
+        }
+        return next();
+      }
+
       const verified = verifyStaffToken(staffToken);
       if (!verified) {
         return res.status(401).json({
@@ -135,6 +161,13 @@ export function createActorMiddleware(prisma?: PrismaClient) {
               phone: member.phone,
               authenticated: true,
             };
+            req.merchant = {
+              merchantId: member.id,
+              storeId: member.storeId,
+              phone: member.phone,
+              role: member.role,
+              claims: { ...verified },
+            };
             return next();
           }
         } catch {
@@ -148,6 +181,13 @@ export function createActorMiddleware(prisma?: PrismaClient) {
         staffId: verified.staffId,
         phone: verified.phone,
         authenticated: true,
+      };
+      req.merchant = {
+        merchantId: verified.staffId || verified.storeId,
+        storeId: verified.storeId,
+        phone: verified.phone,
+        role: verified.role,
+        claims: { ...verified },
       };
       return next();
     }
