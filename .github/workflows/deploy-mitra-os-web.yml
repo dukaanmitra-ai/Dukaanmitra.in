@@ -2,11 +2,11 @@
 name: Deploy DukaanMitra Web to Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ["DukaanMitra-OS CI/CD Pipeline"]
+    types:
+      - completed
     branches: ["main"]
-    paths:
-      - "apps/mitra-os-web/**"
-      - ".github/workflows/deploy-mitra-os-web.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,10 +14,17 @@ permissions:
 
 jobs:
   verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Monorepo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -42,6 +49,8 @@ jobs:
     steps:
       - name: Checkout Monorepo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
