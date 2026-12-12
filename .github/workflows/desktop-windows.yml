@@ -99,7 +99,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          npm --prefix apps/mitra-os-web ci
+          npm ci --workspace=apps/mitra-os-web
           npm --prefix desktop install
 
       - name: Build MitraOS Web Frontend

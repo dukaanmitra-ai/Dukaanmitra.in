@@ -12,8 +12,15 @@ import httpx
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
-from compliance_rules import get_compliance_calendar
-from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
+from compliance_rules import match_gstr2b, get_compliance_calendar
+from mcp_server import (
+    execute_mcp_tool,
+    validate_gst_invoice_data,
+    MCP_TOOL_DEFINITIONS,
+    SecurityPolicyException,
+    get_db,
+)
+from superintelligence import verify_token
 
 VALID_RBAC_ROLES = ("super_admin", "sales_rep", "delivery_lead", "finance", "client")
 
@@ -55,6 +62,12 @@ def _default_n8n_secret() -> str:
 def now():
     return datetime.now(timezone.utc).isoformat()
 
+SQLITE_IN_CHUNK_SIZE = 500
+
+def _chunked(items, size: int = SQLITE_IN_CHUNK_SIZE):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+
 def migrate_canonical_sales_schema(conn: sqlite3.Connection):
     """
     Idempotently upgrades the canonical `sales` table to support multi-channel
@@ -80,6 +93,7 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
       FOREIGN KEY(business_id) REFERENCES businesses(id)
     );
     CREATE INDEX IF NOT EXISTS idx_sales_business ON sales(business_id);
+    CREATE INDEX IF NOT EXISTS idx_sales_business_created ON sales(business_id, created_at DESC);
     """)
 
     existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(sales)").fetchall()}
@@ -149,7 +163,6 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
         """
     )
 
-
 def init_extended_db(db_path: str):
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys=ON")
@@ -161,6 +174,7 @@ def init_extended_db(db_path: str):
           quantity REAL NOT NULL, unit_price REAL NOT NULL, total_price REAL NOT NULL,
           FOREIGN KEY(sale_id) REFERENCES sales(id), FOREIGN KEY(product_id) REFERENCES products(id)
         );
+        CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
         CREATE TABLE IF NOT EXISTS outbox_events(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, event_type TEXT NOT NULL,
           payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
@@ -170,6 +184,8 @@ def init_extended_db(db_path: str):
           next_attempt_at TEXT, last_error TEXT, last_status_code INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events(status);
+        CREATE INDEX IF NOT EXISTS idx_outbox_business_status_created ON outbox_events(business_id, status, created_at ASC);
+        CREATE INDEX IF NOT EXISTS idx_outbox_business_created ON outbox_events(business_id, created_at ASC);
         """)
         existing_outbox_cols = {row[1] for row in conn.execute("PRAGMA table_info(outbox_events)").fetchall()}
         outbox_migrations = [
@@ -372,6 +388,7 @@ def dispatch_pending_outbox_events(
     conn: sqlite3.Connection,
     business_id: str,
     *,
+    limit: int = 500,
     webhook_base_url: Optional[str] = None,
     webhook_secret: Optional[str] = None,
     http_post: Optional[Callable[[str, bytes, Dict[str, str], float], Any]] = None,
@@ -381,9 +398,11 @@ def dispatch_pending_outbox_events(
     """
     Dispatches due pending outbox_events rows for a business to n8n webhooks using
     HMAC-SHA256 signatures, 5-tier RBAC actor claims, and Idempotency-Key headers.
-    Marks rows 'processed' ONLY after HTTP 2xx acknowledgement; otherwise applies
-    bounded retries with exponential backoff and moves exhausted rows to 'failed'.
+    Marks rows 'processed' ONLY after HTTP 2xx acknowledgement (using chunked bulk
+    UPDATEs); otherwise applies bounded retries with exponential backoff and moves
+    exhausted rows to 'failed'.
     """
+    clamped_limit = min(max(limit, 1), 1000)
     now_dt = datetime.now(timezone.utc)
     ts = now_dt.isoformat()
     base_url = (webhook_base_url or _default_n8n_base_url()).rstrip("/")
@@ -400,11 +419,13 @@ def dispatch_pending_outbox_events(
         WHERE business_id=? AND status='pending'
           AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
         ORDER BY created_at ASC
+        LIMIT ?
         """,
-        (business_id, ts),
+        (business_id, ts, clamped_limit),
     ).fetchall()
 
     dispatched: List[str] = []
+    dispatched_by_code: Dict[int, List[str]] = {}
     retrying: List[str] = []
     failed: List[str] = []
 
@@ -453,15 +474,8 @@ def dispatch_pending_outbox_events(
             resp = post_fn(target_url, raw_body.encode("utf-8"), headers, timeout_seconds)
             status_code = int(getattr(resp, "status_code", 0))
             if 200 <= status_code < 300:
-                conn.execute(
-                    """
-                    UPDATE outbox_events
-                    SET status='processed', processed_at=?, attempts=?, last_status_code=?, last_error=NULL
-                    WHERE id=?
-                    """,
-                    (ts, attempts + 1, status_code, event_id),
-                )
                 dispatched.append(event_id)
+                dispatched_by_code.setdefault(status_code, []).append(event_id)
                 continue
             error_msg = f"n8n webhook returned HTTP {status_code}"
         except Exception as exc:
@@ -491,6 +505,18 @@ def dispatch_pending_outbox_events(
             )
             retrying.append(event_id)
 
+    for code, ids in dispatched_by_code.items():
+        for chunk in _chunked(ids):
+            placeholders = ",".join("?" for _ in chunk)
+            conn.execute(
+                f"""
+                UPDATE outbox_events
+                SET status='processed', processed_at=?, attempts=attempts+1, last_status_code=?, last_error=NULL
+                WHERE id IN ({placeholders})
+                """,
+                [ts, code, *chunk],
+            )
+
     conn.commit()
     return {
         "dispatched_count": len(dispatched),
@@ -510,14 +536,26 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
 
     @app.get("/api/businesses/{business_id}/sales")
     def list_sales(business_id: str, limit: int = 50):
+        clamped_limit = min(max(limit, 1), 500)
         with db_getter() as c:
             get_biz_func(c, business_id)
-            rows = c.execute("SELECT * FROM sales WHERE business_id=? ORDER BY created_at DESC LIMIT ?", (business_id, limit)).fetchall()
-            result = []
-            for r in rows:
-                items = c.execute("SELECT si.*, p.name as product_name FROM sale_items si JOIN products p ON si.product_id=p.id WHERE si.sale_id=?", (r["id"],)).fetchall()
-                result.append({**dict(r), "items": [dict(i) for i in items]})
-            return result
+            rows = c.execute(
+                "SELECT * FROM sales WHERE business_id=? ORDER BY created_at DESC LIMIT ?",
+                (business_id, clamped_limit),
+            ).fetchall()
+            if not rows:
+                return []
+            sale_ids = [r["id"] for r in rows]
+            items_by_sale = {}
+            for chunk in _chunked(sale_ids):
+                placeholders = ",".join("?" for _ in chunk)
+                items = c.execute(
+                    f"SELECT si.*, p.name AS product_name FROM sale_items si JOIN products p ON si.product_id = p.id WHERE si.sale_id IN ({placeholders})",
+                    chunk,
+                ).fetchall()
+                for item in items:
+                    items_by_sale.setdefault(item["sale_id"], []).append(dict(item))
+            return [{**dict(r), "items": items_by_sale.get(r["id"], [])} for r in rows]
 
     @app.get("/api/businesses/{business_id}/outbox")
     def list_outbox_events(business_id: str, status: Optional[str] = None):
@@ -533,32 +571,36 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return [{**dict(r), "payload": json.loads(r["payload_json"])} for r in rows]
 
     @app.post("/api/businesses/{business_id}/outbox/dispatch")
-    def dispatch_outbox_events(business_id: str):
+    def dispatch_outbox_events(business_id: str, limit: int = 500):
         with db_getter() as c:
             get_biz_func(c, business_id)
-            return dispatch_pending_outbox_events(c, business_id)
+            return dispatch_pending_outbox_events(c, business_id, limit=limit)
 
     @app.get("/api/mcp/tools")
     def mcp_tools():
         return {"tools": MCP_TOOL_DEFINITIONS}
 
     @app.post("/api/mcp/call")
-    def mcp_call(body: McpCallIn):
+    def mcp_call(body: McpCallIn, authorization: Optional[str] = Header(default=None)):
         try:
-            result = execute_mcp_tool(body.tool, body.arguments)
+            with get_db() as conn:
+                auth_ctx = verify_token(conn, authorization)
+            result = execute_mcp_tool(body.tool, body.arguments, auth_ctx=auth_ctx)
             return {"success": True, "result": result}
         except SecurityPolicyException as spe:
-            raise HTTPException(403, str(spe))
+            raise HTTPException(status_code=spe.code, detail=spe.message)
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(400, f"MCP execution error: {str(e)}")
 
     @app.post("/api/compliance/validate-invoice")
     def compliance_validate_invoice(body: dict):
-        return execute_mcp_tool("validate_gst_invoice", body)
+        return validate_gst_invoice_data(body)
 
     @app.post("/api/compliance/reconcile-gstr2b")
     def compliance_reconcile_2b(body: dict):
-        return execute_mcp_tool("reconcile_gstr2b", body)
+        return match_gstr2b(body.get("purchase_register", []), body.get("gstr2b_records", []))
 
     @app.get("/api/compliance/calendar")
     def compliance_calendar(financial_year: str = "2026-27"):
