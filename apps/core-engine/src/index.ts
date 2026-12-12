@@ -42,6 +42,7 @@ const PORT = process.env.PORT || 3000;
 
 app.use(
   express.json({
+    limit: '2mb',
     verify: (req, _res, buf) => {
       (req as express.Request).rawBody = buf;
     },
@@ -70,13 +71,19 @@ const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-// Multi-modal providers are environment-driven adapters; null = "not configured yet"
-// and each agent degrades gracefully with a clear log line.
+// Multi-modal providers are environment-driven adapters; null = "not configured yet".
+// Agents and their queues are only instantiated when a live provider is configured.
 const { sttProvider, ocrProvider } = createMediaProviders();
-const detectorProvider = null;   // e.g. new YoloDetectionProvider(...) — shelf detection/annotation
-const voiceAgent = new VoiceAgent(prisma, eventRouter, sttProvider);
-const ocrAgent = new OcrAgent(prisma, eventRouter, ocrProvider);
-const visionAgent = new VisionAgent(prisma, eventRouter, detectorProvider);
+const detectorProvider = null as ConstructorParameters<typeof VisionAgent>[2];
+const voiceAgent = sttProvider
+  ? new VoiceAgent(prisma, eventRouter, sttProvider)
+  : null;
+const ocrAgent = ocrProvider
+  ? new OcrAgent(prisma, eventRouter, ocrProvider)
+  : null;
+const visionAgent = detectorProvider
+  ? new VisionAgent(prisma, eventRouter, detectorProvider)
+  : null;
 
 const whatsappSender = new WhatsAppSender(
   prisma,
@@ -130,20 +137,18 @@ if (whatsappSenderQueue) {
   });
 }
 
-const voiceQueue = eventRouter.getQueue('voice_agent');
-if (voiceQueue) {
+const voiceQueue = voiceAgent ? eventRouter.getQueue('voice_agent') : null;
+if (voiceQueue && voiceAgent) {
   voiceQueue.process(async (job) => { await voiceAgent.process(job); });
 }
 
-const ocrQueue = eventRouter.getQueue('ocr_agent');
-if (ocrQueue) {
-  // MEDIA_RECEIVED fans out to ocr_agent + vision_agent inside EventRouter;
-  // OcrAgent ignores non-image events, VisionAgent likewise.
+const ocrQueue = ocrAgent ? eventRouter.getQueue('ocr_agent') : null;
+if (ocrQueue && ocrAgent) {
   ocrQueue.process(async (job) => { await ocrAgent.process(job); });
 }
 
-const visionQueue = eventRouter.getQueue('vision_agent');
-if (visionQueue) {
+const visionQueue = visionAgent ? eventRouter.getQueue('vision_agent') : null;
+if (visionQueue && visionAgent) {
   visionQueue.process(async (job) => { await visionAgent.process(job); });
 }
 

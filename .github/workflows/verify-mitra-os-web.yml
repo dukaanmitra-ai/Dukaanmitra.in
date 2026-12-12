@@ -20,7 +20,7 @@ jobs:
           cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix apps/mitra-os-web ci
+        run: npm --prefix apps/mitra-os-web ci --workspaces=false
 
       - name: Lint Frontend Application
         run: npm --prefix apps/mitra-os-web run lint
