@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { OndcService } from '../../core/integration/ondc.service';
+import { emitOndcDeliveryWebhook } from '../../core/integration/n8n-delivery-webhook';
 import { requireMerchantAuth, requireStoreOwnership } from '../middleware/auth.middleware';
 import { verifyBecknSignature } from '../middleware/webhook.middleware';
 
@@ -46,6 +47,17 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
   router.post('/confirm', becknAuth, async (req: Request, res: Response) => {
     try {
       const response = await ondcService.handleConfirm(req.body);
+      const order = response?.message?.order;
+      const shopId = order?.provider?.id || req.body?.message?.order?.provider?.id || 'unknown_shop';
+      void emitOndcDeliveryWebhook({
+        shopId,
+        orderId: order?.id || 'ONDC-DEFAULT',
+        action: 'confirm',
+        orderState: order?.state || 'Accepted',
+        transactionId: response?.context?.transaction_id,
+        fulfillmentState: order?.fulfillments?.[0]?.state?.descriptor?.code,
+        amount: order?.quote?.price?.value,
+      });
       res.status(200).json(response);
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Error processing confirm' });
@@ -58,6 +70,16 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
       const { context, message } = req.body;
       const orderId = message?.order_id || 'ONDC-DEFAULT';
       const response = ondcService.handleStatus(context, orderId);
+      const order = response?.message?.order;
+      const shopId = message?.provider_id || message?.shop_id || context?.bpp_id || 'dm_kirana_central_01';
+      void emitOndcDeliveryWebhook({
+        shopId,
+        orderId: order?.id || orderId,
+        action: 'status',
+        orderState: order?.state || 'In-Transit',
+        transactionId: context?.transaction_id,
+        fulfillmentState: order?.fulfillments?.[0]?.state?.descriptor?.code,
+      });
       res.status(200).json(response);
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Error processing status' });

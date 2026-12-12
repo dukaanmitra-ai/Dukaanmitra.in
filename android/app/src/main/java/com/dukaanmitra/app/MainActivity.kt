@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -33,6 +34,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
+    @Volatile
+    private var currentMainFrameUrl: String? = null
 
     private val assetLoader: WebViewAssetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -115,11 +118,21 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "DukaanMitra-Native-Android/1.0 (${userAgentString})"
         }
 
+        webView.addJavascriptInterface(
+            DukaanMitraBridge(applicationContext) { currentMainFrameUrl },
+            DukaanMitraBridge.INTERFACE_NAME
+        )
+
         webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             swipeRefresh.isEnabled = scrollY == 0
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                currentMainFrameUrl = url
+                super.onPageStarted(view, url, favicon)
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?
@@ -137,6 +150,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                currentMainFrameUrl = url
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
             }
@@ -282,6 +296,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        webView.removeJavascriptInterface(DukaanMitraBridge.INTERFACE_NAME)
         pendingWebPermissionRequest?.deny()
         pendingWebPermissionRequest = null
         super.onDestroy()

@@ -351,23 +351,35 @@ describe("AdminDashboard", () => {
   });
 
   it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on Firestore error", async () => {
-    let call = 0;
-    mockGetAggregateFromServer.mockResolvedValue({
-      data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
-    });
-    mockGetDocs.mockImplementation(async () => {
-      call += 1;
-      if (call === 1) {
-        throw new Error("Admin read denied");
-      }
-      return { docs: [] };
-    });
+    let shopsCall = 0;
+    mockOnSnapshot.mockImplementation(
+      (
+        target: { type?: string; path?: string },
+        onNext: (snap: unknown) => void,
+        onError?: (err: Error) => void,
+      ) => {
+        const isMetrics = target?.path === "metrics/global";
+        queueMicrotask(() => {
+          if (isMetrics) {
+            onNext({ exists: () => false, id: "global", data: () => null });
+            return;
+          }
+          shopsCall += 1;
+          if (shopsCall === 1) {
+            onError?.(new Error("Admin read denied"));
+          } else {
+            onNext({ docs: [] });
+          }
+        });
+        return () => {};
+      },
+    );
 
     renderWithToast(<AdminDashboard />);
     expect(screen.getByLabelText("Loading Admin Dashboard")).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("Unable to sync platform stores")).toBeInTheDocument();
+      expect(screen.getByText("Unable to sync live platform data")).toBeInTheDocument();
       expect(screen.getByText("Admin read denied")).toBeInTheDocument();
     });
 
@@ -375,7 +387,7 @@ describe("AdminDashboard", () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByText("Unable to sync platform stores"),
+        screen.queryByText("Unable to sync live platform data"),
       ).not.toBeInTheDocument();
       expect(screen.getByText("Super Admin")).toBeInTheDocument();
     });

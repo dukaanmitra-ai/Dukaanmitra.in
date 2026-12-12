@@ -76,19 +76,17 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(hookSource).not.toContain("onSnapshot");
   });
 
-  it("AdminDashboard uses cursor-paginated getDocs, server-side KPIs, and memoized filteredStores and chartData", () => {
-    const source = readRepoFile("apps/mitra-os-web/components/AdminDashboard.tsx");
-    expect(source).toContain("const PAGE_SIZE = 50");
-    expect(source).toContain('orderBy("createdAt", "desc")');
-    expect(source).toContain("limit(PAGE_SIZE)");
-    expect(source).toContain("startAfter(");
-    expect(source).toContain("getDocs(");
-    expect(source).toContain("getAggregateFromServer(");
-    expect(source).toContain("count()");
-    expect(source).toContain('sum("totalSales")');
-    expect(source).toContain('sum("totalUdhaar")');
-    expect(source).toMatch(/const filteredStores = useMemo\(/);
-    expect(source).toMatch(/const chartData = useMemo\(/);
+  it("AdminDashboard subscribes to bounded shops and metrics/global via adminAdapter with memoized filteredShops", () => {
+    const dashboardSource = readRepoFile("apps/mitra-os-web/components/AdminDashboard.tsx");
+    const adapterSource = readRepoFile("apps/mitra-os-web/services/adminAdapter.ts");
+    expect(dashboardSource).toContain("subscribeGlobalMetrics");
+    expect(dashboardSource).toContain("subscribePlatformShops");
+    expect(dashboardSource).not.toContain("DUMMY_STORES");
+    expect(dashboardSource).toMatch(/const filteredShops = useMemo\(/);
+    expect(adapterSource).toContain('collection(db, "shops")');
+    expect(adapterSource).toContain('doc(db, "metrics", "global")');
+    expect(adapterSource).toContain('orderBy("created_at", "desc")');
+    expect(adapterSource).toContain("limit(maxShops)");
   });
 
   it("firestore.indexes.json contains valid composite indexes for customers and field override for stores.createdAt", () => {

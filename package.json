@@ -8,6 +8,7 @@
     "docker:logs": "docker compose logs -f",
     "docker:openwa": "docker compose -f apps/whatsapp-gateway/docker-compose.dev.yml up -d",
     "launch": "node scripts/start-production.js",
+    "desktop:shell": "node scripts/launch-desktop-shell.js",
     "dev": "node scripts/start-dev.js",
     "dev:core": "npm --prefix apps/core-engine run dev",
     "dev:ai": "python -m uvicorn app:app --port 8000 --app-dir apps/ai-services",

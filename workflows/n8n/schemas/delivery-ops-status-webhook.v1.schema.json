@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dukaanmitra.in/schemas/n8n/delivery-ops-status-webhook.v1.schema.json",
+  "title": "DukaanMitra Delivery Ops & ONDC Status Webhook Payload v1",
+  "description": "Strict contract for HMAC-SHA256 signed delivery brief and ONDC order status events written by n8n to Firestore shops/{shopId}.delivery_ops.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_type",
+    "source",
+    "shop_id",
+    "raw_status",
+    "delivery_status",
+    "emitted_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "event_type": {
+      "type": "string",
+      "const": "delivery_ops.status_changed"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["mowglai", "ondc"]
+    },
+    "shop_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "business_name": {
+      "type": "string"
+    },
+    "raw_status": {
+      "type": "string",
+      "minLength": 1
+    },
+    "delivery_status": {
+      "type": "string",
+      "enum": [
+        "ONDC Synced",
+        "Live",
+        "Brief Pending",
+        "QA Review",
+        "Pending Approval"
+      ]
+    },
+    "metadata": {
+      "type": "object"
+    },
+    "emitted_at": {
+      "type": "string",
+      "minLength": 10
+    }
+  }
+}

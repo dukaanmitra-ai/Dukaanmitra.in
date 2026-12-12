@@ -1,4 +1,4 @@
-﻿"""
+"""
 Unit tests for Mowglai Website Delivery Agent v0.1
 ==================================================
 Tests end-to-end workflow:
@@ -100,6 +100,53 @@ class TestMowglaiDeliveryAgent(unittest.TestCase):
             self.assertTrue((auto_sandbox / "index.html").exists())
         finally:
             shutil.rmtree(auto_sandbox, ignore_errors=True)
+
+    def test_07_delivery_status_webhook_signed_and_non_blocking(self):
+        from unittest.mock import patch
+        from mowglai_delivery_agent import (
+            emit_delivery_status_webhook,
+            sign_delivery_webhook,
+            canonical_json_bytes,
+            build_delivery_status_payload,
+        )
+
+        payload = build_delivery_status_payload(
+            shop_id="shop_gupta_01",
+            project_id="proj_gupta_01",
+            raw_status="brief_accepted",
+            business_name="Gupta General Store",
+        )
+        self.assertEqual(payload["delivery_status"], "Brief Pending")
+        self.assertEqual(payload["source"], "mowglai")
+        sig = sign_delivery_webhook(canonical_json_bytes(payload), "test-secret")
+        self.assertTrue(sig.startswith("sha256="))
+
+        # Unconfigured URL returns False cleanly without raising
+        self.assertFalse(
+            emit_delivery_status_webhook(
+                shop_id="shop_gupta_01",
+                project_id="proj_gupta_01",
+                raw_status="brief_accepted",
+                webhook_url="",
+                webhook_secret="test-secret",
+                async_dispatch=False,
+            )
+        )
+
+        # Simulated network failure retries and returns False without throwing
+        with patch("urllib.request.urlopen", side_effect=OSError("n8n unreachable")) as mock_open:
+            dispatched = emit_delivery_status_webhook(
+                shop_id="shop_gupta_01",
+                project_id="proj_gupta_01",
+                raw_status="approved_for_launch",
+                webhook_url="https://n8n.example.com/webhook/delivery-ops",
+                webhook_secret="test-secret",
+                max_retries=1,
+                retry_delay=0.0,
+                async_dispatch=False,
+            )
+            self.assertFalse(dispatched)
+            self.assertEqual(mock_open.call_count, 2)
 
 if __name__ == "__main__":
     unittest.main()

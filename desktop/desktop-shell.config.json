@@ -1,0 +1,11 @@
+{
+  "name": "DukaanMitra Desktop Shell",
+  "mode": "authenticated-web-workspace",
+  "workspaceUrl": "https://dukaanmitra.in",
+  "allowedOrigins": [
+    "https://dukaanmitra.in",
+    "https://www.dukaanmitra.in"
+  ],
+  "spawnLocalMicroservices": false,
+  "tauriAppDir": "desktop"
+}
