@@ -3,7 +3,8 @@ import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { UserProfile } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
-import { eventBus } from '@/lib/services/domain-event-bus';
+import { publishServerEvent } from '@/lib/services/server-event-publisher';
+import crypto from 'crypto';
 
 const VALID_CANONICAL_ROLES = new Set<UserProfile['role']>([
   'super_admin',
@@ -82,7 +83,27 @@ export class AuthService {
       after: { role: newRole }
     });
 
-    eventBus.emit('auth.role.updated', { targetUid, newRole });
+    await publishServerEvent({
+      type: 'APPROVAL_REQUIRED',
+      source: 'APP',
+      idempotencyKey: `auth-role:${targetUid}:${newRole}:${crypto.randomUUID()}`,
+      actor: {
+        id: actor.id,
+        role: actor.role,
+      },
+      payload: {
+        workflowKey: 'auth-role-updated',
+        reason: `Role change for user ${targetUid} from ${before?.role || 'unknown'} to ${newRole}`,
+        riskLevel: newRole === 'super_admin' || newRole === 'finance' ? 'HIGH' : 'MEDIUM',
+        requiredRole: 'super_admin',
+        targetEntityId: targetUid,
+        previousRole: before?.role,
+        newRole,
+      },
+      metadata: {
+        sourceModule: 'auth',
+      },
+    });
   }
 
   static async updateStatus(
