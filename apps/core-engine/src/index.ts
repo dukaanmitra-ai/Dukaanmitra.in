@@ -19,17 +19,12 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
-import { createSyncRoutes } from './api/routes/sync.routes';
-import { createBaazarSyncRoutes } from './api/routes/baazarsync.routes';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
 import { createLedgerRoutes } from './api/routes/ledger.routes';
-import { BaazarSyncClient } from './core/integration/baazarsync.client';
-import { SyncService } from './core/integration/sync.service';
 import { LedgerService } from './core/services/ledger.service';
 import { ParityService } from './core/services/parity.service';
 import {
   createRequireAuth,
-  FINANCIAL_SIGNOFF_ROLES,
   RBAC_ROLES,
   requireRoles,
   TokenVerifier,
@@ -42,7 +37,6 @@ export interface CoreAppOptions {
   redisUrl?: string;
   queueMode?: 'redis' | 'memory';
   tokenVerifier?: TokenVerifier;
-  baazarSyncBaseUrl?: string;
 }
 
 export function createCoreApp(options: CoreAppOptions = {}) {
@@ -62,7 +56,13 @@ export function createCoreApp(options: CoreAppOptions = {}) {
     next();
   });
 
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        (req as express.Request).rawBody = buf;
+      },
+    })
+  );
   app.use(express.static(path.join(__dirname, '../public')));
 
   const prisma = options.prisma ?? new PrismaClient();
@@ -93,18 +93,22 @@ export function createCoreApp(options: CoreAppOptions = {}) {
     process.env.WHATSAPP_PHONE_NUMBER_ID || ''
   );
 
+  const whatsappVerifyToken = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+  const whatsappAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+  if (!whatsappVerifyToken) {
+    console.warn('[Security] WHATSAPP_VERIFY_TOKEN is unset — GET /whatsapp/webhook will fail closed with 403.');
+  }
+  if (!whatsappAppSecret) {
+    console.warn('[Security] WHATSAPP_APP_SECRET is unset — POST /whatsapp/webhook will fail closed with 401.');
+  }
+
   const webhookHandler = new WhatsAppWebhookHandler(
     prisma,
     eventRouter,
-    process.env.WHATSAPP_VERIFY_TOKEN || 'default_verify_token'
+    whatsappVerifyToken,
+    whatsappAppSecret
   );
 
-  const baazarSyncClient = new BaazarSyncClient({
-    baseUrl: options.baazarSyncBaseUrl || process.env.BAAZARSYNC_URL || 'http://localhost:4000',
-    apiKey: process.env.BAAZARSYNC_API_KEY,
-    bearerToken: process.env.BAAZARSYNC_TOKEN,
-  });
-  const syncService = new SyncService(prisma, baazarSyncClient);
   const ledgerService = new LedgerService(prisma, eventRouter);
   const parityService = new ParityService(ledgerService);
 
@@ -182,19 +186,7 @@ export function createCoreApp(options: CoreAppOptions = {}) {
   app.use('/api', createAppRoutes(eventRouter, prisma));
   app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
-  // Mounted authenticated sync, BaazarSync, and inbound integration routes
-  app.use(
-    '/sync',
-    auth,
-    requireRoles(...FINANCIAL_SIGNOFF_ROLES, 'delivery_lead'),
-    createSyncRoutes(syncService)
-  );
-  app.use(
-    '/baazarsync',
-    auth,
-    requireRoles(...RBAC_ROLES),
-    createBaazarSyncRoutes(baazarSyncClient)
-  );
+  // Mounted authenticated inbound integration routes
   app.use(
     '/integration',
     auth,
@@ -211,7 +203,7 @@ export function createCoreApp(options: CoreAppOptions = {}) {
     });
   });
 
-  return { app, eventRouter, eventStore, prisma, ledgerService, parityService, syncService };
+  return { app, eventRouter, eventStore, prisma, ledgerService, parityService };
 }
 
 const PORT = process.env.PORT || 3000;
@@ -236,7 +228,7 @@ if (require.main === module) {
     console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
     console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
     console.log(`📒 Canonical Ledger Hub: http://localhost:${PORT}/api/ledger`);
-    console.log(`🔄 Sync & Integration: http://localhost:${PORT}/sync | /baazarsync | /integration`);
+    console.log(`🔄 Integration: http://localhost:${PORT}/integration`);
   });
 
   process.on('SIGTERM', async () => {

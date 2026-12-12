@@ -80,16 +80,12 @@ async function runTests() {
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    // 3. Verify mounted /sync, /baazarsync, /integration routes require auth & RBAC
-    console.log('\n2️⃣ Testing mounted /sync, /baazarsync, /integration routes under RBAC...');
-    const unauthSync = await requestJson(baseUrl, 'POST', '/sync/run', { body: { limit: 10 } });
-    assert.strictEqual(unauthSync.status, 401, '/sync/run must reject unauthenticated requests');
-
-    const clientSync = await requestJson(baseUrl, 'POST', '/sync/run', {
-      headers: { Authorization: `Bearer ${clientToken}` },
-      body: { limit: 10 },
+    // 3. Verify mounted /integration route requires auth, RBAC & Idempotency-Key
+    console.log('\n2️⃣ Testing mounted /integration route under RBAC...');
+    const unauthIntegration = await requestJson(baseUrl, 'POST', '/integration/events', {
+      body: { type: EventType.KNOWLEDGE_CAPTURED, payload: { storeId: 'store_sharma' } },
     });
-    assert.strictEqual(clientSync.status, 403, '/sync/run must reject client role');
+    assert.strictEqual(unauthIntegration.status, 401, '/integration/events must reject unauthenticated requests');
 
     const integrationNoKey = await requestJson(baseUrl, 'POST', '/integration/events', {
       headers: { Authorization: `Bearer ${financeToken}` },
@@ -109,7 +105,7 @@ async function runTests() {
       },
     });
     assert.strictEqual(integrationOk.status, 202, '/integration/events must accept authenticated idempotent event');
-    console.log('   ✓ /sync and /integration routes mounted and enforcing RBAC + Idempotency-Key');
+    console.log('   ✓ /integration route mounted and enforcing RBAC + Idempotency-Key');
 
     // 4. Verify financial sign-off gate & durable approvals in canonical ledger
     console.log('\n3️⃣ Testing financial sign-off gate, durable approvals, and idempotency...');

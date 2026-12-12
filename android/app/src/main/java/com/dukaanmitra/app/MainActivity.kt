@@ -19,6 +19,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -29,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebViewAssetLoader
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -42,6 +44,13 @@ class MainActivity : AppCompatActivity() {
     private val syncExecutor = Executors.newSingleThreadExecutor()
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
+
+    private val assetLoader: WebViewAssetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .setDomain(WebViewSecurityPolicy.ASSET_LOADER_HOST)
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -58,8 +67,22 @@ class MainActivity : AppCompatActivity() {
         val pending = pendingWebPermissionRequest
         pendingWebPermissionRequest = null
         if (pending != null) {
-            if (grants.values.any { it }) {
-                pending.grant(pending.resources)
+            if (!WebViewSecurityPolicy.isTrustedMediaOrigin(pending.origin?.toString())) {
+                pending.deny()
+                return@registerForActivityResult
+            }
+            val cameraGranted = grants[Manifest.permission.CAMERA]
+                ?: (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            val audioGranted = grants[Manifest.permission.RECORD_AUDIO]
+                ?: (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+
+            val grantedResources = WebViewSecurityPolicy.filterGrantedResources(
+                requestedResources = pending.resources.toList(),
+                cameraGranted = cameraGranted,
+                audioGranted = audioGranted
+            )
+            if (grantedResources.isNotEmpty()) {
+                pending.grant(grantedResources.toTypedArray())
             } else {
                 pending.deny()
             }
@@ -99,10 +122,10 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true
-            allowFileAccess = true
+            allowFileAccess = false
             useWideViewPort = true
             loadWithOverviewMode = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "DukaanMitra-Native-Android/1.0 (${userAgentString})"
         }
 
@@ -113,11 +136,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                return assetLoader.shouldInterceptRequest(uri)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
+                val url = request?.url?.toString() ?: return true
                 return handleExternalUri(url)
             }
 
@@ -134,7 +165,7 @@ class MainActivity : AppCompatActivity() {
                 if (request?.isForMainFrame == true) {
                     swipeRefresh.isRefreshing = false
                     progressBar.visibility = View.GONE
-                    view?.loadUrl("file:///android_asset/offline.html")
+                    view?.loadUrl(WebViewSecurityPolicy.OFFLINE_PAGE_URL)
                 }
             }
         }
@@ -151,23 +182,58 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
-                val needed = mutableListOf<String>()
-                if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
-                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    needed.add(Manifest.permission.CAMERA)
-                }
-                if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
-                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    needed.add(Manifest.permission.RECORD_AUDIO)
+                if (!WebViewSecurityPolicy.isTrustedMediaOrigin(request.origin?.toString())) {
+                    runOnUiThread { request.deny() }
+                    return
                 }
 
+                val requestedResources = request.resources.toList()
+                val supportedResources = WebViewSecurityPolicy.supportedMediaResources(requestedResources)
+                if (supportedResources.isEmpty()) {
+                    runOnUiThread { request.deny() }
+                    return
+                }
+
+                val cameraGranted = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                val audioGranted = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+
+                val needed = WebViewSecurityPolicy.requiredRuntimePermissions(
+                    requestedResources = supportedResources,
+                    cameraGranted = cameraGranted,
+                    audioGranted = audioGranted
+                )
+
                 if (needed.isEmpty()) {
-                    runOnUiThread { request.grant(request.resources) }
+                    val grantable = WebViewSecurityPolicy.filterGrantedResources(
+                        requestedResources = supportedResources,
+                        cameraGranted = cameraGranted,
+                        audioGranted = audioGranted
+                    )
+                    runOnUiThread {
+                        if (grantable.isNotEmpty()) {
+                            request.grant(grantable.toTypedArray())
+                        } else {
+                            request.deny()
+                        }
+                    }
                 } else {
+                    pendingWebPermissionRequest?.let { stale ->
+                        runOnUiThread { stale.deny() }
+                    }
                     pendingWebPermissionRequest = request
                     runtimePermissionLauncher.launch(needed.toTypedArray())
+                }
+            }
+
+            override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                if (request != null && pendingWebPermissionRequest == request) {
+                    pendingWebPermissionRequest = null
                 }
             }
 
@@ -194,34 +260,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleExternalUri(url: String): Boolean {
-        val uri = Uri.parse(url)
-        val scheme = uri.scheme?.lowercase() ?: return false
-        val host = uri.host?.lowercase() ?: ""
-
-        val isInternalWeb = (scheme == "https" || scheme == "http") &&
-            (host == "dukaanmitra.in" || host == "www.dukaanmitra.in")
-
-        if (isInternalWeb || scheme == "file") {
-            return false
-        }
-
-        val shouldOpenExternal =
-            scheme in setOf("whatsapp", "upi", "tez", "phonepe", "paytmmp", "tel", "mailto", "geo") ||
-                host.contains("wa.me") ||
-                host.contains("whatsapp.com") ||
-                url.contains("/releases/") ||
-                url.endsWith(".apk", ignoreCase = true)
-
-        if (!shouldOpenExternal) {
-            return false
-        }
-
-        return try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
-            true
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, getString(R.string.external_app_missing), Toast.LENGTH_SHORT).show()
-            true
+        return when (WebViewSecurityPolicy.classifyNavigationUrl(url)) {
+            UrlNavigationDecision.ALLOW_IN_WEBVIEW -> false
+            UrlNavigationDecision.BLOCK -> true
+            UrlNavigationDecision.OPEN_EXTERNAL -> {
+                val uri = Uri.parse(url)
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this, getString(R.string.external_app_missing), Toast.LENGTH_SHORT).show()
+                    true
+                }
+            }
         }
     }
 
@@ -305,7 +356,7 @@ class MainActivity : AppCompatActivity() {
                         "window.dispatchEvent(new CustomEvent('dukaanmitra:offline-synced', { detail: { succeeded: ${summary.succeeded}, remaining: ${summary.remaining} } }));",
                         null
                     )
-                    if (webView.url == "file:///android_asset/offline.html") {
+                    if (webView.url == WebViewSecurityPolicy.OFFLINE_PAGE_URL || webView.url == "file:///android_asset/offline.html") {
                         webView.loadUrl(BuildConfig.TARGET_URL)
                     }
                 }
@@ -313,7 +364,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        webView.saveState(outState)
+    }
+
     override fun onDestroy() {
+        pendingWebPermissionRequest?.deny()
+        pendingWebPermissionRequest = null
         networkCallback?.let { cb ->
             try {
                 connectivityManager?.unregisterNetworkCallback(cb)
@@ -322,10 +380,5 @@ class MainActivity : AppCompatActivity() {
         }
         syncExecutor.shutdownNow()
         super.onDestroy()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        webView.saveState(outState)
     }
 }
