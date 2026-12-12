@@ -57,7 +57,7 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS users(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
-          role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client','owner','manager','staff','viewer')),
+          role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client','owner','manager','staff','viewer','merchant','ops','growth')),
           created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
         CREATE TABLE IF NOT EXISTS products(

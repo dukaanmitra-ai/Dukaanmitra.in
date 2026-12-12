@@ -95,6 +95,7 @@
     "PATCH /products/:id": ["super_admin", "delivery_lead", "client"],
     "POST /products/:id/archive": ["super_admin", "delivery_lead", "client"],
     "POST /stores/:storeId/seed": ["super_admin", "sales_rep", "delivery_lead", "client"],
+    "POST /stores/:storeId/inventory/bulk-import": ["super_admin", "delivery_lead", "client"],
     "POST /media": ["super_admin", "delivery_lead", "sales_rep", "client"],
     "POST /stores/:storeId/annotations": ["super_admin", "delivery_lead", "client"],
     "POST /knowledge": ["super_admin", "delivery_lead", "sales_rep", "client"],
