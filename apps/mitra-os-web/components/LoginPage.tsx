@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { Sparkles, ShieldCheck, ArrowRight, AlertCircle, MailCheck } from "lucide-react";
+import { Sparkles, ShieldCheck, ArrowRight, MailCheck } from "lucide-react";
 import {
   GoogleAuthProvider,
   sendEmailVerification,
@@ -9,6 +9,8 @@ import {
   signInWithPopup,
   User,
 } from "firebase/auth";
+import { Input } from "./ui/Input";
+import { FormAlert } from "./ui/FormAlert";
 import { auth } from "../firebase";
 import { useAuthSession } from "../contexts/AuthSessionContext";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
@@ -257,16 +259,12 @@ export const LoginPage: React.FC = () => {
             </div>
 
             {errorMsg && (
-              <div
-                role="alert"
-                className="mb-5 p-3.5 bg-red-950/60 border border-red-900/60 rounded-xl text-xs text-red-200 flex items-start gap-2.5 leading-relaxed"
+              <FormAlert
+                variant="error"
+                className="mb-5 p-3.5 leading-relaxed"
               >
-                <AlertCircle
-                  className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <span>{errorMsg}</span>
-              </div>
+                {errorMsg}
+              </FormAlert>
             )}
 
             {verificationNotice && (
@@ -301,45 +299,37 @@ export const LoginPage: React.FC = () => {
               onSubmit={handleEmailLogin}
               className="space-y-4"
             >
-              <div>
-                <label
-                  htmlFor="email"
-                  className="block text-xs font-semibold text-slate-300 mb-1.5"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="merchant@sharmakirana.in"
-                  required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
-                />
-              </div>
+              <Input
+                id="email"
+                name="email"
+                variant="dark"
+                label="Email Address"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="merchant@sharmakirana.in"
+                required
+                wrapperClassName="space-y-1.5"
+                labelClassName="normal-case tracking-normal text-xs font-semibold text-slate-300"
+                className="bg-[#0A0D1E] placeholder:text-slate-500 focus:border-[#5235F5]"
+              />
 
-              <div>
-                <label
-                  htmlFor="password"
-                  className="block text-xs font-semibold text-slate-300 mb-1.5"
-                >
-                  Password
-                </label>
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
-                />
-              </div>
+              <Input
+                id="password"
+                name="password"
+                variant="dark"
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                wrapperClassName="space-y-1.5"
+                labelClassName="normal-case tracking-normal text-xs font-semibold text-slate-300"
+                className="bg-[#0A0D1E] placeholder:text-slate-500 focus:border-[#5235F5]"
+              />
 
               <button
                 type="submit"
