@@ -186,7 +186,7 @@ class TestMcpIntegration(unittest.TestCase):
 
     def test_02_mcp_tools_list(self):
         """Verifies MCP tools listing endpoint."""
-        res = self.client.get("/api/v1/mcp/tools/list")
+        res = self.client.get("/api/v1/mcp/tools/list", headers=self._auth(self.tok_owner_a))
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertIn("tools", data)

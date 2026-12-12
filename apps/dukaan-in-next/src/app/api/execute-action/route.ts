@@ -90,7 +90,7 @@ function validateAndNormalizeBody(
 
   const payloadShopId = sanitizeText(payload.shopId);
   const customerPhone = sanitizeText(payload.customerPhone);
-  const transaction = payload.transaction;
+  const transaction = isPlainObject(payload.transaction) ? payload.transaction : null;
   const transactionType = sanitizeText(transaction?.type);
   const customerName = sanitizeText(transaction?.customer_name);
   const items = sanitizeText(transaction?.items);

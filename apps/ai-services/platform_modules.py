@@ -220,30 +220,33 @@ class PetTagReq(BaseModel):
     microchip_id: Optional[str] = None
 
 def register_platform_routes(app: FastAPI):
+    from fastapi import Depends
+    from superintelligence import AuthContext, require_auth
+
     @app.post("/api/v1/modules/marketing/generate")
-    def api_marketing(req: MarketingReq):
+    def api_marketing(req: MarketingReq, auth_ctx: AuthContext = Depends(require_auth)):
         return AIStudioService.generate_product_marketing(req.product_name, req.category, req.price, req.language)
 
     @app.post("/api/v1/modules/crm/retention-draft")
-    def api_crm_retention(req: CrmRetentionReq):
+    def api_crm_retention(req: CrmRetentionReq, auth_ctx: AuthContext = Depends(require_auth)):
         return GrowthCrmService.build_retention_campaign(req.customer_name, req.days_inactive, req.discount_pct)
 
     @app.post("/api/v1/modules/feedback/route")
-    def api_feedback_route(req: FeedbackRouteReq):
+    def api_feedback_route(req: FeedbackRouteReq, auth_ctx: AuthContext = Depends(require_auth)):
         return QrReputationService.route_feedback(req.rating, req.comment, req.google_review_url)
 
     @app.post("/api/v1/modules/safety/call-check")
-    def api_safety_check(req: SafetyCheckReq):
+    def api_safety_check(req: SafetyCheckReq, auth_ctx: AuthContext = Depends(require_auth)):
         return SafetyAnalyticsService.check_call_or_message_safety(req.text, req.sender_phone)
 
     @app.post("/api/v1/modules/verticals/salon-estimate")
-    def api_salon_estimate(req: SalonEstimateReq):
+    def api_salon_estimate(req: SalonEstimateReq, auth_ctx: AuthContext = Depends(require_auth)):
         return VerticalsService.calculate_salon_bill(req.services, req.discount_pct)
 
     @app.post("/api/v1/modules/verticals/construction-estimate")
-    def api_construction_estimate(req: ConstructionEstimateReq):
+    def api_construction_estimate(req: ConstructionEstimateReq, auth_ctx: AuthContext = Depends(require_auth)):
         return VerticalsService.estimate_civil_work(req.area_sqft, req.rate_per_sqft, req.include_material)
 
     @app.post("/api/v1/modules/verticals/pet-tag")
-    def api_pet_tag(req: PetTagReq):
+    def api_pet_tag(req: PetTagReq, auth_ctx: AuthContext = Depends(require_auth)):
         return VerticalsService.generate_pet_tag_payload(req.pet_name, req.breed, req.owner_phone, req.microchip_id)

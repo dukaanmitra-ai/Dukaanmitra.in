@@ -1,15 +1,28 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, RequestHandler } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { OndcService } from '../../core/integration/ondc.service';
-import { requireMerchantAuth, requireStoreOwnership } from '../middleware/auth.middleware';
+import {
+  AuthMiddlewareOptions,
+  createAuthMiddleware,
+  requireMerchantAuth,
+  requireStoreOwnership,
+} from '../middleware/auth.middleware';
 import { verifyBecknSignature } from '../middleware/webhook.middleware';
 
-export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter): Router {
+export function createOndcRoutes(
+  prisma: PrismaClient,
+  eventRouter?: EventRouter,
+  authOptions?: AuthMiddlewareOptions | RequestHandler
+): Router {
   const router = Router();
   const ondcService = new OndcService(prisma, eventRouter);
   const becknAuth = verifyBecknSignature();
-  const merchantAuth = requireMerchantAuth();
+  const merchantAuth: RequestHandler = typeof authOptions === 'function'
+    ? authOptions
+    : authOptions
+      ? createAuthMiddleware(authOptions)
+      : requireMerchantAuth();
   const storeOwnership = requireStoreOwnership(prisma, 'storeId');
 
   // 1. ONDC Protocol Discovery
@@ -77,7 +90,7 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
     }
   });
 
-  // 7. Store Catalog Synchronization
+  // 7. Store Catalog Synchronization (Protected merchant endpoint)
   router.post('/catalog/:storeId/sync', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
     try {
       const syncResult = await ondcService.syncCatalog(req.params.storeId);

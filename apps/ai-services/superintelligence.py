@@ -10,7 +10,7 @@ Implements:
 import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Callable
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 
 from sandbox.config import config as sandbox_config
@@ -254,6 +254,66 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
     ensure_role_allowed(auth_ctx.role, allowed_roles, lambda: SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"))
+
+
+def _resolve_auth_db_path() -> str:
+    """Resolve the active SQLite DB path dynamically so tests and runtime share the same DB."""
+    try:
+        import app as _app_module
+        if getattr(_app_module, "DB_PATH", None):
+            return _app_module.DB_PATH
+    except Exception:
+        pass
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    return os.getenv("DUKAANMITRA_DB", os.path.join(base_dir, "dukaanmitra.db"))
+
+
+def _open_auth_conn() -> sqlite3.Connection:
+    db_path = _resolve_auth_db_path()
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def require_auth(authorization: Optional[str] = Header(default=None)) -> AuthContext:
+    """FastAPI dependency: verifies Bearer token and returns AuthContext (or raises 401)."""
+    conn = _open_auth_conn()
+    try:
+        return verify_token(conn, authorization)
+    except SecurityPolicyException as spe:
+        raise HTTPException(status_code=spe.code, detail=spe.message)
+    except sqlite3.OperationalError:
+        raise HTTPException(status_code=401, detail="Invalid or missing Bearer token")
+    finally:
+        conn.close()
+
+
+def verify_shop_membership_or_403(
+    conn: sqlite3.Connection,
+    auth_ctx: AuthContext,
+    requested_shop_id: Optional[str],
+) -> str:
+    """Helper wrapping verify_shop_membership that raises FastAPI HTTPException on denial."""
+    try:
+        return verify_shop_membership(conn, auth_ctx, requested_shop_id)
+    except SecurityPolicyException as spe:
+        raise HTTPException(status_code=spe.code, detail=spe.message)
+
+
+def require_shop_member(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_auth),
+) -> AuthContext:
+    """FastAPI dependency: verifies Bearer token AND shop membership for {business_id}."""
+    conn = _open_auth_conn()
+    try:
+        verify_shop_membership(conn, auth_ctx, business_id)
+        return auth_ctx
+    except SecurityPolicyException as spe:
+        raise HTTPException(status_code=spe.code, detail=spe.message)
+    finally:
+        conn.close()
 
 
 # 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces

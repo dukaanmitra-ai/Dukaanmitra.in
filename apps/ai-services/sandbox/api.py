@@ -78,7 +78,7 @@ def sandbox_health():
 
 
 @router.get("/v1/agents/list")
-def list_agents():
+def list_agents(auth_ctx: AuthContext = Depends(get_sandbox_auth)):
     """Returns all registered agents, capabilities, and permission constraints."""
     return {
         "execution_mode": config.EXECUTION_MODE,

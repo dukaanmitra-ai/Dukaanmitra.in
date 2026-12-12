@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { PrismaClient } from '@prisma/client';
 
 export interface MerchantAuthContext {
@@ -11,11 +11,30 @@ export interface MerchantAuthContext {
   claims: Record<string, unknown>;
 }
 
+export interface AuthUser {
+  userId: string;
+  role: string;
+  storeId?: string;
+  storeIds?: string[];
+}
+
+export interface AuthenticatedRequest extends Request {
+  auth?: AuthUser;
+}
+
+export type TokenVerifier = (token: string) => Promise<AuthUser | null> | AuthUser | null;
+
+export interface AuthMiddlewareOptions {
+  secret?: string;
+  verifyToken?: TokenVerifier;
+}
+
 declare global {
   namespace Express {
     interface Request {
       rawBody?: Buffer;
       merchant?: MerchantAuthContext;
+      auth?: AuthUser;
     }
   }
 }
@@ -46,8 +65,19 @@ export function verifyHmacSha256Hex(rawBody: Buffer, secret: string, providedHex
 }
 
 function getJwtSecret(override?: string): string {
-  const secret = override ?? process.env.JWT_SECRET ?? process.env.CORE_ENGINE_JWT_SECRET ?? '';
+  const secret =
+    override ??
+    process.env.JWT_SECRET ??
+    process.env.CORE_ENGINE_JWT_SECRET ??
+    process.env.AUTH_JWT_SECRET ??
+    process.env.APP_SECRET ??
+    '';
   return secret.trim();
+}
+
+export function resolveAuthSecret(override?: string): string | null {
+  const secret = getJwtSecret(override);
+  return secret || null;
 }
 
 /**
@@ -75,6 +105,25 @@ export function signMerchantToken(
     .update(`${header}.${body}`)
     .digest('base64url');
   return `${header}.${body}.${signature}`;
+}
+
+/**
+ * Signs an HS256 JWT bearer token (used by auth issuance & integration tests).
+ */
+export function signBearerToken(
+  payload: { sub: string; role?: string; storeId?: string; storeIds?: string[]; exp?: number },
+  secret: string
+): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const claims: Record<string, unknown> = {
+    sub: payload.sub,
+    role: payload.role ?? 'owner',
+    ...(payload.storeId ? { storeId: payload.storeId } : {}),
+    ...(payload.storeIds ? { storeIds: payload.storeIds } : {}),
+    iat: nowSec,
+    exp: payload.exp ?? nowSec + 3600,
+  };
+  return signMerchantToken(claims, secret);
 }
 
 /**
@@ -141,6 +190,7 @@ export function verifyMerchantToken(token: string, secret: string): MerchantAuth
     (typeof claims.sub === 'string' && claims.sub) ||
     (typeof claims.merchantId === 'string' && claims.merchantId) ||
     (typeof claims.userId === 'string' && claims.userId) ||
+    (typeof claims.uid === 'string' && claims.uid) ||
     '';
 
   const storeId = typeof claims.storeId === 'string' && claims.storeId ? claims.storeId : undefined;
@@ -164,11 +214,39 @@ export function verifyMerchantToken(token: string, secret: string): MerchantAuth
   };
 }
 
+export function verifyHs256Token(token: string, secret: string): AuthUser | null {
+  const merchant = verifyMerchantToken(token, secret);
+  if (!merchant) return null;
+  return {
+    userId: merchant.merchantId,
+    role: merchant.role ?? 'owner',
+    storeId: merchant.storeId,
+    storeIds: merchant.storeIds,
+  };
+}
+
+export function extractBearerToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || typeof authHeader !== 'string') return null;
+  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  return match?.[1]?.trim() || null;
+}
+
+function attachAuthContexts(req: Request, merchant: MerchantAuthContext): void {
+  req.merchant = merchant;
+  req.auth = {
+    userId: merchant.merchantId,
+    role: merchant.role ?? 'owner',
+    storeId: merchant.storeId,
+    storeIds: merchant.storeIds,
+  };
+}
+
 /**
  * Express middleware that requires a valid HS256 Bearer token.
  * Fails closed with HTTP 401 when JWT_SECRET is missing/empty or token is invalid.
  */
-export function requireMerchantAuth(secretOverride?: string) {
+export function requireMerchantAuth(secretOverride?: string): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
     const secret = getJwtSecret(secretOverride);
     if (!secret) {
@@ -176,21 +254,60 @@ export function requireMerchantAuth(secretOverride?: string) {
       return;
     }
 
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const token = extractBearerToken(req);
+    if (!token) {
       res.status(401).json({ success: false, error: 'Missing or invalid Authorization header' });
       return;
     }
 
-    const token = authHeader.slice('Bearer '.length).trim();
     const merchant = verifyMerchantToken(token, secret);
     if (!merchant) {
       res.status(401).json({ success: false, error: 'Invalid or expired bearer token' });
       return;
     }
 
-    req.merchant = merchant;
+    attachAuthContexts(req, merchant);
     next();
+  };
+}
+
+export function createAuthMiddleware(options: AuthMiddlewareOptions = {}): RequestHandler {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      return res.status(401).json({ success: false, error: 'Unauthorized: missing or malformed Bearer token' });
+    }
+
+    try {
+      if (options.verifyToken) {
+        const user = await options.verifyToken(token);
+        if (!user) {
+          return res.status(401).json({ success: false, error: 'Unauthorized: invalid or expired token' });
+        }
+        attachAuthContexts(req, {
+          merchantId: user.userId,
+          role: user.role,
+          storeId: user.storeId,
+          storeIds: user.storeIds,
+          claims: { sub: user.userId, role: user.role, storeId: user.storeId, storeIds: user.storeIds },
+        });
+        return next();
+      }
+
+      const secret = getJwtSecret(options.secret);
+      if (!secret) {
+        return res.status(401).json({ success: false, error: 'Authentication not configured' });
+      }
+      const merchant = verifyMerchantToken(token, secret);
+      if (!merchant) {
+        return res.status(401).json({ success: false, error: 'Unauthorized: invalid or expired token' });
+      }
+
+      attachAuthContexts(req, merchant);
+      return next();
+    } catch {
+      return res.status(401).json({ success: false, error: 'Unauthorized: token verification failed' });
+    }
   };
 }
 
@@ -241,6 +358,24 @@ export async function verifyStoreOwnership(
   } catch {
     return false;
   }
+}
+
+export async function isAuthorizedForStore(
+  prisma: PrismaClient | undefined,
+  auth: AuthUser,
+  requestedStoreId: string
+): Promise<boolean> {
+  return verifyStoreOwnership(
+    {
+      merchantId: auth.userId,
+      role: auth.role,
+      storeId: auth.storeId,
+      storeIds: auth.storeIds,
+      claims: {},
+    },
+    requestedStoreId,
+    prisma
+  );
 }
 
 /**
@@ -305,5 +440,42 @@ export function requireBodyStoreOwnership(
     }
 
     next();
+  };
+}
+
+export function createStoreAccessMiddleware(
+  prisma?: PrismaClient,
+  opts: { requireStoreId?: boolean } = {}
+): RequestHandler {
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const merchant = req.merchant ?? (req.auth ? {
+      merchantId: req.auth.userId,
+      role: req.auth.role,
+      storeId: req.auth.storeId,
+      storeIds: req.auth.storeIds,
+      claims: {},
+    } : undefined);
+    if (!merchant) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+
+    const requestedStoreId =
+      (typeof req.params?.storeId === 'string' && req.params.storeId.trim()) ||
+      (typeof req.body?.storeId === 'string' && req.body.storeId.trim()) ||
+      '';
+
+    if (!requestedStoreId) {
+      if (opts.requireStoreId) {
+        return res.status(403).json({ success: false, error: 'Forbidden: missing store scope' });
+      }
+      return next();
+    }
+
+    const authorized = await verifyStoreOwnership(merchant, requestedStoreId, prisma);
+    if (!authorized) {
+      return res.status(403).json({ success: false, error: 'Forbidden: not authorized for this store' });
+    }
+
+    return next();
   };
 }

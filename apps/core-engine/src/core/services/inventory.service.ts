@@ -246,8 +246,15 @@ export class InventoryService {
     return product;
   }
 
-  /** Edit allowlisted product fields — used by app UI and by AI "edit" intents. */
-  async editProduct(productId: string, patch: ProductEditInput) {
+  /** Edit allowlisted product fields — scoped by both productId and verified storeId. */
+  async editProduct(productId: string, storeId: string, patch: ProductEditInput) {
+    const existing = typeof this.prisma.product.findFirst === 'function'
+      ? await this.prisma.product.findFirst({ where: { id: productId, storeId } })
+      : await this.prisma.product.findUnique({ where: { id: productId } }).then((p) => (p && p.storeId === storeId ? p : null));
+    if (!existing) {
+      throw new Error('Product not found in store');
+    }
+
     const parsed = ProductEditSchema.parse(patch);
     const data: Record<string, unknown> = {};
     if (parsed.name !== undefined) data.name = parsed.name;
@@ -262,12 +269,21 @@ export class InventoryService {
     if (parsed.isActive !== undefined) data.isActive = parsed.isActive;
     if (parsed.metadata !== undefined) data.metadata = parsed.metadata;
 
-    return this.prisma.product.update({ where: { id: productId }, data: data as any });
+    return this.prisma.product.update({ where: { id: existing.id }, data: data as any });
   }
 
-  /** Soft-delete (keeps ledger history intact). */
-  async archiveProduct(productId: string) {
-    return this.prisma.product.update({ where: { id: productId }, data: { isActive: false } });
+  /** Soft-delete (keeps ledger history intact) — scoped by both productId and verified storeId. */
+  async archiveProduct(productId: string, storeId: string) {
+    const existing = typeof this.prisma.product.findFirst === 'function'
+      ? await this.prisma.product.findFirst({ where: { id: productId, storeId } })
+      : await this.prisma.product.findUnique({ where: { id: productId } }).then((p) => (p && p.storeId === storeId ? p : null));
+    if (!existing) {
+      throw new Error('Product not found in store');
+    }
+    return this.prisma.product.update({
+      where: { id: existing.id },
+      data: { isActive: false },
+    });
   }
 
   /** Fuzzy SKU/name match so voice & OCR channels can reference products loosely. */

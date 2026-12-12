@@ -65,11 +65,34 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         app_mod.WA_PHONE_NUMBER_ID = self._orig_wa_phone
         self._tmp_dir.cleanup()
 
+    def _create_auth_headers(self, biz_id: str) -> dict:
+        now = datetime.now(timezone.utc)
+        now_ts = now.isoformat()
+        exp_ts = (now + timedelta(hours=2)).isoformat()
+        user_id = f"usr_conc_{uuid.uuid4().hex[:8]}"
+        token = f"tok_conc_{uuid.uuid4().hex}"
+        conn = sqlite3.connect(self.test_db)
+        conn.execute(
+            "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
+            (biz_id, "Concurrency Test Kirana", "retail", "INR", now_ts),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO users VALUES(?,?,?,?,?)",
+            (user_id, biz_id, "Concurrency Owner", "owner", now_ts),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO auth_tokens VALUES(?,?,?,?,?,?)",
+            (token, user_id, biz_id, "owner", exp_ts, now_ts),
+        )
+        conn.commit()
+        conn.close()
+        return {"Authorization": f"Bearer {token}"}
+
     def _seed_missed_customers(self, biz_id: str, count: int):
         now = datetime.now(timezone.utc)
         conn = sqlite3.connect(self.test_db)
         conn.execute(
-            "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
+            "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
             (biz_id, "Concurrency Test Kirana", "retail", "INR", now.isoformat()),
         )
         for i in range(count):
@@ -107,6 +130,8 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         app_mod.WA_ACCESS_TOKEN = "test-wa-token"
         app_mod.WA_PHONE_NUMBER_ID = "1234567890"
 
+        auth_headers = self._create_auth_headers(f"biz_wa_{uuid.uuid4().hex[:8]}")
+
         async def _slow_graph_api(request: httpx.Request) -> httpx.Response:
             await asyncio.sleep(0.5)
             return httpx.Response(200, json={"messaging_product": "whatsapp", "messages": [{"id": "wamid.1"}]})
@@ -126,7 +151,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         self.assertEqual(warm.status_code, 200)
 
                         send_task = asyncio.create_task(
-                            client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Namaste"})
+                            client.post(
+                                "/api/whatsapp/send",
+                                json={"to": "919876543210", "message": "Namaste"},
+                                headers=auth_headers,
+                            )
                         )
                         await asyncio.sleep(0.05)
 
@@ -154,6 +183,8 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         app_mod.WA_ACCESS_TOKEN = "test-wa-token"
         app_mod.WA_PHONE_NUMBER_ID = "1234567890"
 
+        auth_headers = self._create_auth_headers(f"biz_wa502_{uuid.uuid4().hex[:8]}")
+
         async def _failing_graph_api(request: httpx.Request) -> httpx.Response:
             return httpx.Response(500, json={"error": "upstream failure"})
 
@@ -165,7 +196,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
                     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                        res = await client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Test"})
+                        res = await client.post(
+                            "/api/whatsapp/send",
+                            json={"to": "919876543210", "message": "Test"},
+                            headers=auth_headers,
+                        )
                         self.assertEqual(res.status_code, 502)
                         self.assertIn("WhatsApp provider request failed: HTTPStatusError", res.json()["detail"])
                 finally:
@@ -180,6 +215,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         biz_15 = f"biz_mkt15_{uuid.uuid4().hex[:8]}"
         self._seed_missed_customers(biz_10, 10)
         self._seed_missed_customers(biz_15, 15)
+        headers_10 = self._create_auth_headers(biz_10)
+        headers_15 = self._create_auth_headers(biz_15)
+        orig_openwa_url = os.environ.get("OPENWA_BASE_URL")
+        os.environ["OPENWA_BASE_URL"] = "http://localhost:2785"
 
         in_flight = 0
         max_in_flight = 0
@@ -208,7 +247,8 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         bcast_task = asyncio.create_task(
                             client.post(
                                 f"/api/v1/core-brain/autopilot-marketing/{biz_10}",
-                                json={"openwa_url": "http://localhost:2785", "dry_run": False},
+                                json={"dry_run": False},
+                                headers=headers_10,
                             )
                         )
                         await asyncio.sleep(0.05)
@@ -237,7 +277,8 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         max_in_flight = 0
                         bcast15_res = await client.post(
                             f"/api/v1/core-brain/autopilot-marketing/{biz_15}",
-                            json={"openwa_url": "http://localhost:2785", "dry_run": False},
+                            json={"dry_run": False},
+                            headers=headers_15,
                         )
                         self.assertEqual(bcast15_res.status_code, 200)
                         self.assertEqual(bcast15_res.json()["total_targets"], 15)
@@ -250,6 +291,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 finally:
                     app_mod.app.state.http_client = orig_client
                     await mock_client.aclose()
+                    if orig_openwa_url is None:
+                        os.environ.pop("OPENWA_BASE_URL", None)
+                    else:
+                        os.environ["OPENWA_BASE_URL"] = orig_openwa_url
 
         asyncio.run(_run())
 
@@ -264,6 +309,8 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         )
         conn.commit()
         conn.close()
+
+        auth_headers = self._create_auth_headers(biz_id)
 
         csv_payload = (
             "Item Name,Stock,Price,Customer Name,Phone,Date\n"
@@ -285,12 +332,14 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                                 client.post(
                                     "/api/uploads",
                                     files={"file": (f"note_{i}.txt", f"Invoice #{i} total 250".encode(), "text/plain")},
+                                    headers=auth_headers,
                                 )
                             )
                             tasks.append(
                                 client.post(
                                     f"/api/v1/core-brain/upload-csv/{biz_id}",
                                     files={"file": (f"sales_{i}.csv", csv_payload, "text/csv")},
+                                    headers=auth_headers,
                                 )
                             )
                             wh_raw = json.dumps(
@@ -309,7 +358,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                                     },
                                 )
                             )
-                            tasks.append(client.get("/api/v1/mowglai/projects"))
+                            tasks.append(client.get("/api/v1/mowglai/projects", headers=auth_headers))
 
                         responses = await asyncio.gather(*tasks)
                         for resp in responses:

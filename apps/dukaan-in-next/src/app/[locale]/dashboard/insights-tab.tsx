@@ -87,7 +87,6 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
               }
 
               const idToken = await currentUser.getIdToken();
-
               const response = await fetch('/api/execute-action', {
                   method: 'POST',
                   headers: {

@@ -59,10 +59,18 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          throw new Error("Authentication required. Please sign in again.");
+        }
+
         // 1. Parse the natural language query with tenant-scoped corrections
         const parseResponse = await fetch("/api/parse-transaction", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${idToken}`,
+          },
           body: JSON.stringify({ query: values.query, shopId }),
         });
 

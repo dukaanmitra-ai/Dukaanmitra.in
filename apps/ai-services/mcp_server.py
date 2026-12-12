@@ -387,9 +387,16 @@ def get_ai_plugin_manifest():
         "legal_info_url": "https://dukaanmitra.in/terms"
     }
 
+from fastapi import Depends, HTTPException
+from superintelligence import AuthContext, require_auth, verify_shop_membership_or_403
+
 @mcp_router.post("/api/v1/mcp/tools/list")
 @mcp_router.get("/api/v1/mcp/tools/list")
-def list_mcp_tools():
+def list_mcp_tools(auth_ctx: AuthContext = Depends(require_auth)):
+    return _list_mcp_tools_impl()
+
+
+def _list_mcp_tools_impl():
     """Returns available Model Context Protocol (MCP) tools for external LLM grounding."""
     extended_tools = list(MCP_TOOL_DEFINITIONS)
     extended_tools.extend([
@@ -438,12 +445,9 @@ def list_mcp_tools():
     }
 
 @mcp_router.post("/api/v1/mcp/tools/call")
-def call_mcp_tool(body: McpToolCallRequest, authorization: Optional[str] = Header(default=None)):
+def call_mcp_tool(body: McpToolCallRequest, auth_ctx: AuthContext = Depends(require_auth)):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
     try:
-        with get_db() as conn:
-            auth_ctx = verify_token(conn, authorization)
-
         res = execute_mcp_tool(body.tool_name, body.arguments, auth_ctx=auth_ctx)
         if body.tool_name == "record_voice_transaction":
             if res.get("type") == "business_not_found":

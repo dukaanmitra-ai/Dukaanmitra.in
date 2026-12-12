@@ -298,15 +298,27 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
             conn.close()
 
 def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_path: str):
+    from fastapi import Depends
+    from superintelligence import AuthContext, require_auth, require_shop_member
+
     init_extended_db(db_path)
 
     @app.post("/api/businesses/{business_id}/sales")
-    def api_record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str] = Header(default=None)):
+    def api_record_sale(
+        business_id: str,
+        body: SaleIn,
+        x_idempotency_key: Optional[str] = Header(default=None),
+        auth_ctx: AuthContext = Depends(require_shop_member),
+    ):
         with db_getter() as c:
             return record_sale(business_id, body, x_idempotency_key=x_idempotency_key, conn=c)
 
     @app.get("/api/businesses/{business_id}/sales")
-    def list_sales(business_id: str, limit: int = 50):
+    def list_sales(
+        business_id: str,
+        limit: int = 50,
+        auth_ctx: AuthContext = Depends(require_shop_member),
+    ):
         clamped_limit = min(max(limit, 1), 500)
         with db_getter() as c:
             get_biz_func(c, business_id)
@@ -329,7 +341,11 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return [{**dict(r), "items": items_by_sale.get(r["id"], [])} for r in rows]
 
     @app.get("/api/businesses/{business_id}/outbox")
-    def list_outbox_events(business_id: str, status: Optional[str] = None):
+    def list_outbox_events(
+        business_id: str,
+        status: Optional[str] = None,
+        auth_ctx: AuthContext = Depends(require_shop_member),
+    ):
         with db_getter() as c:
             get_biz_func(c, business_id)
             q = "SELECT * FROM outbox_events WHERE business_id=?"
@@ -342,7 +358,11 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return [{**dict(r), "payload": json.loads(r["payload_json"])} for r in rows]
 
     @app.post("/api/businesses/{business_id}/outbox/dispatch")
-    def dispatch_outbox_events(business_id: str, limit: int = 500):
+    def dispatch_outbox_events(
+        business_id: str,
+        limit: int = 500,
+        auth_ctx: AuthContext = Depends(require_shop_member),
+    ):
         clamped_limit = min(max(limit, 1), 1000)
         with db_getter() as c:
             get_biz_func(c, business_id)
@@ -362,14 +382,12 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             return {"dispatched_count": len(dispatched), "event_ids": dispatched}
 
     @app.get("/api/mcp/tools")
-    def mcp_tools():
+    def mcp_tools(auth_ctx: AuthContext = Depends(require_auth)):
         return {"tools": MCP_TOOL_DEFINITIONS}
 
     @app.post("/api/mcp/call")
-    def mcp_call(body: McpCallIn, authorization: Optional[str] = Header(default=None)):
+    def mcp_call(body: McpCallIn, auth_ctx: AuthContext = Depends(require_auth)):
         try:
-            with get_db() as conn:
-                auth_ctx = verify_token(conn, authorization)
             result = execute_mcp_tool(body.tool, body.arguments, auth_ctx=auth_ctx)
             return {"success": True, "result": result}
         except SecurityPolicyException as spe:
@@ -380,13 +398,13 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
             raise HTTPException(400, f"MCP execution error: {str(e)}")
 
     @app.post("/api/compliance/validate-invoice")
-    def compliance_validate_invoice(body: dict):
+    def compliance_validate_invoice(body: dict, auth_ctx: AuthContext = Depends(require_auth)):
         return validate_gst_invoice_data(body)
 
     @app.post("/api/compliance/reconcile-gstr2b")
-    def compliance_reconcile_2b(body: dict):
+    def compliance_reconcile_2b(body: dict, auth_ctx: AuthContext = Depends(require_auth)):
         return match_gstr2b(body.get("purchase_register", []), body.get("gstr2b_records", []))
 
     @app.get("/api/compliance/calendar")
-    def compliance_calendar(financial_year: str = "2026-27"):
+    def compliance_calendar(financial_year: str = "2026-27", auth_ctx: AuthContext = Depends(require_auth)):
         return {"financial_year": financial_year, "obligations": get_compliance_calendar(financial_year)}

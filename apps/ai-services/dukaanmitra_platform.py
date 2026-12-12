@@ -406,12 +406,15 @@ class AccessService:
 
         AccessService.send_otp(clean_phone, otp_code)
 
-        return {
+        response = {
             "success": True,
             "phone": clean_phone,
             "message": "OTP sent successfully to WhatsApp/SMS",
             "expires_in_seconds": OTP_TTL_SECONDS,
         }
+        if os.getenv("ALLOW_DEV_OTP_RESPONSE", "false").lower() == "true":
+            response["dev_otp"] = otp_code
+        return response
 
     @staticmethod
     def verify_otp(conn: sqlite3.Connection, phone: str, otp: str) -> Dict[str, Any]:
@@ -1115,8 +1118,16 @@ def register_platform_integration_routes(app, db_path: str):
         with _connect_db(db_path) as conn:
             return AccessService.verify_otp(conn, req.phone, req.otp)
 
+    from fastapi import Depends
+    from superintelligence import AuthContext, require_auth
+
+    def _require_admin_auth(auth_ctx: AuthContext = Depends(require_auth)) -> AuthContext:
+        if auth_ctx.role not in {"owner", "manager"}:
+            raise HTTPException(status_code=403, detail=f"Role '{auth_ctx.role}' is not authorized for admin routes")
+        return auth_ctx
+
     @app.post("/api/v1/access/provision")
-    def api_provision_merchant(req: MerchantProvisionIn):
+    def api_provision_merchant(req: MerchantProvisionIn, auth_ctx: AuthContext = Depends(require_auth)):
         with _connect_db(db_path) as conn:
             return AccessService.provision_merchant_shop(conn, req)
 

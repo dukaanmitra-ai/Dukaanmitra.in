@@ -1,14 +1,12 @@
 
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
+import { verifyFirebaseRequest, verifyShopMembership } from '@/lib/api-auth';
 import Razorpay from 'razorpay';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { auth } from 'firebase-admin';
 
 export const dynamic = 'force-dynamic';
-
-const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 
 const planDetails: Record<string, { amount: number; name: string }> = {
   'khata-basic': { amount: 0, name: 'Khata Basic' },
@@ -40,33 +38,30 @@ const requestBodySchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const idToken = request.headers.get('Authorization')?.split('Bearer ')[1];
-    if (!idToken) {
-      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    const authResult = await verifyFirebaseRequest(request);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+    const userId = authResult.user.uid;
+
+    const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
+    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+      return NextResponse.json({ message: 'Payment gateway not configured' }, { status: 500 });
     }
 
-    const firestore = adminDb;
-    const decodedToken = await auth().verifyIdToken(idToken);
-    const userId = decodedToken.uid;
-
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const validation = requestBodySchema.safeParse(body);
     if (!validation.success) {
       return NextResponse.json({ message: 'Invalid request' }, { status: 400 });
     }
     const { shopId, plan } = validation.data;
 
-    const shopDoc = await firestore.collection('shops').doc(shopId).get();
-    if (!shopDoc.exists || shopDoc.data()?.owner_id !== userId) {
-      return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
-    }
-    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-      return NextResponse.json(
-        { message: 'Payment gateway is not configured.' },
-        { status: 503 }
-      );
+    const membership = await verifyShopMembership(userId, shopId);
+    if (!membership.ok) {
+      return membership.response;
     }
 
+    const firestore = adminDb;
     const razorpay = new Razorpay({
       key_id: RAZORPAY_KEY_ID,
       key_secret: RAZORPAY_KEY_SECRET,

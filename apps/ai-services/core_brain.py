@@ -30,7 +30,8 @@ from collections import deque
 from datetime import date, datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Tuple
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from superintelligence import AuthContext, require_auth, require_shop_member, verify_shop_membership_or_403
 from shared_runtime import open_db, utc_now as now_iso
 
 from extensions import init_extended_db
@@ -79,6 +80,20 @@ def init_core_brain_db(db_path: str):
             created_at TEXT NOT NULL,
             FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        -- Verified Subscription Payments (Required before activating paid tiers)
+        CREATE TABLE IF NOT EXISTS subscription_payments(
+            id TEXT PRIMARY KEY,
+            business_id TEXT NOT NULL,
+            plan_tier TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            payment_id TEXT NOT NULL UNIQUE,
+            amount REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'verified',
+            verified_at TEXT NOT NULL,
+            FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sub_payments_biz ON subscription_payments(business_id, plan_tier, status);
 
         -- Subscription Sync Cache Metadata (TTL tracking without altering shop_subscriptions columns)
         CREATE TABLE IF NOT EXISTS shop_subscription_sync_meta(
@@ -1254,7 +1269,7 @@ class VoiceInput(BaseModel):
     actor_id: Optional[str] = None
 
 class AutopilotRequest(BaseModel):
-    openwa_url: Optional[str] = "http://localhost:2785"
+    model_config = ConfigDict(extra="forbid")
     dry_run: bool = True
     customer_phone: Optional[str] = None
 
@@ -1263,6 +1278,9 @@ class SubscriptionUpgrade(BaseModel):
     status: str = "active"
     monthly_fee: Optional[float] = None
     expires_at: Optional[str] = None
+    order_id: Optional[str] = None
+    payment_id: Optional[str] = None
+    razorpay_signature: Optional[str] = None
     payment_reference: Optional[str] = None
     actor_id: Optional[str] = None
     verified: bool = True
@@ -1281,7 +1299,11 @@ def get_db_conn():
 
 
 @router.get("/magic-insights/{business_id}")
-def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_magic_insights(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     The 'Magic Button' (Aaj ki AI Insights) endpoint.
     Aggregates:
@@ -1335,7 +1357,12 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
 
 
 @router.post("/upload-csv/{business_id}")
-def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
+def upload_csv(
+    business_id: str,
+    file: UploadFile = File(...),
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
@@ -1351,7 +1378,12 @@ def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Con
 
 
 @router.post("/voice-bookkeeping/{business_id}")
-def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
+def voice_bookkeeping(
+    business_id: str,
+    body: VoiceInput,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li') and creates
@@ -1376,7 +1408,11 @@ def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connecti
 
 
 @router.get("/supplier-arbitrage/{business_id}")
-def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_supplier_arbitrage(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 3: Supplier Rate Analyzer.
     Compares internal cost prices against Mandi benchmark rates.
@@ -1401,11 +1437,16 @@ async def autopilot_marketing(
     business_id: str,
     body: AutopilotRequest,
     request: Request,
+    auth_ctx: AuthContext = Depends(require_shop_member),
 ):
     """
     Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
     Sends or previews automated offers to missed customers.
     """
+    openwa_base_url = os.getenv("OPENWA_BASE_URL", "").strip()
+    if not body.dry_run and not openwa_base_url:
+        raise HTTPException(status_code=500, detail="OPENWA_BASE_URL is not configured on the server")
+
     offers = await asyncio.to_thread(_load_marketing_offers, business_id)
 
     if not offers:
@@ -1429,7 +1470,7 @@ async def autopilot_marketing(
             for formatted_phone, message_text in targets
         ]
     else:
-        openwa_endpoint = f"{(body.openwa_url or 'http://localhost:2785').rstrip('/')}/api/sendText"
+        openwa_endpoint = f"{openwa_base_url.rstrip('/')}/api/sendText"
         sem = asyncio.Semaphore(10)
 
         async def _send_one(client: httpx.AsyncClient, formatted_phone: str, message_text: str) -> Dict[str, Any]:
@@ -1466,7 +1507,11 @@ async def autopilot_marketing(
 
 
 @router.get("/subscription/{business_id}")
-def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_subscription(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """Phase 4: View active monetization plan."""
     return get_or_create_subscription(conn, business_id)
 
@@ -1475,16 +1520,47 @@ def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db
 async def upgrade_subscription(
     business_id: str,
     request: Request,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    conn: sqlite3.Connection = Depends(get_db_conn),
 ):
     """
-    Phase 4: Signed internal subscription sync callback.
-    Rejects unverified direct client upgrades and directs callers to Razorpay checkout.
+    Phase 4: Signed internal subscription sync callback OR owner-authenticated
+    verified-payment tier upgrade. Rejects unverified direct client upgrades.
     """
     raw_bytes = await request.body()
     raw_body = raw_bytes.decode("utf-8", errors="replace")
 
-    if not _verify_internal_request(request.headers, "POST", request.url.path, raw_body):
+    if _verify_internal_request(request.headers, "POST", request.url.path, raw_body):
+        try:
+            payload = json.loads(raw_body) if raw_body else {}
+            body = SubscriptionUpgrade(**payload)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid subscription sync payload: {exc}")
+
+        exp_ts = body.expires_at or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+        plan_info = TIER_PLANS[body.target_tier]
+        monthly_fee = float(body.monthly_fee) if body.monthly_fee is not None else float(plan_info["monthly_fee"])
+
+        sub = {
+            "business_id": business_id,
+            "plan_tier": body.target_tier,
+            "status": body.status or "active",
+            "monthly_fee": monthly_fee,
+            "expires_at": exp_ts,
+            "plan_details": plan_info,
+        }
+        _upsert_subscription_cache(conn, sub)
+
+        return {
+            "status": "synced",
+            "business_id": business_id,
+            "new_tier": body.target_tier,
+            "plan_name": plan_info["name"],
+            "monthly_fee": monthly_fee,
+            "expires_at": exp_ts,
+        }
+
+    auth_header = request.headers.get("authorization")
+    if not auth_header:
         raise HTTPException(
             status_code=403,
             detail={
@@ -1494,34 +1570,88 @@ async def upgrade_subscription(
             },
         )
 
+    auth_ctx = require_auth(authorization=auth_header)
+    verify_shop_membership_or_403(conn, auth_ctx, business_id)
+    if auth_ctx.role != "owner":
+        raise HTTPException(status_code=403, detail="Only shop owners can modify subscription tiers")
+
     try:
         payload = json.loads(raw_body) if raw_body else {}
         body = SubscriptionUpgrade(**payload)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Invalid subscription sync payload: {exc}")
+        raise HTTPException(status_code=400, detail=f"Invalid subscription upgrade payload: {exc}")
 
-    exp_ts = body.expires_at or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    now_ts = now_iso()
     plan_info = TIER_PLANS[body.target_tier]
-    monthly_fee = float(body.monthly_fee) if body.monthly_fee is not None else float(plan_info["monthly_fee"])
+    verified_payment_ref = body.payment_id or body.payment_reference
 
-    sub = {
-        "business_id": business_id,
-        "plan_tier": body.target_tier,
-        "status": body.status or "active",
-        "monthly_fee": monthly_fee,
-        "expires_at": exp_ts,
-        "plan_details": plan_info,
-    }
-    _upsert_subscription_cache(conn, sub)
+    if body.target_tier != "free":
+        verified_row = None
+        if body.payment_id:
+            verified_row = conn.execute(
+                """
+                SELECT * FROM subscription_payments
+                WHERE business_id=? AND plan_tier=? AND payment_id=? AND status='verified'
+                """,
+                (business_id, body.target_tier, body.payment_id),
+            ).fetchone()
+        else:
+            verified_row = conn.execute(
+                """
+                SELECT * FROM subscription_payments
+                WHERE business_id=? AND plan_tier=? AND status='verified'
+                ORDER BY verified_at DESC LIMIT 1
+                """,
+                (business_id, body.target_tier),
+            ).fetchone()
 
-    return {
-        "status": "synced",
-        "business_id": business_id,
-        "new_tier": body.target_tier,
-        "plan_name": plan_info["name"],
-        "monthly_fee": monthly_fee,
-        "expires_at": exp_ts
-    }
+        if verified_row:
+            verified_payment_ref = verified_payment_ref or verified_row["payment_id"]
+        else:
+            if body.order_id and body.payment_id and body.razorpay_signature:
+                razorpay_secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+                if not razorpay_secret:
+                    raise HTTPException(status_code=500, detail="RAZORPAY_KEY_SECRET is not configured")
+                expected_sig = hmac.new(
+                    razorpay_secret.encode("utf-8"),
+                    f"{body.order_id}|{body.payment_id}".encode("utf-8"),
+                    hashlib.sha256,
+                ).hexdigest()
+                if not hmac.compare_digest(expected_sig, body.razorpay_signature.strip()):
+                    raise HTTPException(status_code=402, detail="Invalid payment verification signature")
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO subscription_payments
+                    (id, business_id, plan_tier, order_id, payment_id, amount, status, verified_at)
+                    VALUES(?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        business_id,
+                        body.target_tier,
+                        body.order_id,
+                        body.payment_id,
+                        plan_info["monthly_fee"],
+                        "verified",
+                        now_ts,
+                    ),
+                )
+            else:
+                raise HTTPException(
+                    status_code=402,
+                    detail="Verified payment is required before activating a paid subscription tier",
+                )
+
+    result = record_subscription_upgrade(
+        conn=conn,
+        business_id=business_id,
+        target_tier=body.target_tier,
+        payment_reference=verified_payment_ref,
+        actor_id=auth_ctx.user_id,
+        verified=True,
+    )
+    conn.commit()
+    return result
 
 
 @router.post("/snapshots/run")

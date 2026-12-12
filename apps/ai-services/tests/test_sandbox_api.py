@@ -107,11 +107,18 @@ def test_sandbox_health_and_agent_list_public():
     assert "mock" in data["provider"]
     assert len(data["registered_agents"]) == 6
 
-    list_res = client.get("/v1/agents/list")
-    assert list_res.status_code == 200
-    list_data = list_res.json()
-    assert list_data["count"] == 6
-    assert len(list_data["agents"]) == 6
+    unauth_list_res = client.get("/v1/agents/list")
+    assert unauth_list_res.status_code == 401
+
+    ctx = _seed_tenant_users()
+    try:
+        list_res = client.get("/v1/agents/list", headers=_auth_header(ctx["tokens"]["owner"]))
+        assert list_res.status_code == 200
+        list_data = list_res.json()
+        assert list_data["count"] == 6
+        assert len(list_data["agents"]) == 6
+    finally:
+        _cleanup_tenants(ctx)
 
 
 def test_run_requires_bearer_token_401():
@@ -345,7 +352,6 @@ def test_sqlite_write_failure_returns_500():
             assert res.status_code == 500
     finally:
         _cleanup_tenants(ctx)
-
 
 if __name__ == "__main__":
     test_sandbox_health_and_agent_list_public()

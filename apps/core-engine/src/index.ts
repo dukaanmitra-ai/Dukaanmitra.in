@@ -24,6 +24,7 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createAuthMiddleware } from './api/middleware/auth.middleware';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
@@ -186,16 +187,24 @@ if (n8nQueue) {
   n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
 }
 
+const requireAuth = createAuthMiddleware();
+
 app.use(
   '/whatsapp',
-  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
-    sttConfigured: Boolean(sttProvider),
-    ocrConfigured: Boolean(ocrProvider),
-  })
+  createWhatsAppRoutes(
+    webhookHandler,
+    prisma,
+    eventRouter,
+    {
+      sttConfigured: Boolean(sttProvider),
+      ocrConfigured: Boolean(ocrProvider),
+    },
+    requireAuth
+  )
 );
-app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api', createAppRoutes(eventRouter, prisma, requireAuth));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
-app.use('/ondc', createOndcRoutes(prisma, eventRouter));
+app.use('/ondc', createOndcRoutes(prisma, eventRouter, requireAuth));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
 app.get('/api/info', (req, res) => {

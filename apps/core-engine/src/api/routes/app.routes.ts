@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, RequestHandler } from 'express';
 import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -19,6 +19,8 @@ import {
   stripSensitiveProductFields,
 } from '../middleware/rbac.middleware';
 import {
+  AuthMiddlewareOptions,
+  createAuthMiddleware,
   requireMerchantAuth,
   requireStoreOwnership,
   requireBodyStoreOwnership,
@@ -34,13 +36,23 @@ const AnnotationCreateSchema = z.object({
   targetId: z.string().min(1).optional(),
 });
 
-export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
+export const ProductEditSchema = StrictProductEditSchema;
+
+export function createAppRoutes(
+  eventRouter: EventRouter,
+  prisma: PrismaClient,
+  authOptions?: AuthMiddlewareOptions | RequestHandler
+): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
   const quotaService = new QuotaService(prisma);
   const staffService = new StaffService(prisma, eventRouter);
   const subscriptionService = new SubscriptionService(prisma);
-  const merchantAuth = requireMerchantAuth();
+  const merchantAuth: RequestHandler = typeof authOptions === 'function'
+    ? authOptions
+    : authOptions
+      ? createAuthMiddleware(authOptions)
+      : requireMerchantAuth();
   const storeOwnership = requireStoreOwnership(prisma, 'storeId');
 
   // Attach verified RBAC/merchant actor context on all API routes
@@ -261,10 +273,14 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
           });
         }
 
-        const product = await inventory.editProduct(req.params.id, parsedPatch.data);
+        const product = await inventory.editProduct(req.params.id, existing.storeId, parsedPatch.data);
         res.json({ success: true, product });
       } catch (error) {
-        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        if (message === 'Product not found in store') {
+          return res.status(404).json({ success: false, error: message });
+        }
+        res.status(400).json({ success: false, error: message });
       }
     }
   );
@@ -288,10 +304,14 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
           return res.status(403).json({ success: false, error: 'Forbidden: product does not belong to caller store' });
         }
 
-        await inventory.archiveProduct(req.params.id);
+        await inventory.archiveProduct(req.params.id, existing.storeId);
         res.json({ success: true });
       } catch (error) {
-        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        if (message === 'Product not found in store') {
+          return res.status(404).json({ success: false, error: message });
+        }
+        res.status(400).json({ success: false, error: message });
       }
     }
   );
