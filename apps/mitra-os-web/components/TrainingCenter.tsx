@@ -115,7 +115,7 @@ const TrainingCenter: React.FC = () => {
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2 mb-2">
-            <span className="bg-amber-500 text-black px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">
+            <span className="bg-amber-500 text-black px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider">
               Enterprise Pro
             </span>
             <span className="text-slate-400 text-sm">• Training Hub</span>
@@ -177,24 +177,24 @@ const TrainingCenter: React.FC = () => {
             </div>
 
             <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100 space-y-4">
-              <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">
                 Scene Parameters
               </h4>
               <ul className="space-y-3">
                 <li className="flex items-center space-x-3 text-sm font-bold text-slate-700">
-                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px]">
+                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">
                     ✓
                   </span>
                   <span>Indian Inventory Business Environment</span>
                 </li>
                 <li className="flex items-center space-x-3 text-sm font-bold text-slate-700">
-                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px]">
+                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">
                     ✓
                   </span>
                   <span>Friendly Owner Character</span>
                 </li>
                 <li className="flex items-center space-x-3 text-sm font-bold text-slate-700">
-                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-[10px]">
+                  <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">
                     ✓
                   </span>
                   <span>1080p High Resolution</span>
@@ -228,7 +228,7 @@ const TrainingCenter: React.FC = () => {
                 </>
               )}
             </button>
-            <p className="text-[10px] text-center text-slate-400 font-bold uppercase tracking-widest">
+            <p className="text-xs text-center text-slate-400 font-bold uppercase tracking-widest">
               Note: Generation takes 2-4 minutes
             </p>
           </div>
@@ -249,7 +249,7 @@ const TrainingCenter: React.FC = () => {
                   <p className="text-white text-lg font-black italic animate-pulse">
                     {generationStep}
                   </p>
-                  <p className="text-slate-500 text-[10px] font-bold uppercase tracking-[0.2em]">
+                  <p className="text-slate-500 text-xs font-bold uppercase tracking-[0.2em]">
                     Our high-fidelity video engine is processing your request
                   </p>
                 </div>
@@ -331,10 +331,10 @@ const TrainingCenter: React.FC = () => {
                 key={i}
                 className="bg-white/10 backdrop-blur-md p-4 rounded-3xl border border-white/10"
               >
-                <p className="text-[10px] font-black text-indigo-300 uppercase mb-1 tracking-widest">
+                <p className="text-xs font-black text-indigo-300 uppercase mb-1 tracking-widest">
                   {item.l}
                 </p>
-                <p className="text-[10px] opacity-80 font-medium leading-tight">
+                <p className="text-xs opacity-80 font-medium leading-tight">
                   {item.v}
                 </p>
               </div>

@@ -51,12 +51,14 @@ app.use(
   })
 );
 app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-API-Key,X-Actor-Id,X-Actor-Role,X-Store-Id');
+  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,X-API-Key,X-Actor-Id,X-Actor-Role,X-Store-Id,x-staff-token,x-staff-id,x-razorpay-signature'
+  );
   if (req.method === 'OPTIONS') {
-    res.sendStatus(204);
-    return;
+    return res.sendStatus(204);
   }
   next();
 });
@@ -185,7 +187,13 @@ if (n8nQueue) {
   n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use(
+  '/whatsapp',
+  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
+    sttConfigured: Boolean(sttProvider),
+    ocrConfigured: Boolean(ocrProvider),
+  })
+);
 app.use('/api/v1/integration', createIntegrationRoutes(eventRouter));
 app.use('/api/v1', createCanonicalRoutes(prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
