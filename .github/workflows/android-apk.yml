@@ -158,7 +158,7 @@ jobs:
       - name: Attest APK Build Provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: 'dist-apk/*.apk'
+          subject-path: "dist-apk/*.apk"
 
       - name: Publish GitHub Release
         shell: bash
