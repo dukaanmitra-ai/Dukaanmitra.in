@@ -251,46 +251,27 @@ const Layout: React.FC<LayoutProps> = ({
           reminders.
         </div>
 
-        <header className="sticky top-0 z-[100]">
-          {/* Early Access Banner */}
-          <div className="bg-indigo-600 text-white px-6 py-3 flex items-center justify-center gap-6 relative z-[110] border-b border-indigo-500/30">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              <span className="text-xs font-black uppercase tracking-[0.3em]">
-                India's AI Business Operating System
+        {/* Public Navbar */}
+        <header className="w-full bg-white/95 backdrop-blur-xl border-b border-slate-100 sticky top-0 z-[100]">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 h-20 flex items-center justify-between gap-8">
+            <Link to="/" className="flex items-center gap-3 shrink-0 group">
+              <div className="w-10 h-10 rounded-xl bg-indigo-950 flex items-center justify-center shadow-sm group-hover:bg-indigo-800 transition-colors">
+                <span className="text-white font-extrabold text-xl italic">D</span>
+              </div>
+              <span className="text-xl font-black tracking-tight italic text-slate-900 uppercase">
+                DUKAANMITRA
               </span>
-            </div>
-            <Link
-              to="/#waitlist"
-              className="px-4 py-1 bg-white text-indigo-600 text-xs font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg"
-            >
-              Claim Exclusive Spot
             </Link>
-          </div>
 
-          {/* Public Navbar */}
-          <nav
-            aria-label="Primary"
-            className="px-6 lg:px-20 py-8 flex items-center justify-between bg-white/90 backdrop-blur-xl border-b-4 border-slate-900 transition-all duration-500"
-          >
-            <Link to="/" className="flex items-center gap-3 cursor-pointer group">
-              <div className="w-12 h-12 bg-indigo-900 rounded-[1rem] flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] group-hover:translate-x-1 group-hover:translate-y-1 group-hover:shadow-none transition-all">
-                <span className="text-white text-2xl font-black italic">D</span>
-              </div>
-              <div className="flex flex-col -space-y-1">
-                <div className="text-3xl font-black italic tracking-tighter text-slate-900 uppercase leading-none">
-                  DukaanMitra
-                </div>
-              </div>
-            </Link>
-            <div className="hidden lg:flex space-x-8 text-[11px] font-black text-slate-500 uppercase tracking-[0.2em] items-center">
+            <nav
+              aria-label="Primary"
+              className="hidden md:flex items-center justify-center gap-8 lg:gap-10"
+            >
               {[
                 { label: "Features", path: "/features" },
-                { label: "Services", path: "/services" },
                 { label: "How It Works", path: "/how-it-works" },
-                { label: "Free Tools", path: "/free-tools" },
-                { label: "Android App", path: "/android-app" },
                 { label: "Pricing", path: "/pricing" },
+                { label: "FAQ", path: "/faq" },
                 { label: "About", path: "/about" },
               ].map((item) => (
                 <Link
@@ -298,97 +279,98 @@ const Layout: React.FC<LayoutProps> = ({
                   to={item.path}
                   aria-current={activePath === item.path ? "page" : undefined}
                   className={cn(
-                    "hover:text-indigo-600 transition-all hover:translate-y-[-1px] active:translate-y-[1px]",
+                    "text-xs font-bold uppercase tracking-widest text-slate-600 hover:text-indigo-700 transition-colors whitespace-nowrap",
                     activePath === item.path &&
-                      "text-slate-900 underline decoration-indigo-500 decoration-4 underline-offset-8",
+                      "text-indigo-700 underline decoration-indigo-600 decoration-2 underline-offset-8",
                   )}
                 >
                   {item.label}
                 </Link>
               ))}
-            </div>
-            <Button
-              onClick={() => navigate(isAuthenticated ? "/dashboard" : "/login")}
-              size="lg"
-              className="hidden lg:flex shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:shadow-none translate-x-[-4px] translate-y-[-4px] hover:translate-x-0 hover:translate-y-0"
-              rightIcon={<span className="text-lg">➔</span>}
-            >
-              {isAuthenticated ? "Go to Dashboard" : "Login / Start"}
-            </Button>
-            <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
-              <DrawerTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="lg:hidden"
-                  aria-label="Open navigation menu"
-                  aria-expanded={mobileDrawerOpen}
-                >
-                  <Menu size={24} aria-hidden="true" />
-                </Button>
-              </DrawerTrigger>
-              <DrawerContent
-                side="right"
-                hideCloseButton
-                className="pt-24 px-6 pb-6 items-stretch"
+            </nav>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate(isAuthenticated ? "/dashboard" : "/login")}
+                className="hidden md:inline-flex items-center gap-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold uppercase tracking-wider px-6 py-3 rounded-full shadow-[0_4px_14px_0_rgba(79,70,229,0.35)] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
               >
-                <DrawerTitle className="sr-only">Main Navigation</DrawerTitle>
-                <DrawerDescription className="sr-only">
-                  Navigate to DukaanMitra pages or access the merchant login
-                  portal.
-                </DrawerDescription>
-                <DrawerClose asChild>
-                  <button
-                    type="button"
-                    aria-label="Close navigation menu"
-                    className="absolute top-6 right-6 p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                <span>{isAuthenticated ? "Go to Dashboard" : "Login / Start"}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+              <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+                <DrawerTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="md:hidden"
+                    aria-label="Open navigation menu"
+                    aria-expanded={mobileDrawerOpen}
                   >
-                    <X size={20} aria-hidden="true" />
-                  </button>
-                </DrawerClose>
-
-                <nav
-                  aria-label="Mobile navigation"
-                  className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900"
+                    <Menu size={24} aria-hidden="true" />
+                  </Button>
+                </DrawerTrigger>
+                <DrawerContent
+                  side="right"
+                  hideCloseButton
+                  className="pt-24 px-6 pb-6 items-stretch"
                 >
-                {[
-                  { label: "Features", path: "/features" },
-                  { label: "Services", path: "/services" },
-                  { label: "How It Works", path: "/how-it-works" },
-                  { label: "Free Tools", path: "/free-tools" },
-                  { label: "Android App", path: "/android-app" },
-                  { label: "Pricing", path: "/pricing" },
-                  { label: "About", path: "/about" },
-                ].map((item) => (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    aria-current={activePath === item.path ? "page" : undefined}
-                    className={cn(
-                      "border-b border-slate-100 pb-4 focus-visible:ring-2 focus-visible:ring-indigo-500 rounded",
-                      activePath === item.path && "text-indigo-600",
-                    )}
-                    onClick={closeMobileDrawer}
+                  <DrawerTitle className="sr-only">Main Navigation</DrawerTitle>
+                  <DrawerDescription className="sr-only">
+                    Navigate to DukaanMitra pages or access the merchant login
+                    portal.
+                  </DrawerDescription>
+                  <DrawerClose asChild>
+                    <button
+                      type="button"
+                      aria-label="Close navigation menu"
+                      className="absolute top-6 right-6 p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                    >
+                      <X size={20} aria-hidden="true" />
+                    </button>
+                  </DrawerClose>
+
+                  <nav
+                    aria-label="Mobile navigation"
+                    className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900"
                   >
-                    {item.label}
-                  </Link>
-                ))}
-                </nav>
+                    {[
+                      { label: "Features", path: "/features" },
+                      { label: "How It Works", path: "/how-it-works" },
+                      { label: "Pricing", path: "/pricing" },
+                      { label: "FAQ", path: "/faq" },
+                      { label: "About", path: "/about" },
+                    ].map((item) => (
+                      <Link
+                        key={item.path}
+                        to={item.path}
+                        aria-current={activePath === item.path ? "page" : undefined}
+                        className={cn(
+                          "border-b border-slate-100 pb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded",
+                          activePath === item.path && "text-indigo-600",
+                        )}
+                        onClick={closeMobileDrawer}
+                      >
+                        {item.label}
+                      </Link>
+                    ))}
+                  </nav>
 
-              <div className="mt-8">
-                <Button
-                  onClick={() => {
-                    closeMobileDrawer();
-                    navigate(isAuthenticated ? "/dashboard" : "/login");
-                  }}
-                  className="w-full shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
-                >
-                  {isAuthenticated ? "Dashboard" : "Login / Start Now"}
-                </Button>
-              </div>
-              </DrawerContent>
-            </Drawer>
-          </nav>
+                  <div className="mt-8">
+                    <Button
+                      onClick={() => {
+                        closeMobileDrawer();
+                        navigate(isAuthenticated ? "/dashboard" : "/login");
+                      }}
+                      className="w-full shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
+                    >
+                      {isAuthenticated ? "Dashboard" : "Login / Start Now"}
+                    </Button>
+                  </div>
+                </DrawerContent>
+              </Drawer>
+            </div>
+          </div>
         </header>
 
         {/* Main Content Component */}
@@ -554,6 +536,30 @@ const Layout: React.FC<LayoutProps> = ({
                     className="hover:text-emerald-400 transition-colors"
                   >
                     Roadmap
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/coverage"
+                    className="hover:text-emerald-400 transition-colors"
+                  >
+                    Coverage
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/keywords"
+                    className="hover:text-emerald-400 transition-colors"
+                  >
+                    Keywords Directory
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/android-app"
+                    className="hover:text-emerald-400 transition-colors"
+                  >
+                    Android App
                   </Link>
                 </li>
               </ul>
