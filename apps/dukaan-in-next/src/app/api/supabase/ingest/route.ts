@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { coreApi } from '@/lib/core-api';
+import { handleSupabaseIngest } from '@/lib/supabase-ingest';
 
-const IngestionSchema = z.object({
-  eventType: z.string().min(1),
-  shopId: z.string().min(1).optional(),
-  source: z.string().min(1).default('APP'),
-  payload: z.record(z.any()).default({}),
-  createdAt: z.string().datetime().optional(),
-});
+export const dynamic = 'force-dynamic';
 
 const CANONICAL_EVENT_TYPES = new Set([
   'WHATSAPP_MESSAGE_RECEIVED',
@@ -28,49 +22,52 @@ const CANONICAL_EVENT_TYPES = new Set([
 ]);
 
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const parsed = IngestionSchema.safeParse(body);
+  const result = await handleSupabaseIngest(request, {
+    insertRow: async (_table, row) => {
+      const eventType = typeof row.event_type === 'string' ? row.event_type : 'KNOWLEDGE_CAPTURED';
+      const shopId = typeof row.shop_id === 'string' ? row.shop_id : undefined;
+      const source = typeof row.source === 'string' ? row.source : 'APP';
+      const payload =
+        row.payload && typeof row.payload === 'object'
+          ? (row.payload as Record<string, unknown>)
+          : {};
+      const createdAt =
+        typeof row.created_at === 'string' ? row.created_at : new Date().toISOString();
 
-    if (!parsed.success) {
-      return NextResponse.json(
-        { message: 'Invalid payload', errors: parsed.error.flatten() },
-        { status: 400 }
+      const canonicalType = CANONICAL_EVENT_TYPES.has(eventType)
+        ? eventType
+        : 'KNOWLEDGE_CAPTURED';
+
+      await coreApi.ingestEvent(
+        {
+          type: canonicalType,
+          source: 'SYSTEM',
+          payload: {
+            ...payload,
+            storeId: shopId,
+            originalEventType: eventType,
+          },
+          metadata: {
+            ingestedFrom: 'dukaan-in-next',
+            originalSource: source,
+            createdAt,
+          },
+        },
+        {
+          actorId: 'dukaan-in-next-ingest',
+          role: 'STAFF',
+          storeId: shopId,
+        }
       );
-    }
+    },
+  });
 
-    const canonicalType = CANONICAL_EVENT_TYPES.has(parsed.data.eventType)
-      ? parsed.data.eventType
-      : 'KNOWLEDGE_CAPTURED';
-
-    await coreApi.ingestEvent(
-      {
-        type: canonicalType,
-        source: 'SYSTEM',
-        payload: {
-          ...parsed.data.payload,
-          storeId: parsed.data.shopId,
-          originalEventType: parsed.data.eventType,
-        },
-        metadata: {
-          ingestedFrom: 'dukaan-in-next',
-          originalSource: parsed.data.source,
-          createdAt: parsed.data.createdAt ?? new Date().toISOString(),
-        },
-      },
-      {
-        actorId: 'dukaan-in-next-ingest',
-        role: 'STAFF',
-        storeId: parsed.data.shopId,
-      }
-    );
-
+  if (result.status === 200) {
     return NextResponse.json(
       { message: 'Event forwarded to canonical core-engine PostgreSQL API.' },
       { status: 202 }
     );
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown server error';
-    return NextResponse.json({ message: errorMessage }, { status: 500 });
   }
+
+  return NextResponse.json(result.body, { status: result.status });
 }

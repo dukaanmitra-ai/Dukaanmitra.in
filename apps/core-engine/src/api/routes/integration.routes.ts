@@ -1,7 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { EventRouter } from '../../core/events/event-router';
+import { EventRouter, CircuitBreakerError } from '../../core/events/event-router';
 import { BaseEventSchema, EventSource, EventType } from '../../core/events/types';
+import { verifyN8nSignature } from '../../core/events/n8n-dispatcher';
 import {
   AuthenticatedRequest as CanonicalAuthenticatedRequest,
   requireAuth,
@@ -24,6 +25,7 @@ import {
 export interface IntegrationRoutesOptions {
   serviceToken?: string;
   hmacSecret?: string;
+  n8nWebhookSecret?: string;
 }
 
 interface OutboxAuthenticatedRequest extends Request {
@@ -62,23 +64,132 @@ function extractActor(req: Request): { id?: string; role?: string } {
   };
 }
 
+function getRawBodyForSigning(req: Request): string {
+  const anyReq = req as Request & { rawBody?: string | Buffer };
+  if (typeof anyReq.rawBody === 'string') return anyReq.rawBody;
+  if (Buffer.isBuffer(anyReq.rawBody)) return anyReq.rawBody.toString('utf8');
+  return req.body ? JSON.stringify(req.body) : '';
+}
+
+function isOutboxService(
+  arg: OutboxService | IntegrationRoutesOptions | undefined
+): arg is OutboxService {
+  return Boolean(arg && typeof (arg as OutboxService).ingestEvent === 'function');
+}
+
 export function createIntegrationRoutes(
   eventRouter: EventRouter,
-  outboxService?: OutboxService,
-  options: IntegrationRoutesOptions = {}
+  outboxServiceOrOptions?: OutboxService | IntegrationRoutesOptions,
+  maybeOptions: IntegrationRoutesOptions = {}
 ): Router {
   const router = Router();
 
-  if (!outboxService) {
-    router.use(requireAuth);
+  const outboxService = isOutboxService(outboxServiceOrOptions)
+    ? outboxServiceOrOptions
+    : undefined;
+  const options: IntegrationRoutesOptions = isOutboxService(outboxServiceOrOptions)
+    ? maybeOptions
+    : outboxServiceOrOptions || {};
 
+  const resolveN8nSecret = () =>
+    options.n8nWebhookSecret ?? process.env.N8N_WEBHOOK_SECRET ?? 'dev-n8n-webhook-secret';
+
+  /**
+   * POST /n8n/callback
+   * Authenticated inbound n8n callback route with HMAC-SHA256 verification
+   * and recursive circuit breaker protection.
+   */
+  router.post('/n8n/callback', async (req: Request, res: Response) => {
+    const signatureHeader =
+      (req.headers['x-n8n-signature'] as string | undefined) ||
+      (req.headers['x-dukaanmitra-signature'] as string | undefined);
+
+    const rawBody = getRawBodyForSigning(req);
+    if (!verifyN8nSignature(rawBody, signatureHeader, resolveN8nSecret())) {
+      return res.status(401).json({
+        success: false,
+        error: 'Unauthorized: invalid or missing n8n HMAC signature',
+      });
+    }
+
+    try {
+      const incomingMeta =
+        req.body?.metadata && typeof req.body.metadata === 'object' ? req.body.metadata : {};
+      const currentDepth =
+        typeof incomingMeta.recursionDepth === 'number'
+          ? incomingMeta.recursionDepth
+          : Number(req.headers['x-recursion-depth'] || 0);
+      const correlationId =
+        incomingMeta.correlationId ||
+        (req.headers['x-correlation-id'] as string | undefined) ||
+        `corr_${Date.now()}`;
+
+      const event = BaseEventSchema.parse({
+        type: req.body?.type || EventType.N8N_CALLBACK_RECEIVED,
+        source: EventSource.N8N,
+        payload: req.body?.payload || req.body || {},
+        metadata: {
+          ...incomingMeta,
+          correlationId,
+          recursionDepth: currentDepth,
+          visitedNodes: Array.isArray(incomingMeta.visitedNodes) ? incomingMeta.visitedNodes : [],
+          workflowNode: incomingMeta.workflowNode || req.body?.workflowNode || 'n8n_callback',
+          tenantId: incomingMeta.tenantId || req.body?.tenantId,
+          role: incomingMeta.role || (req.headers['x-user-role'] as string | undefined) || 'system',
+        },
+      });
+
+      const saved = await eventRouter.route(event);
+      return res.status(202).json({
+        success: true,
+        eventId: saved?.id,
+        correlationId,
+        recursionDepth: currentDepth,
+      });
+    } catch (error) {
+      if (error instanceof CircuitBreakerError) {
+        return res.status(429).json({
+          success: false,
+          error: error.message,
+          eventId: error.eventId,
+          alertEventId: error.alertEventId,
+        });
+      }
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      if (message.startsWith('RBAC Denied:')) {
+        return res.status(403).json({ success: false, error: message });
+      }
+      return res.status(400).json({ success: false, error: message });
+    }
+  });
+
+  // Lightweight authenticated integration & n8n bridge mode (when mounted without OutboxService)
+  if (!outboxService) {
     router.post(
       '/events',
+      requireAuth,
       requireRoles('SUPER_ADMIN', 'STORE_OWNER', 'STORE_MANAGER', 'STAFF'),
       async (req: CanonicalAuthenticatedRequest, res: Response) => {
         try {
+          const signatureHeader =
+            (req.headers['x-n8n-signature'] as string | undefined) ||
+            (req.headers['x-dukaanmitra-signature'] as string | undefined);
+
+          // If caller claims N8N source or passes a signature header, strictly verify HMAC
+          if (req.body?.source === EventSource.N8N || signatureHeader !== undefined) {
+            const rawBody = getRawBodyForSigning(req);
+            if (!verifyN8nSignature(rawBody, signatureHeader, resolveN8nSecret())) {
+              return res.status(401).json({
+                success: false,
+                error: 'Unauthorized: invalid or missing HMAC signature',
+              });
+            }
+          }
+
+          const headerIdempotencyKey = req.header('idempotency-key')?.trim();
           const event = BaseEventSchema.parse({
             ...req.body,
+            idempotencyKey: req.body?.idempotencyKey || headerIdempotencyKey,
             source: req.body?.source || EventSource.SYSTEM,
             metadata: {
               ...(req.body?.metadata || {}),
@@ -86,13 +197,23 @@ export function createIntegrationRoutes(
               actorRole: req.actor?.role,
             },
           });
-          await eventRouter.route(event);
-          res.status(202).json({ success: true });
+
+          const saved = await eventRouter.route(event);
+          return res.status(202).json({ success: true, eventId: saved?.id });
         } catch (error) {
-          res.status(400).json({
-            success: false,
-            error: error instanceof Error ? error.message : 'Unknown error',
-          });
+          if (error instanceof CircuitBreakerError) {
+            return res.status(429).json({
+              success: false,
+              error: error.message,
+              eventId: error.eventId,
+              alertEventId: error.alertEventId,
+            });
+          }
+          const message = error instanceof Error ? error.message : 'Unknown error';
+          if (message.startsWith('RBAC Denied:')) {
+            return res.status(403).json({ success: false, error: message });
+          }
+          return res.status(400).json({ success: false, error: message });
         }
       }
     );
@@ -100,6 +221,7 @@ export function createIntegrationRoutes(
     return router;
   }
 
+  // Full PostgreSQL Transactional Outbox & Approval Checkpoint mode (/integrations)
   const expectedServiceToken =
     options.serviceToken ??
     process.env.INTEGRATION_SERVICE_TOKEN ??
@@ -123,13 +245,7 @@ export function createIntegrationRoutes(
   ) => {
     const providedToken = req.header('x-service-token')?.trim();
     const providedSig = req.header('x-dukaanmitra-signature')?.trim();
-    const rawBody = Buffer.isBuffer(req.rawBody)
-      ? req.rawBody.toString('utf8')
-      : typeof req.rawBody === 'string'
-        ? req.rawBody
-        : req.body
-          ? JSON.stringify(req.body)
-          : '';
+    const rawBody = getRawBodyForSigning(req);
 
     const tokenValid = Boolean(expectedServiceToken && providedToken === expectedServiceToken);
     const sigValid = Boolean(
@@ -138,9 +254,7 @@ export function createIntegrationRoutes(
 
     // If neither secret is configured in non-production, still require a non-empty token or signature
     const isAuthenticated =
-      expectedServiceToken || expectedHmacSecret
-        ? tokenValid || sigValid
-        : false;
+      expectedServiceToken || expectedHmacSecret ? tokenValid || sigValid : false;
 
     if (!isAuthenticated) {
       const actor = extractActor(req);
@@ -263,6 +377,15 @@ export function createIntegrationRoutes(
         approvalStatus: result.approvalStatus,
       });
     } catch (error) {
+      if (error instanceof CircuitBreakerError) {
+        res.status(429).json({
+          success: false,
+          error: error.message,
+          eventId: error.eventId,
+          alertEventId: error.alertEventId,
+        });
+        return;
+      }
       res.status(400).json({
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
