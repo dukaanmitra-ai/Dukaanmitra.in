@@ -66,33 +66,114 @@ check("render.yaml defines services and persistent disks", () => {
   if (!content.includes('healthCheckPath: /api/v1/health')) throw new Error("Missing health check path");
 });
 
-// 5. Multi-Service Composition & Container Supervisor Checks
-check("docker-compose.yml defines multi-service orchestration without runtime installs or source-masking mounts", () => {
+// 4b. Production Foreground Supervisor Guardrails
+check("scripts/start-production.js runs as foreground PID 1 supervisor without detaching", () => {
+  const file = path.join(ROOT, 'scripts', 'start-production.js');
+  const content = fs.readFileSync(file, 'utf8');
+  if (/\.unref\s*\(/.test(content)) {
+    throw new Error("scripts/start-production.js must not call .unref()");
+  }
+  if (/detached\s*:\s*true/.test(content)) {
+    throw new Error("scripts/start-production.js must not spawn children with detached: true");
+  }
+  if (/shell\s*:\s*true/.test(content)) {
+    throw new Error("scripts/start-production.js must not use shell: true when spawning services");
+  }
+  if (!content.includes('SIGTERM') || !content.includes('SIGINT')) {
+    throw new Error("scripts/start-production.js must handle SIGTERM and SIGINT");
+  }
+  if (!content.includes('process.env.PORT') || !content.includes('process.env.AI_BRAIN_PORT') || !content.includes('process.env.DUKAANMITRA_DB')) {
+    throw new Error("scripts/start-production.js must read PORT, AI_BRAIN_PORT, and DUKAANMITRA_DB from environment variables");
+  }
+});
+
+// 4c. Cloud Health Paths Match Registered Core Engine Port 3000 Routes
+check("Cloud health check paths (Render, Railway) match a registered port 3000 Core Engine route", () => {
+  const renderContent = fs.readFileSync(path.join(ROOT, 'render.yaml'), 'utf8');
+  const renderMatch = renderContent.match(/healthCheckPath:\s*(\S+)/);
+  if (!renderMatch) throw new Error("Could not extract healthCheckPath from render.yaml");
+
+  const railwayJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'railway.json'), 'utf8'));
+  const railwayJsonPath = railwayJson?.deploy?.healthcheckPath;
+  if (!railwayJsonPath) throw new Error("Could not extract deploy.healthcheckPath from railway.json");
+
+  const railwayToml = fs.readFileSync(path.join(ROOT, 'railway.toml'), 'utf8');
+  const railwayTomlMatch = railwayToml.match(/healthcheckPath\s*=\s*["']([^"']+)["']/);
+  if (!railwayTomlMatch) throw new Error("Could not extract healthcheckPath from railway.toml");
+
+  const coreIndex = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'src', 'index.ts'), 'utf8');
+  const appRoutes = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'src', 'api', 'routes', 'app.routes.ts'), 'utf8');
+
+  const registeredRoutes = new Set();
+  for (const m of coreIndex.matchAll(/app\.get\(\s*['"]([^'"]+)['"]/g)) {
+    registeredRoutes.add(m[1]);
+  }
+  const appMountMatch = coreIndex.match(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*createAppRoutes\(/);
+  const apiPrefix = appMountMatch ? appMountMatch[1].replace(/\/+$/, '') : '';
+  for (const m of appRoutes.matchAll(/router\.get\(\s*['"]([^'"]+)['"]/g)) {
+    const sub = m[1].startsWith('/') ? m[1] : `/${m[1]}`;
+    registeredRoutes.add(`${apiPrefix}${sub}`);
+  }
+
+  const probes = [
+    { source: 'render.yaml', route: renderMatch[1] },
+    { source: 'railway.json', route: railwayJsonPath },
+    { source: 'railway.toml', route: railwayTomlMatch[1] },
+  ];
+
+  for (const probe of probes) {
+    if (!registeredRoutes.has(probe.route)) {
+      throw new Error(
+        `${probe.source} probes ${probe.route} on port 3000, but Core Engine only registers: ${[...registeredRoutes].join(', ')}`
+      );
+    }
+  }
+});
+
+// 5. Multi-Service Composition & Wiring Guardrails
+check("docker-compose.yml defines multi-service orchestration without wiring regressions", () => {
   const file = path.join(ROOT, 'docker-compose.yml');
   const content = fs.readFileSync(file, 'utf8');
   if (!content.includes('dukaanmitra-enterprise:')) throw new Error("Missing enterprise container");
   if (!content.includes('mitra-os-web:')) throw new Error("Missing mitra-os-web container");
   if (!content.includes('dukaan-in-next:')) throw new Error("Missing dukaan-in-next container");
   if (content.includes('npm install')) throw new Error("docker-compose.yml must not run npm install at container startup");
-  if (content.includes(':/app/apps/ai-services')) throw new Error("docker-compose.yml must not mask /app/apps/ai-services with a volume mount");
-  if (!content.includes('DUKAANMITRA_DB=/app/data/dukaanmitra.db')) throw new Error("Missing DUKAANMITRA_DB=/app/data/dukaanmitra.db environment variable");
+
+  if (/:\s*\/app\/apps\/ai-services\b/.test(content)) {
+    throw new Error("docker-compose.yml must not mount a volume over /app/apps/ai-services");
+  }
+  if (!content.includes('DUKAANMITRA_DB=/app/data/dukaanmitra.db')) {
+    throw new Error("docker-compose.yml must set DUKAANMITRA_DB=/app/data/dukaanmitra.db on dukaanmitra-enterprise");
+  }
+  if (!content.includes('OPENWA_URL=http://openwa-gateway:2785')) {
+    throw new Error("docker-compose.yml must set OPENWA_URL=http://openwa-gateway:2785 on dukaanmitra-enterprise");
+  }
   if (!content.includes('http://localhost:3000/api/v1/health') || !content.includes('http://localhost:8000/api/v1/health')) {
     throw new Error("docker-compose.yml healthcheck must probe /api/v1/health on both ports 3000 and 8000");
   }
-});
 
-check("scripts/start-production.js supervises child services in the foreground", () => {
-  const file = path.join(ROOT, 'scripts', 'start-production.js');
-  const content = fs.readFileSync(file, 'utf8');
-  if (content.includes('detached: true')) throw new Error("start-production.js must not spawn detached daemons");
-  if (content.includes('unref()')) throw new Error("start-production.js must not call unref() on child processes");
-  if (content.includes('shell: true')) throw new Error("start-production.js must not use shell: true when spawning services");
-  if (!content.includes('SIGTERM') || !content.includes('SIGINT')) throw new Error("start-production.js must handle SIGTERM and SIGINT");
-  if (!content.includes('process.env.PORT') || !content.includes('process.env.AI_BRAIN_PORT') || !content.includes('process.env.DUKAANMITRA_DB')) {
-    throw new Error("start-production.js must read PORT, AI_BRAIN_PORT, and DUKAANMITRA_DB from environment variables");
+  const internalHostPattern = /https?:\/\/(?:dukaanmitra-enterprise|openwa-gateway|mitra-os-web|dukaan-in-next)(?::\d+)?/i;
+  for (const line of content.split(/\r?\n/)) {
+    if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*[:=]/.test(line)) {
+      if (internalHostPattern.test(line)) {
+        throw new Error(`Browser-facing API URL must not use Docker-internal hostname: ${line.trim()}`);
+      }
+    }
   }
 });
 
+// 5b. Local Desktop Launcher Completeness
+check("scripts/start-dev.js launches all five local services including web frontends", () => {
+  const file = path.join(ROOT, 'scripts', 'start-dev.js');
+  const content = fs.readFileSync(file, 'utf8');
+  for (const serviceDir of ['core-engine', 'ai-services', 'whatsapp-gateway', 'mitra-os-web', 'dukaan-in-next']) {
+    if (!content.includes(serviceDir)) {
+      throw new Error(`scripts/start-dev.js is missing ${serviceDir}`);
+    }
+  }
+});
+
+// 5c. Production Compose Postgres & Nginx DNS Upstreams
 check("infra/docker/docker-compose.prod.yml defines postgres with healthcheck and Nginx uses Compose DNS upstreams", () => {
   const prodComposeFile = path.join(ROOT, 'infra', 'docker', 'docker-compose.prod.yml');
   const prodCompose = fs.readFileSync(prodComposeFile, 'utf8');

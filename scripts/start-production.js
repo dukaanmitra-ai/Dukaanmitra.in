@@ -1,6 +1,6 @@
 /**
  * DukaanMitra AI Technologies Private Limited
- * Foreground Production Process Supervisor & Launcher (PID 1)
+ * Unified Foreground Production Process Supervisor & Launcher (PID 1)
  */
 const { spawn, spawnSync, execSync } = require('child_process');
 const path = require('path');
@@ -13,17 +13,17 @@ const aiDir = path.join(rootDir, 'apps', 'ai-services');
 
 const corePort = String(process.env.PORT || '3000');
 const aiPort = String(process.env.AI_BRAIN_PORT || '8000');
-const dbPath = process.env.DUKAANMITRA_DB
-  ? path.resolve(aiDir, process.env.DUKAANMITRA_DB)
-  : path.join(aiDir, 'dukaanmitra.db');
 const pythonBin = process.env.PYTHON_BIN || 'python';
+const dbPath =
+  process.env.DUKAANMITRA_DB ||
+  (rootDir === '/app' ? '/app/data/dukaanmitra.db' : path.join(rootDir, 'data', 'dukaanmitra.db'));
 
 console.log('================================================================');
 console.log('  🚀  DukaanMitra AI Technologies Private Limited               ');
-console.log('       Enterprise Production Process Supervisor (v1.0.0)       ');
+console.log('       Unified Enterprise Production Supervisor (v1.0.0)       ');
 console.log('================================================================');
 
-// 0. Clean old processes on configured ports if running on Windows
+// 0. Clean old processes on target ports if running on Windows
 console.log(`[LAUNCHER] Step 0: Freeing production ports (${aiPort}, ${corePort})...`);
 try {
   if (process.platform === 'win32') {
@@ -59,30 +59,36 @@ try {
   }
 } catch (err) {
   console.error('[LAUNCHER] Build verification error:', err.message);
+  process.exit(1);
 }
 
-// 2. Initialize Database and WAL Mode
-console.log(`[LAUNCHER] Step 2: Initializing SQLite schemas at ${dbPath}...`);
+// 2. Initialize Database and WAL Mode idempotently at DUKAANMITRA_DB
+console.log(`[LAUNCHER] Step 2: Initializing SQLite schemas and platform tables at ${dbPath}...`);
 try {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const initScript = [
-    'import os, app, superintelligence, company_entity, dukaanmitra_platform',
-    'db_path = os.environ["DUKAANMITRA_DB"]',
+    'import os, sqlite3, app, superintelligence, company_entity, dukaanmitra_platform',
+    'db_path = app.DB_PATH',
+    'os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)',
+    'conn = sqlite3.connect(db_path)',
+    'conn.execute("PRAGMA journal_mode=WAL;")',
+    'conn.close()',
     'app.init_db()',
     'superintelligence.init_superintelligence_db(db_path)',
     'company_entity.init_company_db(db_path)',
     'dukaanmitra_platform.init_platform_db(db_path)',
     'print(f"Database ready in WAL mode at {db_path} with all platform tables.")'
   ].join('; ');
-  const initRes = spawnSync(pythonBin, ['-c', initScript], {
+  const initResult = spawnSync(pythonBin, ['-c', initScript], {
     cwd: aiDir,
     stdio: 'inherit',
-    env: { ...process.env, PYTHONUNBUFFERED: '1', DUKAANMITRA_DB: dbPath }
+    env: { ...process.env, DUKAANMITRA_DB: dbPath, PYTHONUNBUFFERED: '1' }
   });
-  if (initRes.error) {
-    console.warn('[LAUNCHER] Database initialization warning:', initRes.error.message);
-  } else if (initRes.status !== 0) {
-    console.warn(`[LAUNCHER] Database initialization exited with status ${initRes.status}`);
+  if (initResult.error) {
+    throw initResult.error;
+  }
+  if (initResult.status !== 0) {
+    throw new Error(`Database init exited with code ${initResult.status}`);
   }
 } catch (err) {
   console.warn('[LAUNCHER] Database initialization warning:', err.message);
@@ -97,7 +103,7 @@ const aiProcess = spawn(pythonBin, ['-m', 'uvicorn', 'app:app', '--port', aiPort
     ...process.env,
     PYTHONUNBUFFERED: '1',
     AI_BRAIN_PORT: aiPort,
-    DUKAANMITRA_DB: dbPath
+    DUKAANMITRA_DB: dbPath,
   }
 });
 
@@ -111,98 +117,101 @@ const coreProcess = spawn(process.execPath, [coreDist], {
     NODE_ENV: process.env.NODE_ENV || 'production',
     PORT: corePort,
     AI_BRAIN_PORT: aiPort,
+    AI_SERVICES_URL: process.env.AI_SERVICES_URL || `http://127.0.0.1:${aiPort}`,
     DUKAANMITRA_DB: dbPath,
-    QUEUE_MODE: process.env.QUEUE_MODE || 'memory'
+    QUEUE_MODE: process.env.QUEUE_MODE || 'memory',
   }
 });
 
+console.log('\n[LAUNCHER] Foreground supervisor running both services:');
+console.log(`  -> Enterprise Web Portal & App:      http://localhost:${aiPort}`);
+console.log(`  -> Public Verification Portal:       http://localhost:${aiPort}/verify`);
+console.log(`  -> Corporate Verification API:       http://localhost:${aiPort}/api/v1/public/verify/corporate`);
+console.log(`  -> Merchant Self-Serve Access:       http://localhost:${aiPort}/api/v1/access/otp-request`);
+console.log(`  -> AI WhatsApp Bot Gateway:          http://localhost:${aiPort}/api/v1/whatsapp/webhook`);
+console.log(`  -> Core Engine Unified Health:       http://localhost:${corePort}/api/v1/health`);
+console.log(`  -> Core POS Engine & Templates:      http://localhost:${corePort}/api/templates`);
+console.log(`  -> SQLite Database Path:             ${dbPath}\n`);
+
 const children = [
-  { name: 'ai-services', proc: aiProcess },
-  { name: 'core-engine', proc: coreProcess }
+  { name: 'AI Services (FastAPI)', proc: aiProcess },
+  { name: 'Core Engine (Node.js)', proc: coreProcess },
 ];
 
-let shuttingDown = false;
-let forceExitTimer = null;
+let isShuttingDown = false;
+let desiredExitCode = 0;
+let forceKillTimer = null;
 
-function isRunning(proc) {
-  return Boolean(proc && proc.exitCode === null && proc.signalCode === null);
+function isAlive(proc) {
+  return proc && proc.exitCode === null && proc.signalCode === null && !proc.killed;
 }
 
-function shutdown(exitCode, reason) {
-  if (shuttingDown) {
+function finalizeIfAllExited() {
+  const anyRunning = children.some(({ proc }) => proc.exitCode === null && proc.signalCode === null);
+  if (!anyRunning) {
+    if (forceKillTimer) {
+      clearTimeout(forceKillTimer);
+      forceKillTimer = null;
+    }
+    process.exit(desiredExitCode);
+  }
+}
+
+function shutdown(signal, exitCode) {
+  if (isShuttingDown) {
     return;
   }
-  shuttingDown = true;
-  console.log(`[LAUNCHER] Shutting down services (${reason}) with exit code ${exitCode}...`);
+  isShuttingDown = true;
+  desiredExitCode = exitCode;
+  console.log(`\n[SUPERVISOR] Stopping managed services (${signal})...`);
 
-  const finalize = () => {
-    if (forceExitTimer) {
-      clearTimeout(forceExitTimer);
-      forceExitTimer = null;
+  for (const { name, proc } of children) {
+    if (isAlive(proc)) {
+      console.log(`[SUPERVISOR] Forwarding ${signal} to ${name} (PID ${proc.pid})...`);
+      try {
+        proc.kill(signal);
+      } catch (err) {
+        console.error(`[SUPERVISOR] Failed to signal ${name}: ${err.message}`);
+      }
     }
-    process.exit(exitCode);
-  };
-
-  const remaining = children.filter(({ proc }) => isRunning(proc));
-  if (remaining.length === 0) {
-    finalize();
-    return;
   }
 
-  let pending = remaining.length;
-  remaining.forEach(({ name, proc }) => {
-    proc.once('exit', () => {
-      pending -= 1;
-      if (pending <= 0) {
-        finalize();
-      }
-    });
-    try {
-      proc.kill('SIGTERM');
-    } catch (err) {
-      console.warn(`[LAUNCHER] Failed to send SIGTERM to ${name}:`, err.message);
-      pending -= 1;
-      if (pending <= 0) {
-        finalize();
-      }
-    }
-  });
-
-  forceExitTimer = setTimeout(() => {
-    children.forEach(({ name, proc }) => {
-      if (isRunning(proc)) {
-        console.warn(`[LAUNCHER] Force-killing ${name} after shutdown timeout.`);
+  forceKillTimer = setTimeout(() => {
+    for (const { name, proc } of children) {
+      if (isAlive(proc)) {
+        console.error(`[SUPERVISOR] Force-killing ${name} (PID ${proc.pid}) after timeout...`);
         try {
           proc.kill('SIGKILL');
         } catch (_) {}
       }
-    });
-    finalize();
-  }, 5000);
+    }
+    process.exit(desiredExitCode);
+  }, 10000);
+
+  finalizeIfAllExited();
 }
 
-children.forEach(({ name, proc }) => {
+for (const { name, proc } of children) {
   proc.on('error', (err) => {
-    console.error(`[LAUNCHER] Failed to start ${name}:`, err.message);
-    shutdown(1, `${name} spawn error`);
+    console.error(`[SUPERVISOR] ${name} process error: ${err.message}`);
+    if (!isShuttingDown) {
+      shutdown('SIGTERM', 1);
+    } else {
+      finalizeIfAllExited();
+    }
   });
 
   proc.on('exit', (code, signal) => {
-    if (shuttingDown) {
-      return;
+    console.log(`[SUPERVISOR] ${name} exited (code=${code}, signal=${signal})`);
+    if (!isShuttingDown) {
+      console.error(`[SUPERVISOR] Unexpected exit from ${name}; terminating remaining services...`);
+      const nonZeroCode = typeof code === 'number' && code !== 0 ? code : 1;
+      shutdown('SIGTERM', nonZeroCode);
+    } else {
+      finalizeIfAllExited();
     }
-    console.error(`[LAUNCHER] ${name} exited unexpectedly (code=${code}, signal=${signal}).`);
-    const exitCode = typeof code === 'number' && code !== 0 ? code : 1;
-    shutdown(exitCode, `${name} exited unexpectedly`);
   });
-});
+}
 
-process.on('SIGTERM', () => shutdown(0, 'received SIGTERM'));
-process.on('SIGINT', () => shutdown(0, 'received SIGINT'));
-
-console.log('\n[LAUNCHER] Supervising both services in foreground mode:');
-console.log(`  -> Enterprise Web Portal & App:      http://localhost:${aiPort}`);
-console.log(`  -> Public Verification Portal:       http://localhost:${aiPort}/verify`);
-console.log(`  -> AI Health Check:                  http://localhost:${aiPort}/api/v1/health`);
-console.log(`  -> Core Engine Health Check:         http://localhost:${corePort}/api/v1/health`);
-console.log(`  -> Core POS Engine & Templates:      http://localhost:${corePort}/api/templates\n`);
+process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+process.on('SIGINT', () => shutdown('SIGINT', 0));

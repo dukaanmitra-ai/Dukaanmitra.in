@@ -18,6 +18,7 @@ services:
       - AI_BRAIN_PORT=8000
       - DUKAANMITRA_DB=/app/data/dukaanmitra.db
       - QUEUE_MODE=memory
+      - OPENWA_URL=http://openwa-gateway:2785
       - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-dukaanmitra_verify_token_default}
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
@@ -37,14 +38,14 @@ services:
       context: ./apps/mitra-os-web
       dockerfile: Dockerfile
       args:
-        VITE_API_URL: http://dukaanmitra-enterprise:8000
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
     container_name: dukaanmitra-mitraos-web
     restart: unless-stopped
     ports:
       - "5173:3000"
     environment:
       - NODE_ENV=production
-      - VITE_API_URL=http://dukaanmitra-enterprise:8000
+      - VITE_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
     networks:
       - dukaanmitra-net
     depends_on:
@@ -56,7 +57,7 @@ services:
       context: ./apps/dukaan-in-next
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: http://dukaanmitra-enterprise:8000
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
     container_name: dukaanmitra-dukaanin-next
     restart: unless-stopped
     ports:
@@ -64,7 +65,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3002
-      - NEXT_PUBLIC_API_URL=http://dukaanmitra-enterprise:8000
+      - NEXT_PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
     networks:
       - dukaanmitra-net
     depends_on:
