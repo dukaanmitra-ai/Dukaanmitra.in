@@ -57,7 +57,7 @@ export function Input({
             "absolute top-1/2 -translate-y-1/2 transition-colors",
             isDark
               ? "left-3.5 text-slate-400 group-focus-within:text-indigo-400"
-              : "left-6 text-slate-400 group-focus-within:text-indigo-600",
+              : "left-6 text-muted-on-light group-focus-within:text-indigo-600",
           )}
         >
           {leftIcon}
@@ -113,7 +113,7 @@ export function Input({
               ? "sr-only"
               : isDark
                 ? "block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
-                : "block text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
+                : "block text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
             labelClassName,
           )}
         >
@@ -141,7 +141,7 @@ export function Input({
           className={cn(
             isDark
               ? "text-xs font-semibold text-rose-400"
-              : "text-[10px] font-black text-rose-500 ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1",
+              : "text-[10px] font-black text-danger-fg ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1",
           )}
         >
           {error}
@@ -153,7 +153,7 @@ export function Input({
           className={cn(
             isDark
               ? "text-xs text-slate-400"
-              : "text-[10px] font-black text-slate-400 ml-4 uppercase tracking-widest opacity-60",
+              : "text-[10px] font-black text-muted-on-light ml-4 uppercase tracking-widest",
             helperClassName,
           )}
         >
