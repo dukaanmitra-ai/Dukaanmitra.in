@@ -20,6 +20,11 @@ android {
         versionName = releaseVersionName
 
         buildConfigField("String", "TARGET_URL", "\"https://dukaanmitra.in/\"")
+        buildConfigField(
+            "String",
+            "CORE_ENGINE_API_URL",
+            "\"${System.getenv("CORE_ENGINE_API_URL") ?: "https://api.dukaanmitra.in"}\""
+        )
     }
 
     signingConfigs {

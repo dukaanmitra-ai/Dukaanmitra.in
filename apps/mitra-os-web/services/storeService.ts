@@ -1,55 +1,20 @@
-import { db } from '../firebase';
-import { writeBatch, doc, collection, query, where, getDocs, serverTimestamp, increment } from 'firebase/firestore';
 import { ParsedTransaction } from '../types';
+import { coreEngineClient } from './coreEngineClient';
 
+/**
+ * Authoritative transaction logging routed through core-engine PostgreSQL API.
+ * Direct browser Firestore writeBatch commits have been removed to prevent
+ * cross-surface state drift.
+ */
 export const logTransaction = async (storeId: string, parsed: ParsedTransaction) => {
-  const batch = writeBatch(db);
-  const storeRef = doc(db, 'stores', storeId);
-  const transactionsRef = collection(storeRef, 'transactions');
-  const customersRef = collection(storeRef, 'customers');
+  const entryType =
+    parsed.type === 'udhaar' ? 'credit' : parsed.type === 'payment' ? 'payment' : 'sale';
 
-  let customerId = '';
-
-  if (parsed.customerName) {
-    // Find or create customer
-    const q = query(customersRef, where('name', '==', parsed.customerName));
-    const querySnapshot = await getDocs(q);
-    
-    let customerRef;
-    if (!querySnapshot.empty) {
-      customerRef = doc(customersRef, querySnapshot.docs[0].id);
-      customerId = customerRef.id;
-      batch.update(customerRef, {
-        balance: increment(parsed.type === 'udhaar' ? parsed.amount : parsed.type === 'payment' ? -parsed.amount : 0),
-        lastTransactionAt: serverTimestamp()
-      });
-    } else {
-      customerRef = doc(customersRef);
-      customerId = customerRef.id;
-      batch.set(customerRef, {
-        storeId,
-        name: parsed.customerName,
-        balance: parsed.type === 'udhaar' ? parsed.amount : parsed.type === 'payment' ? -parsed.amount : 0,
-        lastTransactionAt: serverTimestamp()
-      });
-    }
-  }
-
-  const newTxRef = doc(transactionsRef);
-  batch.set(newTxRef, {
+  return coreEngineClient.postLedgerEntry({
     storeId,
-    customerId,
-    type: parsed.type,
+    customerName: parsed.customerName,
+    entryType,
     amount: parsed.amount,
     description: parsed.description || '',
-    timestamp: serverTimestamp()
   });
-
-  // Update store totals
-  batch.update(storeRef, {
-    totalSales: increment(parsed.type === 'sale' ? parsed.amount : 0),
-    totalUdhaar: increment(parsed.type === 'udhaar' ? parsed.amount : parsed.type === 'payment' ? -parsed.amount : 0)
-  });
-
-  await batch.commit();
 };

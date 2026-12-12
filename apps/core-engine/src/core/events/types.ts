@@ -22,6 +22,15 @@ export enum EventType {
   ONBOARD_START = 'ONBOARD_START',
   STORE_ONBOARDED = 'STORE_ONBOARDED',
   KNOWLEDGE_CAPTURED = 'KNOWLEDGE_CAPTURED',
+
+  // Canonical Approvals & n8n Workflow Loops
+  HINGLISH_KHATA_PARSED = 'HINGLISH_KHATA_PARSED',
+  MERCHANT_ONBOARDING_HANDOFF = 'MERCHANT_ONBOARDING_HANDOFF',
+  DELIVERY_STATUS_UPDATED = 'DELIVERY_STATUS_UPDATED',
+  MRR_REPORT_REQUESTED = 'MRR_REPORT_REQUESTED',
+  APPROVAL_CREATED = 'APPROVAL_CREATED',
+  APPROVAL_APPROVED = 'APPROVAL_APPROVED',
+  APPROVAL_REJECTED = 'APPROVAL_REJECTED',
 }
 
 export enum EventSource {
@@ -30,6 +39,11 @@ export enum EventSource {
   POS = 'POS',
   VOICE = 'VOICE',
   SYSTEM = 'SYSTEM',
+  STUDIO_OS = 'STUDIO_OS',
+  DESKTOP = 'DESKTOP',
+  ANDROID = 'ANDROID',
+  CONSUMER_APP = 'CONSUMER_APP',
+  AI_SERVICES = 'AI_SERVICES',
 }
 
 export enum EventStatus {
@@ -46,6 +60,9 @@ export const BaseEventSchema = z.object({
   payload: z.record(z.any()),
   metadata: z.record(z.any()).optional(),
   status: z.nativeEnum(EventStatus).default(EventStatus.PENDING),
+  idempotencyKey: z.string().optional(),
+  actorId: z.string().optional(),
+  actorRole: z.string().optional(),
   createdAt: z.date().optional(),
 });
 

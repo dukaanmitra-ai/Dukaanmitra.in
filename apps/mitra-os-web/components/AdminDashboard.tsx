@@ -16,6 +16,7 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Input } from "./ui/Input";
 import { StatWidget } from "./ui/StatWidget";
+import { ApprovalsQueuePanel } from "./ApprovalsQueuePanel";
 
 interface StoreData {
   id: string;
@@ -307,6 +308,8 @@ export const AdminDashboard: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      <ApprovalsQueuePanel />
     </div>
   );
 };

@@ -41,12 +41,25 @@ export class EventRouter {
   private queues: Map<string, IQueue>;
   private eventStore: EventStore;
   private redisUrl: string;
+  private queueMode: 'redis' | 'memory' = 'redis';
 
   constructor(eventStore: EventStore, redisUrl: string) {
     this.eventStore = eventStore;
     this.redisUrl = redisUrl;
     this.queues = new Map();
     this.initializeQueues();
+  }
+
+  public isDurable(): boolean {
+    return this.queueMode === 'redis';
+  }
+
+  public getQueueMode(): 'redis' | 'memory' {
+    return this.queueMode;
+  }
+
+  public getEventStore(): EventStore {
+    return this.eventStore;
   }
 
   private initializeQueues() {
@@ -63,39 +76,54 @@ export class EventRouter {
       'inventory_agent',
       'onboarding_agent',
       'knowledge_agent',
+      // Outbound signed n8n workflow dispatcher (durable across restarts via Redis)
+      'n8n_dispatcher',
     ];
 
-    const useMemory = !this.redisUrl || this.redisUrl === 'memory' || process.env.QUEUE_MODE === 'memory';
+    const explicitMemory =
+      process.env.QUEUE_MODE === 'memory' ||
+      this.redisUrl === 'memory' ||
+      (!this.redisUrl && process.env.NODE_ENV !== 'production');
+
+    if (explicitMemory && process.env.NODE_ENV === 'production' && process.env.ALLOW_IN_MEMORY_QUEUE !== 'true') {
+      throw new Error(
+        'QUEUE_MODE=memory is disallowed in production. Configure REDIS_URL and QUEUE_MODE=redis for durable queues.'
+      );
+    }
+
+    this.queueMode = explicitMemory ? 'memory' : 'redis';
 
     for (const name of queueNames) {
-      if (useMemory) {
+      if (this.queueMode === 'memory') {
         this.queues.set(name, new InMemoryQueue(name));
       } else {
-        try {
-          const queue = new Queue(name, this.redisUrl, {
-            defaultJobOptions: {
-              attempts: 3,
-              backoff: {
-                type: 'exponential',
-                delay: 2000,
-              },
-              removeOnComplete: true,
-              removeOnFail: false,
+        const effectiveRedisUrl = this.redisUrl || 'redis://redis:6379';
+        const queue = new Queue(name, effectiveRedisUrl, {
+          defaultJobOptions: {
+            attempts: 5,
+            backoff: {
+              type: 'exponential',
+              delay: 2000,
             },
-          });
-          queue.on('error', (_err) => {
-            // Quietly absorb Redis connection retry errors when Redis is not running
-          });
-          this.queues.set(name, queue as unknown as IQueue);
-        } catch {
-          this.queues.set(name, new InMemoryQueue(name));
-        }
+            removeOnComplete: false,
+            removeOnFail: false,
+          },
+        });
+        queue.on('error', (err) => {
+          if (process.env.NODE_ENV !== 'test') {
+            console.warn(`[RedisQueue:${name}] connection warning:`, err?.message || err);
+          }
+        });
+        this.queues.set(name, queue as unknown as IQueue);
       }
     }
   }
 
-  async route(event: BaseEvent): Promise<void> {
+  async route(event: BaseEvent): Promise<BaseEvent & { deduplicated?: boolean }> {
     const savedEvent = await this.eventStore.save(event);
+    if (savedEvent.deduplicated) {
+      return savedEvent;
+    }
 
     switch (event.type) {
       case EventType.WHATSAPP_MESSAGE_RECEIVED:
@@ -159,9 +187,25 @@ export class EventRouter {
         await this.enqueue('knowledge_agent', savedEvent);
         break;
 
+      // Canonical approved & operational workflows -> n8n_dispatcher
+      case EventType.APPROVAL_APPROVED:
+      case EventType.HINGLISH_KHATA_PARSED:
+      case EventType.MERCHANT_ONBOARDING_HANDOFF:
+      case EventType.DELIVERY_STATUS_UPDATED:
+      case EventType.MRR_REPORT_REQUESTED:
+        await this.enqueue('n8n_dispatcher', savedEvent);
+        break;
+
+      case EventType.APPROVAL_CREATED:
+      case EventType.APPROVAL_REJECTED:
+        await this.eventStore.updateStatus(savedEvent.id!, EventStatus.COMPLETED);
+        break;
+
       default:
         console.warn(`No route defined for event type: ${event.type}`);
     }
+
+    return savedEvent;
   }
 
   async enqueue(queueName: string, event: BaseEvent): Promise<void> {

@@ -1,11 +1,9 @@
-
 "use client";
 
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, writeBatch, increment } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -22,15 +20,14 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useCollection, useMemoFirebase, FirestorePermissionError, errorEmitter } from "@/firebase";
-import type { Customer } from "@/docs/backend-types";
-import { Loader2 } from "lucide-react";
+import { createStoreLedgerEntry } from "@/lib/core-engine-client";
 
 const formSchema = z.object({
-  customer_phone: z.string().min(10, "Please select a customer."),
+  customer_name: z.string().min(1, "Please enter a customer name."),
+  customer_phone: z.string().min(10, "Please enter a valid 10-digit phone number."),
   amount: z.coerce.number().positive("Amount must be positive."),
   item: z.string().optional(),
   type: z.enum(["credit", "payment"]),
@@ -46,120 +43,77 @@ interface AddLedgerEntryFormProps {
 export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntryFormProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
-
-  const customersQuery = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return collection(firestore, "shops", shopId, "customers");
-  }, [firestore, shopId]);
-
-  const { data: customers, isLoading: isLoadingCustomers } = useCollection<Customer>(customersQuery);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      customer_name: "",
+      customer_phone: "",
       type: "credit",
     },
   });
 
   const onSubmit = (values: FormValues) => {
-    if (!customers) return;
-
     startTransition(async () => {
-      const customer = customers.find(c => c.phone === values.customer_phone);
-      if (!customer) {
-        toast({ title: "Error", description: "Customer not found.", variant: "destructive" });
-        return;
-      }
-      
-      const batch = writeBatch(firestore);
-
-      // 1. Create Ledger Entry
-      const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
-      const newLedgerRef = doc(ledgerCollection);
-      const ledgerData = {
-          id: newLedgerRef.id,
-          shop_id: shopId,
-          customerPhone: values.customer_phone,
-          customerName: customer.name,
-          amount: values.amount,
-          item: values.item,
-          type: values.type,
-          createdAt: serverTimestamp(),
-          source: 'app',
-      };
-      batch.set(newLedgerRef, ledgerData);
-
-      // 2. Update Customer Stats
-      const customerRef = doc(firestore, "shops", shopId, "customers", values.customer_phone);
-      const udhaarAmount = values.type === 'credit' ? values.amount : -values.amount;
-      const updatedCustomerData: any = {
-        visit_count: increment(1),
-        total_spent: increment(values.amount),
-        totalUdhaar: increment(udhaarAmount),
-        last_visit: serverTimestamp(),
-        updated_at: serverTimestamp(),
-      };
-      
-      if (values.type === 'payment') {
-          updatedCustomerData.lastPaymentDate = serverTimestamp();
-          updatedCustomerData.reminderCount = 0;
-      }
-
-      batch.update(customerRef, updatedCustomerData);
-
       try {
-        await batch.commit();
+        const res = await createStoreLedgerEntry({
+          storeId: shopId,
+          customerName: values.customer_name,
+          customerPhone: values.customer_phone,
+          amount: values.amount,
+          entryType: values.type,
+          description: values.item,
+          source: "CONSUMER_APP",
+        });
+
         toast({
-            title: "Ledger Entry Added!",
-            description: `A new transaction for ${customer.name} has been recorded.`,
+          title: res.requiresApproval ? "Approval Requested" : "Ledger Entry Added!",
+          description: res.requiresApproval
+            ? `High-value entry for ${values.customer_name} has been queued for super_admin approval.`
+            : `A new transaction for ${values.customer_name} has been recorded in core-engine.`,
         });
         onFinished();
-      } catch (serverError) {
-        const permissionError = new FirestorePermissionError({
-            path: `shops/${shopId}/ledger (batched write)`,
-            operation: 'write',
-            requestResourceData: { ledger: ledgerData, customerUpdate: updatedCustomerData },
+      } catch (err: any) {
+        toast({
+          title: "Error",
+          description: err?.message || "Could not save entry to core-engine.",
+          variant: "destructive",
         });
-        errorEmitter.emit('permission-error', permissionError);
-        toast({ title: "Error", description: "Could not save entry.", variant: "destructive" });
       }
     });
   };
 
-  if (isLoadingCustomers) {
-    return <div className="flex justify-center items-center p-8"><Loader2 className="animate-spin" /></div>
-  }
-  
-  if (!customers || customers.length === 0) {
-    return <p className="text-center text-muted-foreground p-8">Add a customer before recording a transaction.</p>
-  }
-
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <FormField
-          control={form.control}
-          name="customer_phone"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Customer</FormLabel>
-              <Select onValueChange={field.onChange} defaultValue={field.value}>
+        <div className="grid grid-cols-2 gap-4">
+          <FormField
+            control={form.control}
+            name="customer_name"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Customer Name</FormLabel>
                 <FormControl>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a customer" />
-                  </SelectTrigger>
+                  <Input placeholder="e.g., Ramesh Kumar" {...field} />
                 </FormControl>
-                <SelectContent>
-                  {customers.map(customer => (
-                    <SelectItem key={customer.phone} value={customer.phone}>{customer.name} ({customer.phone})</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="customer_phone"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Customer Phone</FormLabel>
+                <FormControl>
+                  <Input placeholder="9876543210" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
         <div className="grid grid-cols-2 gap-4">
           <FormField
             control={form.control}
@@ -178,25 +132,25 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
             control={form.control}
             name="type"
             render={({ field }) => (
-                <FormItem>
+              <FormItem>
                 <FormLabel>Transaction Type</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
+                  <FormControl>
                     <SelectTrigger>
-                        <SelectValue placeholder="Select type" />
+                      <SelectValue placeholder="Select type" />
                     </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                        <SelectItem value="credit">Credit (Udhaar)</SelectItem>
-                        <SelectItem value="payment">Payment (Jama)</SelectItem>
-                    </SelectContent>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="credit">Credit (Udhaar)</SelectItem>
+                    <SelectItem value="payment">Payment (Jama)</SelectItem>
+                  </SelectContent>
                 </Select>
                 <FormMessage />
-                </FormItem>
+              </FormItem>
             )}
-            />
+          />
         </div>
-         <FormField
+        <FormField
           control={form.control}
           name="item"
           render={({ field }) => (
@@ -210,9 +164,9 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
           )}
         />
         <div className="flex justify-end pt-4">
-            <Button type="submit" disabled={isPending}>
-                {isPending ? "Adding..." : "Add Entry"}
-            </Button>
+          <Button type="submit" disabled={isPending}>
+            {isPending ? "Adding..." : "Add Entry"}
+          </Button>
         </div>
       </form>
     </Form>

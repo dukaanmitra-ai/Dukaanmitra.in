@@ -7,6 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CORE_ENGINE_URL = os.getenv("CORE_ENGINE_URL", "http://localhost:3000")
+AI_STATELESS_MODE = os.getenv("AI_STATELESS_MODE", "true").lower() == "true"
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
 APP_SECRET = os.getenv("APP_SECRET", "dev-only-change-me")
 WA_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")

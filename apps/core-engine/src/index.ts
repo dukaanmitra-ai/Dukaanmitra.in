@@ -19,6 +19,11 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createV1Routes } from './api/routes/v1.routes';
+import { AuditService } from './core/services/audit.service';
+import { N8nDispatcherService } from './core/services/n8n-dispatcher.service';
+import { PushService } from './core/services/push.service';
+import { ApprovalService } from './core/services/approval.service';
 
 dotenv.config();
 
@@ -26,12 +31,29 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,Idempotency-Key,X-Idempotency-Key,X-Actor-Id,X-Actor-Role,X-Store-Id,X-Client-Source'
+  );
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
 const eventStore = new EventStore(prisma);
-const redisUrl = process.env.REDIS_URL || 'memory';
+const redisUrl = process.env.REDIS_URL || (process.env.QUEUE_MODE === 'memory' ? 'memory' : 'redis://localhost:6379');
 const eventRouter = new EventRouter(eventStore, redisUrl);
+
+const auditService = new AuditService(prisma);
+const n8nDispatcher = new N8nDispatcherService(prisma);
+const pushService = new PushService(prisma);
+const approvalService = new ApprovalService(prisma, auditService, n8nDispatcher, pushService, eventRouter);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -127,7 +149,13 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nDispatcherQueue) {
+  n8nDispatcherQueue.process(async (job) => { await n8nDispatcher.process(job); });
+}
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use('/api/v1', createV1Routes({ approvalService, auditService, n8nDispatcher, pushService, eventRouter }));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 

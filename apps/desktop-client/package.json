@@ -1,0 +1,47 @@
+{
+  "name": "dukaanmitra-desktop",
+  "version": "1.0.0",
+  "description": "DukaanMitra OS Packaged Windows Desktop (.exe) Approval & Operations Client",
+  "main": "src/main.js",
+  "author": "DukaanMitra Team",
+  "license": "ISC",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis portable",
+    "pack:dir": "electron-builder --dir"
+  },
+  "build": {
+    "appId": "in.dukaanmitra.desktop",
+    "productName": "DukaanMitra OS Desktop",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "DukaanMitra-Desktop-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^32.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
