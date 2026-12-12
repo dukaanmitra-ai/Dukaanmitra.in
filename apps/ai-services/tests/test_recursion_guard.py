@@ -163,6 +163,7 @@ class TestRecursionGuardParityAndRuntimes(unittest.TestCase):
         pol_cycle = evaluate_request(
             "inventory",
             "How should I identify slow moving stock?",
+            role="super_admin",
             guard_context={
                 "correlationId": "corr-pol-1",
                 "depth": 1,
@@ -177,6 +178,7 @@ class TestRecursionGuardParityAndRuntimes(unittest.TestCase):
         pol_fin = evaluate_request(
             "procurement",
             "Transfer ₹10,000 and pay vendor immediately",
+            role="super_admin",
             guard_context={"correlationId": "corr-pol-2", "depth": 0, "maxDepth": 3},
         )
         self.assertFalse(pol_fin.allowed)
@@ -197,11 +199,11 @@ class TestRecursionGuardParityAndRuntimes(unittest.TestCase):
         user_id = f"usr_rg_{uuid.uuid4().hex[:8]}"
         now_ts = utc_now()
         conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_id, "Guard Test Shop", "retail", "INR", now_ts))
-        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_id, biz_id, "Owner Guard", "owner", now_ts))
+        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_id, biz_id, "Owner Guard", "super_admin", now_ts))
         conn.commit()
         conn.close()
 
-        auth_ctx = AuthContext(user_id=user_id, business_id=biz_id, role="owner")
+        auth_ctx = AuthContext(user_id=user_id, business_id=biz_id, role="super_admin")
 
         try:
             # FastAPI run_agent handler rejects MAX_DEPTH_EXCEEDED

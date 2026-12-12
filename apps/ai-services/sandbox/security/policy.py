@@ -1,12 +1,20 @@
 """
 DukaanMitra AI Engineering Sandbox - Security Policy & Human Approval Gate
-Enforces Deny-by-Default authorization, sensitive keyword guards, and immutable audit logs.
+Enforces Deny-by-Default five-tier RBAC authorization, sensitive keyword guards,
+and maker-checker gates from the shared canonical RBAC contract.
 """
 
 import os
 import sys
-from typing import Dict, Any, FrozenSet, Optional, Union
+from typing import Any, Dict, FrozenSet, Optional, Union
 from ..schemas import PolicyEvaluationResult
+from rbac_contract import (
+    PROPOSAL_POLICY,
+    SANDBOX_POLICY,
+    is_agent_allowed_for_role,
+    is_blocked_system_actor,
+    is_canonical_role,
+)
 
 _ADK_ROOT = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "sdks", "agent-development-kit")
@@ -20,77 +28,43 @@ from dukan_mitra_adk.recursion_guard import (
     log_guard_audit,
 )
 
-SENSITIVE_KEYWORDS = [
-    "pay", "transfer", "refund", "payout",
-    "delete", "drop table", "truncate", "remove all",
-    "send whatsapp", "broadcast now", "blast message",
-    "change price", "update mrp", "overwrite rate",
-    "write stock", "adjust quantity", "zero out",
-    "udhaar", "khata", "ledger", "debit", "credit",
-]
+SENSITIVE_KEYWORDS = list(SANDBOX_POLICY["sensitiveKeywords"])
+APPROVAL_MANDATED_AGENTS = list(SANDBOX_POLICY["approvalMandatedAgents"])
+APPROVER_ROLES: FrozenSet[str] = frozenset(
+    PROPOSAL_POLICY.get("standardApprovers", ["super_admin", "finance"])
+)
 
-APPROVAL_MANDATED_AGENTS = [
-    "pricing",
-    "procurement",
-    "credit_recovery"
-]
-
-ALL_SANDBOX_AGENTS: FrozenSet[str] = frozenset({
-    "inventory",
-    "procurement",
-    "pricing",
-    "marketing",
-    "shopping",
-    "credit_recovery",
-})
-
-# Deny-by-default role allowlist covering 5-tier RBAC roles and legacy roles
-ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
-    # 5-tier RBAC roles
-    "super_admin": ALL_SANDBOX_AGENTS,
-    "finance": ALL_SANDBOX_AGENTS,
-    "sales_rep": frozenset({"marketing", "shopping", "pricing"}),
-    "delivery_lead": frozenset({"inventory", "procurement"}),
-    "client": frozenset({"shopping"}),
-    "operations": frozenset({"inventory", "procurement", "pricing", "marketing", "shopping"}),
-    "support": frozenset({"inventory", "marketing", "shopping"}),
-    "developer": ALL_SANDBOX_AGENTS,
-    # Legacy roles
-    "owner": ALL_SANDBOX_AGENTS,
-    "manager": ALL_SANDBOX_AGENTS,
-    "franchise_admin": ALL_SANDBOX_AGENTS,
-    "staff": frozenset({"inventory", "marketing", "shopping"}),
-    "operator": ALL_SANDBOX_AGENTS,
-}
-
-APPROVER_ROLES: FrozenSet[str] = frozenset({
-    "super_admin",
-    "finance",
-    "owner",
-})
 
 def evaluate_request(
     agent: str,
     question: str,
-    role: str = "operator",
+    role: Optional[str] = None,
     guard_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
 ) -> PolicyEvaluationResult:
     """
-    Evaluates whether an incoming agent request is safe to execute or requires human approval.
+    Evaluates whether an incoming agent request is authorized for the caller's
+    canonical five-tier role and whether it requires human maker-checker approval.
     Follows zero-trust & deny-by-default principles, plus recursion depth/cycle/budget guards.
     """
-    normalized_role = (role or "").strip().lower()
     normalized_agent = (agent or "").strip().lower()
 
-    # 0a. Deny-by-default RBAC authorization check
-    allowed_agents = ROLE_AGENT_ALLOWLIST.get(normalized_role)
-    if not allowed_agents or normalized_agent not in allowed_agents:
+    # 0a. Deny-by-default: reject missing, blocked system/AI, or unrecognized roles
+    if is_blocked_system_actor(role):
         return PolicyEvaluationResult(
             allowed=False,
             approval_required=False,
             requires_maker_checker=False,
             flagged_terms=[],
-            reason=f"Role '{role}' is not authorized to invoke agent '{agent}'."
+            reason=f"Access denied: system or AI actor role '{role}' is blocked from executing sandbox agent requests.",
+        )
+
+    if not is_canonical_role(role):
+        return PolicyEvaluationResult(
+            allowed=False,
+            approval_required=False,
+            requires_maker_checker=False,
+            flagged_terms=[],
+            reason=f"Access denied: role '{role}' is not a recognized canonical five-tier role.",
         )
 
     # 0b. Recursion depth, cycle, and budget guard (blocks autonomous runaway loops immediately)
@@ -118,24 +92,40 @@ def evaluate_request(
             approval_required=True,
             requires_maker_checker=True,
             flagged_terms=flagged,
-            reason=f"Request contains sensitive action keywords: {', '.join(flagged)}. Autonomous execution is blocked. Explicit human approval ticket required."
+            reason=(
+                f"Request by role '{role}' contains sensitive action keywords: {', '.join(flagged)}. "
+                "Autonomous execution is blocked. Explicit super_admin/finance approval ticket required."
+            ),
         )
 
-    # 2. Agent-specific mandatory approval gate (with maker-checker enforcement)
+    # 2. Enforce five-tier RBAC boundary for the target agent
+    if not is_agent_allowed_for_role(normalized_agent, role):
+        return PolicyEvaluationResult(
+            allowed=False,
+            approval_required=False,
+            requires_maker_checker=False,
+            flagged_terms=[],
+            reason=f"Access denied: role '{role}' is not authorized to invoke agent '{agent}'.",
+        )
+
+    # 3. Agent-specific mandatory approval gate (with maker-checker enforcement)
     if normalized_agent in APPROVAL_MANDATED_AGENTS:
         return PolicyEvaluationResult(
             allowed=True,
             approval_required=True,
             requires_maker_checker=True,
             flagged_terms=[],
-            reason=f"Agent '{agent}' operates on sensitive business domains (procurement/pricing/receivables). Maker-checker human signoff is required."
+            reason=(
+                f"Agent '{agent}' operates on sensitive business domains (procurement/pricing/receivables). "
+                f"Action permitted in simulation mode for role '{role}'; write actions require maker-checker signoff."
+            ),
         )
 
-    # 3. Read-only or benign recommendation permitted
+    # 4. Read-only or benign recommendation permitted for authorized tier
     return PolicyEvaluationResult(
         allowed=True,
         approval_required=False,
         requires_maker_checker=False,
         flagged_terms=[],
-        reason="Action permitted within safe sandbox operational boundaries."
+        reason=f"Action permitted for role '{role}' within safe sandbox operational boundaries.",
     )

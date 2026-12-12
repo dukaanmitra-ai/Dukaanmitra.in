@@ -24,6 +24,10 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import {
+  createAuthMiddleware,
+  createWebhookHmacMiddleware,
+} from './api/middleware/rbac.middleware';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
@@ -186,16 +190,31 @@ if (n8nQueue) {
   n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
 }
 
+const whatsappHmac = createWebhookHmacMiddleware({
+  headerName: 'x-hub-signature-256',
+  secretEnvVar: 'WHATSAPP_APP_SECRET',
+  prefix: 'sha256=',
+});
+const ondcHmac = createWebhookHmacMiddleware({
+  headerName: 'x-ondc-signature',
+  secretEnvVar: 'ONDC_WEBHOOK_SECRET',
+  prefix: 'sha256=',
+});
+const apiAuthMiddleware = createAuthMiddleware({
+  publicPaths: ['/health', '/v1/health', '/info'],
+});
+
 app.use(
   '/whatsapp',
+  whatsappHmac,
   createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
     sttConfigured: Boolean(sttProvider),
     ocrConfigured: Boolean(ocrProvider),
   })
 );
-app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
-app.use('/ondc', createOndcRoutes(prisma, eventRouter));
+app.use('/api', apiAuthMiddleware, createAppRoutes(eventRouter, prisma));
+app.use('/ondc', ondcHmac, createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
 app.get('/api/info', (req, res) => {

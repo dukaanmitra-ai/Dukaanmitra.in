@@ -61,12 +61,12 @@ def _seed_tenant_users():
         "expired": f"tok_exp_{uuid.uuid4().hex}",
     }
 
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["owner"], user_owner, biz_a, "owner", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["owner"], user_owner, biz_a, "super_admin", exp_future, now_ts))
     conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["finance"], user_finance, biz_a, "finance", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["staff"], user_staff, biz_a, "staff", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["staff"], user_staff, biz_a, "sales_rep", exp_future, now_ts))
     conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["viewer"], user_viewer, biz_a, "viewer", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["other_owner"], user_other, biz_b, "owner", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["expired"], user_owner, biz_a, "owner", exp_past, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["other_owner"], user_other, biz_b, "super_admin", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["expired"], user_owner, biz_a, "super_admin", exp_past, now_ts))
     conn.commit()
     conn.close()
 

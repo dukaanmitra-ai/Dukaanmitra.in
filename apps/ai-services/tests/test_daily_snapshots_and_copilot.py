@@ -531,9 +531,13 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
                 ProposalEngine.approve(self.conn, prop_id, ctx)
             self.assertEqual(err.exception.code, 403)
 
-        # Human merchant/owner CAN approve
-        owner_ctx = AuthContext(user_id=self.users["owner"], business_id=self.biz_a, role="owner")
-        approved = ProposalEngine.approve(self.conn, prop_id, owner_ctx)
+        # Canonical finance approver CAN approve standard-risk proposal
+        finance_ctx = AuthContext(
+            user_id=self.users.get("finance", self.users["owner"]),
+            business_id=self.biz_a,
+            role="finance",
+        )
+        approved = ProposalEngine.approve(self.conn, prop_id, finance_ctx)
         self.assertTrue(approved["success"])
         self.assertEqual(approved["status"], "approved")
 

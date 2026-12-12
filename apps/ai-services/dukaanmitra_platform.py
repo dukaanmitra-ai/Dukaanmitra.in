@@ -657,7 +657,9 @@ class WhatsAppAiBotGateway:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
                     # Approve the proposal atomically using role bound from database and record structured WhatsApp feedback
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
+                    # Map provisioned legacy 'owner' role to canonical 'finance' while keeping all other roles verbatim (blocking 'staff', 'bot', etc.)
+                    effective_actor_role = "finance" if actor_role == "owner" else actor_role
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=effective_actor_role)
                     exec_res = ProposalEngine.approve(
                         conn,
                         prop_id,
@@ -698,7 +700,8 @@ class WhatsAppAiBotGateway:
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
+                    effective_actor_role = "finance" if actor_role == "owner" else actor_role
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=effective_actor_role)
                     rej_res = ProposalEngine.reject(
                         conn,
                         prop_id,

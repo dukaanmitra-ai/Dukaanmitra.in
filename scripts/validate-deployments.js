@@ -197,7 +197,7 @@ check('Cloud Run health check paths match a registered port 3000 Core Engine rou
   for (const m of coreIndex.matchAll(/app\.get\(\s*['"]([^'"]+)['"]/g)) {
     registeredRoutes.add(m[1]);
   }
-  const appMountMatch = coreIndex.match(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*createAppRoutes\(/);
+  const appMountMatch = coreIndex.match(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*(?:[^();]+,\s*)*createAppRoutes\(/);
   const apiPrefix = appMountMatch ? appMountMatch[1].replace(/\/+$/, '') : '';
   for (const m of appRoutes.matchAll(/router\.get\(\s*['"]([^'"]+)['"]/g)) {
     const sub = m[1].startsWith('/') ? m[1] : `/${m[1]}`;

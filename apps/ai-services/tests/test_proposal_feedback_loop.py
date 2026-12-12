@@ -88,7 +88,7 @@ class TestProposalFeedbackLoop(unittest.TestCase):
         self.assertEqual(res1["type"], "proposal_created")
         prop_id = res1["proposal_id"]
 
-        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="owner")
+        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="finance")
         rej_res = ProposalEngine.reject(
             self.conn, prop_id, owner_ctx, reason="Wrong customer — Ramesh already paid cash", channel="whatsapp"
         )
@@ -106,7 +106,7 @@ class TestProposalFeedbackLoop(unittest.TestCase):
         self.assertEqual(res_b["type"], "proposal_created")
 
     def test_feedback_context_bounded_to_max_5_items(self):
-        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="owner")
+        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="finance")
         for i in range(1, 8):
             res = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_a, f"Ramesh ka {100 + i} udhaari likho")
             ProposalEngine.approve(self.conn, res["proposal_id"], owner_ctx, reason=f"OK {i}")

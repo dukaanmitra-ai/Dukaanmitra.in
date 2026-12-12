@@ -12,6 +12,12 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
+from rbac_contract import (
+    CANONICAL_ROLE_SET,
+    allowed_approvers_for_proposal,
+    is_blocked_system_actor,
+    is_canonical_role,
+)
 
 from sandbox.config import config as sandbox_config
 from sandbox.providers.factory import get_model
@@ -253,7 +259,19 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
     return target_shop
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    ensure_role_allowed(auth_ctx.role, allowed_roles, lambda: SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"))
+    if is_blocked_system_actor(auth_ctx.role):
+        raise SecurityPolicyException(
+            403,
+            "Security Policy Violation: System or AI bot role cannot perform privileged approvals",
+        )
+    ensure_role_allowed(
+        auth_ctx.role,
+        allowed_roles,
+        lambda: SecurityPolicyException(
+            403,
+            f"Role '{auth_ctx.role}' is not authorized. Required: {sorted(allowed_roles)}",
+        ),
+    )
 
 
 # 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces
@@ -1537,6 +1555,26 @@ class SharedAIBrain:
 
 class ProposalEngine:
     @staticmethod
+    def _authorize_proposal_actor(proposal_row: sqlite3.Row, actor_ctx: AuthContext) -> None:
+        # AI/system/n8n actors must never self-approve or resolve maker-checker proposals
+        if is_blocked_system_actor(actor_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                "Security Policy Violation: System or AI bot role cannot approve or reject proposals",
+            )
+
+        if not is_canonical_role(actor_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                f"Access denied: unrecognized role '{actor_ctx.role}' is not in the canonical five-tier RBAC contract",
+            )
+
+        payload = json.loads(proposal_row["payload_json"])
+        amount = float(payload.get("amount", 0.0) or 0.0)
+        allowed_roles = allowed_approvers_for_proposal(proposal_row["action_type"], amount)
+        require_role(actor_ctx, allowed_roles)
+
+    @staticmethod
     def _record_feedback(
         conn: sqlite3.Connection,
         proposal_row: sqlite3.Row,
@@ -1674,6 +1712,42 @@ class ProposalEngine:
         }
 
     @staticmethod
+    def _record_approval_denial(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        actor_ctx: AuthContext,
+        reason: str,
+    ) -> None:
+        ts = utc_now()
+        details = {
+            "proposal_id": proposal_id,
+            "role": actor_ctx.role,
+            "reason": reason,
+        }
+        conn.execute(
+            "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+            (
+                str(uuid.uuid4()),
+                actor_ctx.business_id,
+                actor_ctx.user_id,
+                "proposal.approval_denied",
+                "proposal",
+                proposal_id,
+                json.dumps(details, ensure_ascii=False),
+                ts,
+            ),
+        )
+        conn.commit()
+        audit_store.record(
+            tenant_id=actor_ctx.business_id,
+            actor_id=actor_ctx.user_id,
+            role=normalize_role(actor_ctx.role),
+            action="proposal.approve",
+            outcome="DENIED",
+            details=details,
+        )
+
+    @staticmethod
     def approve(
         conn: sqlite3.Connection,
         proposal_id: str,
@@ -1681,48 +1755,31 @@ class ProposalEngine:
         reason: str = "Approved by authorized reviewer",
         channel: str = "web",
     ) -> Dict[str, Any]:
-        # Enforce 5-tier RBAC + zero autonomous/bot self-approval (MAX_UNAPPROVED_SPENDING = 0)
-        if approver_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(approver_ctx.role):
-            ts = utc_now()
-            details = {
-                "proposal_id": proposal_id,
-                "role": approver_ctx.role,
-                "reason": "Role not authorized to approve financial proposals (requires super_admin, finance, merchant, owner, or manager)",
-            }
-            conn.execute(
-                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-                (
-                    str(uuid.uuid4()),
-                    approver_ctx.business_id,
-                    approver_ctx.user_id,
-                    "proposal.approval_denied",
-                    "proposal",
-                    proposal_id,
-                    json.dumps(details, ensure_ascii=False),
-                    ts,
-                ),
-            )
-            conn.commit()
-            audit_store.record(
-                tenant_id=approver_ctx.business_id,
-                actor_id=approver_ctx.user_id,
-                role=normalize_role(approver_ctx.role),
-                action="proposal.approve",
-                outcome="DENIED",
-                details=details,
-            )
-            raise SecurityPolicyException(
-                403,
-                f"Security Policy Violation: Role '{approver_ctx.role}' is not authorized to approve financial proposals. Required: super_admin or finance",
-            )
+        # Block system/AI/bot actors immediately before DB lookup (MAX_UNAPPROVED_SPENDING = 0)
+        if is_blocked_system_actor(approver_ctx.role) or approver_ctx.role in NON_HUMAN_ROLES:
+            denial_reason = "Security Policy Violation: System or AI bot role is not authorized to approve proposals"
+            ProposalEngine._record_approval_denial(conn, proposal_id, approver_ctx, denial_reason)
+            raise SecurityPolicyException(403, denial_reason)
+
+        if not is_canonical_role(approver_ctx.role):
+            denial_reason = f"Access denied: unrecognized role '{approver_ctx.role}' is not authorized to approve proposals"
+            ProposalEngine._record_approval_denial(conn, proposal_id, approver_ctx, denial_reason)
+            raise SecurityPolicyException(403, denial_reason)
 
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        # Tenant isolation
-        if p["business_id"] != approver_ctx.business_id:
+        # Risk-aware maker-checker authorization (super_admin vs finance)
+        try:
+            ProposalEngine._authorize_proposal_actor(p, approver_ctx)
+        except SecurityPolicyException as exc:
+            ProposalEngine._record_approval_denial(conn, proposal_id, approver_ctx, exc.message)
+            raise
+
+        # Tenant isolation (super_admin may approve cross-shop escalations; others must match shop)
+        if approver_ctx.role != "super_admin" and p["business_id"] != approver_ctx.business_id:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
@@ -1868,17 +1925,22 @@ class ProposalEngine:
         reason: str = "User rejected",
         channel: str = "web",
     ) -> Dict[str, Any]:
-        if actor_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(actor_ctx.role):
+        if is_blocked_system_actor(actor_ctx.role) or actor_ctx.role in NON_HUMAN_ROLES:
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to reject proposals")
+
+        if not is_canonical_role(actor_ctx.role):
             raise SecurityPolicyException(
                 403,
-                f"Security Policy Violation: Role '{actor_ctx.role}' is not authorized to reject financial proposals. Required: super_admin or finance",
+                f"Access denied: unrecognized role '{actor_ctx.role}' is not authorized to reject proposals",
             )
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        if p["business_id"] != actor_ctx.business_id:
+        ProposalEngine._authorize_proposal_actor(p, actor_ctx)
+
+        if actor_ctx.role != "super_admin" and p["business_id"] != actor_ctx.business_id:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         if p["status"] != "pending_approval":
