@@ -35,6 +35,17 @@ import {
   savePendingOnboarding,
   toE164IndianPhone,
 } from "../lib/phoneAuth";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+
+function getFirebaseErrorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && code.length > 0) {
+      return code;
+    }
+  }
+  return "unknown";
+}
 
 type AuthTab = "mobile" | "email";
 type EmailSubMode = "signin" | "signup" | "forgot";
@@ -44,6 +55,7 @@ const RECAPTCHA_CONTAINER_ID = "login-page-recaptcha-container";
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { trackEvent } = useAnalyticsEvent();
   const { startDemoSession } = useAuthSession();
 
   const searchParams = new URLSearchParams(location.search);
@@ -119,6 +131,7 @@ export const LoginPage: React.FC = () => {
     setSuccessMsg(null);
     setVerificationNotice(null);
     setUnverifiedUser(null);
+    trackEvent("demo_login", { role: "merchant", source: "login_page" });
     startDemoSession();
     navigate("/dashboard");
   };
@@ -186,8 +199,14 @@ export const LoginPage: React.FC = () => {
     try {
       clearDemoSession();
       await confirmationResult.confirm(cleanOtp);
+      trackEvent("auth_login", { method: "phone_otp", source: "login_page" });
       navigate("/dashboard");
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: "phone_otp",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -261,8 +280,17 @@ export const LoginPage: React.FC = () => {
         }
         savePendingOnboarding({ name: fullName.trim() });
       }
+      trackEvent("auth_login", {
+        method: emailSubMode === "signup" ? "email_signup" : "email",
+        source: "login_page",
+      });
       navigate("/dashboard");
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: emailSubMode === "signup" ? "email_signup" : "email",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -280,8 +308,14 @@ export const LoginPage: React.FC = () => {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       await signInWithPopup(auth, provider);
+      trackEvent("auth_login", { method: "google_popup", source: "login_page" });
       navigate("/dashboard");
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: "google_popup",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);

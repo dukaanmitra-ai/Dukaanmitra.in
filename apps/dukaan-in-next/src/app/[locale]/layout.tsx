@@ -6,6 +6,7 @@ import Footer from '@/components/layout/footer';
 import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
+import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import {NextIntlClientProvider} from 'next-intl';
 import {getMessages, getTranslations, setRequestLocale} from 'next-intl/server';
 import {routing} from '@/i18n/routing';
@@ -156,6 +157,7 @@ export default async function RootLayout({
               disableTransitionOnChange
           >
               <FirebaseClientProvider>
+                  <AnalyticsProvider />
                   <Header />
                   <main className="flex-1">{children}</main>
                   <Footer />
