@@ -25,7 +25,7 @@ export default function LandingPage() {
   });
 
   return (
-    <main className="relative min-h-screen text-white selection:bg-primary/30 selection:text-primary overflow-x-hidden">
+    <div className="relative min-h-screen text-white selection:bg-primary/30 selection:text-primary overflow-x-hidden">
       {/* Scroll Progress Bar */}
       <motion.div
         className="fixed top-0 left-0 right-0 h-1 bg-primary z-50 origin-left"
@@ -79,6 +79,6 @@ export default function LandingPage() {
           <LandingCTA />
         </div>
       </div>
-    </main>
+    </div>
   );
 }

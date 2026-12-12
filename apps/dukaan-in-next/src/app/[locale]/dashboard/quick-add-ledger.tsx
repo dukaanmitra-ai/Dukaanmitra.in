@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { collection, doc, getDoc } from "firebase/firestore";
-import { Bot, Loader2 } from "lucide-react";
+import { collection, serverTimestamp, doc, getDoc, setDoc } from "firebase/firestore";
+import { AlertTriangle, Bot, Check, Loader2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { useAuth, useFirestore } from "@/firebase";
@@ -19,6 +19,25 @@ type FormValues = {
   query: string;
 };
 
+interface ParsedTransactionResult {
+  phone?: string;
+  customer_name: string;
+  amount: number;
+  items: string;
+  type: "credit" | "payment";
+  confidence_score: number;
+}
+
+interface PendingReviewState {
+  rawQuery: string;
+  originalParse: ParsedTransactionResult;
+  customer_name: string;
+  phone: string;
+  amount: string;
+  items: string;
+  type: "credit" | "payment";
+}
+
 interface QuickAddLedgerProps {
   shopId: string;
   onEntryAdded: () => void;
@@ -28,6 +47,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const t = useTranslations("Dashboard.quickAdd");
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const [pendingReview, setPendingReview] = useState<PendingReviewState | null>(null);
   const firestore = useFirestore();
   const auth = useAuth();
 
@@ -47,35 +67,68 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
+        // 1. Parse the natural language query with tenant-scoped corrections
         const parseResponse = await fetch("/api/parse-transaction", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: values.query }),
+          body: JSON.stringify({ query: values.query, shopId }),
         });
 
         if (!parseResponse.ok) {
           throw new Error(t("toasts.errorDesc"));
         }
 
-        const parsed = (await parseResponse.json()) as {
-          phone?: string;
-          customer_name: string;
-          amount: number;
-          items: string;
-          type: "credit" | "payment";
-          confidence_score: number;
-        };
+        const parsed = (await parseResponse.json()) as ParsedTransactionResult;
+
+        // Always open the editable confirmation card, including low-confidence (< 0.7) parses
+        setPendingReview({
+          rawQuery: values.query.trim(),
+          originalParse: parsed,
+          customer_name: parsed.customer_name || "Customer",
+          phone: parsed.phone || "",
+          amount: String(parsed.amount ?? 0),
+          items: parsed.items || "Unknown",
+          type: parsed.type,
+        });
 
         if (parsed.confidence_score < 0.7) {
           toast({
             title: t("toasts.lowConfidenceTitle"),
             description: t("toasts.lowConfidenceDesc"),
+          });
+        }
+      } catch (error: any) {
+        console.error("Error parsing AI ledger entry: ", error);
+        toast({
+          title: t("toasts.errorTitle"),
+          description: error.message || t("toasts.errorDesc"),
+          variant: "destructive",
+        });
+      }
+    });
+  };
+
+  const handleConfirmReview = () => {
+    if (!pendingReview) return;
+
+    startTransition(async () => {
+      try {
+        const cleanName = pendingReview.customer_name.trim() || "Customer";
+        const cleanPhone = pendingReview.phone.trim();
+        const numericAmount = Number(pendingReview.amount);
+        const cleanItems = pendingReview.items.trim() || "Unknown";
+        const txType = pendingReview.type;
+
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+          toast({
+            title: "Invalid Amount",
+            description: "Please enter a valid positive transaction amount.",
             variant: "destructive",
           });
           return;
         }
 
-        if (!parsed.phone && parsed.customer_name.toLowerCase() === "customer") {
+        if (!cleanPhone && cleanName.toLowerCase() === "customer") {
           toast({
             title: t("toasts.customerNotFoundTitle"),
             description: t("toasts.customerNotFoundDesc"),
@@ -84,20 +137,17 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           return;
         }
 
-        // 2. Resolve customer phone number if not provided directly in query
-        let customerPhone = parsed.phone;
+        // 2. Resolve customer phone number if not provided directly in review
+        let customerPhone = cleanPhone;
         if (!customerPhone) {
           const customersCollection = collection(firestore, "shops", shopId, "customers");
-          const customerRef = doc(
-            customersCollection,
-            parsed.customer_name.toLowerCase().replace(/ /g, "-")
-          );
+          const customerRef = doc(customersCollection, cleanName.toLowerCase().replace(/ /g, "-"));
           const customerDoc = await getDoc(customerRef);
 
           if (!customerDoc.exists() || !customerDoc.data()?.phone) {
             toast({
               title: t("toasts.phoneRequiredTitle"),
-              description: t("toasts.phoneRequiredDesc", { name: parsed.customer_name }),
+              description: t("toasts.phoneRequiredDesc", { name: cleanName }),
               variant: "destructive",
             });
             return;
@@ -120,27 +170,60 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           body: JSON.stringify({
             shopId,
             customerPhone,
-            customerName: parsed.customer_name,
-            amount: parsed.amount,
-            item: parsed.items,
-            type: parsed.type,
+            customerName: cleanName,
+            amount: numericAmount,
+            item: cleanItems,
+            type: txType,
             source: "app-ai",
           }),
         });
 
+        const responseData = await response.json().catch(() => null);
         if (!response.ok) {
-          const errorData = await response.json().catch(() => null);
-          throw new Error(errorData?.message || t("toasts.errorDesc"));
+          throw new Error(responseData?.message || t("toasts.errorDesc"));
+        }
+
+        // 4. Persist verified correction to shops/{shopId}/khata_corrections
+        const orig = pendingReview.originalParse;
+        const wasEdited =
+          cleanName !== orig.customer_name ||
+          cleanPhone !== (orig.phone || "") ||
+          numericAmount !== orig.amount ||
+          cleanItems !== orig.items ||
+          txType !== orig.type;
+
+        if (wasEdited || orig.confidence_score < 0.7) {
+          const correctionsCollection = collection(firestore, "shops", shopId, "khata_corrections");
+          const correctionRef = doc(correctionsCollection);
+          await setDoc(correctionRef, {
+            id: correctionRef.id,
+            shop_id: shopId,
+            raw_query: pendingReview.rawQuery,
+            original_parse: orig,
+            corrected_parse: {
+              phone: customerPhone || undefined,
+              customer_name: cleanName,
+              amount: numericAmount,
+              items: cleanItems,
+              type: txType,
+            },
+            was_edited: wasEdited,
+            confidence_score: orig.confidence_score,
+            verified: true,
+            ledger_id: responseData?.entryId ?? null,
+            createdAt: serverTimestamp(),
+          });
         }
 
         toast({
-          title: t("toasts.successTitle"),
+          title: wasEdited ? "AI Entry Saved & Correction Learned!" : t("toasts.successTitle"),
           description: t("toasts.successDesc", {
-            name: parsed.customer_name,
-            amount: parsed.amount,
+            name: cleanName,
+            amount: numericAmount,
           }),
         });
 
+        setPendingReview(null);
         form.reset();
         onEntryAdded();
       } catch (error: any) {
@@ -154,6 +237,8 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
     });
   };
 
+  const isLowConfidence = pendingReview !== null && pendingReview.originalParse.confidence_score < 0.7;
+
   return (
     <Card className="mb-6 bg-gradient-to-br from-primary/10 via-card to-primary/5 border-primary/20">
       <CardHeader>
@@ -163,7 +248,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         </CardTitle>
         <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex items-start gap-2">
             <FormField
@@ -183,6 +268,103 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
             </Button>
           </form>
         </Form>
+
+        {pendingReview && (
+          <div className="rounded-lg border border-border bg-background/80 p-4 space-y-3" data-testid="khata-review-card">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-medium">Review &amp; Confirm Parsed Entry</div>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                  isLowConfidence
+                    ? "bg-amber-500/15 text-amber-600"
+                    : "bg-emerald-500/15 text-emerald-600"
+                }`}
+              >
+                {isLowConfidence && <AlertTriangle className="h-3 w-3" />}
+                Confidence: {Math.round(pendingReview.originalParse.confidence_score * 100)}%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-muted-foreground">Customer Name</label>
+                <Input
+                  value={pendingReview.customer_name}
+                  onChange={(e) => setPendingReview({ ...pendingReview, customer_name: e.target.value })}
+                  disabled={isPending}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Phone (10-digit)</label>
+                <Input
+                  value={pendingReview.phone}
+                  onChange={(e) => setPendingReview({ ...pendingReview, phone: e.target.value })}
+                  placeholder="9876543210"
+                  disabled={isPending}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Amount (₹)</label>
+                <Input
+                  type="number"
+                  value={pendingReview.amount}
+                  onChange={(e) => setPendingReview({ ...pendingReview, amount: e.target.value })}
+                  disabled={isPending}
+                />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Items</label>
+                <Input
+                  value={pendingReview.items}
+                  onChange={(e) => setPendingReview({ ...pendingReview, items: e.target.value })}
+                  disabled={isPending}
+                />
+              </div>
+              <div className="sm:col-span-2 flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant={pendingReview.type === "credit" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPendingReview({ ...pendingReview, type: "credit" })}
+                  disabled={isPending}
+                >
+                  Udhaar (Credit)
+                </Button>
+                <Button
+                  type="button"
+                  variant={pendingReview.type === "payment" ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPendingReview({ ...pendingReview, type: "payment" })}
+                  disabled={isPending}
+                >
+                  Jama (Payment)
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setPendingReview(null)}
+                disabled={isPending}
+              >
+                <X className="h-4 w-4 mr-1" />
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleConfirmReview}
+                disabled={isPending}
+              >
+                {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Check className="h-4 w-4 mr-1" />}
+                Confirm &amp; Save
+              </Button>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

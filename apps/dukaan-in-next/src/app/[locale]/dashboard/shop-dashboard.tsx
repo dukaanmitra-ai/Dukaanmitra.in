@@ -94,7 +94,7 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
         <div className="flex items-center gap-6 flex-wrap">
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4" aria-hidden="true" />
             </span>
             <span className="text-sm font-bold text-slate-900">
               {shop.status === "active"
@@ -116,7 +116,7 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
           disabled={isActivating}
           className="px-5 py-2.5 rounded-xl bg-[#5B45FF] hover:bg-[#4A35E0] text-white text-xs font-bold tracking-wide shadow-sm shadow-indigo-500/25 transition-colors whitespace-nowrap inline-flex items-center gap-2"
         >
-          {isActivating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          {isActivating && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
           Activate Mitra Plan · ₹499/mo
         </button>
       </section>
@@ -124,22 +124,22 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="flex w-full justify-start gap-2 overflow-x-auto h-auto bg-white border border-slate-200/80 p-1.5 rounded-2xl mb-6">
           <TabsTrigger value="home" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("home")}>
-            <Home className="h-3.5 w-3.5" /> {t("home")}
+            <Home className="h-3.5 w-3.5" aria-hidden="true" /> {t("home")}
           </TabsTrigger>
           <TabsTrigger value="ledger" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("ledger")}>
-            <Receipt className="h-3.5 w-3.5" /> {t("ledger")}
+            <Receipt className="h-3.5 w-3.5" aria-hidden="true" /> {t("ledger")}
           </TabsTrigger>
           <TabsTrigger value="customers" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("customers")}>
-            <Users className="h-3.5 w-3.5" /> {t("customers")}
+            <Users className="h-3.5 w-3.5" aria-hidden="true" /> {t("customers")}
           </TabsTrigger>
           <TabsTrigger value="insights" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("insights")}>
-            <BrainCircuit className="h-3.5 w-3.5" /> {t("insights")}
+            <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" /> {t("insights")}
           </TabsTrigger>
           <TabsTrigger value="automation" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("automation")}>
-            <Zap className="h-3.5 w-3.5" /> {t("automation")}
+            <Zap className="h-3.5 w-3.5" aria-hidden="true" /> {t("automation")}
           </TabsTrigger>
           <TabsTrigger value="details" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("details")}>
-            <CreditCard className="h-3.5 w-3.5" /> {t("details")}
+            <CreditCard className="h-3.5 w-3.5" aria-hidden="true" /> {t("details")}
           </TabsTrigger>
         </TabsList>
 

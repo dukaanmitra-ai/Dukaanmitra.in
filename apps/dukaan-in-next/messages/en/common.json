@@ -64,5 +64,8 @@
       "terms": "Terms of Service"
     },
     "copyright": "© {year} MitraOS Technologies. Built with ❤️ for Bharat."
+  },
+  "Accessibility": {
+    "skipToMain": "Skip to main content"
   }
 }

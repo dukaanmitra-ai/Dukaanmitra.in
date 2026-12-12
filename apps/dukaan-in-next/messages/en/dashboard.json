@@ -18,11 +18,11 @@
     },
     "tabs": {
       "home": "Overview",
-      "insights": "AI Insights",
+      "insights": "Smart Alerts",
       "customers": "Customers",
       "ledger": "Ledger",
       "automation": "Automation",
-      "details": "Shop Details",
+      "details": "Plan & Billing",
       "analytics": "Analytics",
       "shopNotFound": "Shop Not Found",
       "shopNotFoundDesc": "We couldn't find the details for your shop. Please try again or contact support."
