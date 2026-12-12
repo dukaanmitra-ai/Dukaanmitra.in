@@ -4,10 +4,9 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
-import { collection, serverTimestamp, doc, getDoc, setDoc } from "firebase/firestore";
 import { AlertTriangle, Bot, Check, Loader2, X } from "lucide-react";
 
-import { useAuth, useFirestore } from "@/firebase";
+import { coreApi } from "@/lib/core-api";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -48,8 +47,6 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [pendingReview, setPendingReview] = useState<PendingReviewState | null>(null);
-  const firestore = useFirestore();
-  const auth = useAuth();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -129,53 +126,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           return;
         }
 
-        // 2. Resolve customer phone number if not provided directly in review
-        let customerPhone = cleanPhone;
-        if (!customerPhone) {
-          const customersCollection = collection(firestore, "shops", shopId, "customers");
-          const customerRef = doc(customersCollection, cleanName.toLowerCase().replace(/ /g, "-"));
-          const customerDoc = await getDoc(customerRef);
-
-          if (!customerDoc.exists() || !customerDoc.data()?.phone) {
-            toast({
-              title: "Phone Number Required",
-              description: `To create a new customer '${cleanName}', please include their 10-digit phone number.`,
-              variant: "destructive",
-            });
-            return;
-          }
-          customerPhone = customerDoc.data()?.phone;
-        }
-
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          throw new Error("Authentication required. Please sign in again.");
-        }
-
-        // 3. Submit through authenticated server boundary (LedgerService)
-        const response = await fetch("/api/ledger", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            shopId,
-            customerPhone,
-            customerName: cleanName,
-            amount: numericAmount,
-            item: cleanItems,
-            type: txType,
-            source: "app-ai",
-          }),
-        });
-
-        const responseData = await response.json().catch(() => null);
-        if (!response.ok) {
-          throw new Error(responseData?.message || "Failed to add ledger entry with AI. Please try again.");
-        }
-
-        // 4. Persist verified correction to shops/{shopId}/khata_corrections
+        // 2. Persist atomically via canonical core-engine ledger API
         const orig = pendingReview.originalParse;
         const wasEdited =
           cleanName !== orig.customer_name ||
@@ -184,28 +135,20 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           cleanItems !== orig.items ||
           txType !== orig.type;
 
-        if (wasEdited || orig.confidence_score < 0.7) {
-          const correctionsCollection = collection(firestore, "shops", shopId, "khata_corrections");
-          const correctionRef = doc(correctionsCollection);
-          await setDoc(correctionRef, {
-            id: correctionRef.id,
-            shop_id: shopId,
-            raw_query: pendingReview.rawQuery,
-            original_parse: orig,
-            corrected_parse: {
-              phone: customerPhone || undefined,
-              customer_name: cleanName,
-              amount: numericAmount,
-              items: cleanItems,
-              type: txType,
-            },
-            was_edited: wasEdited,
-            confidence_score: orig.confidence_score,
-            verified: true,
-            ledger_id: responseData?.entryId ?? null,
-            createdAt: serverTimestamp(),
-          });
-        }
+        await coreApi.createLedgerEntry(
+          shopId,
+          {
+            type: txType === "credit" ? "UDHAAR" : "PAYMENT",
+            amount: numericAmount,
+            customerPhone: cleanPhone || undefined,
+            customerName: cleanName,
+            note: cleanItems,
+            source: "AI",
+            mode: txType === "credit" ? "UDHAAR" : "CASH",
+            confidence: orig.confidence_score,
+          },
+          { storeId: shopId, role: "STORE_OWNER" }
+        );
 
         toast({
           title: wasEdited ? "AI Entry Saved & Correction Learned!" : "AI Entry Added!",

@@ -9,6 +9,7 @@ import React, {
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { coreApi } from "../services/coreApi";
 import { UserRole } from "../types";
 import {
   clearDemoSession,
@@ -67,24 +68,50 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
-          // Read unified `users/{uid}` profile only; legacy `stores`, `merchants`, and `admins` writes are retired.
-          const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
-          if (userDoc.exists()) {
-            const profile = userDoc.data();
-            if (profile.role === "super_admin" || profile.role === "superadmin") {
-              setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
+          // Read unified `users/{uid}` profile when Firestore is configured; legacy `stores`, `merchants`, and `admins` writes are retired.
+          const userDoc = db
+            ? await getDoc(doc(db, "users", firebaseUser.uid))
+            : null;
+          const profile = userDoc?.exists() ? userDoc.data() : null;
+
+          if (profile?.role === "super_admin" || profile?.role === "superadmin") {
+            setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
+          } else {
+            const authCtx = {
+              actorId: firebaseUser.uid,
+              role: "STORE_OWNER" as const,
+            };
+            const stores = await coreApi.listStores(authCtx);
+            if (stores.length > 0) {
+              setFirebaseRole({
+                uid: firebaseUser.uid,
+                role: "merchant",
+                storeId: stores[0].id,
+              });
+            } else if (firebaseUser.emailVerified) {
+              const store = await coreApi.createStore(
+                {
+                  name: `${firebaseUser.displayName || "Merchant"}'s Retail Store`,
+                  phone:
+                    firebaseUser.phoneNumber ||
+                    `+91${String(Date.now()).slice(-10)}`,
+                  ownerId: firebaseUser.uid,
+                  type: "retail",
+                },
+                authCtx
+              );
+              setFirebaseRole({
+                uid: firebaseUser.uid,
+                role: "merchant",
+                storeId: store.id,
+              });
             } else {
               setFirebaseRole({
                 uid: firebaseUser.uid,
                 role: "merchant",
-                storeId: profile.shopId as string | undefined,
+                storeId: profile?.shopId as string | undefined,
               });
             }
-          } else {
-            setFirebaseRole({
-              uid: firebaseUser.uid,
-              role: "merchant",
-            });
           }
         } catch (error) {
           console.error("Unified auth init error:", error);

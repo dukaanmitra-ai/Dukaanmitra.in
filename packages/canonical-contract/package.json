@@ -1,0 +1,8 @@
+{
+  "name": "@dukaanmitra/canonical-contract",
+  "version": "1.0.0",
+  "description": "Shared canonical domain contract for DukaanMitra stores, customers, ledger transactions, products, stock movements, and 5-tier RBAC.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "private": true
+}

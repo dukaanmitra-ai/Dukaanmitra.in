@@ -1,14 +1,11 @@
 
 "use client";
 
-import { useState } from "react";
-import { collection, query, orderBy } from "firebase/firestore";
-import { Loader2, PlusCircle, Download, Users } from "lucide-react";
-import { format } from "date-fns";
+import { useCallback, useEffect, useState } from "react";
+import { Loader2, PlusCircle } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { usePaginatedCollection, useFirestore, useMemoFirebase } from "@/firebase";
-import type { Customer } from "@/docs/backend-types";
+import { coreApi } from "@/lib/core-api";
 import { Button } from "@/components/ui/button";
 import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -21,28 +18,57 @@ interface CustomersTabProps {
 }
 
 export default function CustomersTab({ shopId }: CustomersTabProps) {
-  const firestore = useFirestore();
   const [isAddCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [customers, setCustomers] = useState<Array<{ id: string; name?: string; phone: string; status?: string; balance?: number; totalUdhaar?: number }>>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const queryRef = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return query(collection(firestore, "shops", shopId, "customers"), orderBy("created_at", "desc"));
-  }, [firestore, shopId]);
+  const fetchCustomers = useCallback(async () => {
+    if (!shopId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const rows = await coreApi.listCustomers(shopId, { storeId: shopId, role: "STORE_OWNER" });
+      setCustomers(rows);
+    } catch {
+      setCustomers([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [shopId]);
 
-  const {
-    data: customers,
-    isLoading,
-    hasNextPage,
-    hasPrevPage,
-    nextPage,
-    prevPage,
-    refresh,
-  } = usePaginatedCollection<Customer>(queryRef, 50);
+  const PAGE_SIZE = 50;
+  const [pageIndex, setPageIndex] = useState(0);
 
-  const formatDate = (date: any) => {
-    if (!date) return 'N/A';
-    return format(date.toDate ? date.toDate() : new Date(date), "PPP");
-  }
+  const refresh = useCallback(
+    (reset = false) => {
+      if (reset) {
+        setPageIndex(0);
+      }
+      void fetchCustomers();
+    },
+    [fetchCustomers]
+  );
+
+  useEffect(() => {
+    setPageIndex(0);
+    void fetchCustomers();
+  }, [fetchCustomers]);
+
+  const totalPages = Math.max(1, Math.ceil(customers.length / PAGE_SIZE));
+  const pagedCustomers = customers.slice(
+    pageIndex * PAGE_SIZE,
+    (pageIndex + 1) * PAGE_SIZE
+  );
+  const hasPrevPage = pageIndex > 0;
+  const hasNextPage = pageIndex + 1 < totalPages;
+  const prevPage = useCallback(() => {
+    setPageIndex((p) => Math.max(0, p - 1));
+  }, []);
+  const nextPage = useCallback(() => {
+    setPageIndex((p) => (p + 1 < totalPages ? p + 1 : p));
+  }, [totalPages]);
 
   return (
     <Card>
@@ -91,12 +117,12 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {customers.map((c) => (
-                    <TableRow key={c.phone}>
-                        <TableCell className="font-medium">{c.name}</TableCell>
+                    {pagedCustomers.map((c) => (
+                    <TableRow key={c.id || c.phone}>
+                        <TableCell className="font-medium">{c.name || c.phone}</TableCell>
                         <TableCell>{c.phone}</TableCell>
-                        <TableCell><Badge variant="secondary">{c.status}</Badge></TableCell>
-                        <TableCell className="text-right font-bold">₹{(c.totalUdhaar || 0).toFixed(2)}</TableCell>
+                        <TableCell><Badge variant="secondary">{c.status || "active"}</Badge></TableCell>
+                        <TableCell className="text-right font-bold">₹{((c.balance ?? c.totalUdhaar) || 0).toFixed(2)}</TableCell>
                     </TableRow>
                     ))}
                 </TableBody>

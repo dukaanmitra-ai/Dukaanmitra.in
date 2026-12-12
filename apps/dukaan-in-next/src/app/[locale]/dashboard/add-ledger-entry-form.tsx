@@ -4,8 +4,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useTransition } from "react";
-import { collection } from "firebase/firestore";
+import { useEffect, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,8 +24,7 @@ import {
 } from "@/components/ui/select"
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase";
-import type { Customer } from "@/docs/backend-types";
+import { coreApi } from "@/lib/core-api";
 import { Loader2 } from "lucide-react";
 
 const formSchema = z.object({
@@ -46,15 +44,30 @@ interface AddLedgerEntryFormProps {
 export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntryFormProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
-  const auth = useAuth();
+  const [customers, setCustomers] = useState<Array<{ id: string; name?: string; phone: string }>>([]);
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
 
-  const customersQuery = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return collection(firestore, "shops", shopId, "customers");
-  }, [firestore, shopId]);
-
-  const { data: customers, isLoading: isLoadingCustomers } = useCollection<Customer>(customersQuery);
+  useEffect(() => {
+    let active = true;
+    if (!shopId) {
+      setIsLoadingCustomers(false);
+      return;
+    }
+    coreApi
+      .listCustomers(shopId, { storeId: shopId, role: "STORE_OWNER" })
+      .then((rows) => {
+        if (active) setCustomers(rows);
+      })
+      .catch(() => {
+        if (active) setCustomers([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingCustomers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [shopId]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -67,49 +80,36 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
     if (!customers) return;
 
     startTransition(async () => {
-      const customer = customers.find(c => c.phone === values.customer_phone);
+      const customer = customers.find((c) => c.phone === values.customer_phone);
       if (!customer) {
         toast({ title: "Error", description: "Customer not found.", variant: "destructive" });
         return;
       }
 
       try {
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          throw new Error("Authentication required. Please sign in again.");
-        }
-
-        const response = await fetch('/api/ledger', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            shopId,
-            customerPhone: values.customer_phone,
-            customerName: customer.name,
+        await coreApi.createLedgerEntry(
+          shopId,
+          {
+            type: values.type === "credit" ? "UDHAAR" : "PAYMENT",
             amount: values.amount,
-            item: values.item,
-            type: values.type,
-            source: 'app',
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => null);
-          throw new Error(errorData?.message || "Could not save entry.");
-        }
-
+            customerId: customer.id,
+            customerPhone: values.customer_phone,
+            customerName: customer.name || values.customer_phone,
+            note: values.item,
+            source: "WEB",
+            mode: values.type === "credit" ? "UDHAAR" : "CASH",
+          },
+          { storeId: shopId, role: "STORE_OWNER" }
+        );
         toast({
-            title: "Ledger Entry Added!",
-            description: `A new transaction for ${customer.name} has been recorded.`,
+          title: "Ledger Entry Added!",
+          description: `A new transaction for ${customer.name || customer.phone} has been recorded.`,
         });
         onFinished();
-      } catch (serverError: any) {
+      } catch (err: any) {
         toast({
           title: "Error",
-          description: serverError?.message || "Could not save entry.",
+          description: err?.message || "Could not save entry.",
           variant: "destructive",
         });
       }

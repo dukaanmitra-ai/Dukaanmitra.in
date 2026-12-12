@@ -7,23 +7,12 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { db } from "../firebase";
-import {
-  collection,
-  query,
-  where,
-  limit,
-  doc,
-  DocumentData,
-  DocumentSnapshot,
-  QuerySnapshot,
-} from "firebase/firestore";
 import { Clock, CloudOff, RefreshCw, Users } from "lucide-react";
+import { coreApi } from "../services/coreApi";
 import { cn } from "../lib/utils";
 import { useOfflineSync } from "../hooks/useOfflineSync";
 import { generateAlertAction } from "../services/geminiService";
 import { logTransaction } from "../services/storeService";
-import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
 import {
   Transaction,
   Customer as CustomerType,
@@ -202,105 +191,23 @@ const StoreDashboardShell: React.FC<{
     INITIAL_DEMO_INVENTORY,
   );
 
-  const storeSub = useFirestoreSubscription<StoreData | null>(
-    () => doc(db, "stores", storeId),
-    {
-      enabled: !isDemoMode,
-      initialData: null,
-      key: `store:${storeId}`,
-      transform: (snapshot) => {
-        const docSnap = snapshot as DocumentSnapshot<DocumentData>;
-        return docSnap.exists()
-          ? ({ id: docSnap.id, ...docSnap.data() } as StoreData)
-          : null;
-      },
-    },
-  );
+  const [liveStore, setLiveStore] = useState<StoreData | null>(null);
+  const [liveTransactions, setLiveTransactions] = useState<Transaction[]>([]);
+  const [liveCustomers, setLiveCustomers] = useState<CustomerType[]>([]);
+  const [loading, setLoading] = useState(!isDemoMode);
+  const [syncError, setSyncError] = useState<Error | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
 
-  const transactionsSub = useFirestoreSubscription<Transaction[]>(
-    () =>
-      query(collection(doc(db, "stores", storeId), "transactions"), limit(50)),
-    {
-      enabled: !isDemoMode,
-      initialData: [],
-      key: `transactions:${storeId}`,
-      transform: (snapshot) => {
-        const querySnap = snapshot as QuerySnapshot<DocumentData>;
-        const txs = querySnap.docs.map(
-          (item) =>
-            ({
-              id: item.id,
-              ...item.data(),
-              hasPendingWrites: Boolean(item.metadata?.hasPendingWrites),
-            }) as Transaction,
-        );
-        txs.sort(
-          (a, b) =>
-            getTimestampMillis(b.timestamp) - getTimestampMillis(a.timestamp),
-        );
-        return txs;
-      },
-    },
-  );
-
-  const customersSub = useFirestoreSubscription<CustomerType[]>(
-    () =>
-      query(
-        collection(doc(db, "stores", storeId), "customers"),
-        where("balance", ">", 0),
-        limit(50),
-      ),
-    {
-      enabled: !isDemoMode,
-      initialData: [],
-      key: `customers:${storeId}`,
-      transform: (snapshot) => {
-        const querySnap = snapshot as QuerySnapshot<DocumentData>;
-        const custs = querySnap.docs.map(
-          (item) =>
-            ({ id: item.id, ...item.data() }) as unknown as CustomerType,
-        );
-        custs.sort((a, b) => b.balance - a.balance);
-        return custs;
-      },
-    },
-  );
-
-  const store = isDemoMode ? demoStore : storeSub.data;
-  const transactions = isDemoMode ? demoTransactions : transactionsSub.data;
-  const customers = isDemoMode ? demoCustomers : customersSub.data;
-  const storeError = storeSub.error;
-  const transactionsError = transactionsSub.error;
-  const customersError = customersSub.error;
-  const retryStore = storeSub.retry;
-  const retryTransactions = transactionsSub.retry;
-  const retryCustomers = customersSub.retry;
-
-  const syncError = isDemoMode
-    ? null
-    : storeError || transactionsError || customersError;
-  const loading =
-    !isDemoMode && !syncError && (storeSub.loading || transactionsSub.loading);
+  const store = isDemoMode ? demoStore : liveStore;
+  const transactions = isDemoMode ? demoTransactions : liveTransactions;
+  const customers = isDemoMode ? demoCustomers : liveCustomers;
 
   const handleRetrySync = useCallback(() => {
     if (isDemoMode) return;
-    if (storeError) retryStore();
-    if (transactionsError) retryTransactions();
-    if (customersError) retryCustomers();
-    if (!storeError && !transactionsError && !customersError) {
-      retryStore();
-      retryTransactions();
-      retryCustomers();
-    }
-  }, [
-    isDemoMode,
-    storeError,
-    transactionsError,
-    customersError,
-    retryStore,
-    retryTransactions,
-    retryCustomers,
-  ]);
+    setSyncError(null);
+    setLoading(true);
+    setRefreshToken((prev) => prev + 1);
+  }, [isDemoMode]);
 
   useEffect(() => {
     if (syncError) {
@@ -334,6 +241,100 @@ const StoreDashboardShell: React.FC<{
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
 
+  useEffect(() => {
+    if (isDemoMode) {
+      setSyncError(null);
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+
+    const loadCanonicalStoreData = async () => {
+      try {
+        const authCtx = { role: "STORE_OWNER" as const, storeId };
+        const [summary, ledgerEntries, customerList] = await Promise.all([
+          coreApi.getStoreSummary(storeId, authCtx),
+          coreApi.listLedger(storeId, 50, authCtx),
+          coreApi.listCustomers(storeId, authCtx),
+        ]);
+
+        if (cancelled) return;
+
+        setLiveStore({
+          id: storeId,
+          name: summary.storeName || "DukaanMitra Store",
+          totalSales: summary.totalSales || 0,
+          totalUdhaar: summary.totalUdhaar || 0,
+        });
+
+        setLiveTransactions(
+          ledgerEntries
+            .map((entry: any) => ({
+              id: entry.id,
+              type:
+                entry.type === "UDHAAR"
+                  ? "udhaar"
+                  : entry.type === "PAYMENT"
+                    ? "payment"
+                    : "sale",
+              amount: entry.amount,
+              items: entry.note || entry.mode || "",
+              date: entry.createdAt
+                ? new Date(entry.createdAt).toLocaleString()
+                : "",
+              timestamp: entry.createdAt
+                ? new Date(entry.createdAt).getTime()
+                : 0,
+              customerName: entry.customerName || entry.customer?.name || "",
+              customerPhone: entry.customerPhone || entry.customer?.phone || "",
+            }))
+            .sort(
+              (a: Transaction, b: Transaction) =>
+                getTimestampMillis(b.timestamp) -
+                getTimestampMillis(a.timestamp),
+            ) as Transaction[],
+        );
+
+        setLiveCustomers(
+          customerList
+            .map((c: any) => ({
+              id: c.id,
+              phone: c.phone,
+              name: c.name || c.phone,
+              totalLTV: c.totalSales || 0,
+              balance: c.balance || 0,
+              lastSeen: c.lastOrderAt
+                ? new Date(c.lastOrderAt).toLocaleDateString()
+                : "",
+            }))
+            .sort(
+              (a: CustomerType, b: CustomerType) => b.balance - a.balance,
+            ) as unknown as CustomerType[],
+        );
+        setSyncError(null);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Failed to load store data from core-engine:", err);
+        setSyncError(
+          err instanceof Error
+            ? err
+            : new Error(
+                "We could not connect to core-engine to refresh your store dashboard.",
+              ),
+        );
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void loadCanonicalStoreData();
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemoMode, storeId, refreshToken]);
+
   // Sync pending write count with OfflineSyncProvider
   useEffect(() => {
     const pendingCount = transactions.filter((tx) => tx.hasPendingWrites).length;
@@ -359,6 +360,7 @@ const StoreDashboardShell: React.FC<{
     async (parsed: ParsedTransaction) => {
       if (!isDemoMode) {
         await logTransaction(storeId, parsed);
+        setRefreshToken((prev) => prev + 1);
         return;
       }
 
@@ -651,7 +653,7 @@ const StoreDashboardShell: React.FC<{
             title="Unable to sync live store data"
             message={
               syncError.message ||
-              "We could not connect to Firestore to refresh your store dashboard."
+              "We could not connect to core-engine to refresh your store dashboard."
             }
             onRetry={handleRetrySync}
             retryLabel="Retry Sync"

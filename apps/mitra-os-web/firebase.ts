@@ -1,35 +1,21 @@
+import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
-import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import {
-  getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  type Firestore,
-} from 'firebase/firestore';
-import firebaseConfig from './firebase-applet-config.json';
+/**
+ * Firebase Auth initialization (optional identity provider only).
+ *
+ * Store, customer, ledger, and inventory persistence have been consolidated onto
+ * the canonical core-engine PostgreSQL REST API (services/coreApi.ts).
+ * Do NOT import the legacy hardcoded firebase-applet-config.json (amit-ahi) here.
+ */
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'demo-auth-only',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'dukaanmitra.in',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'dukaanmitra-auth',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:000000000000:web:dukaanmitra',
+};
 
-// Initialize Firebase SDK
-const app = initializeApp(firebaseConfig);
-
-function createFirestoreInstance(): Firestore {
-  try {
-    return initializeFirestore(
-      app,
-      {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
-  } catch (error) {
-    // Fallback for environments without IndexedDB support (e.g. restricted private mode or jsdom tests)
-    console.warn('Firestore persistent cache unavailable, falling back to default cache:', error);
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
-}
-
-export const db = createFirestoreInstance();
-export const auth = getAuth(app);
+const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+export const auth: Auth = getAuth(app);
+export const db: Firestore | null = null;

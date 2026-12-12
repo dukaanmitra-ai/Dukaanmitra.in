@@ -1,18 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { db } from "../firebase";
-import {
-  collection,
-  getDocs,
-  query,
-  orderBy,
-  limit,
-  startAfter,
-  getAggregateFromServer,
-  count,
-  sum,
-  type QueryDocumentSnapshot,
-  type DocumentData,
-} from "firebase/firestore";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { coreApi } from "../services/coreApi";
 import {
   LayoutDashboard,
   Store,
@@ -98,7 +85,7 @@ const DUMMY_KPIS: PlatformKpis = {
 };
 
 export const AdminDashboard: React.FC = () => {
-  const [stores, setStores] = useState<StoreData[]>([]);
+  const [allStores, setAllStores] = useState<StoreData[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPageLoading, setIsPageLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -109,122 +96,94 @@ export const AdminDashboard: React.FC = () => {
     totalSales: 0,
     totalUdhaar: 0,
   });
-  const [cursorStack, setCursorStack] = useState<
-    QueryDocumentSnapshot<DocumentData>[]
-  >([]);
-  const [hasNextPage, setHasNextPage] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
   const [refreshToken, setRefreshToken] = useState(0);
 
-  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
-    null,
-  );
-
-  // Fetch server-side platform KPIs without downloading the full stores collection
   useEffect(() => {
     let cancelled = false;
-    const storesRef = collection(db, "stores");
-
-    getAggregateFromServer(storesRef, {
-      totalStores: count(),
-      totalSales: sum("totalSales"),
-      totalUdhaar: sum("totalUdhaar"),
-    })
-      .then((aggregateSnapshot) => {
-        if (cancelled) return;
-        const data = aggregateSnapshot.data();
-        setKpis({
-          totalStores: Number(data.totalStores ?? 0),
-          totalSales: Number(data.totalSales ?? 0),
-          totalUdhaar: Number(data.totalUdhaar ?? 0),
+    setIsPageLoading(true);
+    const loadStores = async () => {
+      try {
+        const rawStores = await coreApi.listStores({
+          role: "SUPER_ADMIN",
+          actorId: "admin-console",
         });
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error("Failed to fetch platform KPI aggregations:", error);
-      });
+        const storesList: StoreData[] = rawStores
+          .map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            ownerUid: s.ownerId || s.ownerUid || "",
+            whatsappNumber: s.phone || s.whatsappNumber || "",
+            totalSales: Number(s.totalSales || 0),
+            totalUdhaar: Number(s.totalUdhaar || 0),
+            createdAt: s.createdAt ?? null,
+          }))
+          .sort((a, b) => {
+            const ta = a.createdAt ? new Date(String(a.createdAt)).getTime() : 0;
+            const tb = b.createdAt ? new Date(String(b.createdAt)).getTime() : 0;
+            return tb - ta;
+          });
 
+        if (cancelled) return;
+
+        if (storesList.length === 0) {
+          setAllStores(DUMMY_STORES);
+          setIsUsingDummyData(true);
+          setKpis(DUMMY_KPIS);
+        } else {
+          setAllStores(storesList);
+          setIsUsingDummyData(false);
+          setKpis({
+            totalStores: storesList.length,
+            totalSales: storesList.reduce((acc, s) => acc + (s.totalSales || 0), 0),
+            totalUdhaar: storesList.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0),
+          });
+        }
+        setError(null);
+        setPageIndex(0);
+      } catch (err) {
+        if (cancelled) return;
+        console.error("Failed to fetch stores from core-engine:", err);
+        setError(
+          err instanceof Error
+            ? err
+            : new Error("We could not connect to core-engine to load store metrics."),
+        );
+        setAllStores(DUMMY_STORES);
+        setIsUsingDummyData(true);
+        setKpis(DUMMY_KPIS);
+        setPageIndex(0);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          setIsPageLoading(false);
+        }
+      }
+    };
+    void loadStores();
     return () => {
       cancelled = true;
     };
   }, [refreshToken]);
 
-  // Fetch cursor-paginated stores ordered by createdAt desc
-  useEffect(() => {
-    let cancelled = false;
-    setIsPageLoading(true);
+  const stores = useMemo(
+    () =>
+      allStores.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE),
+    [allStores, pageIndex],
+  );
 
-    const storesRef = collection(db, "stores");
-    const activeCursor =
-      cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
-    const q = activeCursor
-      ? query(
-          storesRef,
-          orderBy("createdAt", "desc"),
-          startAfter(activeCursor),
-          limit(PAGE_SIZE),
-        )
-      : query(storesRef, orderBy("createdAt", "desc"), limit(PAGE_SIZE));
-
-    getDocs(q)
-      .then((snapshot) => {
-        if (cancelled) return;
-        const storesList = snapshot.docs.map(
-          (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-        );
-
-        // Add dummy data if completely empty on first page so admin dashboard doesn't look blank
-        if (cursorStack.length === 0 && storesList.length === 0) {
-          setStores(DUMMY_STORES);
-          setIsUsingDummyData(true);
-          setHasNextPage(false);
-          lastVisibleDocRef.current = null;
-        } else {
-          setStores(storesList);
-          setIsUsingDummyData(false);
-          setHasNextPage(snapshot.docs.length === PAGE_SIZE);
-          lastVisibleDocRef.current =
-            snapshot.docs.length > 0
-              ? snapshot.docs[snapshot.docs.length - 1]
-              : null;
-        }
-        setError(null);
-        setLoading(false);
-        setIsPageLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.error("Failed to fetch stores page:", err);
-        setError(
-          err instanceof Error
-            ? err
-            : new Error("We could not connect to Firestore to load store metrics."),
-        );
-        if (cursorStack.length === 0) {
-          setStores(DUMMY_STORES);
-          setIsUsingDummyData(true);
-        }
-        setHasNextPage(false);
-        setLoading(false);
-        setIsPageLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cursorStack, refreshToken]);
-
-  const hasPrevPage = cursorStack.length > 0;
+  const hasPrevPage = pageIndex > 0;
+  const hasNextPage = (pageIndex + 1) * PAGE_SIZE < allStores.length;
 
   const handleNextPage = useCallback(() => {
-    const cursor = lastVisibleDocRef.current;
-    if (!hasNextPage || isPageLoading || !cursor) return;
-    setCursorStack((prev) => [...prev, cursor]);
+    if (!hasNextPage || isPageLoading) return;
+    setPageIndex((prev) => prev + 1);
   }, [hasNextPage, isPageLoading]);
 
   const handlePrevPage = useCallback(() => {
-    if (isPageLoading) return;
-    setCursorStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
-  }, [isPageLoading]);
+    if (!hasPrevPage || isPageLoading) return;
+    setPageIndex((prev) => Math.max(0, prev - 1));
+  }, [hasPrevPage, isPageLoading]);
 
   const handleRefresh = useCallback(() => {
     if (isPageLoading) return;

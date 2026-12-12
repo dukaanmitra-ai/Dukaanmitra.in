@@ -7,9 +7,16 @@ import { HelmetProvider } from "react-helmet-async";
 const mockSignInWithEmailAndPassword = vi.fn();
 const mockSendEmailVerification = vi.fn();
 let authStateCallback: ((user: unknown) => void | Promise<void>) | null = null;
-const mockAddDoc = vi.fn();
-const mockSetDoc = vi.fn();
 const mockGetDoc = vi.fn();
+const mockListStores = vi.fn();
+const mockCreateStore = vi.fn();
+
+vi.mock("../../services/coreApi", () => ({
+  coreApi: {
+    listStores: (...args: unknown[]) => mockListStores(...args),
+    createStore: (...args: unknown[]) => mockCreateStore(...args),
+  },
+}));
 
 vi.mock("firebase/auth", () => ({
   getAuth: vi.fn(() => ({ currentUser: null })),
@@ -31,10 +38,6 @@ vi.mock("firebase/firestore", () => ({
   getFirestore: vi.fn(() => ({})),
   doc: vi.fn((_db, ...segments: string[]) => ({ path: segments.join("/") })),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
-  setDoc: (...args: unknown[]) => mockSetDoc(...args),
-  collection: vi.fn((_db, ...segments: string[]) => ({ path: segments.join("/") })),
-  addDoc: (...args: unknown[]) => mockAddDoc(...args),
-  serverTimestamp: vi.fn(() => "SERVER_TIMESTAMP"),
 }));
 
 import { LoginPage } from "../../components/LoginPage";
@@ -64,8 +67,8 @@ describe("LoginPage email verification flow", () => {
     localStorage.clear();
     authStateCallback = null;
     mockGetDoc.mockResolvedValue({ exists: () => false, data: () => ({}) });
-    mockAddDoc.mockResolvedValue({ id: "store-123" });
-    mockSetDoc.mockResolvedValue(undefined);
+    mockListStores.mockResolvedValue([]);
+    mockCreateStore.mockResolvedValue({ id: "store-123" });
   });
 
   it("prompts unverified users on login and lets them resend the verification email", async () => {
@@ -140,8 +143,7 @@ describe("LoginPage email verification flow", () => {
         emailVerified: false,
       });
     });
-    expect(mockAddDoc).not.toHaveBeenCalled();
-    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(mockCreateStore).not.toHaveBeenCalled();
 
     await act(async () => {
       await authStateCallback!({
@@ -151,9 +153,7 @@ describe("LoginPage email verification flow", () => {
       });
     });
     await waitFor(() => {
-      expect(mockGetDoc).toHaveBeenCalledWith({ path: "users/verified-user" });
+      expect(mockCreateStore).toHaveBeenCalled();
     });
-    expect(mockAddDoc).not.toHaveBeenCalled();
-    expect(mockSetDoc).not.toHaveBeenCalled();
   });
 });

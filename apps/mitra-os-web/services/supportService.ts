@@ -109,8 +109,8 @@ export async function submitSupportTicket(
 
   const data = parsed.data;
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  const ticketRef = doc(collection(db, 'support_tickets'));
-  const ticketId = ticketRef.id;
+  const ticketRef = db ? doc(collection(db, 'support_tickets')) : null;
+  const ticketId = ticketRef?.id || `ticket_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const currentUserUid = auth.currentUser?.uid ?? null;
 
   const firestorePayload = {
@@ -126,11 +126,13 @@ export async function submitSupportTicket(
     clientCreatedAt: new Date().toISOString(),
   };
 
-  // Start Firestore write immediately so IndexedDB local cache records it right away.
-  const writePromise = setDoc(ticketRef, firestorePayload).catch((err) => {
-    console.warn('Firestore support_tickets write error:', err);
-    return err;
-  });
+  // Start Firestore write immediately when Firestore is enabled so IndexedDB local cache records it right away.
+  const writePromise = ticketRef
+    ? setDoc(ticketRef, firestorePayload).catch((err) => {
+        console.warn('Firestore support_tickets write error:', err);
+        return err;
+      })
+    : Promise.resolve();
 
   if (isOffline) {
     const pending = readPendingNotifications();

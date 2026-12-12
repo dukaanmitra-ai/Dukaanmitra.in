@@ -24,6 +24,7 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createCanonicalRoutes } from './api/routes/canonical.routes';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
@@ -51,10 +52,10 @@ app.use(
 );
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type,Authorization,x-staff-token,x-staff-id,x-razorpay-signature'
+    'Content-Type,Authorization,X-API-Key,X-Actor-Id,X-Actor-Role,X-Store-Id,x-staff-token,x-staff-id,x-razorpay-signature'
   );
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
@@ -193,6 +194,8 @@ app.use(
     ocrConfigured: Boolean(ocrProvider),
   })
 );
+app.use('/api/v1/integration', createIntegrationRoutes(eventRouter));
+app.use('/api/v1', createCanonicalRoutes(prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));

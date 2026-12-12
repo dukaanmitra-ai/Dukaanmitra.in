@@ -61,6 +61,21 @@ vi.mock("firebase/firestore", () => ({
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 }));
 
+// --- Core API Mocks ---
+const mockGetStoreSummary = vi.fn();
+const mockListLedger = vi.fn();
+const mockListCustomers = vi.fn();
+const mockListStores = vi.fn();
+
+vi.mock("../../services/coreApi", () => ({
+  coreApi: {
+    getStoreSummary: (...args: unknown[]) => mockGetStoreSummary(...args),
+    listLedger: (...args: unknown[]) => mockListLedger(...args),
+    listCustomers: (...args: unknown[]) => mockListCustomers(...args),
+    listStores: (...args: unknown[]) => mockListStores(...args),
+  },
+}));
+
 // --- Gemini Service Mocks ---
 const mockGenerateAlertAction = vi.fn();
 const mockGenerateMarketingContent = vi.fn();
@@ -169,45 +184,25 @@ describe("StoreDashboard", () => {
     vi.clearAllMocks();
   });
 
-  it("preserves demo mode without attaching Firestore listeners", () => {
+  it("preserves demo mode without calling coreApi or attaching Firestore listeners", () => {
     renderWithToast(<StoreDashboard storeId="demo-mode" />);
     expect(
       screen.getByText("Sharma Kirana & General Store (Live Demo)"),
     ).toBeInTheDocument();
+    expect(mockGetStoreSummary).not.toHaveBeenCalled();
     expect(mockOnSnapshot).not.toHaveBeenCalled();
   });
 
-  it("clears loading and shows ErrorBanner with working Retry Sync when Firestore fails", async () => {
-    let attempt = 0;
-    mockOnSnapshot.mockImplementation(
-      (
-        target: { type: string; path?: string },
-        onNext: (snap: unknown) => void,
-        onError: (err: Error) => void,
-      ) => {
-        attempt += 1;
-        if (attempt <= 3) {
-          setTimeout(() => onError(new Error("Firestore permission denied")), 0);
-        } else if (target.type === "document") {
-          setTimeout(
-            () =>
-              onNext({
-                exists: () => true,
-                id: "store-1",
-                data: () => ({
-                  name: "Gupta Kirana",
-                  totalSales: 12000,
-                  totalUdhaar: 1500,
-                }),
-              }),
-            0,
-          );
-        } else {
-          setTimeout(() => onNext({ docs: [] }), 0);
-        }
-        return vi.fn();
-      },
-    );
+  it("clears loading and shows ErrorBanner with working Retry Sync when coreApi fails", async () => {
+    mockGetStoreSummary
+      .mockRejectedValueOnce(new Error("Core engine permission denied"))
+      .mockResolvedValueOnce({
+        storeName: "Gupta Kirana",
+        totalSales: 12000,
+        totalUdhaar: 1500,
+      });
+    mockListLedger.mockResolvedValue([]);
+    mockListCustomers.mockResolvedValue([]);
 
     renderWithToast(<StoreDashboard storeId="store-1" />);
 
@@ -217,7 +212,7 @@ describe("StoreDashboard", () => {
     // Error clears loading and displays ErrorBanner with Retry Sync
     await waitFor(() => {
       expect(screen.getByText("Unable to sync live store data")).toBeInTheDocument();
-      expect(screen.getByText("Firestore permission denied")).toBeInTheDocument();
+      expect(screen.getByText("Core engine permission denied")).toBeInTheDocument();
     });
 
     const retryButtons = screen.getAllByRole("button", { name: /Retry Sync/i });
@@ -232,28 +227,13 @@ describe("StoreDashboard", () => {
   });
 
   it("renders guided EmptyState cards when transactions and customers are empty and switches to Live Desk", async () => {
-    mockOnSnapshot.mockImplementation(
-      (target: { type: string }, onNext: (snap: unknown) => void) => {
-        if (target.type === "document") {
-          setTimeout(
-            () =>
-              onNext({
-                exists: () => true,
-                id: "store-empty",
-                data: () => ({
-                  name: "Fresh Kirana",
-                  totalSales: 0,
-                  totalUdhaar: 0,
-                }),
-              }),
-            0,
-          );
-        } else {
-          setTimeout(() => onNext({ docs: [] }), 0);
-        }
-        return vi.fn();
-      },
-    );
+    mockGetStoreSummary.mockResolvedValue({
+      storeName: "Fresh Kirana",
+      totalSales: 0,
+      totalUdhaar: 0,
+    });
+    mockListLedger.mockResolvedValue([]);
+    mockListCustomers.mockResolvedValue([]);
 
     renderWithToast(
       <MemoryRouter initialEntries={["/dashboard"]}>
@@ -279,20 +259,13 @@ describe("StoreDashboard", () => {
   });
 
   it("resets spinners and shows retryable inline errors when AI generators reject", async () => {
-    mockOnSnapshot.mockImplementation(
-      (target: { type: string }, onNext: (snap: unknown) => void) => {
-        if (target.type === "document") {
-          onNext({
-            exists: () => true,
-            id: "store-ai",
-            data: () => ({ name: "AI Kirana", totalSales: 5000, totalUdhaar: 500 }),
-          });
-        } else {
-          onNext({ docs: [] });
-        }
-        return vi.fn();
-      },
-    );
+    mockGetStoreSummary.mockResolvedValue({
+      storeName: "AI Kirana",
+      totalSales: 5000,
+      totalUdhaar: 500,
+    });
+    mockListLedger.mockResolvedValue([]);
+    mockListCustomers.mockResolvedValue([]);
 
     mockGenerateAlertAction
       .mockRejectedValueOnce(new Error("Gemini quota exceeded"))
@@ -387,18 +360,10 @@ describe("AdminDashboard", () => {
     vi.clearAllMocks();
   });
 
-  it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on Firestore error", async () => {
-    let call = 0;
-    mockGetAggregateFromServer.mockResolvedValue({
-      data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
-    });
-    mockGetDocs.mockImplementation(async () => {
-      call += 1;
-      if (call === 1) {
-        throw new Error("Admin read denied");
-      }
-      return { docs: [] };
-    });
+  it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on coreApi error", async () => {
+    mockListStores
+      .mockRejectedValueOnce(new Error("Admin read denied"))
+      .mockResolvedValueOnce([]);
 
     renderWithToast(<AdminDashboard />);
     expect(screen.getByLabelText("Loading Admin Dashboard")).toBeInTheDocument();

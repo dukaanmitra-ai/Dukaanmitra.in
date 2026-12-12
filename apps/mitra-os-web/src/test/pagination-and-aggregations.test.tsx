@@ -39,11 +39,12 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(source).not.toMatch(/useCollection<Customer>/);
   });
 
-  it("CustomersTab, UsersTable, and BusinessesTable use usePaginatedCollection with limit 50 and refresh on mutations", () => {
+  it("CustomersTab uses canonical coreApi with 50-item pagination, while UsersTable and BusinessesTable use usePaginatedCollection with limit 50", () => {
     const customersTab = readRepoFile(
       "apps/dukaan-in-next/src/app/[locale]/dashboard/customers-tab.tsx",
     );
-    expect(customersTab).toContain("usePaginatedCollection<Customer>(queryRef, 50)");
+    expect(customersTab).toContain("coreApi.listCustomers");
+    expect(customersTab).toContain("PAGE_SIZE = 50");
     expect(customersTab).not.toContain("useCollection");
     expect(customersTab).toContain("refresh(true)");
     expect(customersTab).toContain("PaginationControls");
@@ -76,17 +77,11 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(hookSource).not.toContain("onSnapshot");
   });
 
-  it("AdminDashboard uses cursor-paginated getDocs, server-side KPIs, and memoized filteredStores and chartData", () => {
+  it("AdminDashboard uses canonical coreApi with 50-item pagination and memoized filteredStores and chartData", () => {
     const source = readRepoFile("apps/mitra-os-web/components/AdminDashboard.tsx");
     expect(source).toContain("const PAGE_SIZE = 50");
-    expect(source).toContain('orderBy("createdAt", "desc")');
-    expect(source).toContain("limit(PAGE_SIZE)");
-    expect(source).toContain("startAfter(");
-    expect(source).toContain("getDocs(");
-    expect(source).toContain("getAggregateFromServer(");
-    expect(source).toContain("count()");
-    expect(source).toContain('sum("totalSales")');
-    expect(source).toContain('sum("totalUdhaar")');
+    expect(source).toContain("coreApi.listStores(");
+    expect(source).not.toContain("onSnapshot");
     expect(source).toMatch(/const filteredStores = useMemo\(/);
     expect(source).toMatch(/const chartData = useMemo\(/);
   });

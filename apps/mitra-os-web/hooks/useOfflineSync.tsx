@@ -57,10 +57,12 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
     try {
       await flushPendingSupportNotifications();
       refreshPendingTickets();
-      await Promise.race([
-        waitForPendingWrites(db),
-        new Promise((resolve) => setTimeout(resolve, 4000)),
-      ]);
+      if (db) {
+        await Promise.race([
+          waitForPendingWrites(db),
+          new Promise((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      }
       setSyncStatusMessage('Synced');
     } catch (error) {
       console.warn('Sync check warning:', error);

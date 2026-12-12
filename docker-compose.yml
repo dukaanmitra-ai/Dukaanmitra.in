@@ -45,7 +45,7 @@ services:
       - "5173:3000"
     environment:
       - NODE_ENV=production
-      - VITE_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
+      - VITE_API_URL=${PUBLIC_API_URL:-http://localhost:3000}
     networks:
       - dukaanmitra-net
     depends_on:
@@ -65,7 +65,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3002
-      - NEXT_PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
+      - NEXT_PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:3000}
     networks:
       - dukaanmitra-net
     depends_on:
