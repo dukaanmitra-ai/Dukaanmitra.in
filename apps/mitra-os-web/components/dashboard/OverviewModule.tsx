@@ -161,10 +161,17 @@ export const OverviewModule: React.FC = () => {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 capitalize truncate">
-                        {tx.type}
-                        {tx.customerName ? ` • ${tx.customerName}` : ""}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-slate-900 capitalize truncate">
+                          {tx.type}
+                          {tx.customerName ? ` • ${tx.customerName}` : ""}
+                        </p>
+                        {tx.hasPendingWrites && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 shrink-0">
+                            Queued locally
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 truncate">
                         {tx.items || tx.description || "No description"}
                       </p>
