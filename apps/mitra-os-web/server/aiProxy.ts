@@ -609,10 +609,36 @@ STRICT CONVERSION & SEO ARCHITECTURE:
     if (!ai) return;
     const snapshots = Array.isArray(req.body?.snapshots) ? req.body.snapshots.slice(-6) : [];
     const baseline = req.body?.baseline || {};
-    if (snapshots.length === 0) {
-      return res.status(400).json({ error: "Non-empty 'snapshots' array is required." });
+    const averageDailyRevenue =
+      typeof req.body?.averageDailyRevenue === "number" && Number.isFinite(req.body.averageDailyRevenue)
+        ? req.body.averageDailyRevenue
+        : null;
+    const slope =
+      typeof req.body?.slope === "number" && Number.isFinite(req.body.slope)
+        ? req.body.slope
+        : null;
+    const predictedRevenue = Array.isArray(req.body?.predictedRevenue)
+      ? req.body.predictedRevenue
+      : null;
+
+    if (snapshots.length === 0 && (averageDailyRevenue === null || slope === null || !predictedRevenue)) {
+      return res.status(400).json({
+        error: "Either non-empty 'snapshots' array or deterministic forecast metrics are required.",
+      });
     }
     try {
+      if (snapshots.length === 0) {
+        const response = await ai.models.generateContent({
+          model: "gemini-3-flash-preview",
+          contents: `Summarize a concise 1-2 sentence retail growth strategy in plain text for an Indian kirana store with average daily revenue ₹${Math.round(
+            averageDailyRevenue as number
+          )}, daily trend slope ${(slope as number).toFixed(1)}, and 7-day baseline forecast ${JSON.stringify(
+            predictedRevenue
+          )}.`,
+        });
+        return res.json({ growth_strategy: response.text?.trim() || "" });
+      }
+
       const snapshotContext = snapshots
         .map(
           (s: {

@@ -1,0 +1,25 @@
+{
+  "name": "@dukaanmitra/workflow-guard",
+  "version": "1.0.0",
+  "description": "Shared in-process recursion guard, cycle detection, hop-cap, and budget middleware for DukaanMitra orchestration runtimes",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsx test/guard.test.ts"
+  },
+  "files": [
+    "dist",
+    "src",
+    "test-vectors"
+  ],
+  "license": "ISC"
+}
