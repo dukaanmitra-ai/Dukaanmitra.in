@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { db } from "../firebase";
 import {
   collection,
   query,
   where,
   limit,
-  onSnapshot,
   doc,
+  DocumentData,
+  DocumentSnapshot,
+  QuerySnapshot,
 } from "firebase/firestore";
 import {
   TrendingUp,
@@ -18,9 +20,8 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
-  AlertTriangle,
   PauseCircle,
-  RefreshCw,
+  FileText,
 } from "lucide-react";
 import {
   BarChart,
@@ -38,11 +39,16 @@ import {
   generateMarketingContent,
   generateMarketingPoster,
 } from "../services/geminiService";
+import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
 import { Transaction, Customer as CustomerType } from "../types";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { SkeletonCard } from "./ui/SkeletonCard";
+import { EmptyState } from "./ui/EmptyState";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { useToast } from "./ui/ToastProvider";
 
 interface StoreData {
   id: string;
@@ -51,18 +57,179 @@ interface StoreData {
   totalUdhaar: number;
 }
 
+const DEMO_STORE: StoreData = {
+  id: "sharma-kirana-demo",
+  name: "Sharma Kirana & General Store (Live Demo)",
+  totalSales: 45200,
+  totalUdhaar: 12500,
+};
+
+const DEMO_TRANSACTIONS: Transaction[] = [
+  {
+    id: "1",
+    type: "sale",
+    amount: 500,
+    items: "2kg Sugar, Milk",
+    date: "Just now",
+    timestamp: 0,
+    customerName: "",
+    customerPhone: "",
+  },
+  {
+    id: "2",
+    type: "udhaar",
+    amount: 1500,
+    items: "Flour 10kg, Cooking Oil",
+    date: "2 hours ago",
+    timestamp: 0,
+    customerName: "",
+    customerPhone: "",
+  },
+  {
+    id: "3",
+    type: "payment",
+    amount: 800,
+    items: "Paid old udhaar",
+    date: "Yesterday",
+    timestamp: 0,
+    customerName: "",
+    customerPhone: "",
+  },
+];
+
+const DEMO_CUSTOMERS: CustomerType[] = [
+  {
+    phone: "9876543210",
+    name: "Ramesh Singh",
+    totalLTV: 4500,
+    balance: 2500,
+    lastSeen: "",
+  },
+  {
+    phone: "9876543211",
+    name: "Suresh Kumar",
+    totalLTV: 1500,
+    balance: 1500,
+    lastSeen: "",
+  },
+];
+
 export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
-  const [store, setStore] = useState<StoreData | null>(null);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [customers, setCustomers] = useState<CustomerType[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [listenerErrors, setListenerErrors] = useState<{
-    store?: string;
-    transactions?: string;
-    customers?: string;
-  }>({});
-  const [reconnectNonce, setReconnectNonce] = useState(0);
-  const [isReconnecting, setIsReconnecting] = useState(false);
+  const isDemoMode =
+    storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
+  const { toast, dismissToast } = useToast();
+
+  const storeSub = useFirestoreSubscription<StoreData | null>(
+    () => doc(db, "stores", storeId),
+    {
+      enabled: !isDemoMode,
+      initialData: null,
+      key: `store:${storeId}`,
+      transform: (snapshot) => {
+        const docSnap = snapshot as DocumentSnapshot<DocumentData>;
+        return docSnap.exists()
+          ? ({ id: docSnap.id, ...docSnap.data() } as StoreData)
+          : null;
+      },
+    },
+  );
+
+  const transactionsSub = useFirestoreSubscription<Transaction[]>(
+    () => query(collection(doc(db, "stores", storeId), "transactions"), limit(10)),
+    {
+      enabled: !isDemoMode,
+      initialData: [],
+      key: `transactions:${storeId}`,
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        const txs = querySnap.docs.map(
+          (item) => ({ id: item.id, ...item.data() }) as Transaction,
+        );
+        // Memory sort to prevent index missing errors
+        txs.sort((a, b) => b.timestamp - a.timestamp);
+        return txs;
+      },
+    },
+  );
+
+  const customersSub = useFirestoreSubscription<CustomerType[]>(
+    () =>
+      query(
+        collection(doc(db, "stores", storeId), "customers"),
+        where("balance", ">", 0),
+        limit(10),
+      ),
+    {
+      enabled: !isDemoMode,
+      initialData: [],
+      key: `customers:${storeId}`,
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        const custs = querySnap.docs.map(
+          (item) =>
+            ({ id: item.id, ...item.data() }) as unknown as CustomerType,
+        );
+        // Memory sort to prevent index missing errors
+        custs.sort((a, b) => b.balance - a.balance);
+        return custs;
+      },
+    },
+  );
+
+  const store = isDemoMode ? DEMO_STORE : storeSub.data;
+  const transactions = isDemoMode ? DEMO_TRANSACTIONS : transactionsSub.data;
+  const customers = isDemoMode ? DEMO_CUSTOMERS : customersSub.data;
+  const storeError = storeSub.error;
+  const transactionsError = transactionsSub.error;
+  const customersError = customersSub.error;
+  const retryStore = storeSub.retry;
+  const retryTransactions = transactionsSub.retry;
+  const retryCustomers = customersSub.retry;
+
+  const syncError = isDemoMode
+    ? null
+    : storeError || transactionsError || customersError;
+  const hasSyncError = Boolean(syncError);
+  const loading =
+    !isDemoMode && !syncError && (storeSub.loading || transactionsSub.loading);
+
+  const handleRetrySync = useCallback(() => {
+    if (isDemoMode) return;
+    if (storeError) retryStore();
+    if (transactionsError) retryTransactions();
+    if (customersError) retryCustomers();
+    if (!storeError && !transactionsError && !customersError) {
+      retryStore();
+      retryTransactions();
+      retryCustomers();
+    }
+  }, [
+    isDemoMode,
+    storeError,
+    transactionsError,
+    customersError,
+    retryStore,
+    retryTransactions,
+    retryCustomers,
+  ]);
+
+  useEffect(() => {
+    if (syncError) {
+      toast({
+        id: "store-dashboard-sync-error",
+        variant: "warning",
+        title: "Sync delayed for live store data",
+        description: "Your dashboard data is safe. Retry when ready.",
+        action: {
+          label: "Retry Sync",
+          onClick: handleRetrySync,
+        },
+        duration: 0,
+      });
+    } else {
+      dismissToast("store-dashboard-sync-error");
+    }
+  }, [syncError, toast, dismissToast, handleRetrySync]);
 
   const [activeTab, setActiveTab] = useState<
     "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
@@ -100,7 +267,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPosterGenerating, setIsPosterGenerating] = useState(false);
   const [marketingError, setMarketingError] = useState<string | null>(null);
-  const [posterError, setPosterError] = useState<string | null>(null);
+  const [lastMarketingAction, setLastMarketingAction] = useState<
+    "text" | "poster"
+  >("text");
   const [qrShopName, setQrShopName] = useState("My Inventory Business");
   const [qrUpi, setQrUpi] = useState("shop@upi");
   const [selectedAlert, setSelectedAlert] = useState<{
@@ -118,154 +287,6 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [hiddenAlerts, setHiddenAlerts] = useState<Set<string>>(new Set());
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
-
-  useEffect(() => {
-    if (storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId) {
-      setStore({
-        id: "sharma-kirana-demo",
-        name: "Sharma Kirana & General Store (Live Demo)",
-        totalSales: 45200,
-        totalUdhaar: 12500,
-      });
-      setTransactions([
-        {
-          id: "1",
-          type: "sale",
-          amount: 500,
-          items: "2kg Sugar, Milk",
-          date: "Just now",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-        {
-          id: "2",
-          type: "udhaar",
-          amount: 1500,
-          items: "Flour 10kg, Cooking Oil",
-          date: "2 hours ago",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-        {
-          id: "3",
-          type: "payment",
-          amount: 800,
-          items: "Paid old udhaar",
-          date: "Yesterday",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-      ]);
-      setCustomers([
-        {
-          phone: "9876543210",
-          name: "Ramesh Singh",
-          totalLTV: 4500,
-          balance: 2500,
-          lastSeen: "",
-        },
-        {
-          phone: "9876543211",
-          name: "Suresh Kumar",
-          totalLTV: 1500,
-          balance: 1500,
-          lastSeen: "",
-        },
-      ]);
-      setLoading(false);
-      setIsReconnecting(false);
-      setListenerErrors({});
-      return;
-    }
-
-    const clearListenerError = (key: "store" | "transactions" | "customers") => {
-      setListenerErrors((prev) => {
-        if (!prev[key]) return prev;
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-    };
-
-    const handleListenerError = (
-      key: "store" | "transactions" | "customers",
-      error: unknown,
-    ) => {
-      console.error(`[StoreDashboard] Firestore ${key} listener error:`, error);
-      setListenerErrors((prev) => ({
-        ...prev,
-        [key]: "Live sync interrupted.",
-      }));
-      setLoading(false);
-      setIsReconnecting(false);
-    };
-
-    const storeRef = doc(db, "stores", storeId);
-    const unsubscribeStore = onSnapshot(
-      storeRef,
-      (docSnap) => {
-        if (docSnap.exists()) {
-          setStore({ id: docSnap.id, ...docSnap.data() } as StoreData);
-        }
-        clearListenerError("store");
-        setIsReconnecting(false);
-      },
-      (error) => handleListenerError("store", error),
-    );
-
-    const transactionsRef = collection(storeRef, "transactions");
-    const qTransactions = query(transactionsRef, limit(10));
-    const unsubscribeTransactions = onSnapshot(
-      qTransactions,
-      (snapshot) => {
-        const txs = snapshot.docs.map(
-          (docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as Transaction,
-        );
-        // Memory sort to prevent index missing errors
-        txs.sort((a, b) => b.timestamp - a.timestamp);
-        setTransactions(txs);
-        clearListenerError("transactions");
-        setLoading(false);
-        setIsReconnecting(false);
-      },
-      (error) => handleListenerError("transactions", error),
-    );
-
-    const customersRef = collection(storeRef, "customers");
-    const qCustomers = query(customersRef, where("balance", ">", 0), limit(10));
-    const unsubscribeCustomers = onSnapshot(
-      qCustomers,
-      (snapshot) => {
-        const custs = snapshot.docs.map(
-          (docSnap) =>
-            ({ id: docSnap.id, ...docSnap.data() }) as unknown as CustomerType,
-        );
-        // Memory sort to prevent index missing errors
-        custs.sort((a, b) => b.balance - a.balance);
-        setCustomers(custs);
-        clearListenerError("customers");
-        setIsReconnecting(false);
-      },
-      (error) => handleListenerError("customers", error),
-    );
-
-    return () => {
-      unsubscribeStore();
-      unsubscribeTransactions();
-      unsubscribeCustomers();
-    };
-  }, [storeId, reconnectNonce]);
-
-  const hasSyncError = Object.keys(listenerErrors).length > 0;
-
-  const handleReconnect = () => {
-    setIsReconnecting(true);
-    setListenerErrors({});
-    setReconnectNonce((prev) => prev + 1);
-  };
 
   const handleAlertAction = async (
     title: string,
@@ -286,11 +307,13 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         nudge = await generateAlertAction(title, desc);
       }
       setAlertNudge(nudge);
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("[StoreDashboard] Alert nudge generation failed:", error);
-      setAlertError(
-        "We could not generate the WhatsApp nudge right now. Please try again.",
-      );
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate WhatsApp nudge. Please try again.";
+      setAlertError(message);
     } finally {
       setIsAlertProcessing(false);
     }
@@ -329,6 +352,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   };
 
   const handleGenerateMarketing = async () => {
+    setLastMarketingAction("text");
     setMarketingError(null);
     setIsGenerating(true);
     try {
@@ -344,18 +368,21 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         );
         setGeneratedContent(content);
       }
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("[StoreDashboard] Marketing generation failed:", error);
-      setMarketingError(
-        "We could not draft your marketing message right now. Please try again.",
-      );
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate marketing copy. Please try again.";
+      setMarketingError(message);
     } finally {
       setIsGenerating(false);
     }
   };
 
   const handleGeneratePoster = async () => {
-    setPosterError(null);
+    setLastMarketingAction("poster");
+    setMarketingError(null);
     setIsPosterGenerating(true);
     try {
       if (storeId === "demo-mode") {
@@ -369,11 +396,13 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         );
         setGeneratedPoster(poster);
       }
-    } catch (e) {
-      console.error("[StoreDashboard] Poster generation failed:", e);
-      setPosterError(
-        "We could not design your shop poster right now. Please try again.",
-      );
+    } catch (error: unknown) {
+      console.error("[StoreDashboard] Poster generation failed:", error);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate promotional poster. Please try again.";
+      setMarketingError(message);
     } finally {
       setIsPosterGenerating(false);
     }
@@ -408,13 +437,52 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     },
   ];
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">Loading your Munim...</div>
+      <div
+        className="p-6 space-y-8 max-w-6xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Store Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="space-y-2">
+            <div className="h-8 w-64 rounded-xl bg-slate-200" />
+            <div className="h-4 w-44 rounded-lg bg-slate-100" />
+          </div>
+          <div className="h-10 w-32 rounded-full bg-indigo-50" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <SkeletonCard variant="banner" />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <SkeletonCard variant="list" rows={3} />
+          <SkeletonCard variant="list" rows={3} />
+        </div>
+      </div>
     );
+  }
 
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
+      {syncError && (
+        <div data-testid="sync-recovery-banner">
+          <ErrorBanner
+            title="Unable to sync live store data"
+            message={
+              syncError.message ||
+              "We could not connect to Firestore to refresh your store dashboard."
+            }
+            onRetry={handleRetrySync}
+            retryLabel="Retry Sync"
+          />
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-start sm:items-center justify-between gap-4">
         <div>
@@ -480,45 +548,6 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         </button>
       </div>
 
-      {/* Non-blocking Firestore Sync Recovery Banner */}
-      {hasSyncError && (
-        <section
-          role="status"
-          aria-live="polite"
-          data-testid="sync-recovery-banner"
-          className="w-full rounded-3xl bg-amber-50 border border-amber-200 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
-        >
-          <div className="flex items-start sm:items-center gap-3.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200/80 flex items-center justify-center shrink-0 text-amber-600">
-              <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                Live sync interrupted. Showing last saved shop data.
-              </p>
-              <p className="text-xs font-medium text-slate-600 mt-0.5">
-                We could not reach your cloud ledger. Your sales and udhaar records remain safe.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleReconnect}
-            disabled={isReconnecting}
-            className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold transition shadow-sm"
-          >
-            {isReconnecting ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
-                <span>Reconnecting...</span>
-              </>
-            ) : (
-              <span>Reconnect</span>
-            )}
-          </button>
-        </section>
-      )}
-
       {activeTab === "live-desk" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[700px] animate-in fade-in zoom-in duration-500">
           {/* Chat List */}
@@ -569,7 +598,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       <h4 className="text-sm font-bold text-slate-800 truncate">
                         {chat.name}
                       </h4>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-muted-on-light">
                         {chat.time} ago
                       </span>
                     </div>
@@ -588,7 +617,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               <Button
                 size="sm"
                 variant="secondary"
-                className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-[10px] text-white"
+                className="bg-success-solid hover:bg-emerald-800 h-8 px-3 text-[10px] text-white"
               >
                 CONFIRM ORDER
               </Button>
@@ -606,7 +635,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 <h3 className="font-black uppercase text-xs tracking-tight">
                   Rahul Khurana
                 </h3>
-                <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest">
+                <p className="text-[8px] font-black text-success-fg uppercase tracking-widest">
                   Mem0g Context: Prefers Amul Milk
                 </p>
               </div>
@@ -833,106 +862,130 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             {/* Recent Transactions */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Recent Transactions</Card.Title>
+                <Card.Title as="h2">Recent Transactions</Card.Title>
                 <Button variant="ghost" size="sm" className="h-10">
                   View All
                 </Button>
               </Card.Header>
               <Card.Content>
-                {transactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between p-4 hover:bg-slate-50 rounded-[1.5rem] transition-colors border border-transparent hover:border-slate-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={cn(
-                          "w-10 h-10 rounded-full flex items-center justify-center",
-                          tx.type === "sale"
-                            ? "bg-emerald-100 text-emerald-600"
-                            : tx.type === "udhaar"
-                              ? "bg-rose-100 text-rose-600"
-                              : "bg-blue-100 text-blue-600",
-                        )}
-                      >
-                        {tx.type === "sale" ? (
-                          <ArrowUpRight size={20} />
-                        ) : tx.type === "udhaar" ? (
-                          <ArrowDownRight size={20} />
-                        ) : (
-                          <IndianRupee size={20} />
-                        )}
+                {transactions.length === 0 ? (
+                  <EmptyState
+                    icon={<FileText className="w-6 h-6" aria-hidden="true" />}
+                    iconTone="indigo"
+                    title="No transactions recorded yet"
+                    description="Log your first sale or payment on Live Desk to see live entries here."
+                    actionLabel="Open Live Desk"
+                    onAction={() => setActiveTab("live-desk")}
+                    actionVariant="primary"
+                  />
+                ) : (
+                  transactions.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between p-4 hover:bg-slate-50 rounded-[1.5rem] transition-colors border border-transparent hover:border-slate-100"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={cn(
+                            "w-10 h-10 rounded-full flex items-center justify-center",
+                            tx.type === "sale"
+                              ? "bg-emerald-100 text-success-fg"
+                              : tx.type === "udhaar"
+                                ? "bg-rose-100 text-danger-fg"
+                                : "bg-blue-100 text-blue-600",
+                          )}
+                        >
+                          {tx.type === "sale" ? (
+                            <ArrowUpRight size={20} />
+                          ) : tx.type === "udhaar" ? (
+                            <ArrowDownRight size={20} />
+                          ) : (
+                            <IndianRupee size={20} />
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-slate-900 capitalize">
+                            {tx.type}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {tx.items || "No description"}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900 capitalize">
-                          {tx.type}
+                      <div className="text-right">
+                        <p
+                          className={cn(
+                            "text-sm font-bold",
+                            tx.type === "sale"
+                              ? "text-success-fg"
+                              : tx.type === "udhaar"
+                                ? "text-danger-fg"
+                                : "text-blue-600",
+                          )}
+                        >
+                          {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          {tx.items || "No description"}
-                        </p>
+                        <p className="text-[10px] text-muted-on-light">{tx.date}</p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p
-                        className={cn(
-                          "text-sm font-bold",
-                          tx.type === "sale"
-                            ? "text-emerald-600"
-                            : tx.type === "udhaar"
-                              ? "text-rose-600"
-                              : "text-blue-600",
-                        )}
-                      >
-                        {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
-                      </p>
-                      <p className="text-[10px] text-slate-400">{tx.date}</p>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </Card.Content>
             </Card>
 
             {/* Top Udhaar Customers */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Top Udhaar Customers</Card.Title>
+                <Card.Title as="h2">Top Udhaar Customers</Card.Title>
                 <Button variant="ghost" size="sm" className="h-10">
                   Remind All
                 </Button>
               </Card.Header>
               <Card.Content>
-                {customers.map((cust) => (
-                  <div
-                    key={cust.phone}
-                    className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold">
-                        {cust.name[0]}
+                {customers.length === 0 ? (
+                  <EmptyState
+                    icon={<Users className="w-6 h-6" aria-hidden="true" />}
+                    iconTone="rose"
+                    title="No pending udhaar balances"
+                    description="Customers with open credit balances will appear here automatically."
+                    actionLabel="Record Udhaar Entry"
+                    onAction={() => setActiveTab("live-desk")}
+                    actionVariant="outline"
+                  />
+                ) : (
+                  customers.map((cust) => (
+                    <div
+                      key={cust.phone}
+                      className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold">
+                          {cust.name[0]}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {cust.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Last seen: Today
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">
-                          {cust.name}
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-danger-fg">
+                          ₹{cust.totalLTV}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          Last seen: Today
-                        </p>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className="mt-1 h-6 px-2 text-[8px]"
+                        >
+                          Send Reminder
+                        </Button>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-rose-600">
-                        ₹{cust.totalLTV}
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        className="mt-1 h-6 px-2 text-[8px]"
-                      >
-                        Send Reminder
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </Card.Content>
 
               {/* Chart */}
@@ -1145,60 +1198,6 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   {isPosterGenerating ? "Designing..." : "AI Poster"}
                 </Button>
               </div>
-
-              {marketingError && (
-                <div
-                  role="alert"
-                  data-testid="marketing-error-banner"
-                  className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertTriangle
-                      className="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <p className="text-xs font-semibold text-slate-800">
-                      {marketingError}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleGenerateMarketing}
-                    disabled={isGenerating}
-                    className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Retry</span>
-                  </button>
-                </div>
-              )}
-
-              {posterError && (
-                <div
-                  role="alert"
-                  data-testid="poster-error-banner"
-                  className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertTriangle
-                      className="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <p className="text-xs font-semibold text-slate-800">
-                      {posterError}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleGeneratePoster}
-                    disabled={isPosterGenerating}
-                    className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Retry</span>
-                  </button>
-                </div>
-              )}
             </div>
           </Card>
 
@@ -1220,7 +1219,34 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 </div>
 
                 <div className="flex-1 bg-white/5 backdrop-blur-md border border-white/10 p-6 rounded-[2rem] flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[250px]">
-                  {isPosterGenerating ? (
+                  {marketingError ? (
+                    <div
+                      data-testid={
+                        lastMarketingAction === "poster"
+                          ? "poster-error-banner"
+                          : "marketing-error-banner"
+                      }
+                      className="w-full"
+                    >
+                      <ErrorBanner
+                        variant="dark"
+                        title={
+                          lastMarketingAction === "poster"
+                            ? "Poster generation failed"
+                            : "Marketing copy failed"
+                        }
+                        message={marketingError}
+                        onRetry={
+                          lastMarketingAction === "poster"
+                            ? handleGeneratePoster
+                            : handleGenerateMarketing
+                        }
+                        retryLabel="Try Again"
+                        isRetrying={isGenerating || isPosterGenerating}
+                        className="w-full"
+                      />
+                    </div>
+                  ) : isPosterGenerating ? (
                     <div className="space-y-4">
                       <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
                       <p className="text-indigo-400 font-black uppercase text-[10px] tracking-widest animate-pulse">
@@ -1407,31 +1433,21 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       </span>
                     </div>
                   ) : alertError ? (
-                    <div
-                      role="alert"
-                      data-testid="alert-error-banner"
-                      className="w-full rounded-2xl bg-amber-50 border border-amber-200 p-5 text-center space-y-3"
-                    >
-                      <div className="mx-auto w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-600">
-                        <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-                      </div>
-                      <p className="text-sm font-semibold text-slate-800">
-                        {alertError}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() =>
+                    <div data-testid="alert-error-banner" className="w-full">
+                      <ErrorBanner
+                        title="Could not generate reminder nudge"
+                        message={alertError}
+                        onRetry={() =>
                           handleAlertAction(
                             selectedAlert.title,
                             selectedAlert.desc,
                             selectedAlert.count,
                           )
                         }
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Retry</span>
-                      </button>
+                        retryLabel="Try Again"
+                        isRetrying={isAlertProcessing}
+                        className="w-full"
+                      />
                     </div>
                   ) : (
                     <div className="space-y-4 text-center animate-in fade-in duration-500">
@@ -1457,7 +1473,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 <Button
                   onClick={handleExecuteBlast}
                   isLoading={isBlasting}
-                  disabled={isAlertProcessing || !!alertError || !alertNudge}
+                  disabled={isAlertProcessing || Boolean(alertError) || !alertNudge}
                   variant="primary"
                   className="py-5 relative overflow-hidden"
                 >

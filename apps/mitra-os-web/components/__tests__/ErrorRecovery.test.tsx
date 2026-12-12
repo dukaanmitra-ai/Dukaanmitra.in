@@ -7,9 +7,9 @@ import { ErrorFallback } from '../ErrorFallback';
 // Mock firebase/firestore before importing StoreDashboard
 const onSnapshotMock = vi.fn();
 vi.mock('firebase/firestore', () => ({
-  collection: vi.fn((_ref, name) => ({ path: name })),
-  doc: vi.fn((_db, col, id) => ({ path: `${col}/${id}` })),
-  query: vi.fn((ref) => ref),
+  collection: vi.fn((_ref, name) => ({ type: 'collection', path: name })),
+  doc: vi.fn((_db, col, id) => ({ type: 'document', path: `${col}/${id}` })),
+  query: vi.fn((ref) => ({ type: 'query', path: ref?.path })),
   where: vi.fn(() => ({})),
   limit: vi.fn(() => ({})),
   onSnapshot: (...args: any[]) => onSnapshotMock(...args),
@@ -122,9 +122,9 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
     expect(screen.getByTestId('sync-paused-pill')).toBeTruthy();
     expect(screen.getByText('Sync Paused')).toBeTruthy();
     expect(screen.getByTestId('sync-recovery-banner')).toBeTruthy();
-    expect(screen.getByText(/Live sync interrupted/i)).toBeTruthy();
+    expect(screen.getByText(/Unable to sync live store data/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Reconnect/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Retry Sync/i }));
 
     await waitFor(() => {
       expect(screen.queryByTestId('sync-recovery-banner')).toBeNull();
@@ -172,7 +172,7 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
 
     // Retry succeeds
     generateAlertActionMock.mockResolvedValueOnce('Namaste, please clear your udhaar.');
-    fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Try Again$/i }));
     await waitFor(() => {
       expect(screen.queryByTestId('alert-error-banner')).toBeNull();
       expect(screen.getByText(/"Namaste, please clear your udhaar\."/)).toBeTruthy();

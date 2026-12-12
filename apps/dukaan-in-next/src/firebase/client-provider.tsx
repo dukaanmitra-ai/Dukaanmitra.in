@@ -2,22 +2,28 @@
 'use client';
 
 import React, { useMemo, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { FirebaseProvider } from '@/firebase/provider';
 import { initializeFirebase } from '@/firebase';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 interface FirebaseClientProviderProps {
   children: ReactNode;
 }
 
 export function FirebaseClientProvider({ children }: FirebaseClientProviderProps) {
+  const pathname = usePathname();
   const firebaseServices = useMemo(() => {
     // Initialize Firebase on the client side, once per component mount.
     return initializeFirebase();
   }, []); // Empty dependency array ensures this runs only once on mount
 
   const servicesAvailable = !!(firebaseServices.firebaseApp && firebaseServices.auth && firebaseServices.firestore);
+  const showMissingConfigAlert =
+    !servicesAvailable &&
+    typeof pathname === 'string' &&
+    (pathname.includes('/dashboard') || pathname.includes('/SAP'));
 
   // Identify which specific core config is missing for better debugging
   const missingKeys = [];
@@ -30,7 +36,7 @@ export function FirebaseClientProvider({ children }: FirebaseClientProviderProps
       auth={firebaseServices.auth}
       firestore={firebaseServices.firestore}
     >
-      {!servicesAvailable && (
+      {showMissingConfigAlert && (
         <div className="container py-8 max-w-4xl mx-auto">
             <Alert variant="destructive" className="border-2 shadow-lg">
                 <AlertCircle className="h-5 w-5" />

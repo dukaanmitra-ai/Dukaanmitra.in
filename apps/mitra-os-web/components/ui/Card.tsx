@@ -54,15 +54,19 @@ function CardHeader({
   );
 }
 
+interface CardTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
+  as?: "h2" | "h3" | "h4";
+  ref?: React.Ref<HTMLHeadingElement>;
+}
+
 function CardTitle({
   className,
+  as: Component = "h3",
   ref,
   ...props
-}: React.HTMLAttributes<HTMLHeadingElement> & {
-  ref?: React.Ref<HTMLHeadingElement>;
-}) {
+}: CardTitleProps) {
   return (
-    <h3
+    <Component
       ref={ref}
       className={cn(
         "text-2xl md:text-3xl font-black text-slate-900 italic tracking-tighter uppercase leading-tight",
@@ -84,7 +88,7 @@ function CardDescription({
     <p
       ref={ref}
       className={cn(
-        "text-slate-500 text-sm font-bold leading-relaxed italic opacity-80 uppercase tracking-tight",
+        "text-muted-on-light text-sm font-bold leading-relaxed italic uppercase tracking-tight",
         className,
       )}
       {...props}
