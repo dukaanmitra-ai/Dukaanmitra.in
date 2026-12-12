@@ -34,10 +34,31 @@ function logEvent(event: Record<string, any>) {
   }
 }
 
+const HARD_MAX_ITERATIONS = 12;
+const HARD_MAX_CHAINED_REPROMPTS = 12;
+
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(stableStringify).join(",")}]`;
+  }
+  const keys = Object.keys(value as Record<string, unknown>).sort();
+  return `{${keys
+    .map((k) => `${JSON.stringify(k)}:${stableStringify((value as Record<string, unknown>)[k])}`)
+    .join(",")}}`;
+}
+
+export function buildActionFingerprint(toolName: string, parameters: unknown): string {
+  return `${toolName}:${stableStringify(parameters ?? {})}`;
+}
+
 /**
  * AgentWorker runs a REACT‑style loop:
  *   Thought → Action → Observation
- * It stops when the LLM returns a final answer (no action) or when limits are hit.
+ * It stops when the LLM returns a final answer (no action), hits recursion/cost limits,
+ * or triggers the cycle-detection circuit breaker on repeated or rejected actions.
  */
 export class AgentWorker {
   private config: {
@@ -46,19 +67,33 @@ export class AgentWorker {
     agentId: string;
     toolLoopThreshold: number;
     guardContext?: Partial<ExecutionGuardContext>;
+    shopId?: string;
+    userId?: string;
+    maxChainedReprompts: number;
   };
   private memory: MemoryManager;
   private activeGuardContext: ExecutionGuardContext;
+  private rejectedFingerprints: Set<string>;
+  private llmInvoker?: (context: string[], mode: "thought" | "action") => Promise<{ data: any; cost: number }>;
 
   constructor(config?: AgentConfig) {
     this.config = {
-      maxIterations: config?.maxIterations ?? 12,
+      maxIterations: Math.min(Math.max(config?.maxIterations ?? HARD_MAX_ITERATIONS, 1), HARD_MAX_ITERATIONS),
       costCapUsd: config?.costCapUsd ?? 0.01,
       agentId: config?.agentId ?? `agent-${Date.now()}`,
       toolLoopThreshold: config?.toolLoopThreshold ?? DEFAULT_TOOL_LOOP_THRESHOLD,
       guardContext: config?.guardContext,
+      shopId: config?.shopId,
+      userId: config?.userId,
+      maxChainedReprompts: Math.min(
+        Math.max(config?.maxChainedReprompts ?? HARD_MAX_CHAINED_REPROMPTS, 1),
+        HARD_MAX_CHAINED_REPROMPTS
+      ),
     };
-    this.memory = new MemoryManager();
+    this.memory =
+      config?.memory instanceof MemoryManager
+        ? config.memory
+        : new MemoryManager({ shopId: config?.shopId, userId: config?.userId });
     this.activeGuardContext = createGuardContext(
       {
         ...config?.guardContext,
@@ -69,6 +104,8 @@ export class AgentWorker {
       },
       { mode: "agent" },
     );
+    this.rejectedFingerprints = new Set(config?.rejectedFingerprints ?? []);
+    this.llmInvoker = config?.llmInvoker;
   }
 
   /** Returns the current execution guard context (e.g. for spawning child workers). */
@@ -77,6 +114,13 @@ export class AgentWorker {
       ...this.activeGuardContext,
       visitedNodes: [...this.activeGuardContext.visitedNodes],
     };
+  }
+
+  /** Record a rejected proposal/action fingerprint so this worker will halt if it attempts to repeat it */
+  recordRejectedFingerprint(fingerprint: string): void {
+    if (fingerprint) {
+      this.rejectedFingerprints.add(fingerprint);
+    }
   }
 
   /** Core entry point */
@@ -117,13 +161,35 @@ export class AgentWorker {
     const circuitBreaker = new ToolLoopCircuitBreaker(this.config.toolLoopThreshold);
 
     let iteration = 0;
+    let repromptCount = 0;
     let totalCost = 0;
+    const executedActionFingerprints = new Set<string>();
     const context: string[] = [];
+
+    // Load bounded tenant-scoped episodic memory before reasoning
+    const episodic = await this.memory.loadEpisodic();
+    if (episodic) {
+      context.push(`Episodic Memory (recent tenant context):\n${episodic}`);
+    }
+    if (this.rejectedFingerprints.size > 0) {
+      context.push(
+        `Previously Rejected Actions (DO NOT REPEAT): ${Array.from(this.rejectedFingerprints).slice(0, 5).join(", ")}`
+      );
+    }
+
     // Seed context with user prompt
     context.push(`User: ${userPrompt}`);
 
     while (iteration < this.config.maxIterations) {
       iteration++;
+      repromptCount++;
+      if (repromptCount > this.config.maxChainedReprompts) {
+        const capMsg = `Reached max chained re-prompts (${this.config.maxChainedReprompts}). Stopping execution.`;
+        logEvent({ type: "reprompt_cap", agentId: this.config.agentId, message: capMsg });
+        await this.memory.appendEpisodic(`Agent halted: ${capMsg}`);
+        return capMsg;
+      }
+
       // -----------------------------------------------------------------
       // 1️⃣ Thought – ask the LLM to reason about the next step.
       // -----------------------------------------------------------------
@@ -171,6 +237,7 @@ export class AgentWorker {
       // If the LLM decided to finish, it will not provide an action field.
       if (!thought.plan || thought.plan.length === 0) {
         logEvent({ type: "final", agentId: this.config.agentId, answer: thought.reasoning, totalCost });
+        await this.memory.appendEpisodic(`User: ${userPrompt} -> Answer: ${thought.reasoning}`);
         return thought.reasoning;
       }
 
@@ -190,7 +257,16 @@ export class AgentWorker {
 
       logEvent({ type: "action", agentId: this.config.agentId, iteration, action });
 
-      // Tool-loop circuit breaker check before executing tool
+      // Cycle-detection circuit breaker: block previously rejected proposals immediately
+      const actionFingerprint = buildActionFingerprint(action.toolName, action.parameters);
+      if (this.rejectedFingerprints.has(actionFingerprint)) {
+        const blockedMsg = `Circuit breaker halted: action "${action.toolName}" matches a previously rejected proposal.`;
+        logEvent({ type: "cycle_detected", agentId: this.config.agentId, iteration, fingerprint: actionFingerprint, reason: "previously_rejected" });
+        await this.memory.appendEpisodic(`Blocked rejected proposal: ${actionFingerprint}`);
+        return blockedMsg;
+      }
+
+      // Shared tool-loop circuit breaker check before executing tool
       const loopCheck = circuitBreaker.recordAndCheck(
         action.toolName,
         action.parameters,
@@ -200,7 +276,7 @@ export class AgentWorker {
         if (loopCheck.auditEvent) {
           logGuardAudit(loopCheck.auditEvent);
         }
-        const escalationMsg = `Escalation [CIRCUIT_OPEN]: Tool "${action.toolName}" repeated with identical parameters ${loopCheck.count} times. Execution halted for human review.`;
+        const escalationMsg = `Escalation [CIRCUIT_OPEN]: Circuit breaker halted: repeated identical action detected ("${action.toolName}" repeated ${loopCheck.count} times). Execution halted for human review.`;
         logEvent({
           type: "circuit_open",
           agentId: this.config.agentId,
@@ -208,9 +284,13 @@ export class AgentWorker {
           iteration,
           tool: action.toolName,
           signature: loopCheck.signature,
+          fingerprint: actionFingerprint,
+          reason: "duplicate_action",
         });
+        await this.memory.appendEpisodic(`Halted duplicate action cycle: ${actionFingerprint}`);
         return escalationMsg;
       }
+      executedActionFingerprints.add(actionFingerprint);
 
       const tool = toolRegistry.get(action.toolName);
       if (!tool) {
@@ -252,12 +332,14 @@ export class AgentWorker {
           timestamp: new Date().toISOString(),
         });
         logEvent({ type: "cost_limit", agentId: this.config.agentId, message: limitMsg });
+        await this.memory.appendEpisodic(`Agent halted: ${limitMsg}`);
         return limitMsg;
       }
     }
 
     const timeoutMsg = `Reached max iterations (${this.config.maxIterations}) without a final answer.`;
     logEvent({ type: "timeout", agentId: this.config.agentId, message: timeoutMsg });
+    await this.memory.appendEpisodic(`Agent halted: ${timeoutMsg}`);
     return timeoutMsg;
   }
 
@@ -265,6 +347,9 @@ export class AgentWorker {
    * Circuit breaker implementation for LLM invocation
    */
   private async invokeLLMWithRetry(context: string[], mode: "thought" | "action"): Promise<{ data: any, cost: number }> {
+    if (this.llmInvoker) {
+      return this.llmInvoker(context, mode);
+    }
     let attempts = 0;
     while (attempts < 3) {
       try {

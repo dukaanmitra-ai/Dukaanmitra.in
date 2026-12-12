@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { BaseEvent, EventType, EventSource } from '../events/types';
 import { WhatsAppMunimService, MunimParsedIntent } from './whatsapp-munim.agent';
+import { QuotaService } from '../services/quota.service';
 
 export interface ParsedBillResult {
   amount: number;
@@ -30,11 +31,28 @@ export class BillParserAgent {
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
   private munimService: WhatsAppMunimService;
+  private quotaService: QuotaService | null;
 
   constructor(prisma: PrismaClient, eventRouter: EventRouter) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.munimService = new WhatsAppMunimService();
+    this.quotaService = prisma ? new QuotaService(prisma) : null;
+  }
+
+  private async resolveStoreIdForPhone(phone: string): Promise<string | null> {
+    if (!this.prisma || !phone) return null;
+    try {
+      const store = await this.prisma.store.findUnique({ where: { phone } });
+      if (store) return store.id;
+
+      const staff = await this.prisma.staffMember.findFirst({
+        where: { phone, status: 'ACTIVE' },
+      });
+      return staff ? staff.storeId : null;
+    } catch {
+      return null;
+    }
   }
 
   async process(job: Job<BaseEvent>): Promise<void> {
@@ -68,6 +86,28 @@ export class BillParserAgent {
         ? { ...event.guardContext, causationId: event.id ?? event.guardContext.causationId }
         : undefined;
 
+      const storeId = event.payload.storeId || (await this.resolveStoreIdForPhone(phone));
+      if (storeId && this.quotaService) {
+        const quota = await this.quotaService.consumeMonthlyEntry(storeId);
+        if (!quota.allowed) {
+          await this.eventRouter.route({
+            type: EventType.OUTBOUND_MESSAGE_READY,
+            source: EventSource.SYSTEM,
+            payload: {
+              phone,
+              message: `⚠️ Monthly Khata Basic limit reached (${quota.used}/${quota.limit} entries used). Upgrade to Merchant Pro (₹299/mo) for unlimited WhatsApp & web entries: ${quota.upgradeUrl}`,
+            },
+            metadata: {
+              parentEventId: event.id,
+              storeId,
+              reason: 'QUOTA_EXCEEDED',
+            },
+            guardContext: parentGuard,
+          });
+          return;
+        }
+      }
+
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
         source: eventSource,
@@ -76,6 +116,7 @@ export class BillParserAgent {
           mode: parsedBill.mode,
           confidence: parsedBill.confidence,
           phone,
+          storeId: storeId || undefined,
           customerName: parsedBill.customerName,
           intent: parsedBill.intent,
           requiresConfirmation: parsedBill.requiresConfirmation,

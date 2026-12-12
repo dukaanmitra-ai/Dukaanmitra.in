@@ -525,7 +525,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
           <div className="absolute bottom-0 left-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl translate-y-1/3 -translate-x-1/3" />
 
           <div className="relative z-10 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 text-emerald-400 text-[10px] font-black uppercase tracking-[0.2em] rounded-full border border-white/10">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 text-emerald-400 text-xs font-black uppercase tracking-[0.2em] rounded-full border border-white/10">
               <Terminal size={12} /> Technical Specifications & Handbooks
             </div>
             <div className="space-y-2">
@@ -598,7 +598,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                       </div>
                       <div className="flex flex-col">
                         <span className="text-xs uppercase tracking-wide leading-none">{sect.title.split(" & ")[0].split(" (")[0]}</span>
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1 flex items-center gap-1">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400 mt-1 flex items-center gap-1">
                           {level === "public" && <span className="text-emerald-500 font-black">Public</span>}
                           {level === "developer" && (
                             <span className={isItemUnlocked ? "text-emerald-500" : "text-amber-500"}>
@@ -644,17 +644,17 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
             <div className="bg-slate-900 text-white p-6 md:p-8 border-b border-slate-800 space-y-2 relative">
               <div className="absolute top-4 right-6 flex items-center gap-2">
                 {getAccessLevel(activeTab) === "public" && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-400 text-[10px] font-black uppercase tracking-wider rounded-full border border-emerald-500/20">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-500/10 text-emerald-400 text-xs font-black uppercase tracking-wider rounded-full border border-emerald-500/20">
                     Public Spec
                   </span>
                 )}
                 {getAccessLevel(activeTab) === "developer" && (
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 ${isUnlocked(activeTab) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'} text-[10px] font-black uppercase tracking-wider rounded-full border`}>
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 ${isUnlocked(activeTab) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'} text-xs font-black uppercase tracking-wider rounded-full border`}>
                     {isUnlocked(activeTab) ? "Clearance Active" : "Level-1 Locked"}
                   </span>
                 )}
                 {getAccessLevel(activeTab) === "internal" && (
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 ${isUnlocked(activeTab) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'} text-[10px] font-black uppercase tracking-wider rounded-full border`}>
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 ${isUnlocked(activeTab) ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'} text-xs font-black uppercase tracking-wider rounded-full border`}>
                     {isUnlocked(activeTab) ? "Superadmin Active" : "Level-2 Restricted"}
                   </span>
                 )}
@@ -686,7 +686,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
 
                         {item.code && (
                           <div className="ml-7 bg-slate-950 text-slate-200 p-4 rounded-xl border border-slate-800 font-mono text-[11px] leading-relaxed overflow-x-auto shadow-inner relative group">
-                            <span className="absolute top-2 right-2 text-[9px] font-black uppercase text-slate-600 tracking-wider">TS Blueprints</span>
+                            <span className="absolute top-2 right-2 text-xs font-black uppercase text-slate-600 tracking-wider">TS Blueprints</span>
                             <pre>{item.code}</pre>
                           </div>
                         )}
@@ -707,10 +707,10 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                   {/* Presentation Header */}
                   <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-900 relative z-10">
                     <div className="flex items-center gap-2">
-                      <span className="p-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-black uppercase tracking-widest rounded">
+                      <span className="p-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-black uppercase tracking-widest rounded">
                         Simulated Concept Mode
                       </span>
-                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+                      <span className="text-xs text-slate-500 font-bold uppercase tracking-wider">
                         Chapter Storyboard ({storySlide + 1} of 4)
                       </span>
                     </div>
@@ -736,7 +736,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                     {/* Left Column: Story Narrative */}
                     <div className="md:col-span-7 space-y-6">
                       <div className="space-y-2">
-                        <span className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-400 bg-indigo-950/40 px-2.5 py-1 rounded-full border border-indigo-900/30">
+                        <span className="text-xs font-black uppercase tracking-[0.25em] text-indigo-400 bg-indigo-950/40 px-2.5 py-1 rounded-full border border-indigo-900/30">
                           {
                             storySlide === 0 ? "THE MISSION" :
                             storySlide === 1 ? "THE SPARK" :
@@ -800,7 +800,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                       {storySlide === 2 ? (
                         /* INTERACTIVE PLAYGROUND FOR SWARM */
                         <div className="bg-slate-900 border-2 border-indigo-950 p-6 rounded-2xl space-y-4 shadow-xl">
-                          <div className="flex justify-between items-center text-[10px] font-black tracking-widest text-indigo-400">
+                          <div className="flex justify-between items-center text-xs font-black tracking-widest text-indigo-400">
                             <span>SWARM CORE SANDBOX</span>
                             <span className="text-emerald-500 font-bold uppercase tracking-wider animate-pulse">Ready</span>
                           </div>
@@ -810,26 +810,26 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                               playgroundStep === "munim" ? "bg-indigo-950/60 border-indigo-500 text-white" : "bg-slate-950/80 border-slate-800 text-slate-500"
                             }`}>
                               <span className="text-xs font-bold uppercase tracking-wide">1. Munim Agent</span>
-                              <span className="text-[10px] font-mono">{playgroundStep === "munim" ? "RUNNING..." : "IDLE"}</span>
+                              <span className="text-xs font-mono">{playgroundStep === "munim" ? "RUNNING..." : "IDLE"}</span>
                             </div>
 
                             <div className={`p-3 rounded-xl border transition-all duration-300 flex items-center justify-between ${
                               playgroundStep === "sentinel" ? "bg-emerald-950/60 border-emerald-500 text-white" : "bg-slate-950/80 border-slate-800 text-slate-500"
                             }`}>
                               <span className="text-xs font-bold uppercase tracking-wide">2. Stock Sentinel</span>
-                              <span className="text-[10px] font-mono">{playgroundStep === "sentinel" ? "RUNNING..." : "IDLE"}</span>
+                              <span className="text-xs font-mono">{playgroundStep === "sentinel" ? "RUNNING..." : "IDLE"}</span>
                             </div>
 
                             <div className={`p-3 rounded-xl border transition-all duration-300 flex items-center justify-between ${
                               playgroundStep === "guard" ? "bg-amber-950/60 border-amber-500 text-white" : "bg-slate-950/80 border-slate-800 text-slate-500"
                             }`}>
                               <span className="text-xs font-bold uppercase tracking-wide">3. Ledger Guard</span>
-                              <span className="text-[10px] font-mono">{playgroundStep === "guard" ? "RUNNING..." : "IDLE"}</span>
+                              <span className="text-xs font-mono">{playgroundStep === "guard" ? "RUNNING..." : "IDLE"}</span>
                             </div>
                           </div>
 
                           {playgroundLogs.length > 0 && (
-                            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 font-mono text-[9px] leading-relaxed text-indigo-300 h-24 overflow-y-auto space-y-1">
+                            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 font-mono text-xs leading-relaxed text-indigo-300 h-24 overflow-y-auto space-y-1">
                               {playgroundLogs.map((log, lidx) => (
                                 <p key={lidx}>{log}</p>
                               ))}
@@ -848,7 +848,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                         /* STATIC ILLUSTRATIONS */
                         storySlide === 0 ? (
                           <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4 shadow-xl">
-                            <div className="flex justify-between items-center text-[10px] font-black tracking-widest text-red-500">
+                            <div className="flex justify-between items-center text-xs font-black tracking-widest text-red-500">
                               <span>TRADITIONAL LEDGER</span>
                               <span>DELHI, IN</span>
                             </div>
@@ -863,7 +863,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                           </div>
                         ) : storySlide === 1 ? (
                           <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl space-y-4 shadow-xl">
-                            <div className="flex justify-between items-center text-[10px] font-black tracking-widest text-emerald-400">
+                            <div className="flex justify-between items-center text-xs font-black tracking-widest text-emerald-400">
                               <span>WHATSAPP BILLING</span>
                               <span>v1.0 ENGINE</span>
                             </div>
@@ -873,7 +873,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                               </div>
                               <div className="text-xs">
                                 <p className="font-bold text-slate-200">Invoice #DM-2026</p>
-                                <p className="text-[10px] text-slate-500">Sent to Ramesh (+91 98xxx)</p>
+                                <p className="text-xs text-slate-500">Sent to Ramesh (+91 98xxx)</p>
                               </div>
                             </div>
                             <p className="text-[11px] font-mono text-emerald-400">✓ Instant receipt delivered. Ledger updated dynamically.</p>
@@ -884,7 +884,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                               <Shield size={16} />
                               <span>Clearance Hierarchy v3.0</span>
                             </div>
-                            <div className="space-y-2 text-[10px] font-mono">
+                            <div className="space-y-2 text-xs font-mono">
                               <p className="text-emerald-400">🟢 PUBLIC SPECIFICATIONS: Free for general indexers.</p>
                               <p className="text-amber-400">🟡 DEVELOPER CHALLENGES: Gated for genuine integration partners.</p>
                               <p className="text-rose-400">🔴 INTERNAL SECURITY KERNELS: Gated behind encrypted superadmin keys.</p>
@@ -982,7 +982,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
 
                       <div className="relative flex items-center justify-center py-2">
                         <div className="border-t border-slate-800 w-full absolute" />
-                        <span className="bg-slate-950 px-3 text-[10px] text-slate-500 font-bold uppercase tracking-widest relative z-10">Or Simulate Bypass</span>
+                        <span className="bg-slate-950 px-3 text-xs text-slate-500 font-bold uppercase tracking-widest relative z-10">Or Simulate Bypass</span>
                       </div>
 
                       {devSimulating ? (
@@ -993,12 +993,12 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                               style={{ width: `${devSimProgress}%` }}
                             />
                           </div>
-                          <p className="text-[10px] font-mono font-bold text-amber-500/80 animate-pulse uppercase tracking-wider">{devSimStatus}</p>
+                          <p className="text-xs font-mono font-bold text-amber-500/80 animate-pulse uppercase tracking-wider">{devSimStatus}</p>
                         </div>
                       ) : (
                         <button
                           onClick={startDevSimulation}
-                          className="w-full py-2.5 px-6 bg-slate-900 hover:bg-slate-850 text-amber-400 border border-slate-800 font-black rounded-xl uppercase tracking-widest text-[10px] transition duration-200 shadow-md flex items-center justify-center gap-2"
+                          className="w-full py-2.5 px-6 bg-slate-900 hover:bg-slate-850 text-amber-400 border border-slate-800 font-black rounded-xl uppercase tracking-widest text-xs transition duration-200 shadow-md flex items-center justify-center gap-2"
                         >
                           Simulate AI Ephemeral Handshake
                         </button>
@@ -1020,7 +1020,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                           />
                         </div>
                         {passcodeError && (
-                          <p className="text-[10px] font-bold text-red-500 uppercase tracking-wider">{passcodeError}</p>
+                          <p className="text-xs font-bold text-red-500 uppercase tracking-wider">{passcodeError}</p>
                         )}
                         <button
                           type="submit"
@@ -1032,7 +1032,7 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
 
                       <div className="relative flex items-center justify-center py-2">
                         <div className="border-t border-slate-800 w-full absolute" />
-                        <span className="bg-slate-950 px-3 text-[10px] text-slate-500 font-bold uppercase tracking-widest relative z-10">Verification Protocol</span>
+                        <span className="bg-slate-950 px-3 text-xs text-slate-500 font-bold uppercase tracking-widest relative z-10">Verification Protocol</span>
                       </div>
 
                       {internalSimulating ? (
@@ -1043,17 +1043,17 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
                               style={{ width: `${internalSimProgress}%` }}
                             />
                           </div>
-                          <p className="text-[10px] font-mono font-bold text-red-500/80 animate-pulse uppercase tracking-wider">{internalSimStatus}</p>
+                          <p className="text-xs font-mono font-bold text-red-500/80 animate-pulse uppercase tracking-wider">{internalSimStatus}</p>
                         </div>
                       ) : (
                         <button
                           onClick={startInternalSimulation}
-                          className="w-full py-2.5 px-6 bg-slate-900 hover:bg-slate-850 text-red-500 border border-slate-800 font-black rounded-xl uppercase tracking-widest text-[10px] transition duration-200 shadow-md flex items-center justify-center gap-2"
+                          className="w-full py-2.5 px-6 bg-slate-900 hover:bg-slate-850 text-red-500 border border-slate-800 font-black rounded-xl uppercase tracking-widest text-xs transition duration-200 shadow-md flex items-center justify-center gap-2"
                         >
                           Simulate Chief Architect Verification Protocol
                         </button>
                       )}
-                      <p className="text-[9px] text-slate-500 font-bold tracking-normal">
+                      <p className="text-xs text-slate-500 font-bold tracking-normal">
                         💡 Clue: Superadmins bypass key is <span className="text-red-500/80 underline font-mono select-all decoration-red-800">DM-INTERNAL-99</span>
                       </p>
                     </div>

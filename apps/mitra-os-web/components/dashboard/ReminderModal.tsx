@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Button } from "../ui/Button";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { AlertModalTarget } from "./StoreDashboardContext";
@@ -26,13 +26,24 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
   onRetry,
   onExecuteBlast,
 }) => {
+  useEffect(() => {
+    if (!selectedAlert) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedAlert, onClose]);
+
   if (!selectedAlert) return null;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={selectedAlert.title}
+      aria-labelledby="alert-modal-title"
       className="fixed inset-0 bg-slate-950/80 backdrop-blur-xl z-[150] flex items-center justify-center p-4"
     >
       <div className="w-full max-w-xl bg-white rounded-[3rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 border border-white/10">
@@ -42,7 +53,10 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
               <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-2xl shadow-lg">
                 🧠
               </div>
-              <h4 className="font-black text-2xl uppercase tracking-tighter italic leading-none">
+              <h4
+                id="alert-modal-title"
+                className="font-black text-2xl uppercase tracking-tighter italic leading-none"
+              >
                 Smart Reminder Preview
               </h4>
             </div>
@@ -67,11 +81,11 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
         <div className="p-8 sm:p-10 space-y-8">
           <div className="space-y-6">
             <div className="flex justify-between items-center px-2">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest italic leading-none">
+              <p className="text-xs font-black text-slate-400 uppercase tracking-widest leading-none">
                 Optimized for {selectedAlert.count}{" "}
                 {selectedAlert.count === 1 ? "Contact" : "Contacts"}
               </p>
-              <span className="bg-emerald-500/10 text-emerald-600 text-[9px] font-black px-2.5 py-1 rounded-full border border-emerald-500/20">
+              <span className="bg-emerald-500/10 text-emerald-600 text-xs font-black px-2.5 py-1 rounded-full border border-emerald-500/20">
                 Ready to Send
               </span>
             </div>
@@ -83,7 +97,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
                     <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-150"></div>
                     <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-300"></div>
                   </div>
-                  <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
+                  <span className="text-xs font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
                     Preparing reminder message...
                   </span>
                 </div>
@@ -100,7 +114,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
                   <p className="text-lg sm:text-xl font-black italic text-slate-800 leading-relaxed tracking-tight">
                     "{alertNudge}"
                   </p>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">
                     Nudge Tone: Persuasive Hinglish
                   </p>
                 </div>
