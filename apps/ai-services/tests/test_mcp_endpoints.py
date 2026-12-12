@@ -10,7 +10,7 @@ AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
 
 from fastapi.testclient import TestClient
-from app import app, init_db
+from app import DB_PATH, app, init_db
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
