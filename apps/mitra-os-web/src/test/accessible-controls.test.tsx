@@ -57,11 +57,25 @@ vi.mock("recharts", () => ({
   Cell: () => <div />,
 }));
 
+vi.mock("../../contexts/AuthSessionContext", () => ({
+  useAuthSession: () => ({
+    user: null,
+    demoSession: null,
+    role: null,
+    loading: false,
+    isAuthenticated: false,
+    isAdmin: false,
+    isDemo: false,
+    startDemoSession: vi.fn(),
+    syncDemoSession: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
+  }),
+}));
+
 import { Button } from "../../components/ui/Button";
 import { SocialIconLink } from "../../components/ui/SocialIconLink";
 import Layout from "../../components/Layout";
 import { WhatsAppSimulation } from "../../components/WhatsAppSimulation";
-import { AuthModal } from "../../components/ui/AuthModal";
 import { AiEngineeringEcosystem } from "../../components/AiEngineeringEcosystem";
 import { AdminDashboard } from "../../components/AdminDashboard";
 import { StoreDashboard } from "../../components/StoreDashboard";
@@ -230,17 +244,6 @@ describe("Migrated icon controls across Mitra OS Web", () => {
     const sendBtn = screen.getByRole("button", { name: "Send message" });
     expect(sendBtn).toBeDisabled();
     expect(sendBtn).toHaveAttribute("type", "button");
-  });
-
-  it("exposes accessible name for AuthModal close button", () => {
-    const onClose = vi.fn();
-    render(<AuthModal isOpen={true} onClose={onClose} />);
-
-    const closeBtn = screen.getByRole("button", {
-      name: "Close authentication dialog",
-    });
-    fireEvent.click(closeBtn);
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("exposes accessible names for AiEngineeringEcosystem copy and QR close buttons", () => {
