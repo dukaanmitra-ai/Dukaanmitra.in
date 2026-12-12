@@ -16,16 +16,16 @@ import sys
 import uuid
 import sqlite3
 import threading
-from datetime import datetime, timezone
-from typing import Optional, Dict, Any, List
+from datetime import datetime, UTC
+from typing import Any
 
 
 def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def utc_today_str() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return datetime.now(UTC).strftime("%Y-%m-%d")
 
 
 def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
@@ -39,8 +39,8 @@ def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:
 def capture_daily_mrr_snapshot(
     conn: sqlite3.Connection,
     business_id: str,
-    snapshot_date: Optional[str] = None,
-) -> Dict[str, Any]:
+    snapshot_date: str | None = None,
+) -> dict[str, Any]:
     """
     Reconciles a single business's active subscription against `subscription_events`,
     `ledger_entries`, and `sales_log`, and writes one immutable row to
@@ -192,8 +192,8 @@ def capture_daily_mrr_snapshot(
 
 def run_daily_snapshot_job(
     db_path: str,
-    snapshot_date: Optional[str] = None,
-) -> Dict[str, Any]:
+    snapshot_date: str | None = None,
+) -> dict[str, Any]:
     """
     Runs the daily MRR snapshot reconciliation across all businesses in `db_path`.
     """
@@ -204,7 +204,7 @@ def run_daily_snapshot_job(
 
     created = 0
     skipped = 0
-    snapshots: List[Dict[str, Any]] = []
+    snapshots: list[dict[str, Any]] = []
 
     try:
         businesses = conn.execute("SELECT id FROM businesses ORDER BY id ASC").fetchall()
@@ -238,7 +238,7 @@ class DailySnapshotScheduler:
         self.db_path = db_path
         self.interval_seconds = interval_seconds
         self._stop_event = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():

@@ -2,13 +2,13 @@ import os
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import uvicorn
-from typing import List, Optional
+from typing import Optional
 
 app = FastAPI(title="DukaanMitra AI Munim Service")
 
 class ChatRequest(BaseModel):
     message: str
-    history: Optional[List[dict]] = []
+    history: Optional[list[dict]] = []
 
 class ChatResponse(BaseModel):
     response: str

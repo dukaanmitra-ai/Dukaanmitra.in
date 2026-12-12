@@ -5,7 +5,7 @@ Enforces Deny-by-Default authorization, sensitive keyword guards, and immutable 
 
 import os
 import sys
-from typing import Dict, Any, FrozenSet, Optional, Union
+from typing import Any
 from ..schemas import PolicyEvaluationResult
 
 _ADK_ROOT = os.path.abspath(
@@ -35,7 +35,7 @@ APPROVAL_MANDATED_AGENTS = [
     "credit_recovery"
 ]
 
-ALL_SANDBOX_AGENTS: FrozenSet[str] = frozenset({
+ALL_SANDBOX_AGENTS: frozenset[str] = frozenset({
     "inventory",
     "procurement",
     "pricing",
@@ -45,7 +45,7 @@ ALL_SANDBOX_AGENTS: FrozenSet[str] = frozenset({
 })
 
 # Deny-by-default role allowlist covering 5-tier RBAC roles and legacy roles
-ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
+ROLE_AGENT_ALLOWLIST: dict[str, frozenset[str]] = {
     # 5-tier RBAC roles
     "super_admin": ALL_SANDBOX_AGENTS,
     "finance": ALL_SANDBOX_AGENTS,
@@ -63,7 +63,7 @@ ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
     "operator": ALL_SANDBOX_AGENTS,
 }
 
-APPROVER_ROLES: FrozenSet[str] = frozenset({
+APPROVER_ROLES: frozenset[str] = frozenset({
     "super_admin",
     "finance",
     "owner",
@@ -73,7 +73,7 @@ def evaluate_request(
     agent: str,
     question: str,
     role: str = "operator",
-    guard_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
+    guard_context: ExecutionGuardContext | dict[str, Any] | None = None,
 ) -> PolicyEvaluationResult:
     """
     Evaluates whether an incoming agent request is safe to execute or requires human approval.

@@ -7,7 +7,7 @@ Implements and verifies all 15 criteria from the Master Acceptance Tracker:
 - Production Readiness (Tests 12-15)
 """
 import unittest, os, sys, uuid, json, sqlite3
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -44,13 +44,13 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
 
         # Insert valid token for User A
         self.token_a = f"tok_valid_a_{uuid.uuid4().hex}"
-        exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
             (self.token_a, self.user_a, self.biz_a, "owner", exp_future, now_ts))
 
         # Insert expired token for User A
         self.token_expired = f"tok_exp_{uuid.uuid4().hex}"
-        exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        exp_past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
             (self.token_expired, self.user_a, self.biz_a, "owner", exp_past, now_ts))
 
@@ -229,7 +229,7 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         """Test 11: Expired proposal cannot be approved."""
         prop_id = "prop_expired_" + uuid.uuid4().hex[:6]
         ts = utc_now()
-        exp_past = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+        exp_past = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
         payload = {"action": "record_ledger_entry", "customer_id": self.cust_id, "entry_type": "debit", "amount": 100.0}
 
         self.conn.execute(
@@ -288,7 +288,7 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         """Test 14: Mobile UI static templates are responsive and comply with 360px mobile viewport."""
         html_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "index.html")
         self.assertTrue(os.path.isfile(html_path))
-        with open(html_path, "r", encoding="utf-8") as f:
+        with open(html_path, encoding="utf-8") as f:
             content = f.read()
 
         # Check viewport meta tag

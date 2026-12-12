@@ -15,7 +15,6 @@ Design goals:
 
 from dataclasses import dataclass
 import re
-from typing import Optional
 
 
 # Strict keyword boundaries: payments (credit) vs debt (debit)
@@ -70,19 +69,19 @@ class ParsedIntent:
     intent: str
     raw_text: str
     # Ledger fields
-    entry_type: Optional[str] = None  # "credit" or "debit"
-    customer_name: Optional[str] = None
-    amount: Optional[float] = None
+    entry_type: str | None = None  # "credit" or "debit"
+    customer_name: str | None = None
+    amount: float | None = None
     # Item-based udhaar fields (e.g., "5kg daal")
-    quantity: Optional[float] = None
-    unit: Optional[str] = None
-    item_name: Optional[str] = None
+    quantity: float | None = None
+    unit: str | None = None
+    item_name: str | None = None
     # Inventory fields
-    product_name: Optional[str] = None
-    delta: Optional[float] = None
+    product_name: str | None = None
+    delta: float | None = None
     # Clarification metadata
     needs_clarification: bool = False
-    clarification_reason: Optional[str] = None
+    clarification_reason: str | None = None
 
 
 def clean_customer_name(raw_name: str, preserve_ji: bool = False) -> str:
@@ -101,7 +100,7 @@ def _has_keyword(low: str, keywords: tuple) -> bool:
     return any(re.search(rf"\b{re.escape(kw)}\b", low) for kw in keywords)
 
 
-def _parse_stock_update(low: str, raw_text: str) -> Optional[ParsedIntent]:
+def _parse_stock_update(low: str, raw_text: str) -> ParsedIntent | None:
     """
     Matches Hinglish and English inventory stock adjustment commands:
     - 'add Maggi by 5', 'increase Tata Salt by 10', 'badhao Maggi se 5'
@@ -133,7 +132,7 @@ def _parse_stock_update(low: str, raw_text: str) -> Optional[ParsedIntent]:
     return None
 
 
-def _parse_payment_credit(low: str, raw_text: str) -> Optional[ParsedIntent]:
+def _parse_payment_credit(low: str, raw_text: str) -> ParsedIntent | None:
     """
     Matches payment / credit commands (jama, diye, paid, chukaaye).
     Always produces entry_type='credit'.
@@ -235,7 +234,7 @@ def _parse_payment_credit(low: str, raw_text: str) -> Optional[ParsedIntent]:
     return None
 
 
-def _parse_debt_debit(low: str, raw_text: str) -> Optional[ParsedIntent]:
+def _parse_debt_debit(low: str, raw_text: str) -> ParsedIntent | None:
     """
     Matches debt / udhaari commands (udhaari, udhari, udhaar, debt, baaki).
     Always produces entry_type='debit'.

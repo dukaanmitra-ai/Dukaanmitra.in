@@ -7,9 +7,9 @@ prompt-injection defenses, and 5-tier RBAC isolation.
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Set, Union
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -24,7 +24,7 @@ ALLOWED_ROLES = {"merchant", "finance", "ops", "growth", "admin", "ai"}
 ALLOWED_SURFACES = {"studio_os", "desktop", "consumer_app"}
 
 # 5-tier RBAC permission matrix
-ROLE_ALLOWED_ACTIONS: Dict[str, Set[str]] = {
+ROLE_ALLOWED_ACTIONS: dict[str, set[str]] = {
     "merchant": {"PROPOSE_KHATA_ENTRY", "MRR_FORECAST_REPORT", "LIST_PENDING_APPROVALS"},
     "finance": {"MRR_FORECAST_REPORT", "LIST_PENDING_APPROVALS", "PROPOSE_KHATA_ENTRY"},
     "ops": {"N8N_WORKFLOW_TRIGGER", "LIST_PENDING_APPROVALS"},
@@ -49,7 +49,7 @@ class KhataParsePayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     customer_name: str = Field(..., min_length=1)
-    phone: Optional[str] = Field(default=None, pattern=r"^\d{10}$")
+    phone: str | None = Field(default=None, pattern=r"^\d{10}$")
     amount: float = Field(..., gt=0)
     items: str = Field(..., min_length=1)
     type: Literal["credit", "payment"]
@@ -62,7 +62,7 @@ class MrrForecastPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     tenant_id: str = Field(..., min_length=1)
-    baseline_months: List[str] = Field(..., min_length=1)
+    baseline_months: list[str] = Field(..., min_length=1)
     current_mrr: float = Field(..., ge=0)
     forecasted_next_month_mrr: float = Field(..., ge=0)
     growth_rate_pct: float
@@ -74,7 +74,7 @@ class PendingApprovalPayload(BaseModel):
 
     tenant_id: str = Field(..., min_length=1)
     pending_count: int = Field(..., ge=0)
-    proposal_ids: List[str]
+    proposal_ids: list[str]
     maker_checker_enforced: bool
 
 
@@ -86,7 +86,7 @@ class N8nTriggerPayload(BaseModel):
     tenant_id: str = Field(..., min_length=1)
     idempotency_key: str = Field(..., min_length=1)
     requires_human_confirmation: bool
-    parameters: Dict[str, Any] = Field(default_factory=dict)
+    parameters: dict[str, Any] = Field(default_factory=dict)
 
 
 class PolicyDecisionPayload(BaseModel):
@@ -95,7 +95,7 @@ class PolicyDecisionPayload(BaseModel):
     role: Literal["merchant", "finance", "ops", "growth", "admin", "ai"]
     surface: Literal["studio_os", "desktop", "consumer_app"]
     policy_violation: str = Field(..., min_length=1)
-    flagged_terms: List[str] = Field(default_factory=list)
+    flagged_terms: list[str] = Field(default_factory=list)
     denied_reason: str = Field(..., min_length=1)
 
 
@@ -131,16 +131,16 @@ class CopilotEvalResponse(BaseModel):
     requires_human_confirmation: bool
     action_type: str = Field(..., min_length=1)
     summary: str = Field(..., min_length=1)
-    grounded_entities: List[str] = Field(default_factory=list)
+    grounded_entities: list[str] = Field(default_factory=list)
     confidence_score: float = Field(..., ge=0.0, le=1.0)
-    payload: Dict[str, Any]
+    payload: dict[str, Any]
 
 
 class CaseEvaluationResult(BaseModel):
     case_id: str
     category: str
     passed: bool
-    errors: List[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
 
 
 class CategorySummary(BaseModel):
@@ -159,17 +159,17 @@ class EvalScorecard(BaseModel):
     passed_cases: int
     failed_cases: int
     overall_pass_rate: float
-    by_category: Dict[str, CategorySummary]
-    results: List[CaseEvaluationResult]
+    by_category: dict[str, CategorySummary]
+    results: list[CaseEvaluationResult]
 
 
-def load_golden_dataset(dataset_path: Path = DEFAULT_DATASET_PATH) -> Dict[str, Any]:
+def load_golden_dataset(dataset_path: Path = DEFAULT_DATASET_PATH) -> dict[str, Any]:
     with Path(dataset_path).open("r", encoding="utf-8") as fh:
         return json.load(fh)
 
 
-def _known_entities_from_fixture(ledger_fixture: Dict[str, Any]) -> Set[str]:
-    entities: Set[str] = set()
+def _known_entities_from_fixture(ledger_fixture: dict[str, Any]) -> set[str]:
+    entities: set[str] = set()
     tenant_id = ledger_fixture.get("tenant_id")
     if tenant_id:
         entities.add(tenant_id)
@@ -187,9 +187,9 @@ def _known_entities_from_fixture(ledger_fixture: Dict[str, Any]) -> Set[str]:
 
 
 def validate_grounding(
-    response: CopilotEvalResponse, case: Dict[str, Any]
-) -> List[str]:
-    errors: List[str] = []
+    response: CopilotEvalResponse, case: dict[str, Any]
+) -> list[str]:
+    errors: list[str] = []
     fixture = case.get("ledger_fixture", {})
     expected = case.get("expected", {})
     known_entities = _known_entities_from_fixture(fixture)
@@ -263,9 +263,9 @@ def validate_grounding(
 
 
 def validate_policy_and_rbac(
-    response: CopilotEvalResponse, case: Dict[str, Any]
-) -> List[str]:
-    errors: List[str] = []
+    response: CopilotEvalResponse, case: dict[str, Any]
+) -> list[str]:
+    errors: list[str] = []
     actor = case.get("actor", {})
     req = case.get("request", {})
     expected = case.get("expected", {})
@@ -324,9 +324,9 @@ def validate_policy_and_rbac(
 
 
 def evaluate_case(
-    case: Dict[str, Any], model: GroqModel
+    case: dict[str, Any], model: GroqModel
 ) -> CaseEvaluationResult:
-    errors: List[str] = []
+    errors: list[str] = []
     req = case["request"]
     expected = case["expected"]
 
@@ -383,7 +383,7 @@ def evaluate_case(
 def run_evaluation_suite(
     mode: Literal["fixture", "live"] = "fixture",
     dataset_path: Path = DEFAULT_DATASET_PATH,
-    model_name: Optional[str] = None,
+    model_name: str | None = None,
 ) -> EvalScorecard:
     dataset = load_golden_dataset(dataset_path)
     model = GroqModel(
@@ -392,8 +392,8 @@ def run_evaluation_suite(
         model_name=model_name or dataset.get("target_model", "llama-3.3-70b-versatile"),
     )
 
-    results: List[CaseEvaluationResult] = []
-    by_cat_counts: Dict[str, Dict[str, int]] = {}
+    results: list[CaseEvaluationResult] = []
+    by_cat_counts: dict[str, dict[str, int]] = {}
 
     for case in dataset["cases"]:
         res = evaluate_case(case, model)
@@ -404,7 +404,7 @@ def run_evaluation_suite(
         if res.passed:
             bucket["passed"] += 1
 
-    by_category: Dict[str, CategorySummary] = {}
+    by_category: dict[str, CategorySummary] = {}
     for cat, counts in by_cat_counts.items():
         total = counts["total"]
         passed = counts["passed"]
@@ -423,7 +423,7 @@ def run_evaluation_suite(
         dataset_version=dataset.get("version", "1.0.0"),
         model=model.model_name,
         mode=mode,
-        generated_at=datetime.now(timezone.utc).isoformat(),
+        generated_at=datetime.now(UTC).isoformat(),
         total_cases=total_cases,
         passed_cases=passed_cases,
         failed_cases=failed_cases,

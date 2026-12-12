@@ -3,9 +3,9 @@ DukaanMitra AI Engineering Sandbox - Specialized Agent Registry
 Defines roles, responsibilities, capabilities, and permission constraints for the 6 core agents.
 """
 
-from typing import Dict, Any, List
+from typing import Any
 
-AGENTS: Dict[str, Dict[str, Any]] = {
+AGENTS: dict[str, dict[str, Any]] = {
     "inventory": {
         "name": "Inventory Intelligence Agent",
         "role": "Analyze stock availability, identify slow-moving items, and generate replenishment signals.",
@@ -50,10 +50,10 @@ AGENTS: Dict[str, Dict[str, Any]] = {
     }
 }
 
-def list_registered_agents() -> List[str]:
+def list_registered_agents() -> list[str]:
     return list(AGENTS.keys())
 
-def get_agent_info(agent_id: str) -> Dict[str, Any]:
+def get_agent_info(agent_id: str) -> dict[str, Any]:
     if agent_id not in AGENTS:
         raise ValueError(f"Agent '{agent_id}' is not registered. Available: {list_registered_agents()}")
     return AGENTS[agent_id]

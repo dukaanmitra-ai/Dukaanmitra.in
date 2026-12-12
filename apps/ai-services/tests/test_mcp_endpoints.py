@@ -13,7 +13,7 @@ import sqlite3
 import sys
 import unittest
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
@@ -114,8 +114,8 @@ class TestMcpIntegration(unittest.TestCase):
         self.conn.execute("PRAGMA foreign_keys=ON")
 
         ts = now()
-        exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
-        exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+        exp_past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 
         self.biz_a = f"mcp_biz_a_{uuid.uuid4().hex[:6]}"
         self.biz_b = f"mcp_biz_b_{uuid.uuid4().hex[:6]}"

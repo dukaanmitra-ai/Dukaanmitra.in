@@ -7,8 +7,8 @@ and cleared approval outcomes, strictly scoped by tenant_id and RBAC tier.
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional
+from datetime import datetime, UTC
+from typing import Any
 from .security.rbac import allowed_feedback_categories, normalize_role
 
 VALID_CATEGORIES = {
@@ -25,7 +25,7 @@ class TenantFeedbackStore:
 
     def __init__(self, db_path: str = ":memory:") -> None:
         self.db_path = db_path
-        self._shared_conn: Optional[sqlite3.Connection] = None
+        self._shared_conn: sqlite3.Connection | None = None
         if db_path == ":memory:":
             self._shared_conn = sqlite3.connect(":memory:", check_same_thread=False)
             self._shared_conn.row_factory = sqlite3.Row
@@ -70,8 +70,8 @@ class TenantFeedbackStore:
         correction_text: str,
         created_by: str,
         created_role: str,
-        metadata: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         cat = category.strip().lower()
         if cat not in VALID_CATEGORIES:
             raise ValueError(f"Unsupported feedback category '{category}'. Valid: {sorted(VALID_CATEGORIES)}")
@@ -84,7 +84,7 @@ class TenantFeedbackStore:
             )
 
         record_id = f"fb_{uuid.uuid4().hex[:12]}"
-        ts = datetime.now(timezone.utc).isoformat()
+        ts = datetime.now(UTC).isoformat()
         meta_json = json.dumps(metadata or {}, ensure_ascii=False)
 
         conn = self._get_conn()
@@ -116,9 +116,9 @@ class TenantFeedbackStore:
         self,
         tenant_id: str,
         role: str,
-        categories: Optional[List[str]] = None,
+        categories: list[str] | None = None,
         limit: int = 10,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Strictly filters feedback by tenant_id AND the caller's RBAC tier.
         Non-financial roles (sales_rep, delivery_lead, client) never receive
@@ -143,14 +143,14 @@ class TenantFeedbackStore:
             f"WHERE tenant_id = ? AND category IN ({placeholders}) "
             f"ORDER BY created_at DESC LIMIT ?"
         )
-        params: List[Any] = [tenant_id, *effective_cats, limit]
+        params: list[Any] = [tenant_id, *effective_cats, limit]
 
         conn = self._get_conn()
         rows = conn.execute(sql, params).fetchall()
         if self._shared_conn is None:
             conn.close()
 
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         for r in rows:
             results.append(
                 {

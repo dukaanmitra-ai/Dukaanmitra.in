@@ -4,8 +4,8 @@ Implements standard Model Context Protocol (MCP) typed tools with Zero Trust ten
 policy checks, and maker-checker approval controls.
 """
 import json, sqlite3, uuid
-from typing import Dict, Any, Optional
-from datetime import datetime, timezone
+from typing import Any
+from datetime import datetime, UTC
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 from shared_runtime import DEFAULT_DB_PATH, SecurityPolicyException, open_db
 from superintelligence import (
@@ -27,9 +27,9 @@ def get_db():
 
 def verify_tenant_access(
     conn: sqlite3.Connection,
-    auth_ctx: Optional[AuthContext],
-    requested_tenant_id: Optional[str] = None,
-    allowed_roles: Optional[set] = None,
+    auth_ctx: AuthContext | None,
+    requested_tenant_id: str | None = None,
+    allowed_roles: set | None = None,
 ) -> str:
     if auth_ctx is None:
         raise SecurityPolicyException(401, "Authentication required: Missing authenticated context.")
@@ -148,7 +148,7 @@ MCP_TOOL_DEFINITIONS = [
 # MCP Tool Execution Functions
 # ==============================================================================
 
-def validate_gst_invoice_data(arguments: Dict[str, Any]) -> Dict[str, Any]:
+def validate_gst_invoice_data(arguments: dict[str, Any]) -> dict[str, Any]:
     s_val = validate_gstin(arguments["supplier_gstin"])
     r_val = validate_gstin(arguments["recipient_gstin"])
     if not s_val["valid"]:
@@ -173,9 +173,9 @@ def validate_gst_invoice_data(arguments: Dict[str, Any]) -> Dict[str, Any]:
 def _execute_core_brain_tool(
     conn: sqlite3.Connection,
     tool_name: str,
-    arguments: Dict[str, Any],
+    arguments: dict[str, Any],
     auth_ctx: AuthContext,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     import core_brain
 
     tenant_id = verify_shop_membership(conn, auth_ctx, arguments.get("tenant_id"))
@@ -198,7 +198,7 @@ def _execute_core_brain_tool(
         )
         if res.get("type") == "business_not_found":
             return res
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         conn.execute(
             "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -222,9 +222,9 @@ def _execute_core_brain_tool(
 
 def execute_mcp_tool(
     tool_name: str,
-    arguments: Dict[str, Any],
-    auth_ctx: Optional[AuthContext] = None,
-) -> Dict[str, Any]:
+    arguments: dict[str, Any],
+    auth_ctx: AuthContext | None = None,
+) -> dict[str, Any]:
     if tool_name in STATUTORY_READ_ONLY_TOOLS:
         fy = arguments.get("financial_year", "2026-27")
         calendar = get_compliance_calendar(fy)
@@ -286,7 +286,7 @@ def execute_mcp_tool(
             items = arguments["items"]
             total_amount = sum(float(i["quantity"]) * float(i["unit_cost"]) for i in items)
             po_id = f"po_{uuid.uuid4().hex[:12]}"
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
 
             conn.execute(
                 """INSERT INTO purchase_orders (id, business_id, supplier_name, items_json, total_amount, status, created_at)
@@ -323,7 +323,7 @@ def execute_mcp_tool(
 
             new_status = "approved" if action == "approve" else "rejected"
             conn.execute("UPDATE purchase_orders SET status=? WHERE id=? AND business_id=?", (new_status, order_id, tenant_id))
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
             conn.execute(
                 "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (f"aud_{uuid.uuid4().hex}", tenant_id, auth_ctx.user_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
@@ -360,10 +360,10 @@ mcp_router = APIRouter(tags=["Model Context Protocol (MCP) & External AI Integra
 
 class McpToolCallRequest(BaseModel):
     tool_name: str
-    arguments: Dict[str, Any] = {}
+    arguments: dict[str, Any] = {}
 
 class McpListToolsRequest(BaseModel):
-    cursor: Optional[str] = None
+    cursor: str | None = None
 
 @mcp_router.get("/.well-known/ai-plugin.json")
 def get_ai_plugin_manifest():
@@ -438,7 +438,7 @@ def list_mcp_tools():
     }
 
 @mcp_router.post("/api/v1/mcp/tools/call")
-def call_mcp_tool(body: McpToolCallRequest, authorization: Optional[str] = Header(default=None)):
+def call_mcp_tool(body: McpToolCallRequest, authorization: str | None = Header(default=None)):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
     try:
         with get_db() as conn:

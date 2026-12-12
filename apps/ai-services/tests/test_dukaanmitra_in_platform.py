@@ -10,7 +10,7 @@ Verifies:
 """
 import unittest, os, sys, sqlite3, json, uuid
 from unittest.mock import patch
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 from fastapi import HTTPException
 from starlette.requests import Request
 
@@ -133,13 +133,13 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertTrue(os.path.exists(manifest_path), "manifest.json must exist")
         self.assertTrue(os.path.exists(sw_path), "sw.js must exist")
 
-        with open(manifest_path, "r", encoding="utf-8-sig") as f:
+        with open(manifest_path, encoding="utf-8-sig") as f:
             manifest = json.load(f)
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["theme_color"], "#1068eb")
         self.assertIn("DukaanMitra", manifest["short_name"])
 
-        with open(sw_path, "r", encoding="utf-8-sig") as f:
+        with open(sw_path, encoding="utf-8-sig") as f:
             sw_code = f.read()
         self.assertIn("addEventListener('install'", sw_code)
         self.assertIn("addEventListener('fetch'", sw_code)
@@ -224,7 +224,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         nginx_conf = os.path.join(repo_root, "nginx", "dukaanmitra.in.conf")
         self.assertTrue(os.path.exists(nginx_conf), f"nginx/dukaanmitra.in.conf must exist at {nginx_conf}")
 
-        with open(nginx_conf, "r", encoding="utf-8-sig") as f:
+        with open(nginx_conf, encoding="utf-8-sig") as f:
             conf = f.read()
 
         self.assertIn("server_name api.dukaanmitra.in;", conf)
@@ -332,7 +332,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         req_res, otp_code = self._request_otp_oob(phone)
         clean_phone = req_res["phone"]
 
-        expired_ts = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        expired_ts = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
         self.conn.execute("UPDATE otp_verifications SET expires_at=? WHERE phone=?", (expired_ts, clean_phone))
         self.conn.commit()
 
@@ -380,7 +380,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
         tok_row = self.conn.execute("SELECT expires_at FROM auth_tokens WHERE token=?", (session["token"],)).fetchone()
         exp_dt = datetime.fromisoformat(tok_row["expires_at"])
-        remaining = exp_dt - datetime.now(timezone.utc)
+        remaining = exp_dt - datetime.now(UTC)
         self.assertLessEqual(remaining, timedelta(hours=dukaanmitra_platform.OTP_SESSION_TTL_HOURS + 1))
 
     def test_17_provisioning_requires_valid_single_use_verification_token(self):

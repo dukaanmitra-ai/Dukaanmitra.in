@@ -14,7 +14,7 @@ import sys
 import sqlite3
 import json
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 
 # Ensure import paths
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,7 +65,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.conn = sqlite3.connect(TEST_DB)
         self.conn.row_factory = sqlite3.Row
         self.biz_id = "biz_jaipur_kirana_" + str(uuid.uuid4())[:8]
-        now_ts = datetime.now(timezone.utc).isoformat()
+        now_ts = datetime.now(UTC).isoformat()
         
         # Create test business
         self.conn.execute(
@@ -87,7 +87,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         - Gupta ji used to buy every 15 days, but has not visited for 40 days (Missed / Churn Risk).
         - Verma ji visits every 7 days for milk & bread.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         d_60_days_ago = (now - timedelta(days=60)).strftime("%Y-%m-%d")
         d_40_days_ago = (now - timedelta(days=40)).strftime("%Y-%m-%d")
         d_20_days_ago = (now - timedelta(days=20)).strftime("%Y-%m-%d")
@@ -634,7 +634,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         Verifies calculate_customer_frequencies uses covering index idx_cb_sales_freq_cover
         on the canonical sales table and does not invoke USE TEMP B-TREE FOR ORDER BY.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         self.conn.execute(
             """
             INSERT INTO sales (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, source, created_at)
@@ -678,7 +678,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         handles rows where sale_date is NULL by falling back to created_at,
         and includes historical rows when lookback_days is None.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         old_date = (now - timedelta(days=250)).strftime("%Y-%m-%d")
         recent_date_1 = (now - timedelta(days=50)).strftime("%Y-%m-%d")
         recent_date_2 = (now - timedelta(days=30)).strftime("%Y-%m-%d")
@@ -982,7 +982,7 @@ class TestCoreBrainSystem(unittest.TestCase):
             os.environ.pop("INTERNAL_SYNC_SECRET", None)
 
 def now_iso():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 if __name__ == '__main__':
     unittest.main()

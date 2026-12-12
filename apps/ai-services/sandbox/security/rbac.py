@@ -4,12 +4,12 @@ Enforces strict role-based access control across the Groq gateway,
 tenant-isolated feedback store, financial approvals, and n8n dispatches.
 """
 
-from datetime import datetime, timezone
-from typing import Dict, List, Set, Any, Optional
+from datetime import datetime, UTC
+from typing import Any
 import uuid
 
 # Canonical 5-tier RBAC roles
-CANONICAL_ROLES: Set[str] = {
+CANONICAL_ROLES: set[str] = {
     "super_admin",
     "sales_rep",
     "delivery_lead",
@@ -18,7 +18,7 @@ CANONICAL_ROLES: Set[str] = {
 }
 
 # Roles permitted to approve financial ledger mutations
-FINANCIAL_APPROVER_ROLES: Set[str] = {
+FINANCIAL_APPROVER_ROLES: set[str] = {
     "super_admin",
     "finance",
     "merchant",
@@ -28,7 +28,7 @@ FINANCIAL_APPROVER_ROLES: Set[str] = {
 }
 
 # Roles explicitly forbidden from self-approving or approving financial mutations
-FORBIDDEN_APPROVER_ROLES: Set[str] = {
+FORBIDDEN_APPROVER_ROLES: set[str] = {
     "sales_rep",
     "delivery_lead",
     "client",
@@ -42,7 +42,7 @@ FORBIDDEN_APPROVER_ROLES: Set[str] = {
 }
 
 # Allowed sandbox agents per RBAC tier
-ROLE_AGENT_PERMISSIONS: Dict[str, Set[str]] = {
+ROLE_AGENT_PERMISSIONS: dict[str, set[str]] = {
     "super_admin": {"inventory", "procurement", "pricing", "marketing", "shopping", "credit_recovery"},
     "finance": {"credit_recovery", "pricing", "procurement", "inventory"},
     "sales_rep": {"marketing", "shopping", "pricing"},
@@ -54,7 +54,7 @@ ROLE_AGENT_PERMISSIONS: Dict[str, Set[str]] = {
 }
 
 # Allowed feedback categories per RBAC tier (strictly prevents financial ledger leakage)
-ROLE_FEEDBACK_CATEGORIES: Dict[str, Set[str]] = {
+ROLE_FEEDBACK_CATEGORIES: dict[str, set[str]] = {
     "super_admin": {"hinglish_khata", "mrr_variance", "approval_outcome", "sales_ops", "fulfillment_ops"},
     "finance": {"hinglish_khata", "mrr_variance", "approval_outcome"},
     "sales_rep": {"sales_ops"},
@@ -66,7 +66,7 @@ ROLE_FEEDBACK_CATEGORIES: Dict[str, Set[str]] = {
 }
 
 # Allowed n8n webhook event scopes per RBAC tier
-ROLE_N8N_SCOPES: Dict[str, Set[str]] = {
+ROLE_N8N_SCOPES: dict[str, set[str]] = {
     "super_admin": {"finance", "accounting", "mrr_followup", "onboarding", "fulfillment", "sales", "consumer"},
     "finance": {"finance", "accounting", "mrr_followup"},
     "sales_rep": {"onboarding", "sales"},
@@ -81,7 +81,7 @@ class AuditLogStore:
     """In-process immutable audit trail for gateway RBAC and approval enforcement."""
 
     def __init__(self) -> None:
-        self._records: List[Dict[str, Any]] = []
+        self._records: list[dict[str, Any]] = []
 
     def record(
         self,
@@ -90,8 +90,8 @@ class AuditLogStore:
         role: str,
         action: str,
         outcome: str,
-        details: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        details: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         entry = {
             "id": f"aud_{uuid.uuid4().hex[:12]}",
             "tenant_id": tenant_id,
@@ -100,12 +100,12 @@ class AuditLogStore:
             "action": action,
             "outcome": outcome,
             "details": details or {},
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
         self._records.append(entry)
         return entry
 
-    def list_records(self, tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    def list_records(self, tenant_id: str | None = None) -> list[dict[str, Any]]:
         if tenant_id is None:
             return list(self._records)
         return [r for r in self._records if r["tenant_id"] == tenant_id]
@@ -117,7 +117,7 @@ class AuditLogStore:
 audit_store = AuditLogStore()
 
 
-def normalize_role(role: Optional[str]) -> str:
+def normalize_role(role: str | None) -> str:
     if not role:
         return "client"
     return role.strip().lower()
@@ -129,7 +129,7 @@ def is_agent_allowed(role: str, agent: str) -> bool:
     return agent.strip().lower() in allowed
 
 
-def allowed_feedback_categories(role: str) -> Set[str]:
+def allowed_feedback_categories(role: str) -> set[str]:
     norm_role = normalize_role(role)
     return set(ROLE_FEEDBACK_CATEGORIES.get(norm_role, set()))
 

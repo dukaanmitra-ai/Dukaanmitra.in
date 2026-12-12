@@ -9,7 +9,7 @@ import sqlite3
 import sys
 import unittest
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -73,7 +73,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
         self.tenant_a = f"tenant_a_{uuid.uuid4().hex[:6]}"
         self.tenant_b = f"tenant_b_{uuid.uuid4().hex[:6]}"
         now_ts = utc_now()
-        exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
 
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.tenant_a, "Sharma Kirana", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.tenant_b, "Verma Mart", "retail", "INR", now_ts))

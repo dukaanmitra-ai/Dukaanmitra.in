@@ -10,7 +10,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
@@ -133,7 +133,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         # Create users across 5-tier RBAC roles in Shop A + Owner in Shop B
         self.users = {}
         self.tokens = {}
-        exp_future = (datetime.now(timezone.utc) + timedelta(hours=4)).isoformat()
+        exp_future = (datetime.now(UTC) + timedelta(hours=4)).isoformat()
 
         for role in ("owner", "merchant", "finance", "ops", "growth", "super_admin"):
             uid = f"user_{role}_{uuid.uuid4().hex[:6]}"
@@ -387,7 +387,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
 
         # Create one pending proposal in Shop B (must NOT leak to Shop A)
         prop_b_id = "prop_b_" + uuid.uuid4().hex[:6]
-        exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
         self.conn.execute(
             "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
             (

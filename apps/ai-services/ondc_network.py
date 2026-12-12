@@ -10,7 +10,7 @@ Implements full eCommerce Beckn Protocol lifecycle for local Bharat Kirana merch
 - /catalog/sync: Real-time inventory sync from DukaanMitra DB to ONDC BPP registry.
 """
 import sqlite3, uuid
-from typing import Dict, Any, Optional
+from typing import Any
 from pydantic import BaseModel, Field
 from fastapi import APIRouter
 from shared_runtime import utc_now
@@ -32,37 +32,37 @@ class BecknContext(BaseModel):
     transaction_id: str
     message_id: str
     timestamp: str = Field(default_factory=utc_now)
-    ttl: Optional[str] = "PT30S"
+    ttl: str | None = "PT30S"
 
 class OndcSearchIntent(BaseModel):
-    item: Optional[Dict[str, Any]] = None
-    category: Optional[Dict[str, Any]] = None
-    provider: Optional[Dict[str, Any]] = None
-    fulfillment: Optional[Dict[str, Any]] = None
+    item: dict[str, Any] | None = None
+    category: dict[str, Any] | None = None
+    provider: dict[str, Any] | None = None
+    fulfillment: dict[str, Any] | None = None
 
 class OndcSearchIn(BaseModel):
     context: BecknContext
-    message: Optional[Dict[str, Any]] = None
+    message: dict[str, Any] | None = None
 
 class OndcSelectIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
 
 class OndcInitIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
 
 class OndcConfirmIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
 
 class OndcStatusIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
 
 class OndcCancelIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
 
 # ==============================================================================
 # ONDC Beckn Service Engine
@@ -73,7 +73,7 @@ class OndcBecknService:
     BPP_URI = "https://api.dukaanmitra.in/api/v1/ondc"
 
     @classmethod
-    def search(cls, conn: sqlite3.Connection, req: OndcSearchIn) -> Dict[str, Any]:
+    def search(cls, conn: sqlite3.Connection, req: OndcSearchIn) -> dict[str, Any]:
         """Discovery Flow: returns Beckn on_search with compliant local Kirana catalog."""
         cur = conn.cursor()
         search_query = ""
@@ -184,7 +184,7 @@ class OndcBecknService:
         }
 
     @classmethod
-    def select(cls, conn: sqlite3.Connection, req: OndcSelectIn) -> Dict[str, Any]:
+    def select(cls, conn: sqlite3.Connection, req: OndcSelectIn) -> dict[str, Any]:
         """Item Selection Flow: returns itemized quote with CGST/SGST taxes and delivery fee."""
         order_req = req.message.get("order", {})
         req_items = order_req.get("items", [])
@@ -246,7 +246,7 @@ class OndcBecknService:
         }
 
     @classmethod
-    def init(cls, conn: sqlite3.Connection, req: OndcInitIn) -> Dict[str, Any]:
+    def init(cls, conn: sqlite3.Connection, req: OndcInitIn) -> dict[str, Any]:
         """Initialization Flow: validates delivery address and sets up payment terms."""
         select_res = cls.select(conn, OndcSelectIn(context=req.context, message=req.message))
 
@@ -277,7 +277,7 @@ class OndcBecknService:
         }
 
     @classmethod
-    def confirm(cls, conn: sqlite3.Connection, req: OndcConfirmIn) -> Dict[str, Any]:
+    def confirm(cls, conn: sqlite3.Connection, req: OndcConfirmIn) -> dict[str, Any]:
         """Order Confirmation: creates order, decrements stock, records sale, and triggers WhatsApp alert."""
         cur = conn.cursor()
         order_data = req.message.get("order", {})
@@ -336,7 +336,7 @@ class OndcBecknService:
         }
 
     @classmethod
-    def status(cls, conn: sqlite3.Connection, req: OndcStatusIn) -> Dict[str, Any]:
+    def status(cls, conn: sqlite3.Connection, req: OndcStatusIn) -> dict[str, Any]:
         """Order Status Flow: returns live fulfillment status."""
         order_id = req.message.get("order_id", "ONDC-DEFAULT")
         ctx = req.context.model_dump()
@@ -365,7 +365,7 @@ class OndcBecknService:
         }
 
     @classmethod
-    def cancel(cls, conn: sqlite3.Connection, req: OndcCancelIn) -> Dict[str, Any]:
+    def cancel(cls, conn: sqlite3.Connection, req: OndcCancelIn) -> dict[str, Any]:
         """Order Cancellation: handles cancellation reasons gracefully."""
         order_id = req.message.get("order_id", "ONDC-DEFAULT")
         reason_code = req.message.get("cancellation_reason_id", "001")
@@ -391,7 +391,7 @@ class OndcBecknService:
         }
 
     @classmethod
-    def sync_catalog(cls, conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    def sync_catalog(cls, conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
         """Synchronizes DukaanMitra merchant products with ONDC registry."""
         cur = conn.cursor()
         count = cur.execute("SELECT count(*) FROM products WHERE business_id=?", (business_id,)).fetchone()[0]

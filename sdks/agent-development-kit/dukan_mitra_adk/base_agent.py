@@ -4,14 +4,14 @@ Provides secure primitives for creating autonomous retail agents with sandbox go
 context memory, and tool-binding.
 """
 
-from typing import List, Dict, Any, Optional
+from typing import Any, Optional
 from abc import ABC, abstractmethod
 import uuid
 import datetime
 
 class GovernorAlert(Exception):
     """Raised when an agent attempts an action breaching sandbox policy."""
-    def __init__(self, message: str, code: str = "POLICY_VIOLATION", action: Optional[Dict[str, Any]] = None):
+    def __init__(self, message: str, code: str = "POLICY_VIOLATION", action: Optional[dict[str, Any]] = None):
         super().__init__(message)
         self.message = message
         self.code = code
@@ -40,8 +40,8 @@ class BaseAgent(ABC):
         self.name = name
         self.role = role
         self.tenant_id = tenant_id
-        self.tools: Dict[str, SandboxTool] = {}
-        self._memory_log: List[Dict[str, Any]] = []
+        self.tools: dict[str, SandboxTool] = {}
+        self._memory_log: list[dict[str, Any]] = []
 
     def register_tool(self, tool: SandboxTool):
         self.tools[tool.name] = tool
@@ -54,7 +54,7 @@ class BaseAgent(ABC):
         })
 
     @abstractmethod
-    async def process_task(self, task: Dict[str, Any]) -> Dict[str, Any]:
+    async def process_task(self, task: dict[str, Any]) -> dict[str, Any]:
         """Core execution cycle for domain logic."""
         pass
 

@@ -1,23 +1,23 @@
 """Shared runtime helpers for DukaanMitra AI services."""
 
 import hashlib, hmac, os, sqlite3
-from datetime import datetime, timezone
-from typing import Callable, Collection, Optional, Union
+from collections.abc import Callable, Collection
+from datetime import UTC, datetime
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 def open_db(
-    db_path: Optional[str] = None,
+    db_path: str | None = None,
     *,
     row_factory: bool = True,
     foreign_keys: bool = True,
     check_same_thread: bool = True,
     wal: bool = True,
-    busy_timeout_ms: Optional[int] = 5000,
+    busy_timeout_ms: int | None = 5000,
 ) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path or DEFAULT_DB_PATH, check_same_thread=check_same_thread)
     if row_factory:
@@ -30,7 +30,7 @@ def open_db(
         conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
-def verify_hmac_sha256_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_hmac_sha256_signature(raw_body: bytes, signature_header: str | None, app_secret: str) -> bool:
     if not app_secret or not signature_header or not signature_header.startswith("sha256="):
         return False
     expected_sig = signature_header.split("sha256=", 1)[1].strip()
@@ -38,7 +38,7 @@ def verify_hmac_sha256_signature(raw_body: bytes, signature_header: Optional[str
     return hmac.compare_digest(expected_sig, computed)
 
 class SecurityPolicyException(Exception):
-    def __init__(self, code_or_message: Union[int, str], message: Optional[str] = None):
+    def __init__(self, code_or_message: int | str, message: str | None = None):
         if message is None:
             self.code, self.message = 403, str(code_or_message)
         else:

@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app
 from mcp_server import execute_mcp_tool, SecurityPolicyException
 from superintelligence import AuthContext
+from datetime import UTC
 
 class TestVerticalSlice(unittest.TestCase):
     @classmethod
@@ -354,9 +355,9 @@ class TestQueryBatchingAndIndexes(unittest.TestCase):
 
     def _seed_sales(self, business_id: str, product_ids, count: int):
         import sqlite3
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
-        base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
         with sqlite3.connect(self.db_path) as conn:
             for i in range(count):
                 sid = f"{business_id}_sale_{i:04d}"
@@ -417,9 +418,9 @@ class TestQueryBatchingAndIndexes(unittest.TestCase):
     def test_dispatch_outbox_events_single_bulk_update_and_chunking(self):
         """dispatch_outbox_events uses 1 bulk UPDATE per 500-ID chunk and clamps limit to [1, 1000]."""
         import sqlite3
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
-        base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
         with sqlite3.connect(self.db_path) as conn:
             for i in range(10):
                 ts = (base + timedelta(seconds=i)).isoformat()
@@ -483,10 +484,10 @@ class TestQueryBatchingAndIndexes(unittest.TestCase):
     def test_explain_query_plans_and_telemetry_limit_clamping(self):
         """EXPLAIN QUERY PLAN uses composite indexes without full table scans or temp B-tree sorts."""
         import sqlite3
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
         from dukaanmitra_platform import WhatsAppAdminDevConsoleService
 
-        base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             audit_rows = [

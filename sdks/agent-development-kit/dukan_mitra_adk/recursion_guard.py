@@ -15,7 +15,7 @@ import math
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Literal
 
 logger = logging.getLogger("dukan_mitra_adk.recursion_guard")
 
@@ -38,12 +38,12 @@ class ExecutionGuardContext:
     correlation_id: str
     depth: int = 0
     max_depth: int = DEFAULT_EVENT_MAX_DEPTH
-    visited_nodes: List[str] = field(default_factory=list)
-    causation_id: Optional[str] = None
-    remaining_budget_usd: Optional[float] = None
+    visited_nodes: list[str] = field(default_factory=list)
+    causation_id: str | None = None
+    remaining_budget_usd: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
-        data: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
             "correlationId": self.correlation_id,
             "depth": self.depth,
             "maxDepth": self.max_depth,
@@ -58,9 +58,9 @@ class ExecutionGuardContext:
     @classmethod
     def from_dict(
         cls,
-        raw: Optional[Union["ExecutionGuardContext", Dict[str, Any]]],
+        raw: ExecutionGuardContext | dict[str, Any] | None,
         mode: GuardMode = "event",
-    ) -> "ExecutionGuardContext":
+    ) -> ExecutionGuardContext:
         return create_guard_context(raw, mode=mode)
 
 
@@ -73,11 +73,11 @@ class GuardAuditEvent:
     max_depth: int
     node_signature: str
     timestamp: str
-    causation_id: Optional[str] = None
-    remaining_budget_usd: Optional[float] = None
+    causation_id: str | None = None
+    remaining_budget_usd: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
-        entry: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        entry: dict[str, Any] = {
             "eventType": self.event_type,
             "reason": self.reason,
             "correlationId": self.correlation_id,
@@ -97,15 +97,15 @@ class GuardDecision:
     allowed: bool
     reason: str  # "ALLOWED" | GuardBlockReason
     context: ExecutionGuardContext
-    audit_event: Optional[GuardAuditEvent] = None
-    message: Optional[str] = None
+    audit_event: GuardAuditEvent | None = None
+    message: str | None = None
 
 
 def generate_correlation_id() -> str:
     return str(uuid.uuid4())
 
 
-def normalize_max_depth(max_depth: Optional[int], mode: GuardMode = "event") -> int:
+def normalize_max_depth(max_depth: int | None, mode: GuardMode = "event") -> int:
     fallback = DEFAULT_AGENT_MAX_DEPTH if mode == "agent" else DEFAULT_EVENT_MAX_DEPTH
     if max_depth is None or isinstance(max_depth, bool):
         return fallback
@@ -123,14 +123,14 @@ def normalize_max_depth(max_depth: Optional[int], mode: GuardMode = "event") -> 
     return int_val
 
 
-def _extract_field(raw: Dict[str, Any], camel: str, snake: str) -> Any:
+def _extract_field(raw: dict[str, Any], camel: str, snake: str) -> Any:
     if camel in raw and raw[camel] is not None:
         return raw[camel]
     return raw.get(snake)
 
 
 def create_guard_context(
-    partial: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
+    partial: ExecutionGuardContext | dict[str, Any] | None = None,
     mode: GuardMode = "event",
 ) -> ExecutionGuardContext:
     if isinstance(partial, ExecutionGuardContext):
@@ -178,7 +178,7 @@ def create_guard_context(
     )
 
     raw_budget = _extract_field(raw, "remainingBudgetUsd", "remaining_budget_usd")
-    remaining_budget_usd: Optional[float] = None
+    remaining_budget_usd: float | None = None
     if raw_budget is not None and not isinstance(raw_budget, bool):
         try:
             b_val = float(raw_budget)
@@ -203,7 +203,7 @@ def log_guard_audit(audit_event: GuardAuditEvent) -> None:
 
 
 def evaluate_guard(
-    raw_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]],
+    raw_context: ExecutionGuardContext | dict[str, Any] | None,
     node_signature: str,
     mode: GuardMode = "event",
     estimated_cost_usd: float = 0.0,
@@ -278,12 +278,12 @@ def evaluate_guard(
 
 
 def advance_guard_context(
-    raw_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]],
+    raw_context: ExecutionGuardContext | dict[str, Any] | None,
     node_signature: str,
-    causation_id: Optional[str] = None,
+    causation_id: str | None = None,
     cost_deducted_usd: float = 0.0,
     mode: GuardMode = "event",
-    additional_nodes: Optional[List[str]] = None,
+    additional_nodes: list[str] | None = None,
 ) -> ExecutionGuardContext:
     ctx = create_guard_context(raw_context, mode=mode)
     visited = list(ctx.visited_nodes)
@@ -294,7 +294,7 @@ def advance_guard_context(
             if extra and extra not in visited:
                 visited.append(extra)
 
-    next_budget: Optional[float] = None
+    next_budget: float | None = None
     if ctx.remaining_budget_usd is not None:
         next_budget = max(0.0, round(ctx.remaining_budget_usd - max(0.0, cost_deducted_usd), 8))
 
@@ -322,7 +322,7 @@ class ToolLoopCheckResult:
     tripped: bool
     count: int
     signature: str
-    audit_event: Optional[GuardAuditEvent] = None
+    audit_event: GuardAuditEvent | None = None
 
 
 class ToolLoopCircuitBreaker:
@@ -330,7 +330,7 @@ class ToolLoopCircuitBreaker:
 
     def __init__(self, threshold: int = DEFAULT_TOOL_LOOP_THRESHOLD):
         self.threshold = max(1, int(threshold))
-        self._counts: Dict[str, int] = {}
+        self._counts: dict[str, int] = {}
 
     def record_and_check(
         self,

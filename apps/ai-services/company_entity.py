@@ -3,7 +3,7 @@ DukaanMitra AI Technologies Private Limited
 Corporate Entity, Cap Table, Multi-Branch Franchise & Statutory Compliance Module
 """
 import sqlite3, uuid
-from typing import Dict, Any, Optional
+from typing import Any
 from pydantic import BaseModel
 from shared_runtime import open_db, utc_now
 
@@ -74,15 +74,15 @@ def init_company_db(db_path: str):
 class CompanyProfileRequest(BaseModel):
     legal_name: str = "DukaanMitra AI Technologies Private Limited"
     trade_name: str = "DukaanMitra OS"
-    cin: Optional[str] = "U72900DL2026PTC998877"
-    gstin: Optional[str] = "07AAAAA0000A1Z5"
-    pan: Optional[str] = "AAAAA0000A"
-    tan: Optional[str] = "DELA00000A"
-    udyam_registration: Optional[str] = "UDYAM-DL-01-0012345"
-    dpiit_recognition: Optional[str] = "DIPP98765"
+    cin: str | None = "U72900DL2026PTC998877"
+    gstin: str | None = "07AAAAA0000A1Z5"
+    pan: str | None = "AAAAA0000A"
+    tan: str | None = "DELA00000A"
+    udyam_registration: str | None = "UDYAM-DL-01-0012345"
+    dpiit_recognition: str | None = "DIPP98765"
     registered_address: str = "New Delhi, India"
     state: str = "Delhi"
-    incorporation_date: Optional[str] = None
+    incorporation_date: str | None = None
 
 class CapTableEntry(BaseModel):
     shareholder_name: str
@@ -94,7 +94,7 @@ class CapTableEntry(BaseModel):
 
 class CompanyService:
     @staticmethod
-    def register_or_update_company(conn: sqlite3.Connection, req: CompanyProfileRequest) -> Dict[str, Any]:
+    def register_or_update_company(conn: sqlite3.Connection, req: CompanyProfileRequest) -> dict[str, Any]:
         cur = conn.cursor()
         now_ts = utc_now()
         inc_date = req.incorporation_date or now_ts[:10]
@@ -144,7 +144,7 @@ class CompanyService:
         return CompanyService.get_company_profile(conn, cid)
 
     @staticmethod
-    def get_company_profile(conn: sqlite3.Connection, company_id: Optional[str] = None) -> Dict[str, Any]:
+    def get_company_profile(conn: sqlite3.Connection, company_id: str | None = None) -> dict[str, Any]:
         conn.row_factory = sqlite3.Row
         cur = conn.cursor()
         if company_id:
@@ -168,7 +168,7 @@ class CompanyService:
         }
 
     @staticmethod
-    def add_branch_outlet(conn: sqlite3.Connection, company_id: str, business_id: str, branch_name: str, city: str, pincode: str) -> Dict[str, Any]:
+    def add_branch_outlet(conn: sqlite3.Connection, company_id: str, business_id: str, branch_name: str, city: str, pincode: str) -> dict[str, Any]:
         bid = f"br_{uuid.uuid4().hex[:6]}"
         now_ts = utc_now()
         conn.execute("""

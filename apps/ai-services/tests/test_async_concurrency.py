@@ -27,7 +27,7 @@ import tempfile
 import time
 import unittest
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 
 import httpx
 
@@ -66,7 +66,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         self._tmp_dir.cleanup()
 
     def _seed_missed_customers(self, biz_id: str, count: int):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         conn = sqlite3.connect(self.test_db)
         conn.execute(
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
@@ -256,7 +256,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
     def test_04_concurrent_asgi_routes_no_sqlite_errors(self):
         """Concurrent uploads, CSV ingestion, WhatsApp webhook, and Mowglai projects have zero SQLite errors."""
         biz_id = f"biz_conc_{uuid.uuid4().hex[:8]}"
-        now_ts = datetime.now(timezone.utc).isoformat()
+        now_ts = datetime.now(UTC).isoformat()
         conn = sqlite3.connect(self.test_db)
         conn.execute(
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
@@ -266,10 +266,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         conn.close()
 
         csv_payload = (
-            "Item Name,Stock,Price,Customer Name,Phone,Date\n"
-            "Maggi Pack,25,14,Ramesh Ji,9829011111,2026-01-10\n"
-            "Parle G,40,10,Suresh Ji,9829022222,2026-01-12\n"
-        ).encode("utf-8")
+            b"Item Name,Stock,Price,Customer Name,Phone,Date\n"
+            b"Maggi Pack,25,14,Ramesh Ji,9829011111,2026-01-10\n"
+            b"Parle G,40,10,Suresh Ji,9829022222,2026-01-12\n"
+        )
 
         async def _run():
             orig_secret = os.environ.get("WHATSAPP_APP_SECRET")

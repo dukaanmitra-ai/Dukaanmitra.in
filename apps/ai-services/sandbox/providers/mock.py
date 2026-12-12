@@ -3,7 +3,7 @@ DukaanMitra AI Engineering Sandbox - Deterministic Mock AI Provider
 Provides predictable, zero-latency, zero-cost responses for local sandbox evaluations and tests.
 """
 
-from typing import Dict, Any, List
+from typing import Any
 from .base import BaseAIModel
 
 class MockModel(BaseAIModel):
@@ -14,9 +14,9 @@ class MockModel(BaseAIModel):
         self,
         agent: str,
         question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any]
-    ) -> Dict[str, Any]:
+        evidence: list[dict[str, Any]],
+        context: dict[str, Any]
+    ) -> dict[str, Any]:
         """Returns structured, grounded recommendation based on agent type."""
         
         agent_templates = {

@@ -7,7 +7,7 @@ DukaanMitra Superintelligence � Pre-Launch Audit, Phase 2 Verification Suite
 - P2: Operations & Performance (4 Tests)
 """
 import unittest, os, sys, uuid, sqlite3, time, threading
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, UTC
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -48,7 +48,7 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_ai_bot, self.biz_a, "AI Agent", "viewer", now_ts))
 
         # Tokens
-        exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
         self.token_owner_a = f"tok_owner_{uuid.uuid4().hex}"
         self.token_staff_a = f"tok_staff_{uuid.uuid4().hex}"
         self.token_bot = f"tok_bot_{uuid.uuid4().hex}"
@@ -59,7 +59,7 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
 
         # Expired token
         self.token_expired = f"tok_expired_{uuid.uuid4().hex}"
-        exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        exp_past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_expired, self.user_owner_a, self.biz_a, "owner", exp_past, now_ts))
 
         # Customers
@@ -249,7 +249,7 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
     def test_p1_15_mobile_layout_viewport_responsiveness(self):
         """P1.15: Static UI templates contain 360px & 390px mobile viewport responsive rules."""
         html_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "index.html")
-        with open(html_path, "r", encoding="utf-8") as f:
+        with open(html_path, encoding="utf-8") as f:
             c = f.read()
         self.assertIn("width=device-width", c)
         self.assertIn("@media", c)

@@ -8,8 +8,9 @@ Implements:
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
 import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any, Callable
+from datetime import datetime, timedelta, UTC
+from typing import Any
+from collections.abc import Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
@@ -124,7 +125,7 @@ def _ensure_feedback_table(conn: sqlite3.Connection):
     );
     """)
 
-def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> str:
+def compute_proposal_fingerprint(action_type: str, payload: dict[str, Any]) -> str:
     canonical = {
         "action_type": action_type,
         "action": payload.get("action"),
@@ -139,7 +140,7 @@ def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> s
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: Optional[str]) -> bool:
+def verify_webhook_signature(raw_body: bytes, signature_header: str | None, app_secret: str | None) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API or n8n)."""
     return verify_hmac_sha256_signature(raw_body, signature_header, app_secret or "")
 
@@ -154,10 +155,10 @@ def dispatch_signed_n8n_event(
     event_type: str,
     tenant_id: str,
     role: str,
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     workflow_node: str = "proposal_engine",
-    correlation_id: Optional[str] = None,
-) -> Dict[str, Any]:
+    correlation_id: str | None = None,
+) -> dict[str, Any]:
     """
     Constructs and dispatches a signed event to core-engine's n8n_dispatcher bridge.
     Never leaks secrets in the returned metadata; returns dispatch status + signature envelope.
@@ -184,7 +185,7 @@ def dispatch_signed_n8n_event(
     secret = sandbox_config.get_n8n_webhook_secret() or "dev-n8n-webhook-secret"
     signature = sign_n8n_payload(raw_bytes, secret)
 
-    dispatch_result: Dict[str, Any] = {
+    dispatch_result: dict[str, Any] = {
         "queued": False,
         "event_type": event_type,
         "correlation_id": corr_id,
@@ -222,7 +223,7 @@ class AuthContext:
         self.business_id = business_id
         self.role = role
 
-def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
+def verify_token(conn: sqlite3.Connection, auth_header: str | None) -> AuthContext:
     """Verifies Bearer token, checks expiration and returns authenticated user context."""
     if not auth_header or not auth_header.startswith("Bearer "):
         raise SecurityPolicyException(401, "Invalid or missing Bearer token")
@@ -233,12 +234,12 @@ def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthCo
         raise SecurityPolicyException(401, "Invalid or expired token")
 
     exp = parse_iso(row["expires_at"])
-    if datetime.now(timezone.utc) > exp:
+    if datetime.now(UTC) > exp:
         raise SecurityPolicyException(401, "Token has expired")
 
     return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=row["role"])
 
-def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
+def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: str | None) -> str:
     """
     P1 Hardening: Client cannot bypass authorization by just passing an arbitrary shopId.
     Verifies that the authenticated user is an active member of the requested shop.
@@ -258,7 +259,7 @@ def require_role(auth_ctx: AuthContext, allowed_roles: set):
 
 # 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces
 # (plus legacy shop roles: owner, manager, staff, viewer)
-COPILOT_RBAC_PERMISSIONS: Dict[str, set] = {
+COPILOT_RBAC_PERMISSIONS: dict[str, set] = {
     "mrr_forecast": {"owner", "manager", "merchant", "finance", "super_admin"},
     "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin"},
     "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin"},
@@ -283,7 +284,7 @@ def require_copilot_permission(role: str, permission: str) -> None:
 # 2B. DETERMINISTIC FINANCIAL TOOLS & GROQ LLAMA-3.3-70B FORMATTER
 # ==============================================================================
 
-def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
     """
     Deterministic Python MRR forecasting tool over `mrr_daily_snapshots`.
     Computes 7-day & 30-day moving averages, period deltas, and 30-day OLS linear
@@ -328,7 +329,7 @@ def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str
 
     period_delta = round(current_mrr - previous_mrr, 2)
     if previous_mrr > 0:
-        period_delta_pct: Optional[float] = round((period_delta / previous_mrr) * 100.0, 2)
+        period_delta_pct: float | None = round((period_delta / previous_mrr) * 100.0, 2)
     elif period_delta == 0:
         period_delta_pct = 0.0
     else:
@@ -336,7 +337,7 @@ def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str
 
     total_delta = round(current_mrr - first_mrr, 2)
     if first_mrr > 0:
-        total_delta_pct: Optional[float] = round((total_delta / first_mrr) * 100.0, 2)
+        total_delta_pct: float | None = round((total_delta / first_mrr) * 100.0, 2)
     elif total_delta == 0:
         total_delta_pct = 0.0
     else:
@@ -361,7 +362,7 @@ def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str
     projected_30d_mrr = round(max(0.0, intercept + slope * (xs[-1] + 30.0)), 2)
     projected_30d_delta = round(projected_30d_mrr - current_mrr, 2)
     if current_mrr > 0:
-        projected_30d_growth_pct: Optional[float] = round((projected_30d_delta / current_mrr) * 100.0, 2)
+        projected_30d_growth_pct: float | None = round((projected_30d_delta / current_mrr) * 100.0, 2)
     elif projected_30d_delta == 0:
         projected_30d_growth_pct = 0.0
     else:
@@ -403,7 +404,7 @@ def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str
     }
 
 
-def query_pending_approvals(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+def query_pending_approvals(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
     """
     Read-only deterministic query returning active `pending_approval` records from
     `proposals` for `business_id`. Never mutates proposal status.
@@ -418,8 +419,8 @@ def query_pending_approvals(conn: sqlite3.Connection, business_id: str) -> Dict[
         (business_id,),
     ).fetchall()
 
-    now_utc = datetime.now(timezone.utc)
-    active_items: List[Dict[str, Any]] = []
+    now_utc = datetime.now(UTC)
+    active_items: list[dict[str, Any]] = []
     for r in rows:
         try:
             exp_dt = parse_iso(r["expires_at"])
@@ -475,10 +476,10 @@ class GroqResponseFormatter:
     @classmethod
     def _call_groq_api(
         cls,
-        verified_tool_output: Dict[str, Any],
+        verified_tool_output: dict[str, Any],
         locale: str,
         api_key: str,
-    ) -> Optional[str]:
+    ) -> str | None:
         payload = {
             "model": cls.DEFAULT_MODEL,
             "temperature": 0.0,
@@ -514,7 +515,7 @@ class GroqResponseFormatter:
         return None
 
     @classmethod
-    def format_deterministic_fallback(cls, verified_tool_output: Dict[str, Any], locale: str = "hi-IN") -> str:
+    def format_deterministic_fallback(cls, verified_tool_output: dict[str, Any], locale: str = "hi-IN") -> str:
         tool = verified_tool_output.get("tool")
 
         if tool == "mrr_forecast":
@@ -560,10 +561,10 @@ class GroqResponseFormatter:
     @classmethod
     def format(
         cls,
-        verified_tool_output: Dict[str, Any],
+        verified_tool_output: dict[str, Any],
         locale: str = "hi-IN",
-        transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
-    ) -> Dict[str, Any]:
+        transport: Callable[[dict[str, Any], str, str], str | None] | None = None,
+    ) -> dict[str, Any]:
         """
         Formats verified deterministic tool output. Returns both the formatted message
         and metadata showing which formatter backend was used.
@@ -606,8 +607,8 @@ class DatabaseWriteGateway:
         amount: float,
         notes: str,
         actor_id: str,
-        idempotency_key: Optional[str] = None
-    ) -> Dict[str, Any]:
+        idempotency_key: str | None = None
+    ) -> dict[str, Any]:
         if amount <= 0:
             raise ValueError("Amount must be greater than zero")
         if entry_type not in ("debit", "credit"):
@@ -668,15 +669,15 @@ class DatabaseWriteGateway:
         total_amount: float,
         payment_mode: str,
         actor_id: str,
-        customer_id: Optional[str] = None,
-        customer_name: Optional[str] = None,
-        customer_phone: Optional[str] = None,
-        items: Optional[List[Dict[str, Any]]] = None,
-        sale_date: Optional[str] = None,
+        customer_id: str | None = None,
+        customer_name: str | None = None,
+        customer_phone: str | None = None,
+        items: list[dict[str, Any]] | None = None,
+        sale_date: str | None = None,
         source: str = "voice",
-        notes: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        notes: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
         if total_amount <= 0:
             raise ValueError("Sale total_amount must be greater than zero")
 
@@ -798,7 +799,7 @@ def transliterate_devanagari_to_latin(text: str) -> str:
     if not text or not re.search(r"[\u0900-\u097F]", text):
         return text.lower().strip() if text else ""
 
-    out: List[str] = []
+    out: list[str] = []
     n = len(text)
     i = 0
     while i < n:
@@ -925,7 +926,7 @@ class SharedAIBrain:
     )
 
     @staticmethod
-    def _match_customer_rows(rows: List[sqlite3.Row], query: str) -> Optional[Dict[str, Any]]:
+    def _match_customer_rows(rows: list[sqlite3.Row], query: str) -> dict[str, Any] | None:
         q = normalize_command_text(query).lower()
         if not q:
             return None
@@ -954,7 +955,7 @@ class SharedAIBrain:
         return None
 
     @staticmethod
-    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
+    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> dict[str, Any] | None:
         rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
         q = normalize_command_text(query).lower()
         if not q:
@@ -990,10 +991,10 @@ class SharedAIBrain:
         return bool(cls.DEBIT_LATIN_PATTERN.search(text) or cls.DEBIT_DEVANAGARI_PATTERN.search(text))
 
     @classmethod
-    def _extract_amounts(cls, text: str) -> List[float]:
+    def _extract_amounts(cls, text: str) -> list[float]:
         """Extracts positive monetary amounts while excluding phone numbers and unit quantities."""
         cleaned = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
-        amounts: List[float] = []
+        amounts: list[float] = []
         for m in cls.MONETARY_NUMBER_PATTERN.finditer(cleaned):
             if m.group("unit") and not m.group("currency"):
                 continue
@@ -1005,9 +1006,9 @@ class SharedAIBrain:
         return amounts
 
     @classmethod
-    def _extract_customer_candidates(cls, text: str) -> List[str]:
+    def _extract_customer_candidates(cls, text: str) -> list[str]:
         """Extracts candidate customer names or phone numbers from Hinglish, English, or Devanagari commands."""
-        candidates: List[str] = []
+        candidates: list[str] = []
         phones = cls.PHONE_NUMBER_PATTERN.findall(text)
         text_no_phone = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
         text_no_phone = re.sub(r"\s+", " ", text_no_phone).strip()
@@ -1066,11 +1067,11 @@ class SharedAIBrain:
     @classmethod
     def _find_unique_customer_in_message(
         cls, conn: sqlite3.Connection, business_id: str, text: str
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
         low = text.lower()
         translit = transliterate_devanagari_to_latin(text) if re.search(r"[\u0900-\u097F]", text) else low
-        matched: List[sqlite3.Row] = []
+        matched: list[sqlite3.Row] = []
         for r in rows:
             full_name = r["name"].lower().strip()
             first_token = full_name.split()[0] if full_name else ""
@@ -1088,7 +1089,7 @@ class SharedAIBrain:
         conn: sqlite3.Connection,
         business_id: str,
         limit: int = MAX_FEEDBACK_CONTEXT_ITEMS
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Loads up to MAX_FEEDBACK_CONTEXT_ITEMS recent resolved proposal outcomes strictly for business_id."""
         _ensure_feedback_table(conn)
         bounded = min(max(int(limit), 1), MAX_FEEDBACK_CONTEXT_ITEMS)
@@ -1102,7 +1103,7 @@ class SharedAIBrain:
             """,
             (business_id, bounded),
         ).fetchall()
-        outcomes: List[Dict[str, Any]] = []
+        outcomes: list[dict[str, Any]] = []
         for r in rows:
             outcomes.append({
                 "proposal_id": r["proposal_id"],
@@ -1122,7 +1123,7 @@ class SharedAIBrain:
         business_id: str,
         fingerprint: str,
         cooldown_hours: int = DEFAULT_REJECTION_COOLDOWN_HOURS
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """Circuit breaker: returns prior rejection if identical proposal was rejected within cooldown window."""
         _ensure_feedback_table(conn)
         row = conn.execute(
@@ -1139,7 +1140,7 @@ class SharedAIBrain:
             return None
         try:
             rejected_at = parse_iso(row["created_at"])
-            if datetime.now(timezone.utc) - rejected_at <= timedelta(hours=cooldown_hours):
+            if datetime.now(UTC) - rejected_at <= timedelta(hours=cooldown_hours):
                 return {
                     "proposal_id": row["proposal_id"],
                     "reason": row["reason"] or "Previously rejected",
@@ -1155,16 +1156,16 @@ class SharedAIBrain:
         conn: sqlite3.Connection,
         business_id: str,
         actor_id: str,
-        cust: Dict[str, Any],
+        cust: dict[str, Any],
         amount: float,
         message: str,
         locale: str,
         entry_type: str = "debit",
         parsed_via: str = "regex",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         proposal_id = "prop_" + str(uuid.uuid4())
         ts = utc_now()
-        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        expires_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         payload = {
             "action": "record_ledger_entry",
             "customer_id": cust["id"],
@@ -1209,7 +1210,7 @@ class SharedAIBrain:
         message: str,
         locale: str,
         role: str = "finance",
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """
         Routes Hinglish khata commands that fail regex matching through the
         shared Groq gateway with tenant- and role-isolated feedback context.
@@ -1317,10 +1318,10 @@ class SharedAIBrain:
         message: str,
         locale: str = "hi-IN",
         channel: str = "web",
-        actor_role: Optional[str] = None,
-        role: Optional[str] = None,
-        formatter_transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
-    ) -> Dict[str, Any]:
+        actor_role: str | None = None,
+        role: str | None = None,
+        formatter_transport: Callable[[dict[str, Any], str, str], str | None] | None = None,
+    ) -> dict[str, Any]:
         effective_role = actor_role or role or "owner"
         Guardrails.check_prompt_injection(message)
         recent_feedback = SharedAIBrain.load_recent_feedback(conn, business_id, limit=MAX_FEEDBACK_CONTEXT_ITEMS)
@@ -1544,7 +1545,7 @@ class ProposalEngine:
         decision: str,
         reason: str,
         channel: str = "web",
-        ts: Optional[str] = None,
+        ts: str | None = None,
     ) -> str:
         _ensure_feedback_table(conn)
         payload = json.loads(proposal_row["payload_json"]) if proposal_row["payload_json"] else {}
@@ -1582,16 +1583,16 @@ class ProposalEngine:
         entry_type: str,
         amount: float,
         notes: str,
-        customer_id: Optional[str] = None,
+        customer_id: str | None = None,
         current_balance: float = 0.0,
         locale: str = "hi-IN",
         source: str = "web",
         record_sale: bool = False,
-        sale_items: Optional[List[Dict[str, Any]]] = None,
+        sale_items: list[dict[str, Any]] | None = None,
         payment_mode: str = "udhaar",
-        sale_date: Optional[str] = None,
-        item_recorded: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        sale_date: str | None = None,
+        item_recorded: str | None = None,
+    ) -> dict[str, Any]:
         if amount <= 0:
             raise ValueError("Amount must be greater than zero")
         if entry_type not in ("debit", "credit"):
@@ -1599,14 +1600,14 @@ class ProposalEngine:
 
         proposal_id = "prop_" + str(uuid.uuid4())
         ts = utc_now()
-        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        expires_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         action_type = f"ledger.{entry_type}"
         action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
         balance_delta = amount if entry_type == "debit" else -amount
         new_balance = round(current_balance + balance_delta, 2)
         idempotency_key = f"prop_{proposal_id}"
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "action": "record_ledger_entry",
             "action_title": action_title,
             "customer_id": customer_id,
@@ -1644,7 +1645,7 @@ class ProposalEngine:
 
         label = "udhaari" if entry_type == "debit" else "jama (payment)"
         msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
-        proposal_summary: Dict[str, Any] = {
+        proposal_summary: dict[str, Any] = {
             "id": proposal_id,
             "action_type": action_type,
             "action_title": action_title,
@@ -1680,7 +1681,7 @@ class ProposalEngine:
         approver_ctx: AuthContext,
         reason: str = "Approved by authorized reviewer",
         channel: str = "web",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         # Enforce 5-tier RBAC + zero autonomous/bot self-approval (MAX_UNAPPROVED_SPENDING = 0)
         if approver_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(approver_ctx.role):
             ts = utc_now()
@@ -1726,7 +1727,7 @@ class ProposalEngine:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
-        if datetime.now(timezone.utc) > parse_iso(p["expires_at"]):
+        if datetime.now(UTC) > parse_iso(p["expires_at"]):
             conn.execute("UPDATE proposals SET status='expired' WHERE id=?", (proposal_id,))
             raise SecurityPolicyException(400, "Proposal has expired and cannot be approved")
 
@@ -1844,7 +1845,7 @@ class ProposalEngine:
                 },
             )
 
-            response: Dict[str, Any] = {
+            response: dict[str, Any] = {
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
@@ -1867,7 +1868,7 @@ class ProposalEngine:
         actor_ctx: AuthContext,
         reason: str = "User rejected",
         channel: str = "web",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if actor_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(actor_ctx.role):
             raise SecurityPolicyException(
                 403,
@@ -1913,10 +1914,10 @@ class AiCommandIn(BaseModel):
     message: str = Field(min_length=1)
     locale: str = "hi-IN"
     channel: str = "web"
-    shopId: Optional[str] = None
+    shopId: str | None = None
 
 class ProposalRejectIn(BaseModel):
-    reason: Optional[str] = "Rejected by authorized manager"
+    reason: str | None = "Rejected by authorized manager"
 
 def register_superintelligence_routes(app: FastAPI, db_path: str):
     init_superintelligence_db(db_path)
@@ -1936,7 +1937,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 2. Shared AI Command Endpoint
     @app.post("/api/v1/ai/command")
-    def execute_command(body: AiCommandIn, authorization: Optional[str] = Header(default=None)):
+    def execute_command(body: AiCommandIn, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1957,7 +1958,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 3. Pending Proposals List
     @app.get("/api/v1/ai/proposals")
-    def list_proposals(shopId: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    def list_proposals(shopId: str | None = None, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1985,7 +1986,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 4. Proposal Approval Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/approve")
-    def approve_proposal(proposal_id: str, authorization: Optional[str] = Header(default=None)):
+    def approve_proposal(proposal_id: str, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1997,7 +1998,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 5. Proposal Rejection Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/reject")
-    def reject_proposal(proposal_id: str, body: Optional[ProposalRejectIn] = None, authorization: Optional[str] = Header(default=None)):
+    def reject_proposal(proposal_id: str, body: ProposalRejectIn | None = None, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)

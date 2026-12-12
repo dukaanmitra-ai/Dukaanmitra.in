@@ -7,7 +7,7 @@ Official References:
 - Ministry of Corporate Affairs: mca.gov.in
 """
 import re
-from typing import Dict, List, Any
+from typing import Any
 
 GSTIN_REGEX = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$")
 PAN_REGEX = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]{1}$")
@@ -23,7 +23,7 @@ STATE_CODES = {
 # Standard GST Tax Slabs (Goods & Services)
 STANDARD_TAX_SLABS = [0.0, 5.0, 12.0, 18.0, 28.0]
 
-def validate_gstin(gstin: str) -> Dict[str, Any]:
+def validate_gstin(gstin: str) -> dict[str, Any]:
     if not gstin or not isinstance(gstin, str):
         return {"valid": False, "error": "GSTIN cannot be empty"}
     gstin = gstin.strip().upper()
@@ -46,7 +46,7 @@ def calculate_gst_breakdown(
     recipient_state_code: str,
     taxable_value: float,
     rate_percent: float
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Intra-state (same state) -> CGST + SGST (half each)
     Inter-state (different states) -> IGST (full rate)
@@ -88,10 +88,10 @@ def calculate_gst_breakdown(
         }
 
 def match_gstr2b(
-    purchase_register: List[Dict[str, Any]],
-    gstr2b_records: List[Dict[str, Any]],
+    purchase_register: list[dict[str, Any]],
+    gstr2b_records: list[dict[str, Any]],
     value_tolerance: float = 2.0
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Matches Purchase Register entries against GSTR-2B ITC download.
     Classifications:
@@ -185,7 +185,7 @@ def match_gstr2b(
         "missing_in_books": missing_in_books
     }
 
-def get_compliance_calendar(financial_year: str = "2026-27") -> List[Dict[str, Any]]:
+def get_compliance_calendar(financial_year: str = "2026-27") -> list[dict[str, Any]]:
     """
     Returns verified statutory compliance obligations and deadlines.
     Includes rules under GST Act and the Income-tax Act 2025 transition.

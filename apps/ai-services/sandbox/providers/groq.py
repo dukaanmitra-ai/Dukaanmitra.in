@@ -11,7 +11,7 @@ import os
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .base import BaseAIModel
 from ..config import config
@@ -28,13 +28,13 @@ class GroqModel(BaseAIModel):
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model_name: Optional[str] = None,
-        base_url: Optional[str] = None,
+        api_key: str | None = None,
+        model_name: str | None = None,
+        base_url: str | None = None,
         client: Any = None,
-        replay_mode: Optional[str] = None,
-        dataset_path: Optional[Path] = None,
-        fixtures: Optional[Dict[str, Dict[str, Any]]] = None,
+        replay_mode: str | None = None,
+        dataset_path: Path | None = None,
+        fixtures: dict[str, dict[str, Any]] | None = None,
         timeout: int = 30,
     ):
         self.api_key = (
@@ -62,8 +62,8 @@ class GroqModel(BaseAIModel):
             self.replay_mode = config.GROQ_REPLAY_MODE.lower()
 
         self.dataset_path = Path(dataset_path) if dataset_path else DEFAULT_DATASET_PATH
-        self._fixtures_by_id: Dict[str, Dict[str, Any]] = {}
-        self._fixtures_by_prompt: Dict[str, Dict[str, Any]] = {}
+        self._fixtures_by_id: dict[str, dict[str, Any]] = {}
+        self._fixtures_by_prompt: dict[str, dict[str, Any]] = {}
 
         if fixtures is not None:
             for key, value in fixtures.items():
@@ -86,8 +86,8 @@ class GroqModel(BaseAIModel):
                 self._fixtures_by_prompt[prompt] = replay
 
     def _lookup_fixture(
-        self, prompt: str, case_id: Optional[str] = None
-    ) -> Optional[Dict[str, Any]]:
+        self, prompt: str, case_id: str | None = None
+    ) -> dict[str, Any] | None:
         if case_id and case_id in self._fixtures_by_id:
             return self._fixtures_by_id[case_id]
         normalized = prompt.strip().lower()
@@ -108,12 +108,12 @@ class GroqModel(BaseAIModel):
                 "GROQ_API_KEY is required when GroqModel is invoked in live mode."
             )
         url = f"{self.base_url}/chat/completions"
-        messages: List[Dict[str, str]] = []
+        messages: list[dict[str, str]] = []
         if system_instruction:
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": self.model_name,
             "messages": messages,
             "temperature": temperature,
@@ -143,7 +143,7 @@ class GroqModel(BaseAIModel):
             raise RuntimeError("Groq API returned invalid message content.")
         return content
 
-    def _call_http_api(self, messages: List[Dict[str, str]], temperature: float = 0.2) -> str:
+    def _call_http_api(self, messages: list[dict[str, str]], temperature: float = 0.2) -> str:
         url = f"{self.base_url}/chat/completions"
         payload = {
             "model": self.model_name,
@@ -188,7 +188,7 @@ class GroqModel(BaseAIModel):
                 }
             )
 
-        messages: List[Dict[str, str]] = []
+        messages: list[dict[str, str]] = []
         if system_instruction:
             messages.append({"role": "system", "content": system_instruction})
         messages.append({"role": "user", "content": prompt})
@@ -206,7 +206,7 @@ class GroqModel(BaseAIModel):
         return self._call_http_api(messages).strip()
 
     @staticmethod
-    def _format_feedback_block(context: Dict[str, Any]) -> str:
+    def _format_feedback_block(context: dict[str, Any]) -> str:
         examples = context.get("feedback_examples") or []
         if not examples:
             return ""
@@ -226,9 +226,9 @@ class GroqModel(BaseAIModel):
         self,
         agent: str,
         question: str,
-        evidence: List[Dict[str, Any]],
-        context: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        evidence: list[dict[str, Any]],
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
         ctx = context or {}
         case_id = ctx.get("case_id")
 
@@ -315,7 +315,7 @@ class GroqModel(BaseAIModel):
         raw_text = self.generate(user_prompt, sys_prompt).strip()
 
         feedback_examples = ctx.get("feedback_examples") or []
-        structured_payload: Dict[str, Any] = {
+        structured_payload: dict[str, Any] = {
             "provider": "groq",
             "model": self.model_name,
             "feedback_count": len(feedback_examples),
@@ -366,7 +366,7 @@ class GroqModel(BaseAIModel):
         }
 
     @staticmethod
-    def _try_extract_json(text: str) -> Optional[Dict[str, Any]]:
+    def _try_extract_json(text: str) -> dict[str, Any] | None:
         if not text:
             return None
         stripped = text.strip()

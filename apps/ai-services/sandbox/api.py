@@ -7,7 +7,6 @@ import os
 import sqlite3
 import sys
 import uuid
-from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from superintelligence import (
     AuthContext,
@@ -52,7 +51,7 @@ from dukan_mitra_adk.recursion_guard import (
 router = APIRouter()
 
 
-def get_sandbox_auth(authorization: Optional[str] = Header(default=None)) -> AuthContext:
+def get_sandbox_auth(authorization: str | None = Header(default=None)) -> AuthContext:
     """Verifies Bearer token and shop membership for authenticated sandbox routes."""
     conn = store.get_connection()
     try:
@@ -512,7 +511,7 @@ def record_feedback(req: FeedbackRecordRequest, auth_ctx: AuthContext = Depends(
 
 @router.get("/v1/feedback")
 def list_feedback(
-    category: Optional[str] = None,
+    category: str | None = None,
     limit: int = 10,
     auth_ctx: AuthContext = Depends(get_sandbox_auth),
 ):

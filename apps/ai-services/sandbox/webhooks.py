@@ -9,8 +9,8 @@ import hmac
 import json
 import os
 import urllib.request
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+from datetime import datetime, UTC
+from typing import Any
 
 from .config import config
 from .schemas import AgentRecommendation, PolicyEvaluationResult
@@ -26,7 +26,7 @@ SPENDING_KEYS = (
 )
 
 
-def canonical_json_bytes(payload: Dict[str, Any]) -> bytes:
+def canonical_json_bytes(payload: dict[str, Any]) -> bytes:
     """Serializes payload deterministically for HMAC-SHA256 signing."""
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
@@ -43,7 +43,7 @@ def verify_signature(payload_bytes: bytes, secret: str, signature_header: str) -
     return hmac.compare_digest(expected, signature_header)
 
 
-def _extract_unapproved_spend(structured_payload: Dict[str, Any]) -> float:
+def _extract_unapproved_spend(structured_payload: dict[str, Any]) -> float:
     total = 0.0
     for key in SPENDING_KEYS:
         val = structured_payload.get(key)
@@ -59,8 +59,8 @@ def build_n8n_webhook_payload(
     agent: str,
     model_provider: str,
     recommendation: AgentRecommendation,
-    emitted_at: Optional[str] = None,
-) -> Dict[str, Any]:
+    emitted_at: str | None = None,
+) -> dict[str, Any]:
     """Builds a payload conforming to workflows/n8n/schemas/ai-recommendation-webhook.v1.schema.json."""
     return {
         "schema_version": SCHEMA_VERSION,
@@ -79,7 +79,7 @@ def build_n8n_webhook_payload(
             "structured_payload": recommendation.structured_payload,
             "confidence_score": recommendation.confidence_score,
         },
-        "emitted_at": emitted_at or datetime.now(timezone.utc).isoformat(),
+        "emitted_at": emitted_at or datetime.now(UTC).isoformat(),
     }
 
 
@@ -91,10 +91,10 @@ def emit_n8n_recommendation_webhook(
     model_provider: str,
     policy: PolicyEvaluationResult,
     recommendation: AgentRecommendation,
-    webhook_url: Optional[str] = None,
-    webhook_secret: Optional[str] = None,
-    timeout: Optional[float] = None,
-) -> Tuple[bool, Optional[str]]:
+    webhook_url: str | None = None,
+    webhook_secret: str | None = None,
+    timeout: float | None = None,
+) -> tuple[bool, str | None]:
     """
     Posts an HMAC-SHA256 signed AI recommendation to the configured n8n webhook URL.
     Returns (dispatched, reason_if_skipped).

@@ -27,8 +27,8 @@ import urllib.parse
 import sqlite3
 import httpx
 from collections import deque
-from datetime import date, datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any, Tuple
+from datetime import date, datetime, timedelta, UTC
+from typing import Any
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
 from shared_runtime import open_db, utc_now as now_iso
@@ -154,8 +154,8 @@ class CoreBrainEngine:
     def calculate_customer_frequencies(
         conn: sqlite3.Connection,
         business_id: str,
-        lookback_days: Optional[int] = 180
-    ) -> List[Dict[str, Any]]:
+        lookback_days: int | None = 180
+    ) -> list[dict[str, Any]]:
         """
         Analyzes the canonical `sales` table to determine the purchasing frequency for each customer.
         Calculates:
@@ -166,7 +166,7 @@ class CoreBrainEngine:
         - Natural language description (e.g. 'Sharma ji har 20 din me aata lete hain')
         """
         if lookback_days is not None:
-            cutoff_date = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+            cutoff_date = (datetime.now(UTC) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
             rows = conn.execute(
                 """
                 SELECT customer_name, customer_phone, items_json, sale_date
@@ -197,8 +197,8 @@ class CoreBrainEngine:
             return []
 
         # Group sales by customer while parsing each distinct YYYY-MM-DD date once
-        parsed_dates: Dict[str, Optional[date]] = {}
-        customer_data: Dict[str, Dict[str, Any]] = {}
+        parsed_dates: dict[str, date | None] = {}
+        customer_data: dict[str, dict[str, Any]] = {}
 
         for r in rows:
             cname = (r["customer_name"] or "").strip()
@@ -277,16 +277,16 @@ class CoreBrainEngine:
 
     @staticmethod
     def detect_missed_customers(
-        customer_profiles: List[Dict[str, Any]],
-        reference_date: Optional[datetime] = None
-    ) -> List[Dict[str, Any]]:
+        customer_profiles: list[dict[str, Any]],
+        reference_date: datetime | None = None
+    ) -> list[dict[str, Any]]:
         """
         Identifies inactive or churn-risk customers based on their expected cycle.
         E.g. If Sharma ji usually visits every 20 days and 40 days have passed without a visit.
         """
-        ref = reference_date or datetime.now(timezone.utc)
+        ref = reference_date or datetime.now(UTC)
         ref_date = ref.date() if isinstance(ref, datetime) else ref
-        parsed_dates: Dict[str, Optional[date]] = {}
+        parsed_dates: dict[str, date | None] = {}
         missed = []
 
         for p in customer_profiles:
@@ -332,8 +332,8 @@ class CoreBrainEngine:
     def detect_urgent_reorders(
         conn: sqlite3.Connection,
         business_id: str,
-        products: Optional[List[Any]] = None
-    ) -> List[Dict[str, Any]]:
+        products: list[Any] | None = None
+    ) -> list[dict[str, Any]]:
         """
         Scans products inventory for items that have breached reorder thresholds.
         """
@@ -373,9 +373,9 @@ class CoreBrainEngine:
 
     @staticmethod
     def generate_ready_offers(
-        missed_customers: List[Dict[str, Any]],
+        missed_customers: list[dict[str, Any]],
         shop_name: str = "DukaanMitra Kirana Store"
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """
         Drafts hyper-personalized, culturally resonant Hinglish marketing messages
         with direct 1-tap WhatsApp redirect URLs.
@@ -429,7 +429,7 @@ class CsvImporter:
     - Date: Date, Bill Date, Tarikh
     """
     @staticmethod
-    def parse_and_ingest(conn: sqlite3.Connection, business_id: str, csv_content: str) -> Dict[str, Any]:
+    def parse_and_ingest(conn: sqlite3.Connection, business_id: str, csv_content: str) -> dict[str, Any]:
         reader = csv.reader(io.StringIO(csv_content.strip()))
         rows = list(reader)
         if not rows or len(rows) < 2:
@@ -575,7 +575,7 @@ class VoiceBookkeepingParser:
         business_id: str,
         voice_text: str,
         actor_id: str = "voice_agent",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         text = (voice_text or "").strip()
         now_ts = now_iso()
 
@@ -630,8 +630,8 @@ class VoiceBookkeepingParser:
                     "reply": msg,
                 }
 
-            item_desc: Optional[str] = None
-            sale_items: Optional[List[Dict[str, Any]]] = None
+            item_desc: str | None = None
+            sale_items: list[dict[str, Any]] | None = None
 
             if parsed.intent == "ledger_debit" and parsed.amount is None and parsed.quantity is not None:
                 item_cand = (parsed.item_name or "").strip()
@@ -722,16 +722,16 @@ class SupplierRateAnalyzer:
     """
     @staticmethod
     def _build_keyword_automaton(
-        bm_list: List[Tuple[str, Dict[str, Any]]]
-    ) -> Tuple[List[Dict[str, int]], List[int], List[int]]:
+        bm_list: list[tuple[str, dict[str, Any]]]
+    ) -> tuple[list[dict[str, int]], list[int], list[int]]:
         """
         Compiles lowercase benchmark keywords (len > 3) into an Aho-Corasick
         automaton where each state stores the minimum bm_list index matching at
         or as a suffix of that state.
         """
         no_match = len(bm_list)
-        goto: List[Dict[str, int]] = [{}]
-        min_rank: List[int] = [no_match]
+        goto: list[dict[str, int]] = [{}]
+        min_rank: list[int] = [no_match]
 
         for rank, (bm_name, _) in enumerate(bm_list):
             for word in bm_name.split():
@@ -770,8 +770,8 @@ class SupplierRateAnalyzer:
     def analyze_margins_and_savings(
         conn: sqlite3.Connection,
         business_id: str,
-        products: Optional[List[Any]] = None
-    ) -> Dict[str, Any]:
+        products: list[Any] | None = None
+    ) -> dict[str, Any]:
         if products is None:
             shop_prods = conn.execute(
                 "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=? AND cost_price > 0",
@@ -935,9 +935,9 @@ def _get_subscription_cache_ttl_seconds() -> int:
         return 300
 
 
-def _sign_internal_request(secret: str, method: str, path: str, body: str = "", timestamp: Optional[str] = None) -> Dict[str, str]:
+def _sign_internal_request(secret: str, method: str, path: str, body: str = "", timestamp: str | None = None) -> dict[str, str]:
     ts = timestamp if timestamp is not None else str(int(time.time()))
-    payload = f"{ts}.{method.upper()}.{path}.{body}".encode("utf-8")
+    payload = f"{ts}.{method.upper()}.{path}.{body}".encode()
     sig = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
     return {"x-internal-timestamp": ts, "x-internal-signature": sig}
 
@@ -964,20 +964,20 @@ def _verify_internal_request(headers: Any, method: str, path: str, body: str = "
     return hmac.compare_digest(expected, signature)
 
 
-def _is_cache_fresh(synced_at: Optional[str], ttl_seconds: int) -> bool:
+def _is_cache_fresh(synced_at: str | None, ttl_seconds: int) -> bool:
     if not synced_at:
         return False
     try:
         parsed = datetime.fromisoformat(synced_at.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        age = (datetime.now(timezone.utc) - parsed).total_seconds()
+            parsed = parsed.replace(tzinfo=UTC)
+        age = (datetime.now(UTC) - parsed).total_seconds()
         return 0 <= age <= ttl_seconds
     except ValueError:
         return False
 
 
-def _fetch_remote_subscription(business_id: str) -> Optional[Dict[str, Any]]:
+def _fetch_remote_subscription(business_id: str) -> dict[str, Any] | None:
     base_url = os.getenv("SUBSCRIPTION_SYNC_BASE_URL", "").strip().rstrip("/")
     secret = os.getenv("INTERNAL_SYNC_SECRET", "").strip()
     if not base_url or not secret:
@@ -1019,7 +1019,7 @@ def _fetch_remote_subscription(business_id: str) -> Optional[Dict[str, Any]]:
             "plan_tier": plan_tier,
             "status": data.get("status") or "active",
             "monthly_fee": monthly_fee,
-            "expires_at": data.get("expires_at") or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+            "expires_at": data.get("expires_at") or (datetime.now(UTC) + timedelta(days=30)).isoformat(),
             "plan_details": tier_info,
             "source": data.get("source") or "firestore",
         }
@@ -1027,9 +1027,9 @@ def _fetch_remote_subscription(business_id: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _upsert_subscription_cache(conn: sqlite3.Connection, sub: Dict[str, Any]) -> None:
+def _upsert_subscription_cache(conn: sqlite3.Connection, sub: dict[str, Any]) -> None:
     now_ts = now_iso()
-    expires_at = sub.get("expires_at") or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    expires_at = sub.get("expires_at") or (datetime.now(UTC) + timedelta(days=30)).isoformat()
     features = sub.get("plan_details", {}).get("features", TIER_PLANS["free"]["features"])
     try:
         conn.execute(
@@ -1067,7 +1067,7 @@ def _upsert_subscription_cache(conn: sqlite3.Connection, sub: Dict[str, Any]) ->
         pass
 
 
-def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
     ttl_seconds = _get_subscription_cache_ttl_seconds()
     row = conn.execute("SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)).fetchone()
 
@@ -1112,7 +1112,7 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Di
         "plan_tier": "free",
         "status": "active",
         "monthly_fee": 0.0,
-        "expires_at": (datetime.now(timezone.utc) + timedelta(days=365)).isoformat(),
+        "expires_at": (datetime.now(UTC) + timedelta(days=365)).isoformat(),
         "plan_details": TIER_PLANS["free"],
         "source": "default_free",
     }
@@ -1124,10 +1124,10 @@ def record_subscription_upgrade(
     conn: sqlite3.Connection,
     business_id: str,
     target_tier: str,
-    payment_reference: Optional[str] = None,
-    actor_id: Optional[str] = None,
+    payment_reference: str | None = None,
+    actor_id: str | None = None,
     verified: bool = True,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Appends an immutable audit row to `subscription_events` and links verified paid
     billing events to `ledger_entries` before updating `shop_subscriptions`.
@@ -1136,7 +1136,7 @@ def record_subscription_upgrade(
         raise ValueError(f"Unknown subscription tier: {target_tier}")
 
     now_ts = now_iso()
-    exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    exp_ts = (datetime.now(UTC) + timedelta(days=30)).isoformat()
     plan_info = TIER_PLANS[target_tier]
     new_fee = float(plan_info["monthly_fee"])
 
@@ -1155,7 +1155,7 @@ def record_subscription_upgrade(
         event_type = "renewal"
 
     event_id = "subevt_" + str(uuid.uuid4())
-    ledger_entry_id: Optional[str] = None
+    ledger_entry_id: str | None = None
     pay_ref = payment_reference or f"bill_{event_id}"
 
     # Link verified paid billing events to ledger_entries before updating shop_subscriptions
@@ -1251,20 +1251,20 @@ router = APIRouter(prefix="/api/v1/core-brain", tags=["DukaanMitra Core Brain En
 
 class VoiceInput(BaseModel):
     voice_text: str = Field(min_length=2, max_length=500, description="Hindi/Hinglish speech-to-text transcript")
-    actor_id: Optional[str] = None
+    actor_id: str | None = None
 
 class AutopilotRequest(BaseModel):
-    openwa_url: Optional[str] = "http://localhost:2785"
+    openwa_url: str | None = "http://localhost:2785"
     dry_run: bool = True
-    customer_phone: Optional[str] = None
+    customer_phone: str | None = None
 
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|basic|pro|enterprise|silver_299|gold_599)$")
     status: str = "active"
-    monthly_fee: Optional[float] = None
-    expires_at: Optional[str] = None
-    payment_reference: Optional[str] = None
-    actor_id: Optional[str] = None
+    monthly_fee: float | None = None
+    expires_at: str | None = None
+    payment_reference: str | None = None
+    actor_id: str | None = None
     verified: bool = True
 
 def _open_db_conn() -> sqlite3.Connection:
@@ -1384,7 +1384,7 @@ def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(
     return SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id)
 
 
-def _load_marketing_offers(business_id: str) -> List[Dict[str, Any]]:
+def _load_marketing_offers(business_id: str) -> list[dict[str, Any]]:
     conn = _open_db_conn()
     try:
         frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
@@ -1432,7 +1432,7 @@ async def autopilot_marketing(
         openwa_endpoint = f"{(body.openwa_url or 'http://localhost:2785').rstrip('/')}/api/sendText"
         sem = asyncio.Semaphore(10)
 
-        async def _send_one(client: httpx.AsyncClient, formatted_phone: str, message_text: str) -> Dict[str, Any]:
+        async def _send_one(client: httpx.AsyncClient, formatted_phone: str, message_text: str) -> dict[str, Any]:
             async with sem:
                 try:
                     res = await client.post(
@@ -1500,7 +1500,7 @@ async def upgrade_subscription(
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid subscription sync payload: {exc}")
 
-    exp_ts = body.expires_at or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    exp_ts = body.expires_at or (datetime.now(UTC) + timedelta(days=30)).isoformat()
     plan_info = TIER_PLANS[body.target_tier]
     monthly_fee = float(body.monthly_fee) if body.monthly_fee is not None else float(plan_info["monthly_fee"])
 
@@ -1525,7 +1525,7 @@ async def upgrade_subscription(
 
 
 @router.post("/snapshots/run")
-def trigger_daily_snapshots(snapshot_date: Optional[str] = None):
+def trigger_daily_snapshots(snapshot_date: str | None = None):
     """Triggers the daily MRR snapshot reconciliation job across all businesses."""
     from app import DB_PATH
     from mrr_snapshots import run_daily_snapshot_job

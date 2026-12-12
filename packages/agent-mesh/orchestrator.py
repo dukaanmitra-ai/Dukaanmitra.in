@@ -6,7 +6,7 @@ Coordinates specialized autonomous agents across WhatsApp, Voice, GMB, and Web c
 
 import sys
 import os
-from typing import Dict, Any, Optional
+from typing import Any, Optional
 
 # Link to local ADK primitives
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "sdks", "agent-development-kit")))
@@ -30,7 +30,7 @@ class MunimAIAgent(BaseAgent):
             tenant_id=tenant_id
         )
 
-    async def process_task(self, task: Dict[str, Any]) -> Dict[str, Any]:
+    async def process_task(self, task: dict[str, Any]) -> dict[str, Any]:
         action = task.get("action", "query_ledger")
         payload = task.get("payload", {})
         self.log_thought(f"Processing financial operation: {action}")
@@ -74,7 +74,7 @@ class InventoryAIAgent(BaseAgent):
             tenant_id=tenant_id
         )
 
-    async def process_task(self, task: Dict[str, Any]) -> Dict[str, Any]:
+    async def process_task(self, task: dict[str, Any]) -> dict[str, Any]:
         self.log_thought("Scanning live shelf levels & Mandi wholesale benchmarks.")
         return {
             "status": "SUCCESS",
@@ -93,7 +93,7 @@ class GrowthGMBAgent(BaseAgent):
             tenant_id=tenant_id
         )
 
-    async def process_task(self, task: Dict[str, Any]) -> Dict[str, Any]:
+    async def process_task(self, task: dict[str, Any]) -> dict[str, Any]:
         self.log_thought("Syncing local catalog with Google Maps & GMB Profile.")
         return {
             "status": "SUCCESS",
@@ -119,7 +119,7 @@ class DukanMitraAgentMeshOrchestrator:
         raw_input: str,
         channel: str = "WHATSAPP",
         guard_context: Optional[Any] = None,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         domain = self.router.classify_intent(raw_input)
         normalized_guard = create_guard_context(guard_context, mode="agent")
         node_signature = f"mesh:{domain}:{channel.upper()}"

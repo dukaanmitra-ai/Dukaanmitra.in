@@ -10,7 +10,7 @@ import os
 import sqlite3
 import sys
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -31,8 +31,8 @@ def _seed_tenant_users():
     sandbox_store.init_sandbox_db(conn)
 
     now_ts = utc_now()
-    exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
-    exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    exp_past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 
     biz_a = f"shop_sbx_a_{uuid.uuid4().hex[:6]}"
     biz_b = f"shop_sbx_b_{uuid.uuid4().hex[:6]}"

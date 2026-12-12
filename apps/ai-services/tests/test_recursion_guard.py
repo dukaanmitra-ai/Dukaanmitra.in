@@ -38,7 +38,7 @@ VECTORS_PATH = os.path.join(
 class TestRecursionGuardParityAndRuntimes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open(VECTORS_PATH, "r", encoding="utf-8") as f:
+        with open(VECTORS_PATH, encoding="utf-8") as f:
             cls.vectors = json.load(f)
 
     def test_01_shared_json_evaluate_vectors(self):

@@ -6,7 +6,7 @@ Enforces:
 - Intercepts unsafe actions before execution
 """
 
-from typing import Dict, Any, Optional, Tuple, Union
+from typing import Any, Optional, Union
 from .base_agent import GovernorAlert
 from .recursion_guard import (
     ExecutionGuardContext,
@@ -21,10 +21,10 @@ class SandboxGovernor:
     def inspect_action(
         tenant_id: str,
         tool_name: str,
-        args: Dict[str, Any],
+        args: dict[str, Any],
         max_auto_spend: float = 1000.0,
-        guard_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
-    ) -> Tuple[bool, str]:
+        guard_context: Optional[Union[ExecutionGuardContext, dict[str, Any]]] = None,
+    ) -> tuple[bool, str]:
         # 0. Recursion depth, cycle, and budget guard (when guard_context is supplied)
         if guard_context is not None:
             node_signature = f"governor:{tool_name}"
