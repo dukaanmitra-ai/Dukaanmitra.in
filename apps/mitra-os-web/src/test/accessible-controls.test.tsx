@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 
 vi.mock("../../firebase", () => ({
@@ -87,6 +87,7 @@ import { WhatsAppSimulation } from "../../components/WhatsAppSimulation";
 import { AiEngineeringEcosystem } from "../../components/AiEngineeringEcosystem";
 import { AdminDashboard } from "../../components/AdminDashboard";
 import { StoreDashboard } from "../../components/StoreDashboard";
+import { AlertsModule } from "../../components/dashboard/AlertsModule";
 
 // Compile-time type assertions verified by `tsc --noEmit`
 function _typeLevelChecks() {
@@ -300,25 +301,29 @@ describe("Migrated icon controls across Mitra OS Web", () => {
     ).toBeInTheDocument();
   });
 
-  it("exposes accessible names for StoreDashboard overview and QR controls", () => {
-    render(<StoreDashboard storeId="demo-mode" />);
+  it("exposes accessible name for StoreDashboard alert modal close button", () => {
+    render(
+      <MemoryRouter initialEntries={["/dashboard/alerts"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="demo-mode" />}>
+            <Route path="alerts" element={<AlertsModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
 
-    expect(
-      screen.getByRole("button", { name: /Overview/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /QR Assets/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Remind All/i }),
-    ).toBeInTheDocument();
+    const triggerButtons = screen.getAllByRole("button", {
+      name: /RESOLVE & SEND/i,
+    });
+    fireEvent.click(triggerButtons[0]);
 
-    fireEvent.click(screen.getByRole("button", { name: /QR Assets/i }));
+    const closeAlertBtn = screen.getByRole("button", {
+      name: "Close alert dialog",
+    });
+    expect(closeAlertBtn).toBeInTheDocument();
+    fireEvent.click(closeAlertBtn);
     expect(
-      screen.getByRole("button", { name: /Download PDF/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Order Acrylic/i }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Close alert dialog" }),
+    ).not.toBeInTheDocument();
   });
 });

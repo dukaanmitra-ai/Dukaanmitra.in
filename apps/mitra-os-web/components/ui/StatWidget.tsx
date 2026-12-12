@@ -31,28 +31,28 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
   };
 
   return (
-    <Card className={cn("overflow-hidden relative", className)}>
-      <Card.Content className="flex items-center gap-5 p-0">
+    <Card className={cn("overflow-hidden relative p-6 md:p-6 rounded-[28px]", className)}>
+      <Card.Content className="flex items-center gap-5 p-0 space-y-0">
         <div
           className={cn(
-            "w-16 h-16 rounded-2xl flex items-center justify-center text-2xl shadow-inner shrink-0 transform -rotate-3 hover:rotate-0 transition-transform duration-500",
+            "w-16 h-16 rounded-2xl flex items-center justify-center text-2xl shadow-inner shrink-0 transition-transform duration-300",
             colors[color],
           )}
         >
           {icon}
         </div>
         <div className="space-y-1.5 min-w-0 flex-1">
-          <p className="text-[11px] font-bold text-muted-on-light uppercase tracking-widest leading-none">
+          <p className="text-[11px] font-black text-muted-on-light uppercase tracking-[0.14em] leading-tight">
             {label}
           </p>
           <div className="flex flex-col items-start gap-1.5">
-            <p className="text-2xl xl:text-3xl font-extrabold text-slate-900 italic tracking-tight leading-tight whitespace-nowrap">
+            <p className="text-2xl xl:text-3xl font-black text-slate-900 italic tracking-tight leading-none whitespace-nowrap">
               {value}
             </p>
             {trend && (
               <div
                 className={cn(
-                  "inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-tight px-2.5 py-0.5 rounded-full border",
+                  "inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border",
                   trend.isUp
                     ? "bg-success-bg text-success-fg border-emerald-200"
                     : "bg-danger-bg text-danger-fg border-rose-200",

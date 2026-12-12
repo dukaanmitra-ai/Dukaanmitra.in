@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ToastProvider } from "../../components/ui/ToastProvider";
 
 // --- Firebase / Firestore Mocks ---
@@ -90,6 +91,9 @@ vi.mock("recharts", async () => {
 });
 
 import { StoreDashboard } from "../../components/StoreDashboard";
+import { OverviewModule } from "../../components/dashboard/OverviewModule";
+import { AlertsModule } from "../../components/dashboard/AlertsModule";
+import { MarketingQrModule } from "../../components/dashboard/MarketingQrModule";
 import { AdminDashboard } from "../../components/AdminDashboard";
 import {
   RazorpayCheckoutButton,
@@ -251,11 +255,25 @@ describe("StoreDashboard", () => {
       },
     );
 
-    renderWithToast(<StoreDashboard storeId="store-empty" />);
+    renderWithToast(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="store-empty" />}>
+            <Route index element={<OverviewModule />} />
+          </Route>
+          <Route path="/whatsapp" element={<div>WhatsApp Live Desk</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText("No transactions recorded yet")).toBeInTheDocument();
       expect(screen.getByText("No pending udhaar balances")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open Live Desk" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("WhatsApp Live Desk")).toBeInTheDocument();
     });
   });
 
@@ -299,13 +317,22 @@ describe("StoreDashboard", () => {
         },
       );
 
-      renderWithToast(<StoreDashboard storeId="store-qr" />);
+      const { unmount } = renderWithToast(
+        <MemoryRouter initialEntries={["/dashboard/marketing"]}>
+          <Routes>
+            <Route path="/dashboard" element={<StoreDashboard storeId="store-qr" />}>
+              <Route path="marketing" element={<MarketingQrModule />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
 
       await waitFor(() => {
-        expect(screen.getByText("AI Kirana")).toBeInTheDocument();
+        expect(
+          screen.getByRole("heading", { name: "AI Kirana" }),
+        ).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByRole("button", { name: /QR Assets/i }));
       fireEvent.click(screen.getByRole("button", { name: /Order Acrylic/i }));
       fireEvent.change(screen.getByPlaceholderText("9876543210"), {
         target: { value: "9876543210" },
@@ -330,9 +357,107 @@ describe("StoreDashboard", () => {
           /Acrylic standee order request submitted!/i,
         );
       });
+      unmount();
     } finally {
       global.fetch = originalFetch;
     }
+  });
+
+  it("resets loading state and shows retryable ErrorBanner when Gemini AI actions fail", async () => {
+    mockGenerateAlertAction
+      .mockRejectedValueOnce(new Error("Gemini quota exceeded"))
+      .mockResolvedValueOnce("Namaste! Kripya udhaar clear karein.");
+    mockGenerateMarketingContent
+      .mockRejectedValueOnce(new Error("Marketing API offline"))
+      .mockResolvedValueOnce("Diwali Dhamaka 20% Off!");
+    mockGenerateMarketingPoster.mockRejectedValueOnce(
+      new Error("Poster render failed"),
+    );
+
+    mockOnSnapshot.mockImplementation(
+      (target: { type: string }, onNext: (snap: unknown) => void) => {
+        if (target.type === "document") {
+          onNext({
+            exists: () => true,
+            id: "store-ai",
+            data: () => ({ name: "AI Kirana", totalSales: 5000, totalUdhaar: 500 }),
+          });
+        } else {
+          onNext({ docs: [] });
+        }
+        return vi.fn();
+      },
+    );
+
+    // 1. Smart Alerts modal error & retry on /dashboard/alerts
+    const { unmount } = renderWithToast(
+      <MemoryRouter initialEntries={["/dashboard/alerts"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="store-ai" />}>
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const resolveButtons = screen.getAllByRole("button", {
+      name: /RESOLVE & SEND/i,
+    });
+    fireEvent.click(resolveButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Could not generate reminder nudge")).toBeInTheDocument();
+      expect(screen.getByText("Gemini quota exceeded")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('"Namaste! Kripya udhaar clear karein."'),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reject & Close" }));
+    unmount();
+
+    // 2. Marketing & QR text & poster errors + retry on /dashboard/marketing
+    renderWithToast(
+      <MemoryRouter initialEntries={["/dashboard/marketing"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="store-ai" />}>
+            <Route path="marketing" element={<MarketingQrModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "AI Kirana" }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Write Text" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Marketing copy failed")).toBeInTheDocument();
+      expect(screen.getByText("Marketing API offline")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+
+    await waitFor(() => {
+      expect(screen.getByText('"Diwali Dhamaka 20% Off!"')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "AI Poster" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Poster generation failed")).toBeInTheDocument();
+      expect(screen.getByText("Poster render failed")).toBeInTheDocument();
+    });
   });
 });
 
@@ -395,6 +520,23 @@ describe("RazorpayCheckoutButton", () => {
     vi.unstubAllEnvs();
   });
 
+  const completeLeadCapture = async (amount: number, opts?: { name?: string; phone?: string; email?: string }) => {
+    fireEvent.change(screen.getByLabelText(/your name/i), {
+      target: { value: opts?.name ?? "Ramesh Merchant" },
+    });
+    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
+      target: { value: opts?.phone ?? "9876543210" },
+    });
+    if (opts?.email) {
+      fireEvent.change(screen.getByLabelText(/work email/i), {
+        target: { value: opts.email },
+      });
+    }
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`continue to pay ₹${amount}`, "i") }),
+    );
+  };
+
   it("fails cleanly without alert() when VITE_RAZORPAY_KEY_ID is missing", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "");
 
@@ -409,14 +551,33 @@ describe("RazorpayCheckoutButton", () => {
 
   it("fails cleanly without alert() when window.Razorpay SDK is missing", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          leadId: "DM-20261211-SDK01",
+          referenceId: "DM-20261211-SDK01",
+          webhookStatus: "delivered",
+          message: "Saved",
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    await completeLeadCapture(999);
 
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+        ),
+      ).not.toBeNull();
+    });
     const script = document.querySelector(
       'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
     );
-    expect(script).not.toBeNull();
     // Script loads without initializing window.Razorpay
     script!.dispatchEvent(new Event("load"));
 
@@ -433,15 +594,32 @@ describe("RazorpayCheckoutButton", () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
     (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn();
 
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response("<html><body>502 Bad Gateway</body></html>", {
-        status: 502,
-        headers: { "content-type": "text/html" },
-      }),
-    );
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/leads") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              leadId: "DM-20261211-ERR01",
+              referenceId: "DM-20261211-ERR01",
+              webhookStatus: "delivered",
+              message: "Saved",
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+    });
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    await completeLeadCapture(999);
 
     await waitFor(() => {
       expect(screen.getByText("Checkout failed")).toBeInTheDocument();
@@ -452,7 +630,7 @@ describe("RazorpayCheckoutButton", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  it("omits prefill when unauthenticated and populates prefill from auth.currentUser when authenticated", async () => {
+  it("populates prefill from captured lead details and auth.currentUser fallback without alert()", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
 
     const capturedOptions: Array<Record<string, unknown>> = [];
@@ -467,6 +645,20 @@ describe("RazorpayCheckoutButton", () => {
     );
 
     global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/leads") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              leadId: "DM-20261211-PAY02",
+              referenceId: "DM-20261211-PAY02",
+              webhookStatus: "delivered",
+              message: "Saved",
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
       if (url === "/api/create-order") {
         return Promise.resolve(
           new Response(
@@ -483,17 +675,21 @@ describe("RazorpayCheckoutButton", () => {
       );
     });
 
-    // 1. Unauthenticated: prefill should be omitted (no Demo Merchant)
+    // 1. Unauthenticated: prefill uses real captured lead details (no Demo Merchant)
     const { unmount } = renderWithToast(
       <RazorpayCheckoutButton amount={999} planName="Pro" />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    await completeLeadCapture(999, { name: "Ramesh Kirana", phone: "9876543210" });
 
     await waitFor(() => {
       expect(openMock).toHaveBeenCalledTimes(1);
     });
     expect(capturedOptions[0].key).toBe("rzp_live_12345");
-    expect(capturedOptions[0].prefill).toBeUndefined();
+    expect(capturedOptions[0].prefill).toEqual({
+      name: "Ramesh Kirana",
+      contact: "9876543210",
+    });
 
     // Simulate payment verification callback -> toast success without alert()
     await act(async () => {
@@ -512,7 +708,7 @@ describe("RazorpayCheckoutButton", () => {
 
     unmount();
 
-    // 2. Authenticated via auth.currentUser: prefill populated with real details
+    // 2. Authenticated via auth.currentUser: email falls back to auth.currentUser when omitted in modal
     mockAuthState.currentUser = {
       displayName: "Amit Sharma",
       email: "amit@sharmakirana.in",
@@ -521,6 +717,7 @@ describe("RazorpayCheckoutButton", () => {
 
     renderWithToast(<RazorpayCheckoutButton amount={1499} planName="Growth" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹1499" }));
+    await completeLeadCapture(1499, { name: "Amit Sharma", phone: "9876543210" });
 
     await waitFor(() => {
       expect(openMock).toHaveBeenCalledTimes(2);
@@ -528,7 +725,7 @@ describe("RazorpayCheckoutButton", () => {
     expect(capturedOptions[1].prefill).toEqual({
       name: "Amit Sharma",
       email: "amit@sharmakirana.in",
-      contact: "+919876543210",
+      contact: "9876543210",
     });
     expect(alertSpy).not.toHaveBeenCalled();
   });

@@ -18,6 +18,11 @@ import {
   standeeOrderSchema,
   normalizePhone,
 } from "./lib/leadSchemas";
+import {
+  extractClientIp,
+  handleLeadSubmission,
+  recordVerifiedPaymentOnLead,
+} from "./lib/leads-service";
 import { verifyRazorpaySignature } from "./lib/verifyRazorpaySignature";
 
 export interface LeadPersistence {
@@ -260,6 +265,20 @@ export function createApp(options?: {
     }
   });
 
+  app.post("/api/leads", async (req, res) => {
+    const clientIp = extractClientIp(
+      req.headers as Record<string, string | string[] | undefined>,
+      req.socket?.remoteAddress
+    );
+    const result = await handleLeadSubmission(req.body, clientIp);
+    if (result.headers) {
+      for (const [key, value] of Object.entries(result.headers)) {
+        res.setHeader(key, value);
+      }
+    }
+    return res.status(result.statusCode).json(result.body);
+  });
+
   app.post("/api/create-order", async (req, res) => {
     try {
       const { amount, currency = "INR", receipt } = req.body;
@@ -290,12 +309,30 @@ export function createApp(options?: {
     }
   });
 
-  app.post("/api/verify-payment", (req, res) => {
+  app.post("/api/verify-payment", async (req, res) => {
     try {
       const result = verifyRazorpaySignature(req.body, process.env.RAZORPAY_KEY_SECRET);
 
       if ("error" in result) {
         return res.status(result.status).json({ success: false, error: result.error });
+      }
+
+      const {
+        razorpay_order_id,
+        razorpay_payment_id,
+        lead_id,
+        plan_name,
+        amount,
+      } = req.body as Record<string, unknown>;
+
+      if (typeof lead_id === "string" && lead_id.trim()) {
+        await recordVerifiedPaymentOnLead({
+          leadId: lead_id.trim(),
+          orderId: String(razorpay_order_id),
+          paymentId: String(razorpay_payment_id),
+          planName: typeof plan_name === "string" ? plan_name : undefined,
+          amount: typeof amount === "number" ? amount : undefined,
+        });
       }
 
       return res.status(result.status).json({ success: true, message: result.message });
