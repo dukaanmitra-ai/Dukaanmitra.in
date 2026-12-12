@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="utf-8">
@@ -525,10 +525,10 @@ th { color: var(--muted); font-weight: 600; }
 
       <div id="accessStep2" class="hidden">
         <div style="background:#e0f2fe; padding:10px; border-radius:8px; font-size:13px; margin-bottom:12px; color:#0369a1;">
-          OTP sent to <b id="dispTargetPhone"></b> (Simulation Code: <code>123456</code>)
+          OTP sent to <b id="dispTargetPhone"></b> via WhatsApp/SMS. Enter the 6-digit code you received.
         </div>
         <label>Enter 6-Digit OTP</label>
-        <input id="onboardOtp" placeholder="123456" value="123456">
+        <input id="onboardOtp" placeholder="Enter 6-digit OTP" maxlength="6" inputmode="numeric">
         <button onclick="verifyMerchantOtp()" style="width:100%;">Verify & Continue</button>
       </div>
 
@@ -941,6 +941,7 @@ async function loadCorporateCert() {
 
 // Merchant Access & OTP
 let verifiedPhone = "";
+let otpVerificationToken = "";
 async function requestMerchantOtp() {
   const phone = document.getElementById('onboardPhone').value.trim();
   try {
@@ -949,8 +950,13 @@ async function requestMerchantOtp() {
       body: JSON.stringify({ phone })
     });
     const d = await res.json();
+    if (!res.ok) {
+      return alert(d.detail || "Failed to send OTP");
+    }
     verifiedPhone = d.phone;
+    otpVerificationToken = "";
     document.getElementById('dispTargetPhone').textContent = verifiedPhone;
+    document.getElementById('onboardOtp').value = "";
     document.getElementById('accessStep1').classList.add('hidden');
     document.getElementById('accessStep2').classList.remove('hidden');
   } catch(e) { alert("Error: " + e.message); }
@@ -964,7 +970,12 @@ async function verifyMerchantOtp() {
       body: JSON.stringify({ phone: verifiedPhone, otp })
     });
     const d = await res.json();
+    if (!res.ok) {
+      return alert(d.detail || "Invalid OTP");
+    }
+    otpVerificationToken = d.verification_token || "";
     if (d.existing_merchant) {
+      document.getElementById('accessStep2').classList.add('hidden');
       renderAccessSession(d.merchant_session);
     } else {
       document.getElementById('accessStep2').classList.add('hidden');
@@ -980,9 +991,19 @@ async function provisionMerchantShop() {
   try {
     const res = await fetch('/api/v1/access/provision', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: verifiedPhone, shop_name, owner_name, business_kind })
+      body: JSON.stringify({
+        phone: verifiedPhone,
+        shop_name,
+        owner_name,
+        business_kind,
+        verification_token: otpVerificationToken
+      })
     });
     const d = await res.json();
+    if (!res.ok) {
+      return alert(d.detail || "Provisioning failed");
+    }
+    otpVerificationToken = "";
     document.getElementById('accessStep3').classList.add('hidden');
     renderAccessSession(d);
   } catch(e) { alert("Provisioning error: " + e.message); }

@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
+import { AuthSessionProvider } from "../../contexts/AuthSessionContext";
 import BlogPost, { buildBlogShareUrl } from "../../components/BlogPost";
 import Contact from "../../components/Contact";
 import About from "../../components/About";
@@ -17,6 +18,18 @@ import {
   OFFICIAL_PARTNERSHIPS_EMAIL,
   OFFICIAL_PARTNERSHIPS_MAILTO,
 } from "../../lib/brandLinks";
+
+vi.mock("firebase/auth", () => ({
+  getAuth: vi.fn(() => ({})),
+  onAuthStateChanged: vi.fn((_auth, cb: (user: unknown) => void) => {
+    cb(null);
+    return vi.fn();
+  }),
+  signOut: vi.fn().mockResolvedValue(undefined),
+  GoogleAuthProvider: vi.fn(),
+  signInWithPopup: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(),
+}));
 
 vi.mock("../../components/HybridMovieWrapper", () => ({
   HybridMovieWrapper: ({ children }: { children: React.ReactNode }) => (
@@ -232,11 +245,13 @@ describe("Unified brand links across public pages", () => {
   it("Layout renders canonical company LinkedIn URL in footer", () => {
     const { container } = render(
       <HelmetProvider>
-        <MemoryRouter initialEntries={["/"]}>
-          <Layout>
-            <div>Page content</div>
-          </Layout>
-        </MemoryRouter>
+        <AuthSessionProvider>
+          <MemoryRouter initialEntries={["/"]}>
+            <Layout>
+              <div>Page content</div>
+            </Layout>
+          </MemoryRouter>
+        </AuthSessionProvider>
       </HelmetProvider>
     );
 
