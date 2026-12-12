@@ -595,7 +595,7 @@ class WhatsAppAiBotGateway:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
                     # Approve the proposal atomically
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="client")
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="finance")
                     exec_res = ProposalEngine.approve(conn, prop_id, auth_ctx)
                     cur.execute("""
                         UPDATE whatsapp_bot_sessions 
@@ -627,7 +627,7 @@ class WhatsAppAiBotGateway:
 
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
-                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="client")
+                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="finance")
                 ProposalEngine.reject(conn, prop_id, auth_ctx, reason="Merchant cancelled via WhatsApp")
                 cur.execute("""
                     UPDATE whatsapp_bot_sessions 
