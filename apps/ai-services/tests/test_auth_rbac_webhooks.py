@@ -85,31 +85,49 @@ class TestAuthRbacWebhooks(unittest.TestCase):
 
     # 2. OTP omits dev_otp by default & in production; verify_otp issues signed JWT
     def test_02_otp_no_dev_otp_and_jwt_issuance(self):
+        from dukaanmitra_platform import AccessService
+
         phone = f"+91981{str(uuid.uuid4().int)[:7]}"
+        captured = {}
+
+        def _fake_send(target_phone: str, otp_code: str) -> str:
+            captured["otp"] = otp_code
+            return "mock_sms"
+
         with patch.dict(os.environ, {"ENVIRONMENT": "production", "ALLOW_DEV_OTP": "true"}):
-            res = self.client.post("/api/v1/access/otp-request", json={"phone": phone})
+            with patch.object(AccessService, "send_otp", side_effect=_fake_send):
+                res = self.client.post("/api/v1/access/otp-request", json={"phone": phone})
             self.assertEqual(res.status_code, 200)
             self.assertNotIn("dev_otp", res.json())
 
-        otp_row = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (phone,)).fetchone()
-        self.assertIsNotNone(otp_row)
+        self.assertIn("otp", captured)
 
-        verify_res = self.client.post("/api/v1/access/otp-verify", json={"phone": phone, "otp": otp_row["otp_code"]})
+        verify_res = self.client.post("/api/v1/access/otp-verify", json={"phone": phone, "otp": captured["otp"]})
         self.assertEqual(verify_res.status_code, 200)
-        self.assertTrue(verify_res.json()["verified"])
+        verify_data = verify_res.json()
+        self.assertTrue(verify_data["verified"])
+        self.assertTrue(verify_data.get("verification_token"))
 
         prov_res = self.client.post(
             "/api/v1/access/provision",
-            json={"phone": phone, "shop_name": "OTP JWT Store", "owner_name": "Raju", "business_kind": "kirana"},
+            json={
+                "phone": phone,
+                "shop_name": "OTP JWT Store",
+                "owner_name": "Raju",
+                "business_kind": "kirana",
+                "verification_token": verify_data["verification_token"],
+            },
         )
         self.assertEqual(prov_res.status_code, 200)
         prov_data = prov_res.json()
         self.assertIn("access_token", prov_data)
 
         # Now request & verify OTP again for existing merchant -> returns signed JWT
-        self.client.post("/api/v1/access/otp-request", json={"phone": phone})
-        otp_row2 = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (phone,)).fetchone()
-        login_res = self.client.post("/api/v1/access/otp-verify", json={"phone": phone, "otp": otp_row2["otp_code"]})
+        captured.clear()
+        with patch.object(AccessService, "send_otp", side_effect=_fake_send):
+            req2 = self.client.post("/api/v1/access/otp-request", json={"phone": phone})
+        self.assertEqual(req2.status_code, 200)
+        login_res = self.client.post("/api/v1/access/otp-verify", json={"phone": phone, "otp": captured["otp"]})
         self.assertEqual(login_res.status_code, 200)
         login_data = login_res.json()
         self.assertTrue(login_data["existing_merchant"])
