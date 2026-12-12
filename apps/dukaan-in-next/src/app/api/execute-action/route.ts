@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { executeAction } from '@/lib/services/action-engine';
+import {
+  type CanonicalRole,
+  hasDukaanPermission,
+  hasShopAccess,
+  isCanonicalRole,
+  isSessionRevoked,
+} from '@/lib/security/rbac';
 
 type ExecuteActionPayload = {
   shopId: string;
@@ -34,14 +41,6 @@ type ExecuteActionBody = {
   };
 };
 
-type AllowedHttpActorRole = 'super_admin' | 'owner' | 'staff';
-
-const ALLOWED_HTTP_ACTOR_ROLES = new Set<AllowedHttpActorRole>([
-  'super_admin',
-  'owner',
-  'staff',
-]);
-
 const MAX_STRING_LENGTH = 500;
 const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
 
@@ -65,10 +64,6 @@ function extractBearerToken(request: NextRequest): string | null {
   return match ? match[1] : null;
 }
 
-function isAllowedHttpActorRole(role: unknown): role is AllowedHttpActorRole {
-  return typeof role === 'string' && ALLOWED_HTTP_ACTOR_ROLES.has(role as AllowedHttpActorRole);
-}
-
 function validateAndNormalizeBody(
   body: unknown
 ): { valid: true; data: { action: NormalizedExecuteAction } } | { valid: false; message: string } {
@@ -76,6 +71,7 @@ function validateAndNormalizeBody(
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
 
+  // Deliberately ignore any client-supplied `actor` object in the body.
   const parsed = body as ExecuteActionBody;
   if (!isPlainObject(parsed.action)) {
     return { valid: false, message: 'Missing action object.' };
@@ -137,9 +133,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let decodedToken: { uid: string };
+    let decodedToken: Record<string, unknown> & {
+      uid?: string;
+      auth_time?: number;
+      iat?: number;
+      role?: unknown;
+      tenantIds?: unknown;
+      sessionRevokedAt?: unknown;
+    };
     try {
-      decodedToken = await adminAuth.verifyIdToken(idToken, true);
+      decodedToken = (await adminAuth.verifyIdToken(idToken, true)) as unknown as Record<string, unknown> & {
+        uid?: string;
+        auth_time?: number;
+        iat?: number;
+        role?: unknown;
+        tenantIds?: unknown;
+        sessionRevokedAt?: unknown;
+      };
     } catch (authError) {
       console.error('[AUTH_ERROR] /api/execute-action', authError);
       return NextResponse.json(
@@ -168,7 +178,30 @@ export async function POST(request: NextRequest) {
     const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
     const profile = userDoc.exists ? userDoc.data() : undefined;
 
-    if (!profile || profile.status !== 'active' || !isAllowedHttpActorRole(profile.role)) {
+    const tokenTimestamp = decodedToken.auth_time ?? decodedToken.iat;
+    if (
+      isSessionRevoked(tokenTimestamp, decodedToken.sessionRevokedAt) ||
+      isSessionRevoked(tokenTimestamp, profile?.sessionRevokedAt)
+    ) {
+      return NextResponse.json(
+        { success: false, message: 'Session has been revoked.' },
+        { status: 401 }
+      );
+    }
+
+    const verifiedRole: CanonicalRole | null = isCanonicalRole(decodedToken.role)
+      ? decodedToken.role
+      : isCanonicalRole(profile?.role)
+        ? profile.role
+        : null;
+
+    const permissionKey = `action:${validated.data.action.type}`;
+    if (
+      !profile ||
+      profile.status !== 'active' ||
+      !verifiedRole ||
+      !hasDukaanPermission(permissionKey, verifiedRole)
+    ) {
       return NextResponse.json(
         { success: false, message: 'Forbidden.' },
         { status: 403 }
@@ -177,9 +210,14 @@ export async function POST(request: NextRequest) {
 
     const targetShopId = validated.data.action.payload.shopId;
     const profileShopId = typeof profile.shopId === 'string' ? profile.shopId : undefined;
-    const isAuthorizedForShop =
-      profile.role === 'super_admin' ||
-      ((profile.role === 'owner' || profile.role === 'staff') && profileShopId === targetShopId);
+    const claimTenantIds = Array.isArray(decodedToken.tenantIds) ? decodedToken.tenantIds : undefined;
+    const profileTenantIds = Array.isArray(profile.tenantIds) ? profile.tenantIds : undefined;
+
+    const isAuthorizedForShop = hasShopAccess(verifiedRole, targetShopId, {
+      claimTenantIds,
+      profileTenantIds,
+      profileShopId,
+    });
 
     if (!isAuthorizedForShop) {
       return NextResponse.json(
@@ -188,10 +226,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const mergedTenantIds = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(claimTenantIds) ? claimTenantIds : []),
+          ...(Array.isArray(profileTenantIds) ? profileTenantIds : []),
+          ...(profileShopId ? [profileShopId] : []),
+        ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      )
+    );
+
     const actor = {
       id: decodedToken.uid,
-      role: profile.role,
+      role: verifiedRole,
       shopId: profileShopId,
+      tenantIds: mergedTenantIds,
     };
 
     const result = await executeAction(validated.data.action, actor);

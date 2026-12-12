@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { OndcService } from '../../core/integration/ondc.service';
-import { requireMerchantAuth, requireStoreOwnership } from '../middleware/auth.middleware';
+import { requireMerchantAuth, requirePermission, requireStoreOwnership } from '../middleware/auth.middleware';
 import { verifyBecknSignature } from '../middleware/webhook.middleware';
 
 export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter): Router {
@@ -78,7 +78,7 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
   });
 
   // 7. Store Catalog Synchronization
-  router.post('/catalog/:storeId/sync', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+  router.post('/catalog/:storeId/sync', merchantAuth, requirePermission('ondc:catalog:sync'), storeOwnership, async (req: Request, res: Response) => {
     try {
       const syncResult = await ondcService.syncCatalog(req.params.storeId);
       res.status(200).json(syncResult);

@@ -11,6 +11,13 @@ export type ContactFormSubmission = {
   submittedAt: any;
 };
 
+export type UserRole =
+  | "super_admin"
+  | "sales_rep"
+  | "delivery_lead"
+  | "finance"
+  | "client";
+
 export type UserProfile = {
   uid: string;
   email: string; // "email"
@@ -18,8 +25,11 @@ export type UserProfile = {
   photoURL?: string; // "uri"
   createdAt: any;
   shopId?: string;
-  role: "owner" | "staff" | "franchise_admin" | "super_admin";
+  tenantIds?: string[];
+  territoryIds?: string[];
+  role: UserRole;
   status: "active" | "pending" | "suspended";
+  sessionRevokedAt?: any;
   lastLogin?: any;
 };
 

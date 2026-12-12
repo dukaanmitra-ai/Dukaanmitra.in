@@ -1,0 +1,14 @@
+{
+  "name": "@dukaanmitra/rbac-policy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Canonical five-tier RBAC policy manifest and claim helpers shared across DukaanMitra services",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": [
+    "policy.json",
+    "index.js",
+    "index.d.ts",
+    "index.ts"
+  ]
+}

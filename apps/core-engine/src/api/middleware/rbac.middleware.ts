@@ -115,9 +115,10 @@ export function createActorMiddleware(prisma?: PrismaClient) {
         if (merchant) {
           req.merchant = merchant;
           const validRoles: StaffRoleType[] = ['OWNER', 'MANAGER', 'CASHIER', 'VIEWER'];
+          const rawStaffRole = typeof merchant.claims?.staffRole === 'string' ? merchant.claims.staffRole : undefined;
           const merchantRole =
-            merchant.role && validRoles.includes(merchant.role as StaffRoleType)
-              ? (merchant.role as StaffRoleType)
+            rawStaffRole && validRoles.includes(rawStaffRole as StaffRoleType)
+              ? (rawStaffRole as StaffRoleType)
               : 'OWNER';
           req.actor = {
             role: merchantRole,
@@ -165,8 +166,8 @@ export function createActorMiddleware(prisma?: PrismaClient) {
               merchantId: member.id,
               storeId: member.storeId,
               phone: member.phone,
-              role: member.role,
-              claims: { ...verified },
+              role: 'client',
+              claims: { ...verified, staffRole: member.role },
             };
             return next();
           }
@@ -186,8 +187,8 @@ export function createActorMiddleware(prisma?: PrismaClient) {
         merchantId: verified.staffId || verified.storeId,
         storeId: verified.storeId,
         phone: verified.phone,
-        role: verified.role,
-        claims: { ...verified },
+        role: 'client',
+        claims: { ...verified, staffRole: verified.role },
       };
       return next();
     }

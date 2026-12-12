@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
-import { auth } from 'firebase-admin';
 import { z } from 'zod';
-import { adminDb } from '@/lib/firebase-admin';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { LedgerService } from '@/lib/modules/ledger/services/ledger-service';
 import type { UserProfile } from '@/docs/backend-types';
+import {
+  type CanonicalRole,
+  hasDukaanPermission,
+  hasShopAccess,
+  isCanonicalRole,
+  isSessionRevoked,
+} from '@/lib/security/rbac';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,12 +23,6 @@ const createLedgerEntrySchema = z.object({
   source: z.enum(['app', 'app-ai', 'manual']).default('app'),
 });
 
-const ALLOWED_LEDGER_ROLES = new Set<UserProfile['role']>([
-  'owner',
-  'staff',
-  'super_admin',
-]);
-
 export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
@@ -32,11 +32,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
-    let decodedToken: auth.DecodedIdToken;
+    let decodedToken: Record<string, unknown> & {
+      uid?: string;
+      auth_time?: number;
+      iat?: number;
+      role?: unknown;
+      tenantIds?: unknown;
+      sessionRevokedAt?: unknown;
+    };
     try {
-      decodedToken = await auth().verifyIdToken(idToken);
+      decodedToken = (await adminAuth.verifyIdToken(idToken, true)) as unknown as Record<string, unknown> & {
+        uid?: string;
+        auth_time?: number;
+        iat?: number;
+        role?: unknown;
+        tenantIds?: unknown;
+        sessionRevokedAt?: unknown;
+      };
     } catch {
       return NextResponse.json({ message: 'Unauthorized: Invalid or expired token.' }, { status: 401 });
+    }
+
+    if (!decodedToken?.uid) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
 
     const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
@@ -45,11 +63,25 @@ export async function POST(request: Request) {
     }
 
     const userProfile = userDoc.data() as Partial<UserProfile>;
+    const tokenTimestamp = decodedToken.auth_time ?? decodedToken.iat;
+    if (
+      isSessionRevoked(tokenTimestamp, decodedToken.sessionRevokedAt) ||
+      isSessionRevoked(tokenTimestamp, userProfile.sessionRevokedAt)
+    ) {
+      return NextResponse.json({ message: 'Unauthorized: Session has been revoked.' }, { status: 401 });
+    }
+
     if (userProfile.status !== 'active') {
       return NextResponse.json({ message: 'Forbidden: User account is not active.' }, { status: 403 });
     }
 
-    if (!userProfile.role || !ALLOWED_LEDGER_ROLES.has(userProfile.role)) {
+    const verifiedRole: CanonicalRole | null = isCanonicalRole(decodedToken.role)
+      ? decodedToken.role
+      : isCanonicalRole(userProfile.role)
+        ? userProfile.role
+        : null;
+
+    if (!verifiedRole || !hasDukaanPermission('ledger:write', verifiedRole)) {
       return NextResponse.json({ message: 'Forbidden: Insufficient permissions.' }, { status: 403 });
     }
 
@@ -67,10 +99,34 @@ export async function POST(request: Request) {
 
     const { shopId, customerPhone, customerName, amount, item, type, source } = validation.data;
 
+    if (
+      !hasShopAccess(verifiedRole, shopId, {
+        claimTenantIds: decodedToken.tenantIds,
+        profileTenantIds: userProfile.tenantIds,
+        profileShopId: userProfile.shopId,
+      })
+    ) {
+      return NextResponse.json(
+        { message: 'Forbidden: You do not have permission to write to this shop.' },
+        { status: 403 }
+      );
+    }
+
+    const mergedTenantIds = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(decodedToken.tenantIds) ? decodedToken.tenantIds : []),
+          ...(Array.isArray(userProfile.tenantIds) ? userProfile.tenantIds : []),
+          ...(userProfile.shopId ? [userProfile.shopId] : []),
+        ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      )
+    );
+
     const actor = {
       id: decodedToken.uid,
-      role: userProfile.role,
+      role: verifiedRole,
       shopId: userProfile.shopId,
+      tenantIds: mergedTenantIds,
     };
 
     const entryId = await LedgerService.addEntry(actor, shopId, {

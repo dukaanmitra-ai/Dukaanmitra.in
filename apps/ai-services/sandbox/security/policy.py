@@ -46,16 +46,16 @@ ALL_SANDBOX_AGENTS: FrozenSet[str] = frozenset({
 
 # Deny-by-default role allowlist covering 5-tier RBAC roles and legacy roles
 ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
-    # 5-tier RBAC roles
+    # Canonical 5-tier RBAC roles
     "super_admin": ALL_SANDBOX_AGENTS,
     "finance": ALL_SANDBOX_AGENTS,
     "sales_rep": frozenset({"marketing", "shopping", "pricing"}),
     "delivery_lead": frozenset({"inventory", "procurement"}),
     "client": frozenset({"shopping"}),
+    # Extended / legacy sandbox roles
     "operations": frozenset({"inventory", "procurement", "pricing", "marketing", "shopping"}),
     "support": frozenset({"inventory", "marketing", "shopping"}),
     "developer": ALL_SANDBOX_AGENTS,
-    # Legacy roles
     "owner": ALL_SANDBOX_AGENTS,
     "manager": ALL_SANDBOX_AGENTS,
     "franchise_admin": ALL_SANDBOX_AGENTS,
@@ -66,6 +66,7 @@ ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
 APPROVER_ROLES: FrozenSet[str] = frozenset({
     "super_admin",
     "finance",
+    "client",
     "owner",
 })
 

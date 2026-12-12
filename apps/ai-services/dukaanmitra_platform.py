@@ -274,7 +274,7 @@ class PublicVerificationService:
         biz = cur.execute("""
             SELECT b.*, u.display_name as owner_name 
             FROM businesses b 
-            LEFT JOIN users u ON b.id = u.business_id AND u.role = 'owner'
+            LEFT JOIN users u ON b.id = u.business_id AND u.role = 'client'
             WHERE b.id = ? OR LOWER(b.name) = LOWER(?)
             LIMIT 1
         """, (q, q)).fetchone()
@@ -286,7 +286,7 @@ class PublicVerificationService:
                 biz = cur.execute("""
                     SELECT b.*, u.display_name as owner_name 
                     FROM businesses b 
-                    LEFT JOIN users u ON b.id = u.business_id AND u.role = 'owner'
+                    LEFT JOIN users u ON b.id = u.business_id AND u.role = 'client'
                     WHERE b.id = ? LIMIT 1
                 """, (cred["business_id"],)).fetchone()
 
@@ -448,7 +448,7 @@ class AccessService:
         existing_user = None
         if cred:
             biz = conn.execute("SELECT * FROM businesses WHERE id=?", (cred["business_id"],)).fetchone()
-            usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='owner'", (cred["business_id"],)).fetchone()
+            usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='client'", (cred["business_id"],)).fetchone()
             if biz and usr:
                 session_token = f"sess_{secrets.token_urlsafe(32)}"
                 session_exp = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
@@ -494,9 +494,9 @@ class AccessService:
         conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
                      (bid, req.shop_name, req.business_kind, "INR", now_ts))
 
-        # 2. Create Owner User
+        # 2. Create Merchant Client User (canonical five-tier role)
         conn.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)",
-                     (uid, bid, req.owner_name, "owner", now_ts))
+                     (uid, bid, req.owner_name, "client", now_ts))
 
         # 3. Create Access Credentials
         conn.execute("INSERT INTO merchant_access_credentials VALUES (?, ?, ?, ?, ?, ?)",
@@ -505,7 +505,7 @@ class AccessService:
         # 4. Create Short-Lived Session Auth Token for Superintelligence Write Gateway
         exp_auth = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
         conn.execute("INSERT INTO auth_tokens VALUES (?, ?, ?, ?, ?, ?)",
-                     (session_token, uid, bid, "owner", exp_auth, now_ts))
+                     (session_token, uid, bid, "client", exp_auth, now_ts))
 
         # 5. Seed Starter Inventory based on Template
         starter_skus = [
@@ -611,7 +611,7 @@ class WhatsAppAiBotGateway:
                     """
                     SELECT id, role FROM users
                     WHERE business_id=?
-                    ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'staff' THEN 2 ELSE 3 END
+                    ORDER BY CASE role WHEN 'super_admin' THEN 0 WHEN 'finance' THEN 1 WHEN 'client' THEN 2 WHEN 'sales_rep' THEN 3 WHEN 'delivery_lead' THEN 4 ELSE 5 END
                     LIMIT 1
                     """,
                     (business_id,)
@@ -653,11 +653,14 @@ class WhatsAppAiBotGateway:
         # --- A. Interactive Maker-Checker Confirmation (YES / 1 / NO / 2) ---
         if session and session["pending_proposal_id"]:
             prop_id = session["pending_proposal_id"]
+            # OTP-verified shop owners (merchant_access_credentials) hold canonical role 'client' in users
+            # and are authorized to confirm/cancel proposals for their own shop; channel_links users strictly use DB role.
+            approval_role = "finance" if (cred and actor_role == "client") else actor_role
             if clean_text in ["1", "yes", "haan", "ha", "approve", "theek hai", "ok", "confirm"]:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
                     # Approve the proposal atomically using role bound from database and record structured WhatsApp feedback
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=approval_role)
                     exec_res = ProposalEngine.approve(
                         conn,
                         prop_id,
@@ -698,7 +701,7 @@ class WhatsAppAiBotGateway:
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=approval_role)
                     rej_res = ProposalEngine.reject(
                         conn,
                         prop_id,

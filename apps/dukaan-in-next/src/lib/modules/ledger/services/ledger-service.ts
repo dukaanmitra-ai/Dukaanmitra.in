@@ -14,7 +14,7 @@ import crypto from 'crypto';
  */
 export class LedgerService {
   static async addEntry(
-    actor: { id: string; role: string; shopId?: string },
+    actor: { id: string; role: string; shopId?: string; tenantIds?: string[] },
     shopId: string,
     payload: {
       customerPhone: string;
@@ -26,8 +26,13 @@ export class LedgerService {
     },
     correlationId: string = crypto.randomUUID()
   ) {
-    // Permission check
-    if (actor.role !== 'super_admin' && actor.shopId !== shopId && actor.role !== 'system') {
+    // Permission & tenant isolation check
+    const hasScopedAccess =
+      actor.role === 'super_admin' ||
+      actor.role === 'system' ||
+      actor.shopId === shopId ||
+      (Array.isArray(actor.tenantIds) && actor.tenantIds.includes(shopId));
+    if (!hasScopedAccess) {
       throw new Error('[LedgerService] Tenant isolation violation.');
     }
 

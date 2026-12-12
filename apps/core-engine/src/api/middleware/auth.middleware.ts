@@ -1,14 +1,32 @@
 import crypto from 'crypto';
+import axios from 'axios';
 import { Request, Response, NextFunction } from 'express';
 import { PrismaClient } from '@prisma/client';
+import {
+  CanonicalRole,
+  hasCoreEnginePermission,
+  isCanonicalRole,
+  isSessionRevoked,
+  toEpochSeconds,
+} from '../../core/security/rbac-policy';
 
 export interface MerchantAuthContext {
   merchantId: string;
   phone?: string;
   storeId?: string;
   storeIds?: string[];
-  role?: string;
+  tenantIds?: string[];
+  territoryIds?: string[];
+  tenantLookupRequired?: boolean;
+  sessionRevokedAt?: number;
+  role?: CanonicalRole;
+  authProvider?: 'firebase' | 'jwt';
   claims: Record<string, unknown>;
+}
+
+export interface FirebaseVerifyOptions {
+  projectId?: string;
+  publicKeys?: Record<string, string>;
 }
 
 declare global {
@@ -19,6 +37,11 @@ declare global {
     }
   }
 }
+
+const FIREBASE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+let cachedFirebaseCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
 
 /**
  * Constant-time string comparison using SHA-256 digests so neither content nor
@@ -50,8 +73,85 @@ function getJwtSecret(override?: string): string {
   return secret.trim();
 }
 
+function getFirebaseProjectId(override?: string): string {
+  return (
+    override ??
+    process.env.FIREBASE_PROJECT_ID ??
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ??
+    ''
+  ).trim();
+}
+
+function extractStringArray(val: unknown): string[] | undefined {
+  if (!Array.isArray(val)) return undefined;
+  const filtered = val.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+  return filtered.length > 0 ? filtered : undefined;
+}
+
+function buildContextFromClaims(
+  claims: Record<string, unknown>,
+  provider: 'firebase' | 'jwt'
+): MerchantAuthContext | null {
+  const sessionRevokedAt = toEpochSeconds(claims.sessionRevokedAt) ?? undefined;
+  const tokenTime = toEpochSeconds(claims.auth_time ?? claims.iat);
+  if (sessionRevokedAt !== undefined && isSessionRevoked(tokenTime, sessionRevokedAt)) {
+    return null;
+  }
+
+  const merchantId =
+    (typeof claims.sub === 'string' && claims.sub) ||
+    (typeof claims.uid === 'string' && claims.uid) ||
+    (typeof claims.merchantId === 'string' && claims.merchantId) ||
+    (typeof claims.userId === 'string' && claims.userId) ||
+    '';
+
+  const storeId =
+    (typeof claims.storeId === 'string' && claims.storeId) ||
+    (typeof claims.shopId === 'string' && claims.shopId) ||
+    undefined;
+
+  const storeIds = extractStringArray(claims.storeIds);
+  const tenantIds = extractStringArray(claims.tenantIds);
+  const territoryIds = extractStringArray(claims.territoryIds);
+  const tenantLookupRequired = claims.tenantLookupRequired === true;
+  const phone =
+    (typeof claims.phone === 'string' && claims.phone) ||
+    (typeof claims.phone_number === 'string' && claims.phone_number) ||
+    undefined;
+
+  let role: CanonicalRole | undefined;
+  if (isCanonicalRole(claims.role)) {
+    role = claims.role;
+  } else if (provider === 'jwt' && claims.role === undefined) {
+    // Legacy HS256 tokens without an explicit role claim default to store-scoped client
+    role = 'client';
+  }
+
+  const mergedTenantIds = Array.from(
+    new Set([...(tenantIds || []), ...(storeIds || []), ...(storeId ? [storeId] : [])])
+  );
+
+  if (!merchantId && mergedTenantIds.length === 0) {
+    return null;
+  }
+
+  return {
+    merchantId: merchantId || mergedTenantIds[0],
+    phone,
+    storeId: storeId || mergedTenantIds[0],
+    storeIds: mergedTenantIds.length > 0 ? mergedTenantIds : undefined,
+    tenantIds: mergedTenantIds.length > 0 ? mergedTenantIds : undefined,
+    territoryIds,
+    tenantLookupRequired,
+    sessionRevokedAt,
+    role,
+    authProvider: provider,
+    claims,
+  };
+}
+
 /**
- * Sign an HS256 JWT for merchant authentication (useful for tests & token issuance).
+ * Sign an HS256 JWT for merchant authentication (useful for tests & service tokens).
  */
 export function signMerchantToken(
   payload: Record<string, unknown>,
@@ -78,8 +178,37 @@ export function signMerchantToken(
 }
 
 /**
+ * Sign an RS256 Firebase-compatible ID token (for tests).
+ */
+export function signFirebaseTestToken(
+  payload: Record<string, unknown>,
+  privateKey: crypto.KeyLike,
+  options: { projectId: string; kid: string; expiresInSeconds?: number }
+): string {
+  const now = Math.floor(Date.now() / 1000);
+  const exp = now + (options.expiresInSeconds ?? 3600);
+  const header = Buffer.from(
+    JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: options.kid })
+  ).toString('base64url');
+  const body = Buffer.from(
+    JSON.stringify({
+      iss: `https://securetoken.google.com/${options.projectId}`,
+      aud: options.projectId,
+      iat: now,
+      auth_time: now,
+      exp,
+      ...payload,
+    })
+  ).toString('base64url');
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(`${header}.${body}`);
+  const signature = signer.sign(privateKey).toString('base64url');
+  return `${header}.${body}.${signature}`;
+}
+
+/**
  * Verify an HS256 JWT using constant-time signature comparison.
- * Returns null on any malformed, invalid, or expired token.
+ * Returns null on any malformed, invalid, expired, or revoked token.
  */
 export function verifyMerchantToken(token: string, secret: string): MerchantAuthContext | null {
   if (!secret || !token) {
@@ -137,41 +266,154 @@ export function verifyMerchantToken(token: string, secret: string): MerchantAuth
     }
   }
 
-  const merchantId =
-    (typeof claims.sub === 'string' && claims.sub) ||
-    (typeof claims.merchantId === 'string' && claims.merchantId) ||
-    (typeof claims.userId === 'string' && claims.userId) ||
-    '';
+  return buildContextFromClaims(claims, 'jwt');
+}
 
-  const storeId = typeof claims.storeId === 'string' && claims.storeId ? claims.storeId : undefined;
-  const storeIds = Array.isArray(claims.storeIds)
-    ? claims.storeIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-    : undefined;
-  const phone = typeof claims.phone === 'string' && claims.phone ? claims.phone : undefined;
-  const role = typeof claims.role === 'string' && claims.role ? claims.role : undefined;
-
-  if (!merchantId && !storeId && (!storeIds || storeIds.length === 0)) {
-    return null;
+async function resolveFirebasePublicKey(
+  kid: string,
+  options?: FirebaseVerifyOptions
+): Promise<string | null> {
+  if (options?.publicKeys && typeof options.publicKeys[kid] === 'string') {
+    return options.publicKeys[kid];
   }
 
-  return {
-    merchantId: merchantId || storeId || storeIds![0],
-    phone,
-    storeId,
-    storeIds,
-    role,
-    claims,
-  };
+  const envKeys = process.env.FIREBASE_PUBLIC_KEYS_JSON;
+  if (envKeys && envKeys.trim()) {
+    try {
+      const parsed = JSON.parse(envKeys) as Record<string, string>;
+      if (typeof parsed[kid] === 'string' && parsed[kid].trim()) {
+        return parsed[kid];
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  const nowMs = Date.now();
+  if (cachedFirebaseCerts && cachedFirebaseCerts.expiresAt > nowMs) {
+    return cachedFirebaseCerts.certs[kid] ?? null;
+  }
+
+  try {
+    const response = await axios.get<Record<string, string>>(FIREBASE_CERTS_URL, { timeout: 5000 });
+    const cacheControl = String(response.headers['cache-control'] || '');
+    const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+    const maxAgeSeconds = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
+    cachedFirebaseCerts = {
+      certs: response.data,
+      expiresAt: nowMs + Math.max(60, maxAgeSeconds) * 1000,
+    };
+    return response.data[kid] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Express middleware that requires a valid HS256 Bearer token.
- * Fails closed with HTTP 401 when JWT_SECRET is missing/empty or token is invalid.
+ * Verify a Firebase Auth RS256 ID token against Firebase public keys / x509 certs.
+ * Fails closed (returns null) when projectId or keys are missing, or token is invalid/expired/revoked.
  */
-export function requireMerchantAuth(secretOverride?: string) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+export async function verifyFirebaseIdToken(
+  token: string,
+  options?: FirebaseVerifyOptions
+): Promise<MerchantAuthContext | null> {
+  const projectId = getFirebaseProjectId(options?.projectId);
+  if (!projectId || !token) {
+    return null;
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return null;
+  }
+
+  const [headerB64, payloadB64, signatureB64] = parts;
+  if (!headerB64 || !payloadB64 || !signatureB64) {
+    return null;
+  }
+
+  let header: Record<string, unknown>;
+  let claims: Record<string, unknown>;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return null;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof claims.exp !== 'number' || claims.exp <= now) {
+    return null;
+  }
+  if (typeof claims.iat !== 'number' || claims.iat > now + 60) {
+    return null;
+  }
+  if (claims.aud !== projectId) {
+    return null;
+  }
+  if (claims.iss !== `https://securetoken.google.com/${projectId}`) {
+    return null;
+  }
+  if (typeof claims.sub !== 'string' || !claims.sub.trim()) {
+    return null;
+  }
+
+  const keyPem = await resolveFirebasePublicKey(header.kid, options);
+  if (!keyPem) {
+    return null;
+  }
+
+  let sigBuf: Buffer;
+  try {
+    sigBuf = Buffer.from(signatureB64, 'base64url');
+  } catch {
+    return null;
+  }
+
+  let verified = false;
+  try {
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verified = verifier.verify(keyPem, sigBuf);
+  } catch {
+    verified = false;
+  }
+
+  if (!verified) {
+    return null;
+  }
+
+  return buildContextFromClaims(claims, 'firebase');
+}
+
+function peekTokenAlgorithm(token: string): string | null {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[0]) return null;
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as Record<string, unknown>;
+    return typeof header.alg === 'string' ? header.alg : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Express middleware that requires a valid Firebase RS256 ID token or HS256 Bearer token.
+ * Fails closed with HTTP 401 when credentials are missing/unconfigured or token is invalid/expired/revoked.
+ */
+export function requireMerchantAuth(
+  secretOverride?: string,
+  firebaseOptions?: FirebaseVerifyOptions
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const secret = getJwtSecret(secretOverride);
-    if (!secret) {
+    const projectId = getFirebaseProjectId(firebaseOptions?.projectId);
+
+    if (!secret && !projectId) {
       res.status(401).json({ success: false, error: 'Authentication not configured' });
       return;
     }
@@ -183,9 +425,17 @@ export function requireMerchantAuth(secretOverride?: string) {
     }
 
     const token = authHeader.slice('Bearer '.length).trim();
-    const merchant = verifyMerchantToken(token, secret);
+    const alg = peekTokenAlgorithm(token);
+
+    let merchant: MerchantAuthContext | null = null;
+    if (alg === 'RS256' && projectId) {
+      merchant = await verifyFirebaseIdToken(token, firebaseOptions);
+    } else if (alg === 'HS256' && secret) {
+      merchant = verifyMerchantToken(token, secret);
+    }
+
     if (!merchant) {
-      res.status(401).json({ success: false, error: 'Invalid or expired bearer token' });
+      res.status(401).json({ success: false, error: 'Invalid, expired, or revoked bearer token' });
       return;
     }
 
@@ -195,7 +445,29 @@ export function requireMerchantAuth(secretOverride?: string) {
 }
 
 /**
- * Verifies whether an authenticated merchant owns or belongs to `targetStoreId`.
+ * Express middleware that enforces the shared five-tier RBAC matrix for `core-engine`.
+ */
+export function requirePermission(action: string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (!req.merchant) {
+      res.status(401).json({ success: false, error: 'Authentication required' });
+      return;
+    }
+
+    if (!hasCoreEnginePermission(action, req.merchant.role)) {
+      res.status(403).json({
+        success: false,
+        error: `Forbidden: role '${req.merchant.role ?? 'none'}' is not permitted for '${action}'`,
+      });
+      return;
+    }
+
+    next();
+  };
+}
+
+/**
+ * Verifies whether an authenticated caller owns or is assigned to `targetStoreId`.
  * Fails closed (returns false) on mismatch, missing store, or lookup errors.
  */
 export async function verifyStoreOwnership(
@@ -207,6 +479,10 @@ export async function verifyStoreOwnership(
     return false;
   }
 
+  if (merchant.role === 'super_admin') {
+    return true;
+  }
+
   const scopedStoreIds = new Set<string>();
   if (merchant.storeId) scopedStoreIds.add(merchant.storeId);
   if (merchant.storeIds) {
@@ -214,9 +490,18 @@ export async function verifyStoreOwnership(
       scopedStoreIds.add(id);
     }
   }
+  if (merchant.tenantIds) {
+    for (const id of merchant.tenantIds) {
+      scopedStoreIds.add(id);
+    }
+  }
 
-  if (scopedStoreIds.size > 0) {
+  if (scopedStoreIds.size > 0 && !merchant.tenantLookupRequired) {
     return scopedStoreIds.has(targetStoreId);
+  }
+
+  if (scopedStoreIds.has(targetStoreId)) {
+    return true;
   }
 
   if (!prisma) {
@@ -244,7 +529,7 @@ export async function verifyStoreOwnership(
 }
 
 /**
- * Express middleware that verifies the authenticated caller owns `req.params[paramName]`.
+ * Express middleware that verifies the authenticated caller owns or is assigned to `req.params[paramName]`.
  */
 export function requireStoreOwnership(prisma: PrismaClient, paramName: string = 'storeId') {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {

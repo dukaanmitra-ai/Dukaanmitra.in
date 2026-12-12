@@ -2,10 +2,16 @@ import asyncio, os, json, uuid, hmac
 from contextlib import asynccontextmanager
 from typing import Optional
 import httpx
-from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
+from fastapi import Depends, FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from rbac_auth import (
+    AuthenticatedUser,
+    CANONICAL_ROLE_SET,
+    require_permission,
+    verify_business_access,
+)
 from shared_runtime import DEFAULT_DB_PATH, ensure_role_allowed, open_db, utc_now as now, verify_hmac_sha256_signature
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +55,7 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS users(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
-          role TEXT NOT NULL CHECK(role IN ('owner','manager','staff','viewer','merchant','finance','ops','growth','super_admin','sales_rep','delivery_lead','client')),
+          role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client')),
           created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
         CREATE TABLE IF NOT EXISTS products(
@@ -85,10 +91,37 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS channel_links(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, channel TEXT NOT NULL,
-          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff',
+          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'client',
           created_at TEXT NOT NULL, UNIQUE(channel, external_user_id)
         );
         """)
+        # Migrate legacy 4-role users table constraint if present in an existing SQLite file
+        row = c.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+        ).fetchone()
+        if row and row["sql"] and "'owner'" in row["sql"]:
+            c.execute("PRAGMA foreign_keys=OFF")
+            c.executescript("""
+                CREATE TABLE users_new(
+                  id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
+                  role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client')),
+                  created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
+                );
+                INSERT INTO users_new(id, business_id, display_name, role, created_at)
+                SELECT id, business_id, display_name,
+                  CASE role
+                    WHEN 'owner' THEN 'client'
+                    WHEN 'manager' THEN 'sales_rep'
+                    WHEN 'staff' THEN 'delivery_lead'
+                    WHEN 'viewer' THEN 'client'
+                    ELSE 'client'
+                  END,
+                  created_at
+                FROM users;
+                DROP TABLE users;
+                ALTER TABLE users_new RENAME TO users;
+            """)
+            c.execute("PRAGMA foreign_keys=ON")
 
 init_db()
 
@@ -151,9 +184,13 @@ def get_business(c, business_id):
 
 def role_for(c, business_id, actor_id):
     if not actor_id:
-        return "owner" if os.getenv("ALLOW_DEMO_OWNER", "true").lower() == "true" else "viewer"
+        if os.getenv("ALLOW_DEMO_OWNER", "false").lower() == "true":
+            return "client"
+        raise HTTPException(401, "Authentication required")
     r = c.execute("SELECT role FROM users WHERE id=? AND business_id=?", (actor_id,business_id)).fetchone()
     if not r: raise HTTPException(403, "User is not a member of this business")
+    if r["role"] not in CANONICAL_ROLE_SET:
+        raise HTTPException(403, f"Role '{r['role']}' is not a valid canonical role")
     return r["role"]
 
 def require_role(role, allowed):
@@ -185,32 +222,39 @@ def templates():
     return TEMPLATES
 
 @app.post("/api/businesses")
-def create_business(body: BusinessIn):
+def create_business(body: BusinessIn, user: AuthenticatedUser = Depends(require_permission("business:create"))):
     if body.kind not in TEMPLATES: raise HTTPException(400, "Unknown business template")
-    bid, uid = str(uuid.uuid4()), str(uuid.uuid4())
+    bid = str(uuid.uuid4())
+    uid = user.uid
+    assigned_role = user.role if user.role in CANONICAL_ROLE_SET else "client"
     with db() as c:
         c.execute("INSERT INTO businesses VALUES(?,?,?,?,?)",(bid,body.name,body.kind,"INR",now()))
-        c.execute("INSERT INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"owner",now()))
-        audit(c,bid,"business.created","business",bid,uid,{"kind":body.kind})
+        c.execute("INSERT OR REPLACE INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,assigned_role,now()))
+        audit(c,bid,"business.created","business",bid,uid,{"kind":body.kind,"role":assigned_role})
     return {"business_id":bid,"owner_id":uid,"name":body.name,"kind":body.kind,"template":TEMPLATES[body.kind]}
 
 @app.get("/api/businesses/{business_id}")
-def business_detail(business_id: str):
-    with db() as c: return get_business(c,business_id)
+def business_detail(business_id: str, user: AuthenticatedUser = Depends(require_permission("business:read"))):
+    with db() as c:
+        biz = get_business(c,business_id)
+        verify_business_access(c, user, business_id)
+        return biz
 
 @app.get("/api/businesses/{business_id}/products")
-def list_products(business_id: str, q: str = ""):
+def list_products(business_id: str, q: str = "", user: AuthenticatedUser = Depends(require_permission("product:read"))):
     with db() as c:
         get_business(c,business_id)
+        verify_business_access(c, user, business_id)
         rows=c.execute("SELECT * FROM products WHERE business_id=? AND (name LIKE ? OR COALESCE(sku,'') LIKE ?) ORDER BY name",
                        (business_id,f"%{q}%",f"%{q}%")).fetchall()
         return [product_dict(r) for r in rows]
 
 @app.post("/api/businesses/{business_id}/products")
-def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
+def create_product(business_id: str, body: ProductIn, user: AuthenticatedUser = Depends(require_permission("product:write"))):
     with db() as c:
         get_business(c,business_id)
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        verify_business_access(c, user, business_id)
+        actor_id = user.uid
         pid=str(uuid.uuid4()); ts=now()
         c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -221,9 +265,10 @@ def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = 
         return {"id":pid,"status":"created"}
 
 @app.patch("/api/businesses/{business_id}/products/{product_id}")
-def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: Optional[str] = None):
+def edit_product(business_id: str, product_id: str, body: ProductIn, user: AuthenticatedUser = Depends(require_permission("product:write"))):
     with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        verify_business_access(c, user, business_id)
+        actor_id = user.uid
         old=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(product_id,business_id)).fetchone()
         if not old: raise HTTPException(404,"Product not found")
         if body.quantity != old["quantity"]:
@@ -234,41 +279,46 @@ def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: O
         return {"status":"updated"}
 
 @app.post("/api/businesses/{business_id}/stock-movements")
-def stock_change(business_id: str, body: StockChange):
+def stock_change(business_id: str, body: StockChange, user: AuthenticatedUser = Depends(require_permission("stock:write"))):
     with db() as c:
-        require_role(role_for(c,business_id,body.actor_id),{"owner","manager","staff"})
+        verify_business_access(c, user, business_id)
+        actor_id = user.uid
         p=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(body.product_id,business_id)).fetchone()
         if not p: raise HTTPException(404,"Product not found")
         newq=p["quantity"]+body.delta
         if newq < 0: raise HTTPException(400,"Stock cannot become negative")
         ts=now()
         c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,body.product_id))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,body.product_id,body.delta,body.reason,body.actor_id,ts))
-        audit(c,business_id,"stock.changed","product",body.product_id,body.actor_id,{"delta":body.delta,"reason":body.reason,"new_quantity":newq})
+        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,body.product_id,body.delta,body.reason,actor_id,ts))
+        audit(c,business_id,"stock.changed","product",body.product_id,actor_id,{"delta":body.delta,"reason":body.reason,"new_quantity":newq})
         return {"product_id":body.product_id,"quantity":newq,"delta":body.delta}
 
 @app.get("/api/businesses/{business_id}/summary")
-def summary(business_id: str):
+def summary(business_id: str, user: AuthenticatedUser = Depends(require_permission("business:read"))):
     with db() as c:
         get_business(c,business_id)
+        verify_business_access(c, user, business_id)
         count=c.execute("SELECT COUNT(*) n FROM products WHERE business_id=?",(business_id,)).fetchone()["n"]
         low=c.execute("SELECT * FROM products WHERE business_id=? AND quantity<=reorder_level ORDER BY quantity",(business_id,)).fetchall()
         qty=c.execute("SELECT COALESCE(SUM(quantity),0) q FROM products WHERE business_id=?",(business_id,)).fetchone()["q"]
         return {"product_count":count,"total_units":qty,"low_stock":[product_dict(x) for x in low]}
 
 @app.post("/api/businesses/{business_id}/knowledge")
-def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: Optional[str] = None):
+def add_knowledge(business_id: str, body: KnowledgeIn, user: AuthenticatedUser = Depends(require_permission("knowledge:write"))):
     with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager"})
+        get_business(c,business_id)
+        verify_business_access(c, user, business_id)
+        actor_id = user.uid
         kid=str(uuid.uuid4()); ts=now()
         c.execute("INSERT INTO knowledge VALUES(?,?,?,?,?,?,?)",(kid,business_id,body.title,body.body,body.tags,ts,ts))
         audit(c,business_id,"knowledge.created","knowledge",kid,actor_id,{"title":body.title})
         return {"id":kid,"status":"saved"}
 
 @app.get("/api/businesses/{business_id}/knowledge")
-def get_knowledge(business_id: str, q: str = ""):
+def get_knowledge(business_id: str, q: str = "", user: AuthenticatedUser = Depends(require_permission("knowledge:read"))):
     with db() as c:
         get_business(c,business_id)
+        verify_business_access(c, user, business_id)
         rows=c.execute("SELECT id,title,body,tags,updated_at FROM knowledge WHERE business_id=? AND (title LIKE ? OR body LIKE ? OR tags LIKE ?) ORDER BY updated_at DESC",
                        (business_id,f"%{q}%",f"%{q}%",f"%{q}%")).fetchall()
         return [dict(x) for x in rows]
@@ -307,24 +357,26 @@ def interpret_command(c,bid,command,actor_id):
     return {"reply":"Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.","type":"help"}
 
 @app.post("/api/agent/command")
-def agent_command(body: CommandIn):
+def agent_command(body: CommandIn, user: AuthenticatedUser = Depends(require_permission("agent:command"))):
     with db() as c:
         get_business(c,body.business_id)
-        role_for(c,body.business_id,body.actor_id)
-        result=interpret_command(c,body.business_id,body.command,body.actor_id)
-        audit(c,body.business_id,"agent.command","agent",None,body.actor_id,{"command":body.command,"result_type":result["type"]})
+        verify_business_access(c, user, body.business_id)
+        actor_id = user.uid
+        result=interpret_command(c,body.business_id,body.command,actor_id)
+        audit(c,body.business_id,"agent.command","agent",None,actor_id,{"command":body.command,"result_type":result["type"]})
         return result
 
 @app.post("/api/agent/actions/{action_id}/confirm")
-def confirm_action(action_id: str, body: ConfirmIn):
+def confirm_action(action_id: str, body: ConfirmIn, user: AuthenticatedUser = Depends(require_permission("agent:confirm"))):
     with db() as c:
         a=c.execute("SELECT * FROM pending_actions WHERE id=?",(action_id,)).fetchone()
         if not a: raise HTTPException(404,"Pending action not found")
         if a["status"]!="pending": raise HTTPException(409,"Action is no longer pending")
-        require_role(role_for(c,a["business_id"],a["actor_id"]),{"owner","manager"})
+        verify_business_access(c, user, a["business_id"])
+        actor_id = user.uid
         if not body.approve:
             c.execute("UPDATE pending_actions SET status='rejected' WHERE id=?",(action_id,))
-            audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,a["actor_id"])
+            audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,actor_id)
             return {"status":"rejected"}
         p=json.loads(a["payload_json"])
         prod=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(p["product_id"],a["business_id"])).fetchone()
@@ -333,15 +385,16 @@ def confirm_action(action_id: str, body: ConfirmIn):
         if newq<0: raise HTTPException(400,"Stock cannot become negative")
         ts=now()
         c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,p["product_id"]))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),a["business_id"],p["product_id"],p["delta"],p["reason"],a["actor_id"],ts))
+        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),a["business_id"],p["product_id"],p["delta"],p["reason"],actor_id,ts))
         c.execute("UPDATE pending_actions SET status='approved' WHERE id=?",(action_id,))
-        audit(c,a["business_id"],"agent.action.approved","product",p["product_id"],a["actor_id"],{"delta":p["delta"],"new_quantity":newq})
+        audit(c,a["business_id"],"agent.action.approved","product",p["product_id"],actor_id,{"delta":p["delta"],"new_quantity":newq})
         return {"status":"approved","quantity":newq}
 
 @app.get("/api/businesses/{business_id}/audit")
-def audit_history(business_id: str, limit: int = 100):
+def audit_history(business_id: str, limit: int = 100, user: AuthenticatedUser = Depends(require_permission("audit:read"))):
     with db() as c:
         get_business(c,business_id)
+        verify_business_access(c, user, business_id)
         rows=c.execute("SELECT * FROM audit_log WHERE business_id=? ORDER BY created_at DESC LIMIT ?",(business_id,min(max(limit,1),500))).fetchall()
         return [{**dict(r),"details":json.loads(r["details_json"])} for r in rows]
 
@@ -368,7 +421,7 @@ def _save_and_extract_upload(data: bytes, ext: str, path: str) -> str:
     return extracted
 
 @app.post("/api/uploads")
-async def upload(file: UploadFile = File(...)):
+async def upload(file: UploadFile = File(...), _user: AuthenticatedUser = Depends(require_permission("upload:create"))):
     data=await file.read(MAX_UPLOAD_BYTES+1)
     if len(data)>MAX_UPLOAD_BYTES: raise HTTPException(413,"File exceeds 8 MB limit")
     ext=os.path.splitext(file.filename or "")[1].lower()
@@ -405,7 +458,7 @@ async def whatsapp_receive(request: Request, x_hub_signature_256: Optional[str] 
     return JSONResponse({"received":True,"entries":len(payload.get("entry",[])),"routing":"not_configured","next_step":"Create channel_links mapping and configure outbound Cloud API."})
 
 @app.post("/api/whatsapp/send")
-async def whatsapp_send(request: Request):
+async def whatsapp_send(request: Request, _user: AuthenticatedUser = Depends(require_permission("whatsapp:send"))):
     # Official Cloud API sender. Kept optional and disabled until credentials exist.
     if not (WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID):
         raise HTTPException(503,"WhatsApp Cloud API is not configured")

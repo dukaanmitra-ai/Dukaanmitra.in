@@ -1,0 +1,69 @@
+{
+  "version": "1.0.0",
+  "roles": [
+    "super_admin",
+    "sales_rep",
+    "delivery_lead",
+    "finance",
+    "client"
+  ],
+  "customClaims": {
+    "maxPayloadBytes": 1000,
+    "maxInlineTenantIds": 20,
+    "maxInlineTerritoryIds": 10,
+    "fields": [
+      "role",
+      "tenantIds",
+      "territoryIds",
+      "tenantLookupRequired",
+      "sessionRevokedAt"
+    ]
+  },
+  "surfaces": {
+    "core-engine": {
+      "store:onboard": ["super_admin", "sales_rep", "client"],
+      "store:seed": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "sales:create": ["super_admin", "finance", "client"],
+      "inventory:read": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "inventory:write": ["super_admin", "delivery_lead", "client"],
+      "product:edit": ["super_admin", "delivery_lead", "client"],
+      "product:archive": ["super_admin", "delivery_lead", "client"],
+      "media:upload": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "annotation:create": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "knowledge:read": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "knowledge:write": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "ondc:catalog:sync": ["super_admin", "delivery_lead", "client"],
+      "whatsapp:send": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "whatsapp:status": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "munim:parse": ["super_admin", "finance", "client"]
+    },
+    "dukaan-in-next": {
+      "action:ADD_LEDGER_ENTRY": ["super_admin", "finance", "client"],
+      "action:SEND_REMINDER": ["super_admin", "sales_rep", "finance", "client"],
+      "ledger:read": ["super_admin", "finance", "client"],
+      "ledger:write": ["super_admin", "finance", "client"],
+      "claims:provision": ["super_admin"],
+      "users:manage": ["super_admin"]
+    },
+    "ai-services": {
+      "business:create": ["super_admin", "sales_rep", "client"],
+      "business:read": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "product:read": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "product:write": ["super_admin", "delivery_lead", "client"],
+      "stock:write": ["super_admin", "delivery_lead", "client"],
+      "knowledge:read": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "knowledge:write": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "agent:command": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "agent:confirm": ["super_admin", "delivery_lead", "finance", "client"],
+      "audit:read": ["super_admin", "finance", "client"],
+      "upload:create": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "whatsapp:send": ["super_admin", "sales_rep", "delivery_lead", "client"]
+    },
+    "mitra-os-web": {
+      "memory:read": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+      "memory:write": ["super_admin", "sales_rep", "delivery_lead", "client"],
+      "ledger:read": ["super_admin", "finance", "client"],
+      "shop:manage": ["super_admin", "client"]
+    }
+  }
+}
