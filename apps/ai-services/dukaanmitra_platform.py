@@ -5,11 +5,11 @@ DukaanMitra Platform Integration Module:
 3. Merchant Access & Self-Serve Phone/OTP Onboarding
 4. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker
 """
-import os, sys, sqlite3, uuid, json, hashlib, hmac, re
+import os, sqlite3, uuid, json, hashlib, re
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, Response, Query
+from pydantic import BaseModel
+from fastapi import HTTPException, Request, Response, Query
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -400,7 +400,6 @@ class WhatsAppAiBotGateway:
         # --- B. Voice & OCR Multi-Modal Inbound ---
         if media_kind == "image":
             # Document / Bill OCR simulation
-            proposal_title = "OCR Purchase Invoice: Atta 5kg (x10) @ ₹200, Rice 1kg (x20) @ ₹85"
             prop_id = f"prop_{uuid.uuid4().hex[:8]}"
             cur.execute("""
                 INSERT INTO proposals (id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at)

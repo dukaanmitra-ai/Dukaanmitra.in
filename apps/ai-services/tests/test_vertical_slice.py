@@ -9,14 +9,13 @@ Validates:
 6. Maker-Checker Approval (Purchase Order Drafts cannot be executed without owner approval)
 7. GST Intelligence Engine & GSTR-2B ITC Matching
 """
-import unittest, os, sys, uuid, json
+import unittest, os, sys, uuid
 
 # Ensure apps/ai-services is in Python path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, mcp_server, compliance_rules
+import app
 from mcp_server import execute_mcp_tool, SecurityPolicyException
-from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 
 class TestVerticalSlice(unittest.TestCase):
     @classmethod
@@ -322,7 +321,8 @@ class TestQueryBatchingAndIndexes(unittest.TestCase):
                 sid = f"{business_id}_sale_{i:04d}"
                 ts = (base + timedelta(seconds=i)).isoformat()
                 conn.execute(
-                    "INSERT INTO sales VALUES(?,?,?,?,?,?,?,?,?)",
+                    """INSERT INTO sales(id, business_id, idempotency_key, customer_name, customer_phone, total_amount, payment_mode, status, created_at)
+                       VALUES(?,?,?,?,?,?,?,?,?)""",
                     (sid, business_id, None, f"Customer {i}", "9999999999", 42.0, "cash", "completed", ts),
                 )
                 for idx, pid in enumerate(product_ids):
