@@ -1,3 +1,10 @@
+> [!WARNING]
+> **DEPRECATED & ARCHIVED REPOSITORY**
+> This repository (`dukaanmitra-ai/Dukaanmitra.in`) has been consolidated into the canonical monorepo and is preserved read-only for audit history.
+>
+> **Active codebase:** [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform) (see `apps/dukaan-in-next/`).
+> Please open all issues, security patches, and pull requests in [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform).
+
 # 🇮🇳 DukaanMitra-OS (दुकानमित्र)
 > **Universal Business Operating System & Multi-Modal AI Commerce Engine for Indian Retailers & MSMEs**
 >
