@@ -21,6 +21,50 @@ export default defineConfig(({ mode }) => {
         host: '0.0.0.0',
       },
       plugins: [react(), tailwindcss()],
+      build: {
+        rollupOptions: {
+          output: {
+            manualChunks(id) {
+              const normalizedId = id.replace(/\\/g, '/');
+              if (!normalizedId.includes('/node_modules/')) return;
+              if (
+                normalizedId.includes('/node_modules/react/') ||
+                normalizedId.includes('/node_modules/react-dom/') ||
+                normalizedId.includes('/node_modules/react-router/') ||
+                normalizedId.includes('/node_modules/react-router-dom/') ||
+                normalizedId.includes('/node_modules/scheduler/') ||
+                normalizedId.includes('/node_modules/clsx/')
+              ) {
+                return 'react-vendor';
+              }
+              if (
+                normalizedId.includes('/node_modules/firebase/') ||
+                normalizedId.includes('/node_modules/@firebase/')
+              ) {
+                return 'firebase-vendor';
+              }
+              if (
+                normalizedId.includes('/node_modules/recharts/') ||
+                normalizedId.includes('/node_modules/d3-') ||
+                normalizedId.includes('/node_modules/victory-vendor/')
+              ) {
+                return 'charts-vendor';
+              }
+              if (
+                normalizedId.includes('/node_modules/motion/') ||
+                normalizedId.includes('/node_modules/motion-dom/') ||
+                normalizedId.includes('/node_modules/motion-utils/') ||
+                normalizedId.includes('/node_modules/framer-motion/')
+              ) {
+                return 'motion-vendor';
+              }
+              if (normalizedId.includes('/node_modules/@google/genai/')) {
+                return 'genai-vendor';
+              }
+            },
+          },
+        },
+      },
       optimizeDeps: { exclude: ['@dimforge/rapier3d-compat', '@mediapipe/tasks-vision'] },
       test: {
         globals: true,

@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'on-primary-container': '#f4fffb', 'primary-container': '#008376', 'surface-dim': '#d2d9f4', 'primary-fixed-dim': '#72d8c8', 'surface': '#faf8ff', 'outline': '#6d7a77', 'tertiary-fixed': '#66ff8e', 'on-primary': '#ffffff', 'tertiary-fixed-dim': '#3de273', 'error': '#ba1a1a', 'on-primary-fixed-variant': '#005047', 'on-surface-variant': '#3d4946', 'on-secondary-container': '#684000', 'secondary-fixed': '#ffddb8', 'primary-fixed': '#8ff4e3', 'on-error-container': '#93000a', 'on-secondary': '#ffffff', 'background': '#faf8ff', 'tertiary': '#006b2e', 'secondary': '#855300', 'on-primary-fixed': '#00201c', 'surface-container': '#eaedff', 'on-secondary-fixed-variant': '#653e00', 'on-error': '#ffffff', 'surface-tint': '#006b5f', 'inverse-on-surface': '#eef0ff', 'primary': '#00685d', 'inverse-surface': '#283044', 'secondary-fixed-dim': '#ffb95f', 'surface-container-lowest': '#ffffff', 'outline-variant': '#bdc9c5', 'inverse-primary': '#72d8c8', 'error-container': '#ffdad6', 'surface-variant': '#dae2fd', 'surface-container-highest': '#dae2fd', 'tertiary-container': '#00873c', 'on-surface': '#131b2e', 'surface-container-high': '#e2e7ff', 'on-tertiary-fixed': '#002109', 'on-background': '#131b2e', 'on-tertiary-container': '#f7fff3', 'on-secondary-fixed': '#2a1700', 'on-tertiary': '#ffffff', 'surface-container-low': '#f2f3ff', 'on-tertiary-fixed-variant': '#005322', 'surface-bright': '#faf8ff', 'secondary-container': '#fea619' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-xl': '2rem', 'margin-desktop': '2rem', 'gutter-desktop': '1.5rem', 'space-md': '0.75rem', 'gutter-tablet': '1.25rem', 'margin-tablet': '1.5rem', 'space-xs': '0.25rem', 'space-sm': '0.5rem', 'space-lg': '1.25rem', 'margin': '1rem', 'gutter': '1rem' }, 'fontFamily': { 'currency-display': ['Space Grotesk'], 'display-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg': ['Plus Jakarta Sans'], 'headline-md': ['Plus Jakarta Sans'], 'headline-sm': ['Plus Jakarta Sans'], 'display-lg': ['Plus Jakarta Sans'], 'currency-md': ['Space Grotesk'], 'body-md': ['Plus Jakarta Sans'], 'label-sm': ['Space Grotesk'], 'body-sm': ['Plus Jakarta Sans'], 'body-lg': ['Plus Jakarta Sans'], 'label-md': ['Space Grotesk'] }, 'fontSize': { 'currency-display': ['32px', { 'lineHeight': '36px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'display-lg-mobile': ['32px', { 'lineHeight': '40px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'headline-lg-mobile': ['24px', { 'lineHeight': '32px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-lg': ['28px', { 'lineHeight': '36px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '28px', 'fontWeight': '700' }], 'headline-sm': ['18px', { 'lineHeight': '24px', 'fontWeight': '600' }], 'display-lg': ['40px', { 'lineHeight': '48px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'currency-md': ['18px', { 'lineHeight': '24px', 'fontWeight': '700' }], 'body-md': ['14px', { 'lineHeight': '20px', 'fontWeight': '400' }], 'label-sm': ['11px', { 'lineHeight': '14px', 'letterSpacing': '0.05em', 'fontWeight': '600' }], 'body-sm': ['12px', { 'lineHeight': '16px', 'fontWeight': '400' }], 'body-lg': ['16px', { 'lineHeight': '24px', 'fontWeight': '500' }], 'label-md': ['13px', { 'lineHeight': '16px', 'letterSpacing': '0.04em', 'fontWeight': '600' }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=add,add_circle,auto_awesome,barcode_scanner,bolt,call,chat,check_circle,contacts,expand_more,forum,history_edu,info,inventory_2,menu_book,person,print,progress_activity,receipt,receipt_long,remove,search,send,send_to_mobile,share,shopping_cart_checkout,trending_up,tune,visibility,warning&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra OS Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBZ7vyQW2BQu9Tw6EeFWzwK-UfnJKJ7ZwfjGTOg4ucW3SaMn19YngR_M3IP_WhF4DnTSzyO0YKSK1tnjf_ViszFFgJ2QJY9UYWU46DgcBDLGHce-f1WlCiE6JS1ZF3YfGgJv797VPjuS7vpNj5BnTJmvtPeIdu9m-kYC4keHdNydThDu0sGzB2lA2P3GZ47Q9THNwdEhAEa_Fqs-9LgCMjhFmDBnGyA5QIr7q43bw"/><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-on-surface truncate">Sharma Kirana Store</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span></div><div class="flex items-center gap-space-xs"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary">Munim AI Live</span></div></div></div><div class="flex items-center gap-space-sm shrink-0"><button aria-label="Switch Language" class="h-9 px-space-sm rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center min-w-[44px] hover:bg-surface-container-high transition-colors"><span class="font-bold text-primary">अ</span><span class="text-outline-variant mx-0.5">/</span><span>EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full pb-8">
+<!-- Offline Sync / Operational Status Pill -->
+<div class="px-margin pt-space-xs pb-space-sm flex items-center justify-between">
+<div class="inline-flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1 rounded-full shadow-sm">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">GST e-Invoicing Active • Cloud Synced</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">bolt</span> Real-time Munim AI
+    </span>
+</div>
+<!-- Dual Top Mode Segment Switcher -->
+<div class="px-margin mb-space-md">
+<div class="flex bg-surface-container rounded-xl p-1 shadow-sm">
+<button class="flex-1 flex items-center justify-center gap-space-xs py-space-sm px-space-xs rounded-lg bg-surface-container-lowest text-primary font-headline-sm text-headline-sm transition-all shadow-sm" id="tabStockBtn" onclick="switchMainTab('stock')">
+<span class="material-symbols-outlined text-[18px]">inventory_2</span>
+<span class="truncate">📦 Stock &amp; Inventory</span>
+</button>
+<button class="flex-1 flex items-center justify-center gap-space-xs py-space-sm px-space-xs rounded-lg text-on-surface-variant font-headline-sm text-headline-sm transition-all" id="tabBillBtn" onclick="switchMainTab('billing')">
+<span class="material-symbols-outlined text-[18px]">receipt_long</span>
+<span class="truncate">🧾 Quick GST Bill</span>
+</button>
+</div>
+</div>
+<!-- ==================== TAB 1: STOCK & INVENTORY ==================== -->
+<div class="flex flex-col gap-space-lg" id="viewStock">
+<!-- Search, Filter & Quick Barcode Scanner Bar -->
+<div class="px-margin flex items-center gap-space-sm">
+<div class="relative flex-1 flex items-center bg-surface-container-lowest rounded-xl shadow-sm">
+<span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-[20px]">search</span>
+<input class="w-full pl-10 pr-space-md py-3 text-on-surface font-body-md text-body-md bg-transparent focus:outline-none placeholder:text-outline" id="inventorySearch" placeholder="Search 340+ items (उदा. चीनी, तेल)..." type="text"/>
+</div>
+<button aria-label="Scan Barcode" class="h-12 w-12 rounded-xl bg-surface-container-high text-primary flex items-center justify-center shadow-sm active:scale-95 transition-transform" onclick="triggerBarcodeScan()">
+<span class="material-symbols-outlined text-[24px]">barcode_scanner</span>
+</button>
+<button aria-label="Filter Stock" class="h-12 w-12 rounded-xl bg-surface-container-lowest text-on-surface-variant flex items-center justify-center shadow-sm active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[22px]">tune</span>
+</button>
+</div>
+<!-- Quick Pill Filters -->
+<div class="flex items-center gap-space-xs px-margin overflow-x-auto pb-1">
+<button class="px-space-md py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md whitespace-nowrap shadow-sm">
+        All Stock (340)
+      </button>
+<button class="px-space-md py-1.5 rounded-full bg-error-container text-on-error-container font-label-md text-label-md whitespace-nowrap flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-ping"></span>
+        Critical Low (3)
+      </button>
+<button class="px-space-md py-1.5 rounded-full bg-surface-container-lowest text-on-surface-variant font-label-md text-label-md whitespace-nowrap shadow-sm">
+        FMCG &amp; Groceries
+      </button>
+<button class="px-space-md py-1.5 rounded-full bg-surface-container-lowest text-on-surface-variant font-label-md text-label-md whitespace-nowrap shadow-sm">
+        Dairy &amp; Edible Oils
+      </button>
+</div>
+<!-- SECTION 1: Low Stock Alerts -->
+<section class="px-margin flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-error text-[20px]">warning</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">कम स्टॉक चेतावनी</h2>
+</div>
+<span class="font-label-sm text-label-sm bg-primary-fixed text-on-primary-fixed px-space-xs py-0.5 rounded">
+          Munim AI Guard
+        </span>
+</div>
+<!-- Critical Alert 1: Out of Stock (Fortune Mustard Oil) -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-md shadow-sm overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-error"></div>
+<div class="flex items-start justify-between gap-space-sm pl-space-xs">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded-full bg-error text-on-error font-label-sm text-label-sm font-bold uppercase tracking-wider">Out of Stock</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">HSN 1514</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-1 truncate">Fortune Mustard Oil (1L Pouch)</h3>
+<p class="font-body-sm text-body-sm text-error font-medium mt-0.5">0 units available in godown</p>
+</div>
+<div class="w-14 h-14 rounded-lg bg-surface-container-low shrink-0 overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="A clean branded one liter golden mustard cooking oil pouch packaged for Indian neighborhood grocery retail display on a wooden shelf" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCYd3mWwHY88lL9KEGWsmLfyYb4buiBS4E7WChiehMnWD3ZDdnBz1S-2Gs0SdDgzhzIKQ-unyXEFhf_4__04tPLWI8W6lECZt4qts3FsaaKg1-tBpkhjxZqnnCbUcp11TjQItPFxEEt2bh1QXSdkVDE4K8Ak3BOLZB-XNDdS3HPX8kAkY9YKZVA7fNRArgS44z-Y9JMNWLvxxVlCMHfWh4WLe1E7BjpVA3kcjiSHg"/>
+</div>
+</div>
+<!-- 1-Tap Supplier WhatsApp PO Button -->
+<div class="mt-space-sm pt-space-sm flex items-center justify-between gap-space-sm">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Vendor: Agarwal Wholesalers</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹128/unit</span>
+</div>
+<button class="h-10 px-space-md rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md flex items-center gap-1.5 shadow-sm active:scale-95 transition-transform" onclick="sendSupplierPO('Fortune Mustard Oil 1L', '24 pouches', '+919920044551')">
+<span class="material-symbols-outlined text-[18px]">chat</span>
+<span>WhatsApp PO (24 pcs)</span>
+</button>
+</div>
+</div>
+<!-- Critical Alert 2: Madhur Sugar 5kg (AI Diwali Surge Recommendation) -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-md shadow-sm overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-secondary-container"></div>
+<div class="flex items-start justify-between gap-space-sm pl-space-xs">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-bold">Only 2 Bags Left</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Reorder Min: 8</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-1 truncate">Madhur Pure &amp; Hygienic Sugar 5kg</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Average weekly sale: 12 bags</p>
+</div>
+<div class="w-14 h-14 rounded-lg bg-surface-container-low shrink-0 overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Refined sparkling Indian retail sugar 5kg crystal sealed transparent packet photographed under bright mercantile shop sunlight" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDRsOh-XB8vdkxY-D1j22Kc3QBRQ4S7vTkOcPHa7jmsiriY28XWJR_7w9eWV3B8P1I64WgECHcx4MZCN5lR6T3TWl4Ftx3NBR8xUgspSy6qzYqKCeadw7gSf2mBroYi532IDGPlShEu2iuMRisUC4ZYjdINK-f1flDgXli7J9EFY2KGzSo1w42d_mK40hyKqbrZFwQ19D1Ma9_3TCYXgE1QFYDwgmrhlaZpQhTGqQ"/>
+</div>
+</div>
+<!-- AI Dynamic Diwali Rush Recommendation Banner -->
+<div class="mt-space-sm bg-surface-container rounded-lg p-space-sm flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px] shrink-0">auto_awesome</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+<strong class="text-primary font-medium">Munim Forecast:</strong> Festival rush incoming. Order minimum 10 bags to avoid stockout this weekend.
+          </p>
+</div>
+<div class="mt-space-xs flex items-center justify-between gap-space-sm pt-space-xs">
+<span class="font-currency-md text-currency-md text-on-surface">₹225 <span class="font-body-sm text-body-sm text-on-surface-variant">cost</span></span>
+<button class="h-9 px-space-md rounded-lg bg-surface-container-high text-primary font-label-md text-label-md flex items-center gap-1 active:scale-95 transition-transform" onclick="sendSupplierPO('Madhur Sugar 5kg', '10 bags', '+919811234890')">
+<span class="material-symbols-outlined text-[16px]">shopping_cart_checkout</span>
+<span>Order 10 Bags</span>
+</button>
+</div>
+</div>
+<!-- Critical Alert 3: Tata Salt 1kg -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-md shadow-sm overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-secondary-container"></div>
+<div class="flex items-start justify-between gap-space-sm pl-space-xs">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-bold">Only 4 Packets Left</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Reorder Level: 10</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-1 truncate">Tata Salt Vacuum Evaporated (1kg)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Distributor: Gupta Agency (+91 99200...)</p>
+</div>
+<div class="w-14 h-14 rounded-lg bg-surface-container-low shrink-0 overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Classic sealed 1kg iodized salt grocery packet package with blue tones staged on a clean merchant counter top" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcVA20tWfm37uNsTAAVeZMGpwm6mJhJI-GMD4i3LVnFXd1Wl8TVFnqi1R_-eYTjLlODhqMLdKxKrlmLDCOxXKGL0NIEKFw_u71K0ma_XWM_kytN4Jhtwb9KfU-smYdW8f3I_E7mVNV7qbySZhl0laHSUWdyMy55F5bCyhgcoCgRWKK7C3tgHuKJ_aLXk3JdeqiRtgmcJ4nUORWjBbveSc9DzeBGfpF4323yPDIKg"/>
+</div>
+</div>
+<div class="mt-space-sm flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-currency-md text-currency-md text-on-surface">₹24</span>
+<span class="font-label-sm text-label-sm text-tertiary bg-surface-container-low px-1.5 py-0.5 rounded font-bold">MRP ₹28</span>
+</div>
+<a class="h-9 px-space-md rounded-lg bg-primary-container text-on-primary-container font-label-md text-label-md flex items-center gap-1 active:scale-95 transition-transform" href="tel:+919920088991">
+<span class="material-symbols-outlined text-[16px]">call</span>
+<span>Call Distributor</span>
+</a>
+</div>
+</div>
+</section>
+<!-- SECTION 2: Active Inventory Ledger Cards -->
+<section class="px-margin flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">सक्रिय स्टॉक (Active Inventory)</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">337 Healthy Items</span>
+</div>
+<!-- Item 1: Aashirvaad Atta 10kg -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-start justify-between">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">Staples</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">In Stock</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-1 truncate">Aashirvaad Shudh Chakki Atta 10kg</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Batch #ATT-9024 • Exp: Nov 2025</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-currency-display text-currency-display text-primary">24</span>
+<span class="font-label-sm text-label-sm block text-on-surface-variant uppercase">Units Left</span>
+</div>
+</div>
+<div class="mt-space-xs pt-space-xs bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cost / Buy</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹380</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Billing Price</span>
+<span class="font-currency-md text-currency-md text-primary font-bold">₹420</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Gross Margin</span>
+<span class="font-label-md text-label-md text-tertiary font-bold bg-surface-container-lowest px-2 py-0.5 rounded shadow-sm">+10.5% (₹40)</span>
+</div>
+</div>
+<div class="flex items-center justify-between gap-space-sm mt-1">
+<button class="flex-1 h-9 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center gap-1 active:scale-95 transition-transform" onclick="quickAdjustStock('Aashirvaad Atta', -1)">
+<span class="material-symbols-outlined text-[16px]">remove</span> Sale 1 Bag
+          </button>
+<button class="flex-1 h-9 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center gap-1 active:scale-95 transition-transform" onclick="quickAdjustStock('Aashirvaad Atta', 5)">
+<span class="material-symbols-outlined text-[16px]">add</span> +5 Received
+          </button>
+</div>
+</div>
+<!-- Item 2: Amul Butter 500g -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-start justify-between">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">Dairy Chill</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">Safe Level</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-1 truncate">Amul Pasteurized Butter 500g</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Cold Storage Shelf B • Exp: Jan 2026</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-currency-display text-currency-display text-primary">18</span>
+<span class="font-label-sm text-label-sm block text-on-surface-variant uppercase">Bricks Left</span>
+</div>
+</div>
+<div class="mt-space-xs pt-space-xs bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Buy / Sell</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹255 / ₹275</span>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">GST Rate</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">12% Included</span>
+</div>
+</div>
+</div>
+<!-- Item 3: Maggi 2-Minute Noodles 70g -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-start justify-between">
+<div class="min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">Snacks &amp; Instant</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">Fast Moving</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-1 truncate">Maggi 2-Minute Masala Noodles (70g)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Box #24 Carton • Fast Turnaround</p>
+</div>
+<div class="text-right shrink-0">
+<span class="font-currency-display text-currency-display text-primary">65</span>
+<span class="font-label-sm text-label-sm block text-on-surface-variant uppercase">Units Left</span>
+</div>
+</div>
+<div class="mt-space-xs pt-space-xs bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Unit Cost / MRP</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹12.20 / ₹14.00</span>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Daily Velocity</span>
+<span class="font-label-md text-label-md text-tertiary font-bold">~18 packs/day</span>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- ==================== TAB 2: QUICK GST BILL ==================== -->
+<div class="flex flex-col gap-space-lg hidden" id="viewBilling">
+<!-- Instant GST Bill Creator Launcher Card -->
+<section class="px-margin">
+<div class="bg-surface-container-lowest rounded-2xl p-space-md shadow-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-8 h-8 rounded-full bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-[18px]">receipt</span>
+</span>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">नया बिल बनाएं (New GST Bill)</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Paperless WhatsApp Direct Invoice</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed px-2 py-0.5 rounded-full font-bold">
+            No Printer Needed
+          </span>
+</div>
+<!-- Quick Item Adder Grid Mock -->
+<div class="bg-surface-container-low rounded-xl p-space-sm flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm pb-1">
+<span>Bill Basket (Current Order)</span>
+<span class="text-primary font-bold">2 items queued</span>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="font-body-md text-body-md text-on-surface font-medium">Aashirvaad Atta 10kg</span>
+<span class="font-label-sm text-label-sm bg-surface-container px-1.5 py-0.5 rounded text-on-surface-variant">1x</span>
+</div>
+<span class="font-currency-md text-currency-md text-on-surface">₹420.00</span>
+</div>
+<div class="bg-surface-container-lowest rounded-lg p-space-xs flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="font-body-md text-body-md text-on-surface font-medium">Amul Butter 500g</span>
+<span class="font-label-sm text-label-sm bg-surface-container px-1.5 py-0.5 rounded text-on-surface-variant">1x</span>
+</div>
+<span class="font-currency-md text-currency-md text-on-surface">₹275.00</span>
+</div>
+<button class="w-full py-2 rounded-lg bg-surface-container text-primary font-label-md text-label-md flex items-center justify-center gap-1 active:bg-surface-container-high transition-colors" onclick="addItemPrompt()">
+<span class="material-symbols-outlined text-[16px]">add_circle</span>
+<span>+ Add More Products (या बारकोड स्कैन करें)</span>
+</button>
+</div>
+<!-- Customer Phone & WhatsApp Dispatch Input -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface-variant font-semibold">Customer Mobile (WhatsApp delivery)</label>
+<div class="relative flex items-center bg-surface-container-low rounded-xl">
+<span class="pl-3 font-currency-md text-currency-md text-on-surface-variant">+91</span>
+<input class="w-full pl-2 pr-10 py-3 text-on-surface font-currency-md text-currency-md bg-transparent focus:outline-none placeholder:text-outline" id="customerPhoneInput" placeholder="Enter 10-digit mobile number" type="tel" value="9823019882"/>
+<span class="material-symbols-outlined absolute right-3 text-tertiary text-[20px]">contacts</span>
+</div>
+</div>
+<!-- Automatic GST Split Breakout -->
+<div class="bg-surface-container rounded-xl p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span>Subtotal (कर-पूर्व राशि)</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹661.90</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span>CGST (2.5% on Atta + 6% Butter)</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹16.55</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span>SGST (2.5% on Atta + 6% Butter)</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹16.55</span>
+</div>
+<div class="pt-2 mt-1 flex items-center justify-between">
+<div>
+<span class="font-headline-sm text-headline-sm text-on-surface block">Grand Total</span>
+<span class="font-label-sm text-label-sm text-tertiary">IRN compliant e-Invoice</span>
+</div>
+<span class="font-currency-display text-currency-display text-primary">₹695.00</span>
+</div>
+</div>
+<!-- Primary Generation CTA -->
+<button class="w-full h-14 rounded-xl bg-tertiary text-on-tertiary font-headline-sm text-headline-sm flex items-center justify-center gap-space-sm shadow-md active:scale-98 transition-all" id="btnGenerateBill" onclick="generateAndSendGSTBill()">
+<span class="material-symbols-outlined text-[24px]">send</span>
+<span>+ New WhatsApp GST Bill</span>
+</button>
+</div>
+</section>
+<!-- SECTION 3: Recent Invoices List -->
+<section class="px-margin flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">history_edu</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">हाल ही के बिल (Recent Invoices)</h2>
+</div>
+<button class="font-label-sm text-label-sm text-primary font-bold">View All 41</button>
+</div>
+<!-- Invoice Item 1: INV-2025-041 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-start justify-between">
+<div>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-md text-label-md text-on-surface font-bold">INV-2025-041</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-primary font-label-sm text-label-sm">QR / IRN Valid</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant block mt-0.5">Ramesh Verma • +91 98450...</span>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-on-surface">₹1,240.00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant block">GST ₹62.00</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-2">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">Paid via UPI (PhonePe)</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="h-8 px-space-sm rounded-lg bg-tertiary text-on-tertiary font-label-sm text-label-sm flex items-center gap-1 shadow-sm active:scale-95" onclick="shareWhatsAppBill('INV-2025-041', '1240')">
+<span class="material-symbols-outlined text-[14px]">share</span> WhatsApp
+            </button>
+<button class="h-8 w-8 rounded-lg bg-surface-container text-on-surface flex items-center justify-center active:scale-95" onclick="previewInvoicePDF('INV-2025-041')">
+<span class="material-symbols-outlined text-[16px]">visibility</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Invoice Item 2: INV-2025-040 -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-start justify-between">
+<div>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-md text-label-md text-on-surface font-bold">INV-2025-040</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">B2C Retail</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant block mt-0.5">Walk-in Customer (नकदी ग्राहक)</span>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-on-surface">₹480.00</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant block">GST ₹24.00</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-2">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm text-secondary font-bold">Paid via Cash (रोकड़)</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="h-8 px-space-sm rounded-lg bg-surface-container text-on-surface font-label-sm text-label-sm flex items-center gap-1 active:scale-95" onclick="shareWhatsAppBill('INV-2025-040', '480')">
+<span class="material-symbols-outlined text-[14px]">send_to_mobile</span> Resend
+            </button>
+<button class="h-8 w-8 rounded-lg bg-surface-container text-on-surface flex items-center justify-center active:scale-95" onclick="previewInvoicePDF('INV-2025-040')">
+<span class="material-symbols-outlined text-[16px]">print</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- Toast Notification System (Interactive feedback) -->
+<div class="fixed bottom-20 left-4 right-4 z-50 transform translate-y-32 transition-transform duration-300 pointer-events-none flex justify-center" id="toastNotification">
+<div class="bg-inverse-surface text-inverse-on-surface px-space-md py-space-sm rounded-xl shadow-xl flex items-center gap-space-sm max-w-sm pointer-events-auto">
+<span class="material-symbols-outlined text-tertiary-fixed text-[20px]" id="toastIcon">check_circle</span>
+<span class="font-body-sm text-body-sm font-medium" id="toastMessage">Notification message</span>
+</div>
+</div>
+</div>
+<script>
+  function switchMainTab(tab) {
+    const stockView = document.getElementById('viewStock');
+    const billView = document.getElementById('viewBilling');
+    const stockBtn = document.getElementById('tabStockBtn');
+    const billBtn = document.getElementById('tabBillBtn');
+
+    if (tab === 'stock') {
+      stockView.classList.remove('hidden');
+      billView.classList.add('hidden');
+      stockBtn.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+      stockBtn.classList.remove('text-on-surface-variant');
+      billBtn.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+      billBtn.classList.add('text-on-surface-variant');
+    } else {
+      stockView.classList.add('hidden');
+      billView.classList.remove('hidden');
+      billBtn.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+      billBtn.classList.remove('text-on-surface-variant');
+      stockBtn.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+      stockBtn.classList.add('text-on-surface-variant');
+    }
+  }
+
+  function showToast(message, isSuccess = true) {
+    const toast = document.getElementById('toastNotification');
+    const msg = document.getElementById('toastMessage');
+    const icon = document.getElementById('toastIcon');
+    
+    msg.textContent = message;
+    icon.textContent = isSuccess ? 'check_circle' : 'info';
+    icon.className = isSuccess 
+      ? 'material-symbols-outlined text-tertiary-fixed text-[20px]' 
+      : 'material-symbols-outlined text-secondary-fixed text-[20px]';
+
+    toast.classList.remove('translate-y-32');
+    setTimeout(() => {
+      toast.classList.add('translate-y-32');
+    }, 3200);
+  }
+
+  function sendSupplierPO(product, quantity, phone) {
+    showToast(`WhatsApp Purchase Order initiated for ${quantity} of ${product}!`);
+  }
+
+  function quickAdjustStock(item, delta) {
+    const action = delta > 0 ? `added ${delta}` : `sold ${Math.abs(delta)}`;
+    showToast(`${item}: Recorded ${action}. Khata & stock synced.`);
+  }
+
+  function generateAndSendGSTBill() {
+    const btn = document.getElementById('btnGenerateBill');
+    const phone = document.getElementById('customerPhoneInput').value || 'Customer';
+    btn.disabled = true;
+    btn.innerHTML = `<span class="material-symbols-outlined text-[20px] animate-spin">progress_activity</span> Generating IRN & QR...`;
+    
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.innerHTML = `<span class="material-symbols-outlined text-[24px]">send</span><span>+ New WhatsApp GST Bill</span>`;
+      showToast(`Bill INV-2025-042 sent directly to +91 ${phone} on WhatsApp! 🎉`);
+    }, 1200);
+  }
+
+  function shareWhatsAppBill(invNumber, amount) {
+    showToast(`PDF invoice link for ${invNumber} (₹${amount}) dispatched via WhatsApp.`);
+  }
+
+  function previewInvoicePDF(invNumber) {
+    showToast(`Opening compliant GST tax invoice copy for ${invNumber}...`);
+  }
+
+  function triggerBarcodeScan() {
+    showToast('Camera Barcode scanner active. Align camera to product packaging...', false);
+  }
+
+  function addItemPrompt() {
+    showToast('Add product: Select from fast inventory list or scan barcode.', false);
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-chat" href="#"><span class="material-symbols-outlined text-[22px]">forum</span><span class="font-label-sm text-label-sm mt-0.5">Munim AI</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="udhar-khata" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm mt-0.5">Khata</span></a><a aria-current="page" class="flex flex-col items-center justify-center w-16 h-12 transition-colors text-primary font-bold" data-path="stock-and-bill" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm mt-0.5">Billing</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="plans-and-growth" href="#"><span class="material-symbols-outlined text-[22px]">trending_up</span><span class="font-label-sm text-label-sm mt-0.5">Growth</span></a></div></nav></body></html>
