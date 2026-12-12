@@ -501,6 +501,13 @@ const LandingPage: React.FC = () => {
     },
   ];
 
+  const flowStepColorClasses: Record<string, string> = {
+    indigo: "bg-indigo-600 shadow-indigo-900/50",
+    emerald: "bg-emerald-600 shadow-emerald-900/50",
+    blue: "bg-blue-600 shadow-blue-900/50",
+    amber: "bg-amber-600 shadow-amber-900/50",
+  };
+
   const dukaanFlow = [
     {
       title: "Smart Ingress",
@@ -680,7 +687,7 @@ const LandingPage: React.FC = () => {
             <div className="space-y-12 hero-text-container" ref={heroRef}>
               <div className="hero-text inline-flex items-center space-x-3 bg-white/20 px-5 py-2 rounded-full border border-white/10 shadow-sm backdrop-blur-md">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span className="text-[10px] font-black text-white uppercase tracking-[0.3em]">
+                <span className="text-xs font-black text-white uppercase tracking-[0.3em]">
                   System Core Online
                 </span>
               </div>
@@ -852,7 +859,7 @@ const LandingPage: React.FC = () => {
                         "{f.desc}"
                       </Card.Description>
                       <div className="pt-6 border-t border-slate-100 group-hover:border-indigo-400">
-                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-600 group-hover:text-white mb-2">
+                        <p className="text-xs font-black uppercase tracking-[0.3em] text-indigo-600 group-hover:text-white mb-2">
                           Bharat Advantage
                         </p>
                         <p className="text-sm font-black italic text-slate-800 group-hover:text-white underline decoration-emerald-400 decoration-4 underline-offset-4">
@@ -929,7 +936,7 @@ const LandingPage: React.FC = () => {
         <section id="waitlist" className="py-32 px-6 lg:px-20 bg-indigo-50">
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center">
             <div className="space-y-8">
-              <div className="inline-flex items-center px-4 py-2 bg-indigo-100 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-200">
+              <div className="inline-flex items-center px-4 py-2 bg-indigo-100 text-indigo-600 rounded-full text-xs font-black uppercase tracking-[0.3em] border-2 border-indigo-200">
                 Phase 3: Beta Scale-Up
               </div>
               <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none text-slate-900 break-words">
@@ -951,7 +958,8 @@ const LandingPage: React.FC = () => {
                       <img
                         loading="lazy"
                         src={`/assets/avatars/user${(i % 3) + 1}.svg`}
-                        alt="User"
+                        alt=""
+                        className="w-full h-full object-cover"
                       />
                     </div>
                   ))}
@@ -979,7 +987,7 @@ const LandingPage: React.FC = () => {
                   <div className="space-y-2">
                     <label
                       htmlFor="quickstart-name"
-                      className="block text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light"
+                      className="block text-xs font-black uppercase tracking-[0.3em] text-muted-on-light"
                     >
                       Full Name
                     </label>
@@ -1000,7 +1008,7 @@ const LandingPage: React.FC = () => {
                   <div className="space-y-2">
                     <label
                       htmlFor="quickstart-phone"
-                      className="block text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light"
+                      className="block text-xs font-black uppercase tracking-[0.3em] text-muted-on-light"
                     >
                       WhatsApp Number
                     </label>
@@ -1028,7 +1036,7 @@ const LandingPage: React.FC = () => {
                   <div className="space-y-2">
                     <label
                       htmlFor="quickstart-shop"
-                      className="block text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light"
+                      className="block text-xs font-black uppercase tracking-[0.3em] text-muted-on-light"
                     >
                       Shop Name
                     </label>
@@ -1054,7 +1062,7 @@ const LandingPage: React.FC = () => {
                 >
                   START FREE SHOP SETUP ➔
                 </Button>
-                <p className="text-center text-[10px] font-black uppercase tracking-widest text-muted-on-light">
+                <p className="text-center text-xs font-black uppercase tracking-widest text-muted-on-light">
                   Verify your mobile via SMS OTP and launch your digital khata in under 2 minutes.
                 </p>
               </form>
@@ -1086,7 +1094,7 @@ const LandingPage: React.FC = () => {
                   className="flow-step relative z-10 flex flex-col items-center text-center space-y-8"
                 >
                   <div
-                    className={`w-24 h-24 rounded-[2.5rem] bg-${step.color}-600 shadow-2xl shadow-${step.color}-900/50 flex items-center justify-center text-4xl transform hover:scale-110 hover:rotate-6 transition-all duration-500`}
+                    className={`w-24 h-24 rounded-[2.5rem] ${flowStepColorClasses[step.color] ?? "bg-indigo-600 shadow-indigo-900/50"} shadow-2xl flex items-center justify-center text-4xl transform hover:scale-110 hover:rotate-6 transition-all duration-500`}
                   >
                     {step.icon}
                   </div>
@@ -1097,10 +1105,10 @@ const LandingPage: React.FC = () => {
                     <p className="text-slate-400 text-sm font-medium leading-relaxed italic mb-2">
                       "{step.desc}"
                     </p>
-                    <p className="text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-2">
+                    <p className="text-emerald-400 text-xs font-black uppercase tracking-widest mb-2">
                       {step.detail}
                     </p>
-                    <span className="inline-block px-3 py-1 bg-white/10 rounded-full text-[9px] font-black uppercase tracking-widest text-indigo-300">
+                    <span className="inline-block px-3 py-1 bg-white/10 rounded-full text-xs font-black uppercase tracking-widest text-indigo-300">
                       {step.tech}
                     </span>
                   </div>
@@ -1155,7 +1163,7 @@ const LandingPage: React.FC = () => {
                       </span>
                       <span
                         className={cn(
-                          "text-[10px] font-black uppercase tracking-[0.3em] mt-1 italic",
+                          "text-xs font-black uppercase tracking-[0.3em] mt-1",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -1168,7 +1176,7 @@ const LandingPage: React.FC = () => {
                   <div className="flex-1 space-y-5 mb-10">
                     {p.features.map((feat, j) => (
                       <div key={j} className="flex items-center gap-3">
-                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-[10px] font-black italic">
+                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-xs font-black italic">
                           ✓
                         </div>
                         <span className="text-sm font-bold opacity-80 italic tracking-tight">
@@ -1188,7 +1196,7 @@ const LandingPage: React.FC = () => {
                     >
                       <p
                         className={cn(
-                          "text-[9px] font-black uppercase tracking-widest mb-2",
+                          "text-xs font-black uppercase tracking-widest mb-2",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -1280,7 +1288,7 @@ const LandingPage: React.FC = () => {
               </div>
             </div>
             <div className="bg-white/10 backdrop-blur-xl p-12 rounded-[4rem] border border-white/20 space-y-8">
-              <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
+              <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em]">
                 Built for Indian Retail
               </div>
               <h3 className="text-4xl font-black italic tracking-tighter uppercase">
@@ -1338,7 +1346,7 @@ const LandingPage: React.FC = () => {
                       <p className="text-xl font-black italic tracking-tight text-slate-900 leading-none mb-1">
                         {t.name}
                       </p>
-                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500 italic">
+                      <p className="text-xs font-black uppercase tracking-[0.2em] text-indigo-500">
                         {t.shop}
                       </p>
                     </div>
@@ -1357,7 +1365,7 @@ const LandingPage: React.FC = () => {
           <div className="max-w-[1600px] mx-auto space-y-20">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 border-b border-slate-200 pb-12">
               <div className="space-y-4">
-                <div className="inline-flex items-center space-x-3 bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
+                <div className="inline-flex items-center space-x-3 bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em]">
                   Retail Intelligence
                 </div>
                 <h2 className="text-4xl md:text-5xl lg:text-7xl font-black text-slate-900 tracking-tighter italic">
@@ -1399,7 +1407,7 @@ const LandingPage: React.FC = () => {
                       key={i}
                       className="p-10 border-b-8 border-slate-100 hover:border-indigo-600 hover:scale-105 transition-all duration-500 group bg-white"
                     >
-                      <span className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors italic">
+                      <span className="text-xs font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors">
                         {b.tag}
                       </span>
                       <Card.Title className="text-3xl mt-4 mb-6 leading-none italic">
@@ -1649,7 +1657,7 @@ const LandingPage: React.FC = () => {
 
             <div className="lg:col-span-4 flex justify-center">
               <div className="relative w-64 h-96 bg-slate-950 rounded-[2.5rem] border-4 border-slate-800 p-3 shadow-2xl flex flex-col justify-between select-none">
-                <div className="flex justify-between items-center text-[8px] font-mono text-slate-400 border-b border-slate-800 pb-2">
+                <div className="flex justify-between items-center text-xs font-mono text-slate-400 border-b border-slate-800 pb-2">
                   <span>DukaanMitra Companion</span>
                   <span className="text-emerald-400">● 100% Active</span>
                 </div>
@@ -1665,11 +1673,11 @@ const LandingPage: React.FC = () => {
                   <div className="h-2 bg-slate-800 rounded-full overflow-hidden w-2/3 mx-auto">
                     <div className="h-full bg-emerald-500 w-full animate-pulse" />
                   </div>
-                  <p className="text-[10px] text-muted-on-dark font-bold italic">
+                  <p className="text-xs text-muted-on-dark font-bold italic">
                     "Connected with secure WhatsApp ledger engine"
                   </p>
                 </div>
-                <div className="bg-slate-900 p-3 rounded-2xl text-[9px] text-center text-indigo-400 font-black uppercase tracking-wider">
+                <div className="bg-slate-900 p-3 rounded-2xl text-xs text-center text-indigo-400 font-black uppercase tracking-wider">
                   Android Build Live Tool
                 </div>
               </div>
@@ -1723,7 +1731,7 @@ const LandingPage: React.FC = () => {
             <div className="flex flex-col items-center justify-center gap-12">
               <div className="grid sm:grid-cols-2 gap-8 w-full max-w-3xl">
                 <div className="bg-white/5 p-8 rounded-[3rem] border border-white/10 space-y-4">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                  <p className="text-xs font-black uppercase tracking-widest text-emerald-400">
                     Step 1
                   </p>
                   <h3 className="text-2xl font-black italic tracking-tighter uppercase">
@@ -1734,7 +1742,7 @@ const LandingPage: React.FC = () => {
                   </p>
                 </div>
                 <div className="bg-white/5 p-8 rounded-[3rem] border border-white/10 space-y-4">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-indigo-400">
+                  <p className="text-xs font-black uppercase tracking-widest text-indigo-400">
                     Step 2
                   </p>
                   <h3 className="text-2xl font-black italic tracking-tighter uppercase">

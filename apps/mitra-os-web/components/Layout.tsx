@@ -238,13 +238,13 @@ const Layout: React.FC<LayoutProps> = ({
           <div className="bg-indigo-600 text-white px-6 py-3 flex items-center justify-center gap-6 relative z-[110] border-b border-indigo-500/30">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              <span className="text-[10px] font-black uppercase tracking-[0.3em] italic">
+              <span className="text-xs font-black uppercase tracking-[0.3em]">
                 India's AI Business Operating System
               </span>
             </div>
             <Link
               to="/login?mode=signup"
-              className="px-4 py-1 bg-white text-indigo-600 text-[9px] font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-600"
+              className="px-4 py-1 bg-white text-indigo-600 text-xs font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-600"
             >
               Claim Exclusive Spot
             </Link>
@@ -614,7 +614,7 @@ const Layout: React.FC<LayoutProps> = ({
             WhatsApp First • DukaanMitra • Jahan Inventory, Wahan DukaanMitra •
             AI Business OS • WhatsApp First
           </div>
-          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest text-muted-on-dark">
+          <div className="mt-8 text-center text-xs font-black uppercase tracking-widest text-muted-on-dark">
             © 2026 DukaanMitra. All Rights Reserved.
           </div>
         </footer>
@@ -735,7 +735,7 @@ const Layout: React.FC<LayoutProps> = ({
           <div className="text-2xl lg:text-3xl font-black tracking-tight italic text-white">
             DukaanMitra
           </div>
-          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-[10px] font-bold uppercase tracking-widest border border-indigo-400/20">
+          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-xs font-bold uppercase tracking-widest border border-indigo-400/20">
             {isAdmin ? "🛡️ Infrastructure Ops" : "⚙️ Retail Merchant"}
           </div>
         </Link>
@@ -744,7 +744,7 @@ const Layout: React.FC<LayoutProps> = ({
           aria-label="Primary"
           className="flex-1 px-4 pt-6 space-y-1.5 overflow-y-auto no-scrollbar"
         >
-          <div className="px-3 mb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-muted-on-dark italic flex items-center justify-between">
+          <div className="px-3 mb-4 text-xs font-bold uppercase tracking-[0.15em] text-muted-on-dark flex items-center justify-between">
             <span>Core Navigation</span>
             <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
           </div>
@@ -792,7 +792,7 @@ const Layout: React.FC<LayoutProps> = ({
               <div className="overflow-hidden">
                 <p className="text-xs font-bold truncate">{displayName}</p>
                 {displayEmail && (
-                  <p className="text-[10px] text-slate-400 truncate font-medium">
+                  <p className="text-xs text-slate-400 truncate font-medium">
                     {displayEmail}
                   </p>
                 )}

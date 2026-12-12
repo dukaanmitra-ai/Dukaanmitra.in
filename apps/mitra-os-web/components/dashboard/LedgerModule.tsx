@@ -246,7 +246,7 @@ export const LedgerModule: React.FC = () => {
                     size="sm"
                     variant="primary"
                     onClick={() => openReminderForCustomer(cust)}
-                    className="w-full h-9 px-3 rounded-xl bg-[#4F39F6] hover:bg-[#432EE0] text-[10px] font-bold tracking-wider uppercase not-italic"
+                    className="w-full h-9 px-3 rounded-xl bg-[#4F39F6] hover:bg-[#432EE0] text-xs font-bold tracking-wider uppercase not-italic"
                   >
                     Send Reminder
                   </Button>

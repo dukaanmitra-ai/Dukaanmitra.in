@@ -105,7 +105,7 @@ const CaseStudies: React.FC = () => {
                   {story.tags.map((tag, j) => (
                     <span
                       key={j}
-                      className="bg-slate-200 text-slate-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest"
+                      className="bg-slate-200 text-slate-600 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest"
                     >
                       {tag}
                     </span>
@@ -127,7 +127,7 @@ const CaseStudies: React.FC = () => {
                     <p className="text-sm font-black italic text-slate-900">
                       {story.owner}
                     </p>
-                    <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
+                    <p className="text-xs text-slate-400 font-black uppercase tracking-widest">
                       Shop Owner
                     </p>
                   </div>

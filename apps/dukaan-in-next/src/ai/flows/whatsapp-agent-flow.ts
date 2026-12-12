@@ -35,12 +35,13 @@ const ledgerEntryTool = ai.defineTool(
     name: 'createLedgerEntry',
     description: 'Use this to parse a credit (udhaar) or payment (jama) transaction.',
     inputSchema: z.object({ 
-        naturalLanguageQuery: z.string().describe('The user\'s message containing transaction details.')
+        naturalLanguageQuery: z.string().describe('The user\'s message containing transaction details.'),
+        shopId: z.string().optional().describe('The shop ID from shopContext.shop_id for loading shop-specific Hinglish corrections.')
     }),
     outputSchema: ParseTransactionOutputSchema,
   },
-  async ({ naturalLanguageQuery }) => {
-    return parseTransaction({ query: naturalLanguageQuery });
+  async ({ naturalLanguageQuery, shopId }) => {
+    return parseTransaction({ query: naturalLanguageQuery, shopId });
   }
 );
 
