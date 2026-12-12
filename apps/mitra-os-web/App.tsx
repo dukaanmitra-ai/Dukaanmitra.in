@@ -1,55 +1,75 @@
 
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
-import { auth, db } from './firebase';
-import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import React, { useEffect, lazy, Suspense } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
-import FeaturePage from './components/FeaturePage';
-import StaticPage from './components/StaticPage';
-import { UserRole } from './types';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
-import { AuthModal } from './components/ui/AuthModal';
-import { PrivacyPolicy } from './components/PrivacyPolicy';
-import { TermsOfService } from './components/TermsOfService';
-import { StoreDashboard } from './components/StoreDashboard';
-import { AdminDashboard } from './components/AdminDashboard';
-import { WhatsAppSimulation } from './components/WhatsAppSimulation';
-import About from './components/About';
-import Features from './components/Features';
-import Pricing from './components/Pricing';
-import FAQ from './components/FAQ';
-import Blog from './components/Blog';
-import BlogPost from './components/BlogPost';
-import CityPage from './components/CityPage';
-import SeoDashboard from './components/SeoDashboard';
-import Contact from './components/Contact';
-import Services from './components/Services';
-import HowItWorks from './components/HowItWorks';
-import CaseStudies from './components/CaseStudies';
-import FreeTools from './components/FreeTools';
-import Templates from './components/Templates';
-import { WhatsAppShopManagement } from './components/WhatsAppShopManagement';
-import { GoogleReviewsShop } from './components/GoogleReviewsShop';
-import { UdhaarManagementApp } from './components/UdhaarManagementApp';
-import { ComparisonPage } from './components/ComparisonPage';
-import { ProgrammaticSeoPage } from './components/ProgrammaticSeoPage';
-import { RetailAiWiki } from './components/RetailAiWiki';
-import { Coverage } from './components/Coverage';
-import { GlobalCityPage } from './components/GlobalCityPage';
-import { StateHubPage } from './components/StateHubPage';
-import { OfficialDomainWarning } from './components/OfficialDomainWarning';
-import AndroidBuildApp from './components/AndroidBuildApp';
-import { KeywordsDirectory } from './components/KeywordsDirectory';
-import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
-import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
+import { ToastProvider } from './components/ui/ToastProvider';
+import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
+import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
 import { initAnalytics, trackPageView } from './lib/analytics';
-import { getLeadAttribution } from './lib/utm';
+
+function lazyNamed<
+  T extends Record<string, React.ComponentType<any>>,
+  K extends keyof T
+>(factory: () => Promise<T>, exportName: K) {
+  return lazy(() => factory().then((module) => ({ default: module[exportName] })));
+}
+
+const FeaturePage = lazy(() => import('./components/FeaturePage'));
+const StaticPage = lazy(() => import('./components/StaticPage'));
+const PrivacyPolicy = lazyNamed(() => import('./components/PrivacyPolicy'), 'PrivacyPolicy');
+const TermsOfService = lazyNamed(() => import('./components/TermsOfService'), 'TermsOfService');
+const StoreDashboard = lazyNamed(() => import('./components/StoreDashboard'), 'StoreDashboard');
+const AdminDashboard = lazyNamed(() => import('./components/AdminDashboard'), 'AdminDashboard');
+const WhatsAppSimulation = lazyNamed(() => import('./components/WhatsAppSimulation'), 'WhatsAppSimulation');
+const About = lazy(() => import('./components/About'));
+const Features = lazy(() => import('./components/Features'));
+const Pricing = lazy(() => import('./components/Pricing'));
+const FAQ = lazy(() => import('./components/FAQ'));
+const Blog = lazy(() => import('./components/Blog'));
+const BlogPost = lazy(() => import('./components/BlogPost'));
+const CityPage = lazy(() => import('./components/CityPage'));
+const SeoDashboard = lazy(() => import('./components/SeoDashboard'));
+const Contact = lazy(() => import('./components/Contact'));
+const Services = lazy(() => import('./components/Services'));
+const HowItWorks = lazy(() => import('./components/HowItWorks'));
+const CaseStudies = lazy(() => import('./components/CaseStudies'));
+const FreeTools = lazy(() => import('./components/FreeTools'));
+const Templates = lazy(() => import('./components/Templates'));
+const WhatsAppShopManagement = lazyNamed(() => import('./components/WhatsAppShopManagement'), 'WhatsAppShopManagement');
+const GoogleReviewsShop = lazyNamed(() => import('./components/GoogleReviewsShop'), 'GoogleReviewsShop');
+const UdhaarManagementApp = lazyNamed(() => import('./components/UdhaarManagementApp'), 'UdhaarManagementApp');
+const ComparisonPage = lazyNamed(() => import('./components/ComparisonPage'), 'ComparisonPage');
+const ProgrammaticSeoPage = lazyNamed(() => import('./components/ProgrammaticSeoPage'), 'ProgrammaticSeoPage');
+const RetailAiWiki = lazyNamed(() => import('./components/RetailAiWiki'), 'RetailAiWiki');
+const Coverage = lazyNamed(() => import('./components/Coverage'), 'Coverage');
+const GlobalCityPage = lazyNamed(() => import('./components/GlobalCityPage'), 'GlobalCityPage');
+const StateHubPage = lazyNamed(() => import('./components/StateHubPage'), 'StateHubPage');
+const OfficialDomainWarning = lazyNamed(() => import('./components/OfficialDomainWarning'), 'OfficialDomainWarning');
+const AndroidBuildApp = lazy(() => import('./components/AndroidBuildApp'));
+const KeywordsDirectory = lazyNamed(() => import('./components/KeywordsDirectory'), 'KeywordsDirectory');
+const DukaanMitraEngineeringBible = lazyNamed(() => import('./components/DukaanMitraEngineeringBible'), 'DukaanMitraEngineeringBible');
+const AiEngineeringEcosystem = lazyNamed(() => import('./components/AiEngineeringEcosystem'), 'AiEngineeringEcosystem');
+
+const RouteLoadingFallback = () => (
+  <div className="min-h-screen flex flex-col items-center justify-center bg-white">
+    <div className="relative group">
+      <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
+        <span className="text-white text-4xl font-black italic">D</span>
+      </div>
+      <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap">
+        <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">
+          Loading Munim AI...
+        </p>
+      </div>
+    </div>
+  </div>
+);
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -71,96 +91,55 @@ function CityRedirect() {
   return <NotFound />;
 }
 
-export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const location = useLocation();
+const UNIFIED_NEXT_ORIGIN =
+  import.meta.env.VITE_UNIFIED_NEXT_ORIGIN || 'https://dukaanmitra.in';
 
-  // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
-  useEffect(() => {
-    initAnalytics();
-  }, []);
-
-  // Track SPA page views and capture any new UTM query parameters on route changes
-  useEffect(() => {
-    trackPageView(location.pathname, location.search, document.title);
-  }, [location]);
+function UnifiedNextRedirect({ targetPath }: { targetPath: string }) {
+  const normalizedTarget = `${UNIFIED_NEXT_ORIGIN}/en${targetPath.startsWith('/') ? targetPath : `/${targetPath}`}`;
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      if (u) {
-        try {
-          // Check role
-          const adminDoc = await getDoc(doc(db, 'admins', u.uid));
-          if (adminDoc.exists()) {
-            setRole({ uid: u.uid, role: 'superadmin' });
-          } else {
-            // Check if merchant has a store
-            const merchantDoc = await getDoc(doc(db, 'merchants', u.uid));
-            if (merchantDoc.exists()) {
-              const storeId = merchantDoc.data().storeId;
-              setRole({ uid: u.uid, role: 'merchant', storeId });
-            } else {
-              // New user, create a default store for demo
-              const acquisition = getLeadAttribution();
-              const storeRef = await addDoc(collection(db, 'stores'), {
-                name: `${u.displayName}'s Retail Store`,
-                ownerUid: u.uid,
-                whatsappNumber: "+91 98765 43210",
-                createdAt: serverTimestamp(),
-                totalSales: 45200,
-                totalUdhaar: 12500,
-                ...(Object.keys(acquisition).length > 0 ? { acquisition } : {}),
-              });
-              await setDoc(doc(db, 'merchants', u.uid), {
-                storeId: storeRef.id,
-                ...(Object.keys(acquisition).length > 0 ? { acquisition } : {}),
-              });
-              setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
-              
-              // Seed transactions
-              const txs = [
-                { type: 'sale', amount: 500, items: '2kg Sugar, Milk', date: 'Just now', timestamp: Date.now() },
-                { type: 'udhaar', amount: 1500, items: 'Flour 10kg, Cooking Oil', date: '2 hours ago', timestamp: Date.now() - 7200000 },
-                { type: 'payment', amount: 800, items: 'Paid old udhaar', date: 'Yesterday', timestamp: Date.now() - 86400000 }
-              ];
-              for (const tx of txs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'transactions'), tx);
-              }
-              
-              // Seed customers
-              const custs = [
-                { phone: '9876543210', name: 'Ramesh Singh', totalLTV: 4500, balance: 2500, lastSeen: 'Today' },
-                { phone: '9876543211', name: 'Suresh Kumar', totalLTV: 1500, balance: 1500, lastSeen: 'Yesterday' },
-                { phone: '9876543212', name: 'Manoj Tiwari', totalLTV: 3200, balance: 1200, lastSeen: '2 days ago' },
-                { phone: '9876543213', name: 'Anita Devi', totalLTV: 5400, balance: 800, lastSeen: 'Today' }
-              ];
-              for (const cust of custs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'customers'), cust);
-              }
-            }
-          }
-        } catch (error) {
-          console.error("Auth init error:", error);
-        }
-      } else {
-        setRole(null);
-      }
-      setLoading(false);
-    });
+    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+      window.location.replace(normalizedTarget);
+    }
+  }, [normalizedTarget]);
 
-    return () => unsubscribe();
-  }, []);
+  return (
+    <div
+      data-testid="unified-next-redirect"
+      className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-6 text-center"
+    >
+      <div className="max-w-md rounded-3xl bg-white p-8 shadow-sm border border-slate-200 space-y-4">
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">
+          DukaanMitra Unified Console
+        </p>
+        <h1 className="text-2xl font-extrabold text-slate-900">
+          This route has moved to the unified Next.js app
+        </h1>
+        <p className="text-sm text-slate-600">
+          Your store ledger and customer balances now live on the localized DukaanMitra platform.
+        </p>
+        <a
+          href={normalizedTarget}
+          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
+        >
+          Continue to {targetPath}
+        </a>
+      </div>
+    </div>
+  );
+}
 
-  const handleLogin = () => {
-    setIsAuthModalOpen(true);
-  };
+function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
+  const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
 
-  const ProtectedRoute = ({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) => {
-    if (loading) return (
+  useEffect(() => {
+    if (!user) {
+      syncDemoSession();
+    }
+  }, [user, syncDemoSession]);
+
+  if (loading) {
+    return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-white">
         <div className="relative group">
           <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
@@ -172,32 +151,54 @@ export default function App() {
         </div>
       </div>
     );
+  }
 
-    // Support both Firebase authenticated session and Instant Demo session
-    const demoAuthStr = typeof window !== 'undefined' ? localStorage.getItem("dm_demo_auth") : null;
-    const demoAuth = demoAuthStr ? JSON.parse(demoAuthStr) : null;
-    const isAuthed = !!user || !!(demoAuth && demoAuth.authenticated);
-    const activeRole = role?.role || demoAuth?.role;
+  // Re-validate demo storage safely (clears corrupted or tampered entries automatically)
+  const validDemoSession = user ? null : readDemoSession();
+  const isAuthed = Boolean(user || validDemoSession);
 
-    if (!isAuthed) {
-      return <Navigate to="/login" replace />;
-    }
-    if (adminOnly && activeRole !== 'superadmin') {
-      return <Navigate to="/dashboard" replace />;
-    }
-    return <>{children}</>;
+  if (!isAuthed) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Admin routes strictly require a Firebase-authenticated user verified via unified users/{uid}
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+function AppContent() {
+  const { user, role, isAdmin } = useAuthSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
+  // Track SPA page views and capture any new UTM query parameters on route changes
+  useEffect(() => {
+    trackPageView(location.pathname, location.search, document.title);
+  }, [location]);
+
+  const handleLogin = () => {
+    navigate('/login');
   };
 
   return (
-    <>
+    <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
         <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
       </Helmet>
-      <Layout isAdmin={role?.role === 'superadmin'} user={user} onLogin={handleLogin}>
+      <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
       <ScrollToTop />
+        <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/about" element={<About />} />
@@ -237,8 +238,8 @@ export default function App() {
           <Route path="/official-domain" element={<OfficialDomainWarning />} />
           <Route path="/ai-ecosystem" element={<AiEngineeringEcosystem />} />
           <Route path="/ecosystem" element={<AiEngineeringEcosystem />} />
-          <Route path="/login" element={<LoginPage onLoginSuccess={(r, s) => setRole({ uid: 'usr_demo', role: r, storeId: s })} />} />
-          <Route path="/auth" element={<LoginPage onLoginSuccess={(r, s) => setRole({ uid: 'usr_demo', role: r, storeId: s })} />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/auth" element={<LoginPage />} />
           <Route path="/templates" element={<Templates />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/blog" element={<Blog />} />
@@ -263,11 +264,11 @@ export default function App() {
           <Route path="/solutions/retail-ai-:city" element={<CityPage />} />
           <Route path="/:city" element={<CityRedirect />} />
 
-          {/* Merchant Routes */}
-          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
+          {/* Retired Merchant & Storefront Routes -> Permanent Redirect to Unified Next.js App */}
+          <Route path="/demo" element={<UnifiedNextRedirect targetPath="/demo" />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || "sharma-kirana-demo"} />
+              <UnifiedNextRedirect targetPath="/dashboard" />
             </ProtectedRoute>
           } />
           <Route path="/whatsapp" element={
@@ -312,8 +313,16 @@ export default function App() {
           {/* Fallback */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </Layout>
-    <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
-    </>
+    </ToastProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthSessionProvider>
+      <AppContent />
+    </AuthSessionProvider>
   );
 }
