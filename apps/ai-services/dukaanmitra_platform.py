@@ -13,6 +13,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel
 from fastapi import Body, HTTPException, Request, Response, Query
+from shared_runtime import open_db, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -173,15 +174,12 @@ def _normalize_phone(phone: str) -> str:
         raise HTTPException(400, "Valid phone number is required")
     return clean_phone
 
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
 def hash_sha256(data: str) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 def init_platform_db(db_path: str):
     """Initializes platform tables for OTPs, merchant access keys, and WhatsApp conversations."""
-    conn = sqlite3.connect(db_path)
+    conn = open_db(db_path)
     cur = conn.cursor()
     cur.executescript("""
     CREATE TABLE IF NOT EXISTS otp_verifications (
@@ -594,9 +592,15 @@ class WhatsAppAiBotGateway:
             if clean_text in ["1", "yes", "haan", "ha", "approve", "theek hai", "ok", "confirm"]:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
-                    # Approve the proposal atomically
+                    # Approve the proposal atomically and record structured WhatsApp feedback
                     auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="finance")
-                    exec_res = ProposalEngine.approve(conn, prop_id, auth_ctx)
+                    exec_res = ProposalEngine.approve(
+                        conn,
+                        prop_id,
+                        auth_ctx,
+                        reason=f"Merchant approved via WhatsApp ({clean_text})",
+                        channel="whatsapp",
+                    )
                     cur.execute("""
                         UPDATE whatsapp_bot_sessions 
                         SET pending_proposal_id = NULL, last_intent = 'proposal_approved', last_interaction_at = ?
@@ -615,6 +619,8 @@ class WhatsAppAiBotGateway:
                     return {
                         "status": "approved",
                         "proposal_id": prop_id,
+                        "feedback_id": exec_res.get("feedback_id"),
+                        "feedback_recorded": True,
                         "whatsapp_reply": reply_text,
                         "recipient": clean_phone
                     }
@@ -628,7 +634,13 @@ class WhatsAppAiBotGateway:
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
                 auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="finance")
-                ProposalEngine.reject(conn, prop_id, auth_ctx, reason="Merchant cancelled via WhatsApp")
+                rej_res = ProposalEngine.reject(
+                    conn,
+                    prop_id,
+                    auth_ctx,
+                    reason=f"Merchant cancelled via WhatsApp ({clean_text})",
+                    channel="whatsapp",
+                )
                 cur.execute("""
                     UPDATE whatsapp_bot_sessions 
                     SET pending_proposal_id = NULL, last_intent = 'proposal_rejected', last_interaction_at = ?
@@ -638,6 +650,8 @@ class WhatsAppAiBotGateway:
                 return {
                     "status": "rejected",
                     "proposal_id": prop_id,
+                    "feedback_id": rej_res.get("feedback_id"),
+                    "feedback_recorded": True,
                     "whatsapp_reply": "❌ हिसाब प्रस्ताव रद्द कर दिया गया है। कोई बदलाव नहीं किया गया।",
                     "recipient": clean_phone
                 }
@@ -764,18 +778,19 @@ class WhatsAppAdminDevConsoleService:
 
     @staticmethod
     def get_telemetry(conn: sqlite3.Connection, limit: int = 30) -> Dict[str, Any]:
+        clamped_limit = min(max(limit, 1), 200)
         cur = conn.cursor()
         audit_rows = cur.execute("""
             SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
             FROM audit_log
             ORDER BY created_at DESC LIMIT ?
-        """, (limit,)).fetchall()
+        """, (clamped_limit,)).fetchall()
 
         proposals_rows = cur.execute("""
             SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
             FROM proposals
             ORDER BY created_at DESC LIMIT ?
-        """, (limit,)).fetchall()
+        """, (clamped_limit,)).fetchall()
 
         proposals_list = []
         for r in proposals_rows:
@@ -910,10 +925,7 @@ class WhatsAppAdminDevConsoleService:
 # -----------------------------------------------------------------------------
 @contextmanager
 def _connect_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
+    conn = open_db(db_path)
     try:
         with conn:
             yield conn
@@ -1059,8 +1071,9 @@ def register_platform_integration_routes(app, db_path: str):
 
     @app.get("/api/v1/whatsapp/admin/telemetry")
     def api_admin_whatsapp_telemetry(limit: int = 30):
+        clamped_limit = min(max(limit, 1), 200)
         with _connect_db(db_path) as conn:
-            return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit)
+            return WhatsAppAdminDevConsoleService.get_telemetry(conn, clamped_limit)
 
     @app.post("/api/v1/whatsapp/admin/simulate")
     def api_admin_whatsapp_simulate(body: Dict[str, Any] = Body(...)):

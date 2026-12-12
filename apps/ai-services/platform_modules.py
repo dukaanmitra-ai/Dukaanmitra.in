@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Ecosystem Modules
 Ports and consolidates core capabilities from all ecosystem repositories:
 1. AI Studio & Creator Tools (portofolio, Gallaryai, Synapse)
@@ -8,12 +8,9 @@ Ports and consolidates core capabilities from all ecosystem repositories:
 5. Safety, CallGuard & Business Intelligence (Power-BI-AI-Guru, AmitAI-CallGuard, Sentinel)
 """
 import uuid, re
-from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import utc_now as utc_now
 
 # ==============================================================================
 # 1. AI STUDIO & CREATOR TOOLS
