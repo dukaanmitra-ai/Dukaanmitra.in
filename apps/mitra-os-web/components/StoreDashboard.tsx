@@ -662,7 +662,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   Rahul Khurana
                 </h3>
                 <p className="text-[8px] font-black text-success-fg uppercase tracking-widest">
-                  Mem0g Context: Prefers Amul Milk
+                  Customer Note: Prefers Amul Milk
                 </p>
               </div>
             </div>
@@ -675,7 +675,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               </div>
               <div className="bg-indigo-600 p-4 rounded-3xl rounded-tr-none max-w-[80%] ml-auto text-white shadow-lg relative">
                 <div className="absolute -top-6 right-0 bg-indigo-950 text-[8px] font-black uppercase px-2 py-1 rounded-full border border-indigo-500/20">
-                  Udhaar Agent Response
+                  Smart Khata Reply
                 </div>
                 <p className="text-sm font-medium">
                   Rahul ji, aapka total ₹450 baki hai. Doodh ke packet bhej raha
@@ -728,12 +728,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     <Sparkles />
                   </div>
                   <h3 className="text-3xl font-black text-white italic tracking-tighter uppercase italic">
-                    ODIN Edge-AI
+                    Shelf Photo Scanner
                   </h3>
                 </div>
                 <p className="text-indigo-200 text-sm font-medium opacity-80 leading-relaxed italic">
-                  Snap a photo of your shelves. DukaanMitra v2.0 uses Visual
-                  Inventory logic to auto-detect SKUs and stock-outs.
+                  Snap a photo of your shelves. DukaanMitra scans your shelf
+                  photo to detect products and spot low-stock items automatically.
                 </p>
 
                 <div className="aspect-video bg-slate-800 rounded-[2.5rem] border-4 border-dashed border-slate-700 flex flex-col items-center justify-center gap-4 relative overflow-hidden group">
@@ -826,9 +826,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   <div className="h-full flex flex-col items-center justify-center opacity-30 gap-3 grayscale">
                     <div className="text-6xl animate-bounce">📦</div>
                     <p className="text-xs font-black uppercase tracking-widest text-center">
-                      Ready to process visual data.
+                      Ready to scan your shelf.
                       <br />
-                      Waiting for ingress signal.
+                      Take a photo to check stock.
                     </p>
                   </div>
                 )}
@@ -842,8 +842,8 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       Stock Optimization Path
                     </p>
                     <p className="text-xs font-bold text-indigo-50 leading-tight">
-                      Gemini predicts 3 Out-of-Stock events by tomorrow based on
-                      current burn rate.
+                      Smart stock forecast predicts 3 items may run out by
+                      tomorrow based on recent sales.
                     </p>
                   </div>
                 </div>
@@ -1436,11 +1436,11 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     🧠
                   </div>
                   <h4 className="font-black text-2xl uppercase tracking-tighter italic leading-none">
-                    Munim Logic Gate
+                    Smart Reminder Preview
                   </h4>
                 </div>
                 <p className="text-xs text-indigo-400 uppercase font-black tracking-[0.4em] ml-14 leading-none">
-                  Protocol: {selectedAlert.title}
+                  Campaign: {selectedAlert.title}
                 </p>
               </div>
               <button
@@ -1459,7 +1459,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     Optimized for {selectedAlert.count} Contacts
                   </p>
                   <span className="bg-emerald-500/10 text-emerald-600 text-[8px] font-black px-2 py-1 rounded-full border border-emerald-500/20">
-                    Gemini 3 Pro Inference Cycle
+                    Ready to Send
                   </span>
                 </div>
                 <div className="p-8 bg-slate-50 rounded-[2.5rem] border-2 border-slate-100 min-h-[180px] flex items-center justify-center relative shadow-inner group overflow-y-auto max-h-[300px]">
@@ -1471,7 +1471,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-300"></div>
                       </div>
                       <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
-                        Computing Best Outcome...
+                        Preparing reminder message...
                       </span>
                     </div>
                   ) : alertError ? (
