@@ -78,8 +78,10 @@ export default async function RootLayout({
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "All",
       "offers": {
-        "@type": "Offer",
-        "price": "1999",
+        "@type": "AggregateOffer",
+        "offerCount": "3",
+        "lowPrice": "0",
+        "highPrice": "899",
         "priceCurrency": "INR"
       },
       "author": {
