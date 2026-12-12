@@ -9,9 +9,18 @@ import {
   Star,
   BookOpen,
   Menu,
+  X,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "./ui/Drawer";
 import { useAuthSession } from "../contexts/AuthSessionContext";
 
 interface NavItem {
@@ -261,69 +270,73 @@ const Layout: React.FC<LayoutProps> = ({
           >
             {isAuthenticated ? "Go to Dashboard" : "Login / Start"}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            onClick={() => setMobileDrawerOpen(true)}
-          >
-            <Menu size={24} />
-          </Button>
-        </nav>
-
-        {/* Mobile Navigation Drawer */}
-        <div
-          className={cn(
-            "fixed inset-0 z-[200] transition-transform duration-300 transform",
-            mobileDrawerOpen ? "translate-x-0" : "translate-x-full",
-          )}
-        >
-          <div
-            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-            onClick={closeMobileDrawer}
-          />
-          <div className="absolute right-0 top-0 h-full w-4/5 max-w-sm bg-white shadow-2xl flex flex-col items-stretch pt-24 px-6 pb-6 overflow-y-auto">
-            <button
-              className="absolute top-6 right-6 text-slate-500"
-              onClick={closeMobileDrawer}
-            >
-              ✕
-            </button>
-
-            <div className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900">
-              {[
-                { label: "Features", path: "/features" },
-                { label: "Services", path: "/services" },
-                { label: "How It Works", path: "/how-it-works" },
-                { label: "Free Tools", path: "/free-tools" },
-                { label: "Android App", path: "/android-app" },
-                { label: "Pricing", path: "/pricing" },
-                { label: "About", path: "/about" },
-              ].map((item) => (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className="border-b border-slate-100 pb-4"
-                  onClick={closeMobileDrawer}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-
-            <div className="mt-8">
+          <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+            <DrawerTrigger asChild>
               <Button
-                onClick={() => {
-                  closeMobileDrawer();
-                  navigate(isAuthenticated ? "/dashboard" : "/login");
-                }}
-                className="w-full shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                aria-label="Open navigation menu"
+                aria-expanded={mobileDrawerOpen}
               >
-                {isAuthenticated ? "Dashboard" : "Login / Start Now"}
+                <Menu size={24} aria-hidden="true" />
               </Button>
-            </div>
-          </div>
-        </div>
+            </DrawerTrigger>
+            <DrawerContent
+              side="right"
+              hideCloseButton
+              className="pt-24 px-6 pb-6 items-stretch"
+            >
+              <DrawerTitle className="sr-only">Main Navigation</DrawerTitle>
+              <DrawerDescription className="sr-only">
+                Navigate to DukaanMitra pages or access the merchant login
+                portal.
+              </DrawerDescription>
+              <DrawerClose asChild>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  className="absolute top-6 right-6 p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </DrawerClose>
+
+              <div className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900">
+                {[
+                  { label: "Features", path: "/features" },
+                  { label: "Services", path: "/services" },
+                  { label: "How It Works", path: "/how-it-works" },
+                  { label: "Free Tools", path: "/free-tools" },
+                  { label: "Android App", path: "/android-app" },
+                  { label: "Pricing", path: "/pricing" },
+                  { label: "About", path: "/about" },
+                ].map((item) => (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    className="border-b border-slate-100 pb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                    onClick={closeMobileDrawer}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-8">
+                <Button
+                  onClick={() => {
+                    closeMobileDrawer();
+                    navigate(isAuthenticated ? "/dashboard" : "/login");
+                  }}
+                  className="w-full shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
+                >
+                  {isAuthenticated ? "Dashboard" : "Login / Start Now"}
+                </Button>
+              </div>
+            </DrawerContent>
+          </Drawer>
+        </nav>
 
         {/* Main Content Component */}
         <main className="flex-1">{children}</main>
@@ -586,78 +599,82 @@ const Layout: React.FC<LayoutProps> = ({
         <Link to="/" className="text-xl font-black italic tracking-tighter">
           DukaanMitra
         </Link>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-white hover:bg-white/10"
-          onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-        >
-          <Menu size={24} />
-        </Button>
-      </div>
-
-      {/* Mobile Drawer */}
-      <div
-        className={cn(
-          "fixed inset-0 z-[200] md:hidden transition-transform duration-300 transform",
-          mobileDrawerOpen ? "translate-x-0" : "translate-x-full",
-        )}
-      >
-        <div
-          className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-          onClick={() => setMobileDrawerOpen(false)}
-        />
-        <div className="absolute right-0 top-0 h-full w-[280px] bg-slate-900 text-white shadow-2xl flex flex-col pt-6 px-4 overflow-y-auto">
-          <div className="flex justify-between items-center mb-8 px-2">
-            <div className="text-2xl font-black italic tracking-tighter">
-              DukaanMitra
+        <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+          <DrawerTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-white hover:bg-white/10 focus-visible:ring-indigo-400 focus-visible:ring-offset-slate-900"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileDrawerOpen}
+            >
+              <Menu size={24} aria-hidden="true" />
+            </Button>
+          </DrawerTrigger>
+          <DrawerContent
+            side="right"
+            hideCloseButton
+            overlayClassName="md:hidden"
+            className="w-[280px] bg-slate-900 text-white pt-6 px-4 md:hidden"
+          >
+            <div className="flex justify-between items-center mb-8 px-2">
+              <DrawerTitle className="text-2xl font-black italic tracking-tighter text-white">
+                DukaanMitra
+              </DrawerTitle>
+              <DrawerDescription className="sr-only">
+                Merchant workspace navigation menu.
+              </DrawerDescription>
+              <DrawerClose asChild>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  className="text-slate-400 hover:text-white p-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </DrawerClose>
             </div>
-            <button
-              className="text-slate-400 p-2"
-              onClick={() => setMobileDrawerOpen(false)}
-            >
-              ✕
-            </button>
-          </div>
-          <nav className="flex-1 space-y-2">
-            {navItems.map((item) => (
-              <Link
-                key={item.id}
-                to={item.path}
-                onClick={() => setMobileDrawerOpen(false)}
-                className={cn(
-                  "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300",
-                  activePath === item.path
-                    ? "bg-indigo-600 text-white font-black"
-                    : "text-slate-400 hover:bg-white/5 hover:text-white font-bold",
-                )}
+            <nav className="flex-1 space-y-2">
+              {navItems.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.path}
+                  onClick={() => setMobileDrawerOpen(false)}
+                  className={cn(
+                    "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400",
+                    activePath === item.path
+                      ? "bg-indigo-600 text-white font-black"
+                      : "text-slate-400 hover:bg-white/5 hover:text-white font-bold",
+                  )}
+                >
+                  {item.icon}
+                  <span className="text-xs uppercase tracking-widest">
+                    {item.label}
+                  </span>
+                </Link>
+              ))}
+            </nav>
+            <div className="p-4 mt-auto border-t border-white/10">
+              {hasActiveProfile && (
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-black text-xs">
+                    {displayName[0] || "M"}
+                  </div>
+                  <div className="overflow-hidden">
+                    <p className="text-xs font-bold truncate">{displayName}</p>
+                  </div>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 py-3 px-4 bg-rose-500/10 text-rose-400 rounded-xl font-bold text-xs uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
               >
-                {item.icon}
-                <span className="text-xs uppercase tracking-widest">
-                  {item.label}
-                </span>
-              </Link>
-            ))}
-          </nav>
-          <div className="p-4 mt-auto border-t border-white/10">
-            {hasActiveProfile && (
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-black text-xs">
-                  {displayName[0] || "M"}
-                </div>
-                <div className="overflow-hidden">
-                  <p className="text-xs font-bold truncate">{displayName}</p>
-                </div>
-              </div>
-            )}
-            <button
-              onClick={handleLogout}
-              className="w-full flex items-center gap-3 py-3 px-4 bg-rose-500/10 text-rose-400 rounded-xl font-bold text-xs uppercase tracking-widest"
-            >
-              <LogOut size={16} /> End Session
-            </button>
-          </div>
-        </div>
+                <LogOut size={16} aria-hidden="true" /> End Session
+              </button>
+            </div>
+          </DrawerContent>
+        </Drawer>
       </div>
 
       {/* Desktop Sidebar */}
