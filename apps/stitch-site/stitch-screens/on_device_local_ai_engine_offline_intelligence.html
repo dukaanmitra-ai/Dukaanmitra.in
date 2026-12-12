@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#faf8ff;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "on-error-container": "#93000a", "on-tertiary-container": "#f7fff3", "on-secondary-fixed": "#2a1700", "tertiary-fixed-dim": "#3de273", "outline": "#6d7a77", "on-primary-fixed": "#00201c", "background": "#faf8ff", "secondary-fixed-dim": "#ffb95f", "on-surface-variant": "#3d4946", "inverse-on-surface": "#eef0ff", "surface-container-lowest": "#ffffff", "on-tertiary": "#ffffff", "on-secondary": "#ffffff", "primary": "#00685d", "tertiary-fixed": "#66ff8e", "surface-dim": "#d2d9f4", "surface-container-low": "#f2f3ff", "surface-container-highest": "#dae2fd", "secondary-fixed": "#ffddb8", "tertiary-container": "#00873c", "on-tertiary-fixed": "#002109", "on-error": "#ffffff", "on-background": "#131b2e", "error": "#ba1a1a", "on-secondary-container": "#684000", "on-tertiary-fixed-variant": "#005322", "primary-fixed-dim": "#72d8c8", "outline-variant": "#bdc9c5", "on-primary-fixed-variant": "#005047", "inverse-primary": "#72d8c8", "on-secondary-fixed-variant": "#653e00", "on-primary": "#ffffff", "inverse-surface": "#283044", "secondary": "#855300", "secondary-container": "#fea619", "on-surface": "#131b2e", "primary-container": "#008376", "tertiary": "#006b2e", "surface-container-high": "#e2e7ff", "surface-tint": "#006b5f", "surface": "#faf8ff", "error-container": "#ffdad6", "surface-bright": "#faf8ff", "surface-variant": "#dae2fd", "on-primary-container": "#f4fffb", "primary-fixed": "#8ff4e3", "surface-container": "#eaedff" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-xl": "2rem", "space-sm": "0.5rem", "margin": "1rem", "space-md": "0.75rem", "space-lg": "1.25rem", "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "gutter": "1rem", "space-xs": "0.25rem", "gutter-tablet": "1.25rem", "margin-tablet": "1.5rem" }, fontFamily: { "headline-lg-mobile": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "display-lg-mobile": ["Plus Jakarta Sans"], "display-lg": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "currency-md": ["Space Grotesk"], "label-md": ["Space Grotesk"], "label-sm": ["Space Grotesk"], "headline-lg": ["Plus Jakarta Sans"], "currency-display": ["Space Grotesk"], "headline-sm": ["Plus Jakarta Sans"] }, fontSize: { "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "500" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "currency-md": ["18px", { "lineHeight": "24px", "fontWeight": "700" }], "label-md": ["13px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "currency-display": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=arrow_forward,bolt,check_circle,cloud_off,cloud_sync,compare_arrows,database,expand_more,memory,menu_book,mic,notifications,offline_bolt,person,play_arrow,point_of_sale,record_voice_over,savings,science,support_agent,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen selection:bg-primary-fixed selection:text-on-primary-fixed"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0 flex-1"><div class="flex flex-col min-w-0"><button class="flex items-center gap-1 text-left min-h-[28px] group" type="button"><span class="font-headline-sm text-headline-sm text-on-surface truncate group-hover:text-primary transition-colors">Sharma Kirana Store</span><span class="material-symbols-outlined text-[18px] text-on-surface-variant flex-shrink-0">expand_more</span></button><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary font-bold tracking-tight">Munim AI 24x7 Live</span></div></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="Switch Language" class="min-h-[44px] min-w-[44px] px-2.5 py-1.5 flex items-center justify-center rounded-full bg-surface-container-high hover:bg-surface-container-highest transition-colors active:scale-95" type="button"><span class="font-label-md text-label-md text-on-surface font-bold tracking-wider">अ / EN</span></button><button aria-label="Notifications" class="min-h-[44px] min-w-[44px] flex items-center justify-center relative rounded-full hover:bg-surface-container-high transition-colors active:scale-95" type="button"><span class="material-symbols-outlined text-[22px] text-on-surface-variant">notifications</span><span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full px-margin space-y-space-lg pb-space-xl">
+<!-- Offline Guarantee Banner & Live Heartbeat -->
+<div class="relative overflow-hidden rounded-xl bg-gradient-to-r from-primary to-primary-container p-space-lg text-on-primary shadow-lg">
+<div class="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-primary-fixed/15 blur-2xl pointer-events-none"></div>
+<div class="flex items-center justify-between mb-space-sm">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container-lowest/15 backdrop-blur-md">
+<span class="w-2 h-2 rounded-full bg-tertiary-fixed animate-ping"></span>
+<span class="w-2 h-2 -ml-3.5 rounded-full bg-tertiary-fixed"></span>
+<span class="font-label-sm text-label-sm text-on-primary font-bold uppercase tracking-wider">Zero Cloud Token Cost</span>
+</div>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-primary-fixed bg-surface/10 px-2 py-0.5 rounded-full">
+<span class="material-symbols-outlined text-[14px]">offline_bolt</span> 100% Offline
+      </span>
+</div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile font-bold tracking-tight text-on-primary">
+      Munim-Edge SLM Engine
+    </h2>
+<p class="font-body-sm text-body-sm text-primary-fixed-dim mt-1">
+      Free ultra-fast local neural embeddings engineered for Indian Kirana smartphones (₹7k–₹12k Android).
+    </p>
+<!-- Edge Engine Telemetry Strip -->
+<div class="grid grid-cols-3 gap-space-xs mt-space-md pt-space-md bg-on-primary/10 rounded-lg p-space-sm text-center">
+<div class="flex flex-col items-center">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">INFERENCE</span>
+<span class="font-currency-md text-currency-md text-on-primary font-bold">18 ms</span>
+<span class="font-body-sm text-[10px] text-tertiary-fixed">Zero Network Lag</span>
+</div>
+<div class="flex flex-col items-center">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">RAM LOAD</span>
+<span class="font-currency-md text-currency-md text-on-primary font-bold">68 MB</span>
+<span class="font-body-sm text-[10px] text-primary-fixed">Safe for 2GB RAM</span>
+</div>
+<div class="flex flex-col items-center">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">MODEL SIZE</span>
+<span class="font-currency-md text-currency-md text-on-primary font-bold">42 MB</span>
+<span class="font-body-sm text-[10px] text-surface-container-highest">Vector DB Ready</span>
+</div>
+</div>
+</div>
+<!-- Hardware Resource & Neural Load Monitor -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">memory</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Hardware Optimization</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Qualcomm &amp; MediaTek NPU Driver v2.4</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-1 rounded bg-tertiary-container/15 text-tertiary font-bold">
+        OPTIMAL
+      </span>
+</div>
+<!-- Dual Gauges -->
+<div class="space-y-space-sm mt-space-md">
+<div>
+<div class="flex justify-between font-label-sm text-label-sm mb-1">
+<span class="text-on-surface-variant">CPU / Neural Cores Overhead</span>
+<span class="font-bold text-on-surface">4.2% (Cold Idle)</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full bg-primary rounded-full transition-all duration-700" style="width: 14%;"></div>
+</div>
+</div>
+<div>
+<div class="flex justify-between font-label-sm text-label-sm mb-1">
+<span class="text-on-surface-variant">Local Memory Footprint (68MB / 3072MB)</span>
+<span class="font-bold text-tertiary">2.2% Total RAM</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full bg-tertiary-container rounded-full transition-all duration-700" style="width: 22%;"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Cost & Speed Battlefield: Edge AI vs Cloud LLM -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-bold">Savings &amp; Resilience</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Local Edge AI vs Cloud APIs</h3>
+</div>
+<div class="w-8 h-8 rounded-full bg-secondary-container/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">compare_arrows</span>
+</div>
+</div>
+<!-- Comparison Bento Grid -->
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<!-- Munim Edge Card -->
+<div class="bg-surface-container-low p-space-md rounded-lg space-y-2">
+<div class="flex items-center gap-1.5 text-primary">
+<span class="material-symbols-outlined text-[16px]">check_circle</span>
+<span class="font-label-sm text-label-sm font-bold">Munim On-Device</span>
+</div>
+<div>
+<span class="font-body-sm text-[11px] text-on-surface-variant block">Monthly Bill Cost</span>
+<span class="font-currency-display text-[24px] text-primary font-bold">₹0</span>
+</div>
+<div class="space-y-1 pt-1">
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant">
+<span>Latency</span>
+<span class="font-bold text-tertiary">18ms (Instant)</span>
+</div>
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant">
+<span>Basement/Godown</span>
+<span class="font-bold text-on-surface">100% Works</span>
+</div>
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant">
+<span>Customer Privacy</span>
+<span class="font-bold text-on-surface">Data on Phone</span>
+</div>
+</div>
+</div>
+<!-- Cloud API Card -->
+<div class="bg-surface-container-highest/60 p-space-md rounded-lg space-y-2 opacity-80">
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]">cloud_off</span>
+<span class="font-label-sm text-label-sm font-bold">External Cloud API</span>
+</div>
+<div>
+<span class="font-body-sm text-[11px] text-on-surface-variant block">Monthly Bill Cost</span>
+<span class="font-currency-display text-[24px] text-error font-bold line-through">₹1,800</span>
+</div>
+<div class="space-y-1 pt-1">
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant">
+<span>Latency</span>
+<span class="font-bold text-error">1,400ms lag</span>
+</div>
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant">
+<span>Basement/Godown</span>
+<span class="font-bold text-error">Fails (No 4G)</span>
+</div>
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant">
+<span>Customer Privacy</span>
+<span class="font-bold text-on-surface-variant">Sent to Servers</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Annual Saving Pill Callout -->
+<div class="bg-surface-container p-space-sm rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[20px]">savings</span>
+<span class="font-body-sm text-body-sm text-on-surface">Yearly Cloud Bill Saved</span>
+</div>
+<span class="font-currency-md text-currency-md text-secondary font-bold">₹21,600 / yr</span>
+</div>
+</div>
+<!-- Local Pre-Trained FMCG & Retail Embeddings Store -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-primary font-bold">On-Device Vector DB</span>
+<span class="bg-primary-fixed text-on-primary-fixed font-label-sm text-[10px] px-1.5 py-0.2 rounded font-bold">SQLite-VSS</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">45,000+ FMCG Embeddings</h3>
+</div>
+<span class="material-symbols-outlined text-primary text-[24px]">database</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+      Pre-vectorized Kirana catalog handles complex regional speech variations and phonetic misspellings entirely on chip.
+    </p>
+<!-- Phonetic & Dialect Live Matching Showcase -->
+<div class="space-y-space-sm bg-surface-container-low p-space-sm rounded-lg">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-tertiary">record_voice_over</span>
+          Phonetic &amp; Dialect Mapper
+        </span>
+<span class="font-label-sm text-[10px] bg-surface-container px-2 py-0.5 rounded text-on-surface">Whisper-Lite Multi</span>
+</div>
+<!-- Sample Mapping Matrix -->
+<div class="space-y-1.5">
+<div class="flex items-center justify-between bg-surface-container-lowest p-2 rounded">
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-body-sm text-[11px] text-on-surface">"Cheeni" / "शक्कर"</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">arrow_forward</span>
+<span class="font-body-sm text-body-sm font-bold text-on-surface">Madhur Pure Sugar 1kg</span>
+</div>
+<span class="font-label-sm text-[11px] text-tertiary font-bold">99.8% match</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest p-2 rounded">
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-body-sm text-[11px] text-on-surface">"Tel Fortune" / "Sarso Tel"</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">arrow_forward</span>
+<span class="font-body-sm text-body-sm font-bold text-on-surface">Fortune Kachi Ghani 1L</span>
+</div>
+<span class="font-label-sm text-[11px] text-tertiary font-bold">99.4% match</span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest p-2 rounded">
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-body-sm text-[11px] text-on-surface">"Parle Biscuit Bada"</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">arrow_forward</span>
+<span class="font-body-sm text-body-sm font-bold text-on-surface">Parle-G Gold 120g</span>
+</div>
+<span class="font-label-sm text-[11px] text-tertiary font-bold">100% match</span>
+</div>
+</div>
+<!-- Dialect Support Badges -->
+<div class="flex flex-wrap gap-1.5 pt-1">
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">Hindi Voice</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">Hinglish</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">Rajasthani / Marwari</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container font-label-sm text-[11px] text-on-surface-variant">Bhojpuri Lexicon</span>
+</div>
+</div>
+</div>
+<!-- AI Diagnostic & Intent Match Sandbox -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[20px]">science</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Live Intent Calibration</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Test real-time offline acoustic &amp; text parsing</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-primary-fixed-dim text-[20px]">bolt</span>
+</div>
+<!-- Interactive Query Simulation Box -->
+<div class="space-y-space-xs">
+<label class="font-label-sm text-label-sm text-on-surface-variant" for="ai-tester-input">Type or Speak Indian Retail Query</label>
+<div class="flex items-center gap-2 bg-surface-container-low rounded-xl p-1.5">
+<div class="relative flex-1">
+<input class="w-full bg-transparent px-3 py-2 font-body-md text-body-md text-on-surface focus:outline-none placeholder:text-outline" id="ai-tester-input" placeholder="e.g. 2 packet doodh, 1 Vim bar..." type="text" value="3 packet maggi aur aadha kilo tata namak"/>
+</div>
+<button aria-label="Simulate Voice" class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-primary active:scale-95 transition-all" id="btn-voice-sim" type="button">
+<span class="material-symbols-outlined text-[20px]">mic</span>
+</button>
+<button class="px-4 py-2 rounded-lg bg-primary text-on-primary font-label-sm text-label-sm font-bold active:scale-95 transition-all flex items-center gap-1 shadow-sm" id="btn-run-sim" type="button">
+<span>Run</span>
+<span class="material-symbols-outlined text-[16px]">play_arrow</span>
+</button>
+</div>
+</div>
+<!-- Output Telemetry Card (Instant Result) -->
+<div class="bg-surface-container p-space-md rounded-lg space-y-2 transition-all" id="sim-result-card">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          Processed in 16.4ms on CPU
+        </span>
+<span class="font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed px-2 py-0.5 rounded font-bold">
+          Confidence 99.8%
+        </span>
+</div>
+<div class="bg-surface-container-lowest p-2.5 rounded space-y-1">
+<div class="flex justify-between font-body-sm text-body-sm">
+<span class="text-on-surface">1. Maggi 2-Minute Noodles 70g</span>
+<span class="font-currency-md text-currency-md text-on-surface">x 3 = ₹42</span>
+</div>
+<div class="flex justify-between font-body-sm text-body-sm pt-1">
+<span class="text-on-surface">2. Tata Salt Vacuum Evaporated (500g)</span>
+<span class="font-currency-md text-currency-md text-on-surface">x 1 = ₹15</span>
+</div>
+</div>
+<div class="flex items-center justify-between text-[11px] font-label-sm text-on-surface-variant pt-0.5">
+<span>Intent: <strong class="text-on-surface">MULTI_ITEM_CART_ADD</strong></span>
+<span>Vector Distance: <strong class="text-on-surface">0.014 (Exact)</strong></span>
+</div>
+</div>
+<!-- Update Offline FMCG Vocabulary Action -->
+<div class="pt-space-xs">
+<button class="w-full py-3.5 px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest active:scale-[0.99] text-on-surface transition-all flex items-center justify-between shadow-sm" id="btn-sync-vocab" type="button">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-[22px]">cloud_sync</span>
+<div class="text-left">
+<span class="font-headline-sm text-[15px] block font-bold">Update FMCG Vocabulary</span>
+<span class="font-body-sm text-[11px] text-on-surface-variant block">Sync seasonal items (Diwali Sweets, Holi Rang, Rakhi packs)</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-primary font-bold px-2 py-1 bg-surface-container-lowest rounded">
+          1-Tap Sync
+        </span>
+</button>
+<div class="hidden mt-2 text-center text-[12px] font-body-sm text-tertiary font-medium" id="sync-status">
+        Vocabulary synchronized! 128 seasonal SKUs stored locally.
+      </div>
+</div>
+</div>
+<!-- Micro Visual Delight: Model Certificate Pill -->
+<div class="p-space-md rounded-xl bg-surface-container-high flex items-center gap-3">
+<div class="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">verified</span>
+</div>
+<div class="min-w-0 flex-1">
+<h4 class="font-headline-sm text-[14px] text-on-surface">DukaanMitra Indian Edge Compliance</h4>
+<p class="font-body-sm text-[12px] text-on-surface-variant truncate">Compliant with BIS offline POS billing norms &amp; ISO-27001 data sovereignty.</p>
+</div>
+</div>
+</div>
+<script>
+  // Simple interactive sandbox demo for merchant testing delight
+  document.getElementById('btn-run-sim')?.addEventListener('click', function() {
+    const input = document.getElementById('ai-tester-input').value;
+    const card = document.getElementById('sim-result-card');
+    card.classList.add('opacity-40');
+    setTimeout(() => {
+      card.classList.remove('opacity-40');
+    }, 150);
+  });
+
+  document.getElementById('btn-voice-sim')?.addEventListener('click', function() {
+    const input = document.getElementById('ai-tester-input');
+    input.value = "2 Fortune Oil packet aur 5 Parle-G";
+    const card = document.getElementById('sim-result-card');
+    card.classList.add('opacity-40');
+    setTimeout(() => {
+      card.classList.remove('opacity-40');
+    }, 120);
+  });
+
+  document.getElementById('btn-sync-vocab')?.addEventListener('click', function() {
+    const status = document.getElementById('sync-status');
+    status.classList.remove('hidden');
+    setTimeout(() => {
+      status.classList.add('hidden');
+    }, 3500);
+  });
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex justify-around items-stretch h-16 px-space-xs"><a class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-ai" href="#"><span class="material-symbols-outlined text-[24px]">support_agent</span><span class="font-label-sm text-label-sm">Munim AI</span></a><a class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="khata" href="#"><span class="material-symbols-outlined text-[24px]">menu_book</span><span class="font-label-sm text-label-sm">Khata</span></a><a class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-on-surface-variant hover:text-on-surface transition-colors" data-path="billing-and-ocr" href="#"><span class="material-symbols-outlined text-[24px]">point_of_sale</span><span class="font-label-sm text-label-sm">Billing &amp; OCR</span></a><a aria-current="page" class="flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[44px] transition-colors text-primary font-bold" data-path="settings-and-backup" href="#"><span class="material-symbols-outlined text-[24px]">cloud_sync</span><span class="font-label-sm text-label-sm">Settings &amp; Backup</span></a></div></nav></body></html>
