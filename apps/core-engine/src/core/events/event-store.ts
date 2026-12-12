@@ -88,11 +88,14 @@ export class EventStore {
             type: event.type,
             source: event.source,
             payload: event.payload,
-            metadata: event.metadata || {},
+            metadata: (event.metadata || {}) as any,
             status: event.status || EventStatus.PENDING,
           },
         });
-        return { event: this.mapPrismaEvent(saved), duplicate: false };
+        return {
+          event: { ...this.mapPrismaEvent(saved), guardContext: event.guardContext },
+          duplicate: false,
+        };
       } catch (err: any) {
         if (err?.code === 'P2002' && event.idempotencyKey) {
           const existing = await this.prisma.event.findUnique({

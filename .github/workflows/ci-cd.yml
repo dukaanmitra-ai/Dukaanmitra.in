@@ -70,7 +70,7 @@ jobs:
 
               for file in "${changed_files[@]}"; do
                 case "$file" in
-                  package.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
+                  package.json|package-lock.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
                     run_all=true
                     ;;
                   apps/core-engine/*|apps/stitch-site/*)
@@ -88,11 +88,21 @@ jobs:
                   apps/ai-services/*|sdks/agent-development-kit/*|packages/agent-mesh/*|workflows/n8n/*)
                     ai_services_and_adk=true
                     ;;
+                  evals/*)
+                    ai_services_and_adk=true
+                    dukaan_in_next=true
+                    ;;
                   android/*)
                     android=true
                     ;;
                   sdks/dukaan-mitra-sdk/*|packages/enterprise-agents/*)
                     sdks_and_packages=true
+                    ;;
+                  packages/workflow-guard/*)
+                    core_engine=true
+                    dukaan_in_next=true
+                    sdks_and_packages=true
+                    docker=true
                     ;;
                 esac
               done
@@ -137,12 +147,23 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/core-engine/package-lock.json
 
-      - name: Install Core Engine Dependencies
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            apps/ai-services/requirements.txt
+            apps/ai-services/requirements-dev.txt
+
+      - name: Install Core Engine & Test Matrix Dependencies
         run: |
-          npm --prefix apps/core-engine ci --workspaces=false
+          npm ci --workspace=apps/core-engine --workspace=apps/dukaan-in-next
           npm --prefix apps/core-engine run prisma:generate
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements-dev.txt
+          pip install -e sdks/agent-development-kit
 
       - name: Build Core Engine
         run: npm --prefix apps/core-engine run build
@@ -165,10 +186,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Mitra OS Web Dependencies
-        run: npm --prefix apps/mitra-os-web ci --workspaces=false
+        run: npm ci --workspace=apps/mitra-os-web
 
       - name: Lint Mitra OS Web
         run: npm --prefix apps/mitra-os-web run lint
@@ -195,13 +215,15 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/dukaan-in-next/package-lock.json
 
       - name: Install Dukaan.in Next.js Dependencies
-        run: npm --prefix apps/dukaan-in-next ci --workspaces=false
+        run: npm ci --workspace=apps/dukaan-in-next
 
       - name: Lint Dukaan.in Next.js
         run: npm --prefix apps/dukaan-in-next run lint
+
+      - name: Run Dukaan.in Next.js Vitest Suite
+        run: npm --prefix apps/dukaan-in-next test
 
       - name: Build Dukaan.in Next.js
         env:
@@ -227,9 +249,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install WhatsApp Gateway Dependencies
-        run: npm --prefix apps/whatsapp-gateway install --workspaces=false
+        run: npm ci --workspace=apps/whatsapp-gateway
 
       - name: Build WhatsApp Gateway
         run: npm --prefix apps/whatsapp-gateway run build
@@ -293,15 +316,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install & Build DukaanMitra TypeScript SDK
         run: |
-          npm --prefix sdks/dukaan-mitra-sdk install --workspaces=false
+          npm ci --workspace=sdks/dukaan-mitra-sdk
           npm --prefix sdks/dukaan-mitra-sdk run build
 
       - name: Typecheck Enterprise Agents Package
         run: |
-          ./sdks/dukaan-mitra-sdk/node_modules/.bin/tsc \
+          ./node_modules/.bin/tsc \
             --noEmit \
             --target ES2022 \
             --module commonjs \
@@ -355,7 +379,7 @@ jobs:
       docker_compose_file: 'docker-compose.yml'
       check_docker_compose: true
       build_docker_image: true
-      docker_image_tag: 'dukaanmitra-os:latest'
+      docker_image_tag: 'dukaanmitra-os:${{ github.sha }}'
 
   ci-gate:
     name: ci-gate
@@ -439,7 +463,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Generate Production Sitemap & Submit IndexNow
         env:
           SITE_URL: https://dukaanmitra.in
