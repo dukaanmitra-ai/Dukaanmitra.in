@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "DukaanMitra-OS: Universal Business Management & Multi-Modal AI Operating System for MSMEs",
   "scripts": {
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.execSync('lefthook install',{stdio:'inherit'})\"",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
@@ -21,7 +22,7 @@
     "build:whatsapp": "npm --prefix apps/whatsapp-gateway run build",
     "build:stitch": "node scripts/optimize-stitch-fonts.js",
     "start": "node apps/core-engine/dist/index.js",
-    "test": "npm --prefix packages/rbac-contract test && npm --prefix apps/core-engine test && python3 -m unittest apps/ai-services/tests/test_prelaunch_audit_phase2.py && npm --prefix apps/core-engine exec -- tsx scripts/test-openwa-integration.ts && node scripts/validate-deployments.js && node scripts/validate-domain-routing.js && node scripts/validate-n8n-contracts.js && node scripts/optimize-stitch-fonts.js --check && node scripts/test-stitch-fonts.js",
+    "test": "npm --prefix packages/rbac-contract test && npm --prefix apps/core-engine test && python3 -m unittest apps/ai-services/tests/test_prelaunch_audit_phase2.py && npm --prefix apps/core-engine exec -- tsx scripts/test-openwa-integration.ts && node scripts/validate-deployments.js && node scripts/validate-domain-routing.js && node scripts/validate-n8n-contracts.js && node scripts/optimize-stitch-fonts.js --check && node scripts/test-stitch-fonts.js && node scripts/validate-brand-and-pricing.js",
     "test:rbac": "npm --prefix packages/rbac-contract test && npm --prefix apps/core-engine test && python3 -m unittest apps/ai-services/tests/test_prelaunch_audit_phase2.py",
     "test:rules": "npx firebase emulators:exec --only firestore --project demo-dukaanmitra-rbac \"node --test tests/firestore-rules/rbac.rules.test.mjs\"",
     "test:n8n": "node scripts/validate-n8n-contracts.js",
@@ -32,6 +33,7 @@
     "test:stitch-fonts": "node scripts/test-stitch-fonts.js",
     "validate:deploy": "node scripts/validate-deployments.js",
     "validate:domain": "node scripts/validate-domain-routing.js",
+    "validate:brand": "node scripts/validate-brand-and-pricing.js",
     "validate:stitch-fonts": "node scripts/optimize-stitch-fonts.js --check",
     "test:mowglai": "python apps/ai-services/tests/test_mowglai_delivery_agent.py"
   },
@@ -56,15 +58,18 @@
   ],
   "author": "Amit Sharma / DukaanMitra Team",
   "license": "ISC",
-  "devDependencies": {
-    "@firebase/rules-unit-testing": "^3.0.4",
-    "firebase": "^10.14.1",
-    "firebase-tools": "^13.29.1"
-  },
   "workspaces": [
     "apps/mitra-os-web",
     "apps/core-engine",
     "packages/*",
     "sdks/*"
-  ]
+  ],
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.14.1",
+    "firebase-tools": "^13.29.1",
+    "lefthook": "^2.3.2"
+  }
 }
