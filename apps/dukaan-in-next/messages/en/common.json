@@ -3,18 +3,6 @@
     "title": "DukaanMitra | Digital Khata and Udhaar App for Indian Shops",
     "description": "DukaanMitra is the smart digital khata and udhaar app for Indian Kirana stores. Manage daily sales, credit, and customer reminders right from WhatsApp."
   },
-  "HoldVerificationGate": {
-    "title": "Human <span>Gate</span>",
-    "description": "Confirm your identity to unlock the <span>Mitra OS ecosystem</span>.",
-    "button": "Hold to Unlock",
-    "progress": "{percent}% Verified",
-    "status": {
-      "initial": "Press and hold to enter website",
-      "holding": "Verifying human status...",
-      "failed": "Verification failed. Keep holding.",
-      "cancelled": "Action cancelled. Try again."
-    }
-  },
   "LocaleSwitcher": {
     "label": "Change language",
     "en": "English",

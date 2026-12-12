@@ -26,7 +26,6 @@ const NAMESPACES = ['common', 'landing', 'auth', 'dashboard'];
 
 const COVERED_TRANSLATED_FILES = [
   'src/components/i18n/locale-switcher.tsx',
-  'src/components/security/hold-verification-gate.tsx',
   'src/components/layout/header.tsx',
   'src/components/layout/footer.tsx',
   'src/components/landing/hero.tsx',

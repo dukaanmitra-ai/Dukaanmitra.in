@@ -88,11 +88,21 @@ jobs:
                   apps/ai-services/*|sdks/agent-development-kit/*|packages/agent-mesh/*|workflows/n8n/*)
                     ai_services_and_adk=true
                     ;;
+                  evals/*)
+                    ai_services_and_adk=true
+                    dukaan_in_next=true
+                    ;;
                   android/*)
                     android=true
                     ;;
                   sdks/dukaan-mitra-sdk/*|packages/enterprise-agents/*)
                     sdks_and_packages=true
+                    ;;
+                  packages/workflow-guard/*)
+                    core_engine=true
+                    dukaan_in_next=true
+                    sdks_and_packages=true
+                    docker=true
                     ;;
                 esac
               done
@@ -138,10 +148,22 @@ jobs:
           node-version: 20
           cache: 'npm'
 
-      - name: Install Core Engine Dependencies
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            apps/ai-services/requirements.txt
+            apps/ai-services/requirements-dev.txt
+
+      - name: Install Core Engine & Test Matrix Dependencies
         run: |
-          npm ci --workspace=apps/core-engine
+          npm ci --workspace=apps/core-engine --workspace=apps/dukaan-in-next
           npm --prefix apps/core-engine run prisma:generate
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements-dev.txt
+          pip install -e sdks/agent-development-kit
 
       - name: Build Core Engine
         run: npm --prefix apps/core-engine run build
@@ -203,6 +225,9 @@ jobs:
       - name: Lint Dukaan.in Next.js
         run: npm --prefix apps/dukaan-in-next run lint
 
+      - name: Run Dukaan.in Next.js Vitest Suite
+        run: npm --prefix apps/dukaan-in-next test
+
       - name: Build Dukaan.in Next.js
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder-api-key
@@ -250,18 +275,18 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-          cache-dependency-path: apps/ai-services/requirements.txt
+          cache-dependency-path: |
+            apps/ai-services/requirements.txt
+            apps/ai-services/requirements-dev.txt
 
       - name: Install AI Services & ADK Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r apps/ai-services/requirements.txt
+          pip install -r apps/ai-services/requirements-dev.txt
           pip install -e sdks/agent-development-kit
-          pip install httpx
-          pip install httpx2 || true
 
       - name: Run All AI Services & ADK Test Suites
-        run: python -m unittest discover -s apps/ai-services/tests -p "test_*.py" -v
+        run: cd apps/ai-services && pytest
 
   android-pr-check:
     name: Android Debug Build Check
