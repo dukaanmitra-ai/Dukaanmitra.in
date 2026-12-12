@@ -6,7 +6,7 @@ on:
     branches: ["main"]
     paths:
       - "apps/mitra-os-web/**"
-      - ".github/workflows/nextjs.yml"
+      - ".github/workflows/deploy-mitra-os-web.yml"
   workflow_dispatch:
 
 permissions:
