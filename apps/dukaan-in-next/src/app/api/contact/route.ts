@@ -4,6 +4,18 @@ import Mailgun from 'mailgun.js';
 import formData from 'form-data';
 import { z } from 'zod';
 
+const attributionTouchSchema = z.object({
+  utm_source: z.string().max(200).optional(),
+  utm_medium: z.string().max(200).optional(),
+  utm_campaign: z.string().max(200).optional(),
+  utm_content: z.string().max(200).optional(),
+  utm_term: z.string().max(200).optional(),
+  li_fat_id: z.string().max(200).optional(),
+  landing_path: z.string().max(500).optional(),
+  referrer: z.string().max(500).optional(),
+  captured_at: z.string().max(100).optional(),
+});
+
 const contactSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email(),
@@ -13,12 +25,64 @@ const contactSchema = z.object({
   planInterest: z.string().trim().max(100).optional(),
   sourceRoute: z.string().trim().max(200).optional(),
   utm: z.record(z.string()).optional(),
+  utm_source: z.string().max(200).optional(),
+  utm_medium: z.string().max(200).optional(),
+  utm_campaign: z.string().max(200).optional(),
+  utm_content: z.string().max(200).optional(),
+  utm_term: z.string().max(200).optional(),
+  li_fat_id: z.string().max(200).optional(),
+  landing_path: z.string().max(500).optional(),
+  referrer: z.string().max(500).optional(),
+  attribution: z
+    .object({
+      utm_source: z.string().max(200).optional(),
+      utm_medium: z.string().max(200).optional(),
+      utm_campaign: z.string().max(200).optional(),
+      utm_content: z.string().max(200).optional(),
+      utm_term: z.string().max(200).optional(),
+      li_fat_id: z.string().max(200).optional(),
+      landing_path: z.string().max(500).optional(),
+      referrer: z.string().max(500).optional(),
+      first_touch: attributionTouchSchema.optional(),
+      last_touch: attributionTouchSchema.optional(),
+    })
+    .optional(),
   website: z.string().optional(), // Hidden honeypot
 });
 
 const RATE_LIMIT_MAX = 10;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const rateBuckets = new Map<string, number[]>();
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatTouchLines(label: string, touch?: z.infer<typeof attributionTouchSchema>): string[] {
+  if (!touch) return [];
+  const pairs: Array<[string, string | undefined]> = [
+    ['utm_source', touch.utm_source],
+    ['utm_medium', touch.utm_medium],
+    ['utm_campaign', touch.utm_campaign],
+    ['utm_content', touch.utm_content],
+    ['utm_term', touch.utm_term],
+    ['li_fat_id', touch.li_fat_id],
+    ['landing_path', touch.landing_path],
+    ['referrer', touch.referrer],
+    ['captured_at', touch.captured_at],
+  ];
+  const populated = pairs.filter(([, val]) => Boolean(val));
+  if (populated.length === 0) return [];
+  return [
+    `${label}:`,
+    ...populated.map(([key, val]) => `  - ${key}: ${val}`),
+  ];
+}
 
 function checkIpRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -116,6 +180,8 @@ async function sendOptionalMailgunEmail(params: {
   subject: string;
   message: string;
   leadId: string;
+  attributionTextBlock: string;
+  attributionHtmlBlock: string;
 }): Promise<{ sent: boolean; skipped?: boolean; error?: string }> {
   const {
     MAILGUN_API_KEY,
@@ -136,16 +202,17 @@ async function sendOptionalMailgunEmail(params: {
       from: MAILGUN_FROM_EMAIL,
       to: [CONTACT_EMAIL_RECIPIENT],
       subject: `New DukaanMitra Contact Form [${params.leadId}]: ${params.subject}`,
-      text: `Lead ID: ${params.leadId}\nYou have a new message from ${params.name} (${params.email}):\n\n${params.message}`,
+      text: `Lead ID: ${params.leadId}\nYou have a new message from ${params.name} (${params.email}):\n\n${params.message}${params.attributionTextBlock}`,
       html: `
         <div style="font-family: sans-serif; line-height: 1.6;">
-          <h2>New Contact Form Submission (${params.leadId})</h2>
-          <p><strong>Name:</strong> ${params.name}</p>
-          <p><strong>Email:</strong> <a href="mailto:${params.email}">${params.email}</a></p>
-          <p><strong>Subject:</strong> ${params.subject}</p>
+          <h2>New Contact Form Submission (${escapeHtml(params.leadId)})</h2>
+          <p><strong>Name:</strong> ${escapeHtml(params.name)}</p>
+          <p><strong>Email:</strong> <a href="mailto:${escapeHtml(params.email)}">${escapeHtml(params.email)}</a></p>
+          <p><strong>Subject:</strong> ${escapeHtml(params.subject)}</p>
           <hr>
           <h3>Message:</h3>
-          <p>${params.message.replace(/\n/g, '<br>')}</p>
+          <p>${escapeHtml(params.message).replace(/\n/g, '<br>')}</p>
+          ${params.attributionHtmlBlock}
         </div>
       `,
       'h:Reply-To': params.email,
@@ -180,7 +247,71 @@ export async function POST(request: Request) {
     }
 
     const validatedData = contactSchema.parse(body);
-    const { name, email, phone, subject, message, planInterest, sourceRoute, utm } = validatedData;
+    const {
+      name,
+      email,
+      phone,
+      subject,
+      message,
+      planInterest,
+      sourceRoute,
+      utm,
+      utm_source,
+      utm_medium,
+      utm_campaign,
+      utm_content,
+      utm_term,
+      li_fat_id,
+      landing_path,
+      referrer,
+      attribution,
+    } = validatedData;
+
+    const firstTouch = attribution?.first_touch;
+    const lastTouch =
+      attribution?.last_touch ??
+      (utm_source || utm_medium || utm_campaign || utm_content || utm_term || li_fat_id || landing_path || referrer
+        ? {
+            utm_source,
+            utm_medium,
+            utm_campaign,
+            utm_content,
+            utm_term,
+            li_fat_id,
+            landing_path,
+            referrer,
+          }
+        : undefined);
+
+    const attributionTextLines = [
+      ...formatTouchLines('First Touch', firstTouch),
+      ...formatTouchLines('Last Touch', lastTouch),
+    ];
+
+    const attributionTextBlock =
+      attributionTextLines.length > 0
+        ? `\n\n--- Attribution ---\n${attributionTextLines.join('\n')}`
+        : '';
+
+    const attributionHtmlBlock =
+      attributionTextLines.length > 0
+        ? `
+          <hr>
+          <h3>Campaign Attribution</h3>
+          <pre style="background: #f4f4f5; padding: 12px; border-radius: 6px; font-size: 12px;">${escapeHtml(attributionTextLines.join('\n'))}</pre>
+        `
+        : '';
+
+    const mergedUtm: Record<string, string> = {
+      ...(utm || {}),
+      ...(utm_source ? { utm_source } : {}),
+      ...(utm_medium ? { utm_medium } : {}),
+      ...(utm_campaign ? { utm_campaign } : {}),
+      ...(utm_content ? { utm_content } : {}),
+      ...(utm_term ? { utm_term } : {}),
+      ...(li_fat_id ? { li_fat_id } : {}),
+    };
+
     const leadId = generateLeadId();
     const createdAt = new Date().toISOString();
 
@@ -194,7 +325,8 @@ export async function POST(request: Request) {
       planInterest: planInterest || subject,
       sourceRoute: sourceRoute || '/dukaan-in-next/contact',
       ctaAction: 'contact_form',
-      utm: utm || {},
+      utm: mergedUtm,
+      ...(attribution ? { attribution } : {}),
       createdAt,
     };
 
@@ -208,6 +340,8 @@ export async function POST(request: Request) {
       subject,
       message,
       leadId,
+      attributionTextBlock,
+      attributionHtmlBlock,
     });
 
     if (n8nResult.delivered || mailgunResult.sent) {
@@ -233,7 +367,7 @@ export async function POST(request: Request) {
       { message: 'Failed to deliver your message. Please try again later.' },
       { status: 500 }
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { message: 'Invalid input', errors: error.errors },

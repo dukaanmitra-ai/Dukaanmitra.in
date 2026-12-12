@@ -4,6 +4,7 @@ import { LeadCaptureModal } from "./LeadCaptureModal";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
+import { DEFAULT_OG_IMAGE_URL } from "../lib/brandLinks";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
@@ -364,7 +365,7 @@ const LandingPage: React.FC = () => {
     },
     {
       q: "Can I import my existing items?",
-      a: "Yes! You can bulk upload your existing inventory from an Excel sheet or CSV directly via the web dashboard.",
+      a: "Yes! Open the Inventory tab in your web dashboard to download a CSV or Excel (.xlsx) starter template—or upload your existing Vyapar or myBillBook item export directly. Columns are auto-mapped with inline row validation, and re-uploading the same file safely updates existing SKUs without duplicates.",
     },
     {
       q: "Who is this software built for?",
@@ -572,10 +573,12 @@ const LandingPage: React.FC = () => {
           />
           <meta property="og:type" content="website" />
           <meta property="og:url" content="https://dukaanmitra.in/" />
-          <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
+          <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
           <meta
             name="twitter:image"
-            content="https://dukaanmitra.in/logo.svg"
+            content={DEFAULT_OG_IMAGE_URL}
           />
           <meta property="og:site_name" content="DukaanMitra" />
           <meta name="twitter:card" content="summary_large_image" />
