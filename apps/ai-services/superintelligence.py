@@ -270,9 +270,9 @@ def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> s
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: Optional[str]) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API or n8n)."""
-    return verify_hmac_sha256_signature(raw_body, signature_header, app_secret)
+    return verify_hmac_sha256_signature(raw_body, signature_header, app_secret or "")
 
 
 def sign_n8n_payload(raw_body: bytes, secret: str) -> str:
@@ -2035,6 +2035,39 @@ class ProposalEngine:
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
+            role = (approver_ctx.role or "").strip().lower()
+            if role in ("bot", "ai", "system"):
+                ts_deny = utc_now()
+                details = {
+                    "proposal_id": proposal_id,
+                    "role": approver_ctx.role,
+                    "reason": f"Blocked self-approval attempt by {role} role",
+                }
+                conn.execute(
+                    "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                    (
+                        str(uuid.uuid4()),
+                        approver_ctx.business_id,
+                        approver_ctx.user_id,
+                        "proposal.approval_denied",
+                        "proposal",
+                        proposal_id,
+                        json.dumps(details, ensure_ascii=False),
+                        ts_deny,
+                    ),
+                )
+                audit_store.record(
+                    tenant_id=approver_ctx.business_id,
+                    actor_id=approver_ctx.user_id,
+                    role=normalize_role(approver_ctx.role),
+                    action="proposal.approve",
+                    outcome="DENIED",
+                    details=details,
+                )
+                raise SecurityPolicyException(
+                    403,
+                    "Security Policy Violation: System or AI bot role is not authorized to approve proposals",
+                )
             raise SecurityPolicyException(404, "Proposal not found")
 
         # Tenant isolation
