@@ -105,7 +105,7 @@ describe('Modal ARIA semantics and Escape key closing', () => {
     const labelledBy = dialog.getAttribute('aria-labelledby');
     expect(labelledBy).toBeTruthy();
     expect(document.getElementById(labelledBy!)).toHaveTextContent(
-      /Munim Logic Gate/i,
+      /Smart Reminder Preview/i,
     );
 
     expect(

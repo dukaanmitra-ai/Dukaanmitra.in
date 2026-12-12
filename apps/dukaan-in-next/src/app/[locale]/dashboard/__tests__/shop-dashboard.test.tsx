@@ -2,6 +2,21 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
+vi.mock("lucide-react", () => {
+  const Icon = (props: React.SVGProps<SVGSVGElement>) => <svg {...props} />;
+  return {
+    Home: Icon,
+    Receipt: Icon,
+    Users: Icon,
+    BrainCircuit: Icon,
+    Zap: Icon,
+    CreditCard: Icon,
+    Sparkles: Icon,
+    Loader2: Icon,
+    Clock: Icon,
+  };
+});
+
 vi.mock("@/firebase", () => ({
   useAuth: () => ({}),
   useFirestore: () => ({}),
