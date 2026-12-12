@@ -5,6 +5,7 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
 import { AggregateField, FieldValue } from 'firebase-admin/firestore';
+import { aggregateGlobalMetrics, type FirestoreDbLike } from './metrics-aggregator-core';
 
 export interface MrrSnapshotRecord {
   id: string;
@@ -22,12 +23,6 @@ export interface MrrSnapshotRecord {
   trialToPaidConversionRate: number;
 }
 
-const MetricsAggregatorInputSchema = z
-  .object({
-    periodKey: z.string().optional(),
-  })
-  .optional();
-
 function buildDefaultPeriodKey(now: Date = new Date()): string {
   const iso = now.toISOString().replace(/[:.]/g, '-');
   const suffix = Math.random().toString(36).slice(2, 6);
@@ -36,7 +31,9 @@ function buildDefaultPeriodKey(now: Date = new Date()): string {
 
 /**
  * Pure/injectable metrics aggregation logic so both the Genkit flow and unit tests
- * can run against Firestore (using server-side aggregation queries) or an in-memory mock Firestore.
+ * can run against Firestore (using server-side aggregation queries) or an in-memory mock Firestore,
+ * persisting period-keyed MRR snapshots with forecast-vs-actual variance deltas under
+ * `metrics/global/mrr_snapshots/{periodKey}`.
  */
 export async function runMetricsAggregation(
   db: any = adminDb,
@@ -200,32 +197,55 @@ export async function runMetricsAggregation(
 
 /**
  * Platform-wide metrics aggregator.
- * Calculates MRR, shop counts, conversion rates, and persists historical MRR snapshots
- * with forecast-vs-actual variance deltas under `metrics/global/mrr_snapshots/{periodKey}`.
+ * Paginates through all shops via cursor pagination (`startAfter`), filters for
+ * verified active subscriptions, writes append-only daily snapshots under
+ * `metrics/daily/snapshots/{YYYY-MM-DD}`, writes variance-tracked period snapshots
+ * under `metrics/global/mrr_snapshots/{periodKey}`, and updates `metrics/global`
+ * with computed deltas, trends, and deterministic 30-day MRR forecasts.
  */
 const metricsAggregatorFlow = ai.defineFlow(
   {
     name: 'metricsAggregatorFlow',
-    inputSchema: MetricsAggregatorInputSchema,
+    inputSchema: z.void(),
     outputSchema: z.object({
       success: z.boolean(),
       shopsProcessed: z.number(),
-      periodKey: z.string(),
+      pagesProcessed: z.number(),
+      snapshotDate: z.string(),
+      dailySnapshotCreated: z.boolean(),
     }),
   },
-  async (input) => {
-    console.log('[MetricsAggregator] Starting global platform aggregation...');
-    const result = await runMetricsAggregation(adminDb, {
-      periodKey: input?.periodKey,
+  async () => {
+    console.log('[MetricsAggregator] Starting paginated global platform aggregation...');
+
+    const result = await aggregateGlobalMetrics(adminDb as unknown as FirestoreDbLike, {
+      pageSize: 500,
+      serverTimestamp: () => FieldValue.serverTimestamp(),
     });
+
+    // Also record a variance-tracked period snapshot under `metrics/global/mrr_snapshots/{periodKey}`
+    try {
+      await runMetricsAggregation(adminDb, {
+        periodKey: result.snapshotDate,
+      });
+    } catch (err) {
+      console.warn('[MetricsAggregator] Variance snapshot persistence warning:', err);
+    }
+
+    console.log(
+      `[MetricsAggregator] Processed ${result.shopsProcessed} shops across ${result.pagesProcessed} page(s) for ${result.snapshotDate}.`
+    );
+
     return {
       success: result.success,
       shopsProcessed: result.shopsProcessed,
-      periodKey: result.periodKey,
+      pagesProcessed: result.pagesProcessed,
+      snapshotDate: result.snapshotDate,
+      dailySnapshotCreated: result.dailySnapshotCreated,
     };
   }
 );
 
-export async function runGlobalMetrics(input?: { periodKey?: string }) {
-  return metricsAggregatorFlow(input);
+export async function runGlobalMetrics() {
+  return metricsAggregatorFlow();
 }
