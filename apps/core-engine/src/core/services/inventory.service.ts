@@ -10,6 +10,46 @@ import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { getTemplate, BusinessTemplateDef } from '../templates/business-templates';
 
+export const BulkImportItemSchema = z.object({
+  rowNumber: z.number().int().positive().optional(),
+  sku: z.string().trim().min(1, 'SKU is required').max(120),
+  name: z.string().trim().min(1, 'Item Name is required').max(255),
+  category: z.string().trim().max(120).optional(),
+  unit: z.string().trim().min(1).max(40).optional(),
+  costPrice: z.number().finite().min(0, 'Cost Price must be >= 0').optional(),
+  sellPrice: z.number().finite().min(0, 'Sell Price must be >= 0').optional(),
+  taxRate: z.number().finite().min(0, 'Tax Rate must be >= 0').max(100, 'Tax Rate must be <= 100').optional(),
+  openingStock: z.number().finite().min(0, 'Opening Stock must be >= 0').optional(),
+  lowStockAlert: z.number().finite().min(0, 'Low Stock Alert must be >= 0').optional(),
+  hsn: z.string().trim().max(40).optional(),
+  barcode: z.string().trim().max(120).optional(),
+  isService: z.boolean().optional(),
+});
+
+export const BulkImportRequestSchema = z.object({
+  items: z.array(BulkImportItemSchema).min(1, 'At least one item is required').max(500, 'Maximum 500 items per batch'),
+  overwriteStock: z.boolean().optional().default(false),
+});
+
+export type BulkImportItemInput = z.infer<typeof BulkImportItemSchema>;
+
+export interface BulkImportOptions {
+  overwriteStock?: boolean;
+}
+
+export interface BulkImportRowError {
+  row?: number;
+  sku?: string;
+  message: string;
+}
+
+export interface BulkImportResult {
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: BulkImportRowError[];
+}
+
 export const LEAN_PRODUCT_SELECT = {
   id: true,
   sku: true,
@@ -332,6 +372,204 @@ export class InventoryService {
       where: { storeId, isActive: true, isService: false },
     });
     return products.filter((p) => p.currentStock <= p.lowStockAlert);
+  }
+
+  /**
+   * Idempotently upsert a batch of products for a store inside a Prisma transaction.
+   *
+   * - New SKUs are created and receive an OPENING StockMovement if openingStock > 0.
+   * - Existing SKUs preserve currentStock/openingStock unless overwriteStock is true.
+   * - Identical re-imports are counted as skipped with zero duplicate rows or OPENING movements.
+   * - Any invalid payload item throws inside the transaction so all writes roll back atomically.
+   */
+  async bulkImportProducts(
+    storeId: string,
+    items: BulkImportItemInput[],
+    options: BulkImportOptions = {},
+  ): Promise<BulkImportResult> {
+    if (!storeId || !storeId.trim()) {
+      throw new Error('storeId is required');
+    }
+
+    const parsed = BulkImportRequestSchema.parse({
+      items,
+      overwriteStock: options.overwriteStock ?? false,
+    });
+
+    const overwriteStock = parsed.overwriteStock;
+
+    return this.prisma.$transaction(async (tx) => {
+      let created = 0;
+      let updated = 0;
+      let skipped = 0;
+      const errors: BulkImportRowError[] = [];
+
+      for (const item of parsed.items) {
+        const sku = item.sku.trim();
+        const name = item.name.trim();
+        const unit = item.unit?.trim() || 'pcs';
+        const category = item.category?.trim() || null;
+        const hsn = item.hsn?.trim() || null;
+        const barcode = item.barcode?.trim() || null;
+        const costPrice = item.costPrice ?? 0;
+        const sellPrice = item.sellPrice ?? 0;
+        const taxRate = item.taxRate ?? 0;
+        const openingStock = item.openingStock ?? 0;
+        const lowStockAlert = item.lowStockAlert ?? 5;
+        const isService = item.isService ?? false;
+
+        const existing = await tx.product.findUnique({
+          where: { storeId_sku: { storeId, sku } },
+        });
+
+        if (!existing) {
+          const product = await tx.product.upsert({
+            where: { storeId_sku: { storeId, sku } },
+            create: {
+              storeId,
+              sku,
+              name,
+              category,
+              unit,
+              costPrice,
+              sellPrice,
+              taxRate,
+              openingStock,
+              currentStock: openingStock,
+              lowStockAlert,
+              hsn,
+              barcode,
+              isService,
+              source: 'IMPORT',
+              isActive: true,
+            },
+            update: {
+              name,
+              category,
+              unit,
+              costPrice,
+              sellPrice,
+              taxRate,
+              lowStockAlert,
+              hsn,
+              barcode,
+              isService,
+              isActive: true,
+            },
+          });
+
+          if (openingStock > 0) {
+            await tx.stockMovement.create({
+              data: {
+                storeId,
+                productId: product.id,
+                type: 'OPENING',
+                quantity: openingStock,
+                balance: openingStock,
+                refType: 'MANUAL',
+                source: 'APP',
+                note: 'Opening stock from bulk catalog import',
+              },
+            });
+          }
+
+          created++;
+          continue;
+        }
+
+        const nextCategory = item.category !== undefined ? category : existing.category;
+        const nextUnit = item.unit !== undefined ? unit : existing.unit;
+        const nextCostPrice = item.costPrice !== undefined ? costPrice : existing.costPrice;
+        const nextSellPrice = item.sellPrice !== undefined ? sellPrice : existing.sellPrice;
+        const nextTaxRate = item.taxRate !== undefined ? taxRate : existing.taxRate;
+        const nextLowStockAlert = item.lowStockAlert !== undefined ? lowStockAlert : existing.lowStockAlert;
+        const nextHsn = item.hsn !== undefined ? hsn : existing.hsn;
+        const nextBarcode = item.barcode !== undefined ? barcode : existing.barcode;
+        const nextIsService = item.isService !== undefined ? isService : existing.isService;
+        const stockShouldChange =
+          overwriteStock && item.openingStock !== undefined && item.openingStock !== existing.currentStock;
+
+        const hasFieldChanges =
+          existing.name !== name ||
+          existing.category !== nextCategory ||
+          existing.unit !== nextUnit ||
+          existing.costPrice !== nextCostPrice ||
+          existing.sellPrice !== nextSellPrice ||
+          existing.taxRate !== nextTaxRate ||
+          existing.lowStockAlert !== nextLowStockAlert ||
+          existing.hsn !== nextHsn ||
+          existing.barcode !== nextBarcode ||
+          existing.isService !== nextIsService ||
+          !existing.isActive ||
+          stockShouldChange;
+
+        if (!hasFieldChanges) {
+          skipped++;
+          continue;
+        }
+
+        const updateData: Record<string, unknown> = {
+          name,
+          category: nextCategory,
+          unit: nextUnit,
+          costPrice: nextCostPrice,
+          sellPrice: nextSellPrice,
+          taxRate: nextTaxRate,
+          lowStockAlert: nextLowStockAlert,
+          hsn: nextHsn,
+          barcode: nextBarcode,
+          isService: nextIsService,
+          isActive: true,
+        };
+
+        if (stockShouldChange) {
+          updateData.currentStock = openingStock;
+        }
+
+        const updatedProduct = await tx.product.upsert({
+          where: { storeId_sku: { storeId, sku } },
+          create: {
+            storeId,
+            sku,
+            name,
+            category: nextCategory,
+            unit: nextUnit,
+            costPrice: nextCostPrice,
+            sellPrice: nextSellPrice,
+            taxRate: nextTaxRate,
+            openingStock,
+            currentStock: openingStock,
+            lowStockAlert: nextLowStockAlert,
+            hsn: nextHsn,
+            barcode: nextBarcode,
+            isService: nextIsService,
+            source: 'IMPORT',
+            isActive: true,
+          },
+          update: updateData as any,
+        });
+
+        if (stockShouldChange) {
+          const delta = openingStock - existing.currentStock;
+          await tx.stockMovement.create({
+            data: {
+              storeId,
+              productId: updatedProduct.id,
+              type: 'ADJUSTMENT',
+              quantity: delta,
+              balance: openingStock,
+              refType: 'MANUAL',
+              source: 'APP',
+              note: 'Stock overwritten via bulk catalog import',
+            },
+          });
+        }
+
+        updated++;
+      }
+
+      return { created, updated, skipped, errors };
+    });
   }
 
   /** Full stock snapshot for app display / reports. */
