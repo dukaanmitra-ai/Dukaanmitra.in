@@ -117,6 +117,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       setTransactions([
         {
           id: "1",
+          transId: "demo-1",
+          storeId: "sharma-kirana-demo",
+          phone: "",
           type: "sale",
           amount: 500,
           items: "2kg Sugar, Milk",
@@ -127,6 +130,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         },
         {
           id: "2",
+          transId: "demo-2",
+          storeId: "sharma-kirana-demo",
+          phone: "",
           type: "udhaar",
           amount: 1500,
           items: "Flour 10kg, Cooking Oil",
@@ -137,6 +143,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         },
         {
           id: "3",
+          transId: "demo-3",
+          storeId: "sharma-kirana-demo",
+          phone: "",
           type: "payment",
           amount: 800,
           items: "Paid old udhaar",
@@ -148,6 +157,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       ]);
       setCustomers([
         {
+          storeId: "sharma-kirana-demo",
           phone: "9876543210",
           name: "Ramesh Singh",
           totalLTV: 4500,
@@ -155,6 +165,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           lastSeen: "",
         },
         {
+          storeId: "sharma-kirana-demo",
           phone: "9876543211",
           name: "Suresh Kumar",
           totalLTV: 1500,

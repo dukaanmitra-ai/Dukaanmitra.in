@@ -39,6 +39,7 @@ export interface Customer {
   paidStatus?: 'Active' | 'Trial' | 'Expired';
   totalLTV?: number;
   balance?: number;
+  lastSeen?: string;
   lastTransactionAt?: Timestamp | FieldValue | string;
 }
 
@@ -71,6 +72,7 @@ export interface Transaction {
   items: string;
   date: string;
   customerName: string;
+  customerPhone?: string;
   type: TransactionType;
   customerId?: string;
   intent?: 'NEW_BILL' | 'PAYMENT_RECEIVED' | 'SKIP' | 'ADD_ENTRY' | 'RECOVERY_NUDGE';

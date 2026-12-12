@@ -67,6 +67,7 @@ interface ArbitrageItem {
   mandi_wholesale_rate: number;
   extra_cost_per_unit: number;
   unit: string;
+  estimated_monthly_volume?: number;
   estimated_monthly_saving: number;
   recommendation: string;
 }

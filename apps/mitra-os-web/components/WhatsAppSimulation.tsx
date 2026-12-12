@@ -153,7 +153,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <p className="text-sm font-bold text-slate-800 leading-relaxed italic">
               {msg.text}
             </p>
-            {msg.triage && (
+            {msg.sender === "bot" && msg.triage && (
               <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
                 <div className="p-1 px-2 bg-indigo-600 text-white rounded text-[8px] font-black uppercase tracking-widest flex items-center gap-1 shadow-sm italic">
                   <Sparkles size={8} className="animate-pulse" />
