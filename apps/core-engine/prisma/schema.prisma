@@ -127,7 +127,8 @@ model Customer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  sales Sale[]
+  sales    Sale[]
+  invoices Invoice[]
 
   @@index([phone])
 }
@@ -146,7 +147,8 @@ model Sale {
   metadata   Json?
   createdAt  DateTime  @default(now())
 
-  items SaleItem[]
+  items   SaleItem[]
+  invoice Invoice?
 
   @@index([customerId])
   @@index([source])
@@ -156,17 +158,67 @@ model Sale {
 
 // Line items link sales to inventory so stock decrements deterministically.
 model SaleItem {
-  id        String  @id @default(cuid())
-  saleId    String
-  sale      Sale    @relation(fields: [saleId], references: [id])
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-  quantity  Float
-  unitPrice Float
-  lineTotal Float
+  id           String  @id @default(cuid())
+  saleId       String
+  sale         Sale    @relation(fields: [saleId], references: [id])
+  productId    String
+  product      Product @relation(fields: [productId], references: [id])
+  name         String?
+  hsn          String?
+  quantity     Float
+  unitPrice    Float
+  taxRate      Float   @default(0)
+  taxableValue Float   @default(0)
+  cgstAmount   Float   @default(0)
+  sgstAmount   Float   @default(0)
+  igstAmount   Float   @default(0)
+  lineTotal    Float
 
   @@index([saleId])
   @@index([productId])
+}
+
+model InvoiceCounter {
+  id            String   @id @default(cuid())
+  storeId       String
+  store         Store    @relation(fields: [storeId], references: [id])
+  financialYear String // e.g. "FY26-27"
+  lastSeq       Int      @default(0)
+  updatedAt     DateTime @updatedAt
+
+  @@unique([storeId, financialYear])
+}
+
+model Invoice {
+  id            String    @id @default(cuid())
+  invoiceNumber String // e.g. "FY26-27/0001"
+  financialYear String // e.g. "FY26-27"
+  storeId       String
+  store         Store     @relation(fields: [storeId], references: [id])
+  saleId        String    @unique
+  sale          Sale      @relation(fields: [saleId], references: [id])
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id])
+  customerName  String?
+  customerPhone String?
+  customerGstin String?
+  placeOfSupply String?
+  isInterState  Boolean   @default(false)
+  storeName     String
+  storeGstin    String?
+  subtotal      Float
+  cgstAmount    Float     @default(0)
+  sgstAmount    Float     @default(0)
+  igstAmount    Float     @default(0)
+  taxAmount     Float     @default(0)
+  grandTotal    Float
+  paymentMode   String
+  taxSummary    Json?
+  createdAt     DateTime  @default(now())
+
+  @@unique([storeId, invoiceNumber])
+  @@index([storeId, createdAt])
+  @@index([customerId])
 }
 
 model WhatsAppMessage {
@@ -230,11 +282,13 @@ model Store {
   stockMovements StockMovement[]
   mediaAssets    MediaAsset[]
   annotations    Annotation[]
-  knowledgeDocs  KnowledgeDoc[]
-  sales          Sale[]
-  staffMembers   StaffMember[]
-  subscription   Subscription?
-  usageCounters  UsageCounter[]
+  knowledgeDocs   KnowledgeDoc[]
+  sales           Sale[]
+  invoices        Invoice[]
+  invoiceCounters InvoiceCounter[]
+  staffMembers    StaffMember[]
+  subscription    Subscription?
+  usageCounters   UsageCounter[]
 
   @@index([templateId])
   @@index([type])
@@ -454,4 +508,3 @@ model UsageCounter {
   @@unique([storeId, monthKey])
   @@index([storeId])
 }
-

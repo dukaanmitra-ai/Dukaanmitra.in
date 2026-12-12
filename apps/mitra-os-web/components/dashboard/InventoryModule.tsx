@@ -12,11 +12,21 @@ import { cn } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { BulkCatalogImport } from "../BulkCatalogImport";
+import { InventoryTab } from "../pos/InventoryTab";
 import { useStoreDashboard } from "./StoreDashboardContext";
 
 export const InventoryModule: React.FC = () => {
-  const { storeId, inventoryItems, addInventoryItem, adjustInventoryQuantity } =
-    useStoreDashboard();
+  const {
+    storeId,
+    inventoryItems,
+    addInventoryItem,
+    adjustInventoryQuantity,
+    posInventory,
+    isPosInventoryLoading,
+    isPosInventoryOffline,
+    loadPosInventory,
+    setPosInventory,
+  } = useStoreDashboard();
 
   const [inventoryView, setInventoryView] = useState<"register" | "bulk-import">(
     "register",
@@ -272,6 +282,16 @@ export const InventoryModule: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Live Store Inventory (GST / HSN Catalog + Restock) */}
+      <InventoryTab
+        storeId={storeId}
+        inventory={posInventory}
+        isLoading={isPosInventoryLoading}
+        isOfflineFallback={isPosInventoryOffline}
+        onRefresh={loadPosInventory}
+        onInventoryUpdated={setPosInventory}
+      />
 
       {/* Current Stock Register */}
       <Card className="p-6 sm:p-7 rounded-[28px]">

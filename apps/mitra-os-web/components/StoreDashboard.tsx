@@ -18,7 +18,7 @@ import {
   DocumentSnapshot,
   QuerySnapshot,
 } from "firebase/firestore";
-import { Clock, CloudOff, RefreshCw, Users } from "lucide-react";
+import { BadgeCheck, Clock, CloudOff, Receipt, RefreshCw, Users } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useOfflineSync } from "../hooks/useOfflineSync";
 import { generateAlertAction } from "../services/geminiService";
@@ -30,6 +30,14 @@ import {
   InventoryItem,
   ParsedTransaction,
 } from "../types";
+import {
+  DEMO_STORE_GSTIN,
+  InventoryProduct,
+  CompletedInvoice,
+  fetchStoreInventory,
+  fetchNextInvoiceNumber,
+  getClientFinancialYear,
+} from "../services/posService";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { ErrorBanner } from "./ui/ErrorBanner";
 import { useToast } from "./ui/ToastProvider";
@@ -44,6 +52,7 @@ import { ReminderModal } from "./dashboard/ReminderModal";
 const INITIAL_DEMO_STORE: StoreData = {
   id: "sharma-kirana-demo",
   name: "Sharma Kirana & General Store (Live Demo)",
+  gstin: DEMO_STORE_GSTIN,
   totalSales: 45200,
   totalUdhaar: 12500,
 };
@@ -266,8 +275,36 @@ const StoreDashboardShell: React.FC<{
     },
   );
 
-  const store = isDemoMode ? demoStore : storeSub.data;
-  const transactions = isDemoMode ? demoTransactions : transactionsSub.data;
+  const [posSalesDelta, setPosSalesDelta] = useState(0);
+  const [posUdhaarDelta, setPosUdhaarDelta] = useState(0);
+  const [localPosTransactions, setLocalPosTransactions] = useState<
+    Transaction[]
+  >([]);
+
+  useEffect(() => {
+    setPosSalesDelta(0);
+    setPosUdhaarDelta(0);
+    setLocalPosTransactions([]);
+  }, [storeId]);
+
+  const baseStore = isDemoMode ? demoStore : storeSub.data;
+  const store = baseStore
+    ? {
+        ...baseStore,
+        totalSales: (baseStore.totalSales || 0) + posSalesDelta,
+        totalUdhaar: (baseStore.totalUdhaar || 0) + posUdhaarDelta,
+      }
+    : null;
+  const baseTransactions = isDemoMode ? demoTransactions : transactionsSub.data;
+  const transactions =
+    localPosTransactions.length > 0
+      ? [
+          ...localPosTransactions,
+          ...baseTransactions.filter(
+            (tx) => !localPosTransactions.some((localTx) => localTx.id === tx.id),
+          ),
+        ]
+      : baseTransactions;
   const customers = isDemoMode ? demoCustomers : customersSub.data;
   const storeError = storeSub.error;
   const transactionsError = transactionsSub.error;
@@ -319,6 +356,63 @@ const StoreDashboardShell: React.FC<{
       dismissToast("store-dashboard-sync-error");
     }
   }, [syncError, toast, dismissToast, handleRetrySync]);
+
+  const [posInventory, setPosInventory] = useState<InventoryProduct[]>([]);
+  const [isPosInventoryLoading, setIsPosInventoryLoading] = useState(false);
+  const [isPosInventoryOffline, setIsPosInventoryOffline] = useState(false);
+  const [nextInvoiceNumber, setNextInvoiceNumber] = useState<string>(
+    `${getClientFinancialYear()}/0042`,
+  );
+
+  const loadPosInventory = useCallback(async () => {
+    setIsPosInventoryLoading(true);
+    try {
+      const [invRes, nextNum] = await Promise.all([
+        fetchStoreInventory(storeId),
+        fetchNextInvoiceNumber(storeId),
+      ]);
+      setPosInventory(invRes.products);
+      setIsPosInventoryOffline(invRes.isOfflineFallback);
+      setNextInvoiceNumber(nextNum);
+    } finally {
+      setIsPosInventoryLoading(false);
+    }
+  }, [storeId]);
+
+  useEffect(() => {
+    loadPosInventory();
+  }, [loadPosInventory]);
+
+  const handlePosCheckoutSuccess = useCallback(
+    (
+      invoice: CompletedInvoice,
+      updatedInventory: InventoryProduct[],
+      nextNum: string,
+    ) => {
+      setPosInventory(updatedInventory);
+      setNextInvoiceNumber(nextNum);
+      setPosSalesDelta((prev) => prev + invoice.gst.grandTotal);
+      if (invoice.paymentMode === "UDHAAR") {
+        setPosUdhaarDelta((prev) => prev + invoice.gst.grandTotal);
+      }
+      setLocalPosTransactions((prev) => [
+        {
+          id: invoice.id,
+          type: invoice.paymentMode === "UDHAAR" ? "udhaar" : "sale",
+          amount: invoice.gst.grandTotal,
+          items: `${invoice.invoiceNumber} • ${invoice.gst.items
+            .map((i) => `${i.name} x${i.quantity}`)
+            .join(", ")}`,
+          date: "Just now",
+          timestamp: Date.now(),
+          customerName: invoice.customerName || "Walk-in Cash",
+          customerPhone: invoice.customerPhone || "",
+        },
+        ...prev,
+      ]);
+    },
+    [],
+  );
 
   const [selectedAlert, setSelectedAlert] = useState<AlertModalTarget | null>(
     null,
@@ -575,6 +669,13 @@ const StoreDashboardShell: React.FC<{
       transactions,
       customers,
       inventoryItems,
+      posInventory,
+      isPosInventoryLoading,
+      isPosInventoryOffline,
+      nextInvoiceNumber,
+      loadPosInventory,
+      setPosInventory,
+      handlePosCheckoutSuccess,
       recordTransaction,
       addInventoryItem,
       adjustInventoryQuantity,
@@ -594,6 +695,12 @@ const StoreDashboardShell: React.FC<{
       transactions,
       customers,
       inventoryItems,
+      posInventory,
+      isPosInventoryLoading,
+      isPosInventoryOffline,
+      nextInvoiceNumber,
+      loadPosInventory,
+      handlePosCheckoutSuccess,
       recordTransaction,
       addInventoryItem,
       adjustInventoryQuantity,
@@ -668,16 +775,29 @@ const StoreDashboardShell: React.FC<{
               Aapka Digital Munim Dashboard
             </p>
           </div>
-          <div className="flex items-center gap-3 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            {inRouter && (
+              <Link
+                to={`${basePath}/pos`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors shadow-sm"
+              >
+                <Receipt size={14} />
+                <span>POS Billing</span>
+              </Link>
+            )}
             {inRouter && staffRole === "OWNER" && (
               <Link
                 to={`${basePath}/team-billing`}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 text-xs font-bold transition-colors shadow-sm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 text-xs font-bold transition-colors shadow-sm"
               >
                 <Users size={15} />
                 <span>Team &amp; Billing</span>
               </Link>
             )}
+            <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-indigo-50/70 border border-slate-200 text-slate-800 text-xs font-semibold tabular-nums">
+              <BadgeCheck size={15} className="text-indigo-600" />
+              <span>GSTIN: {store?.gstin || DEMO_STORE_GSTIN}</span>
+            </div>
             <div
               className={cn(
                 "inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold",

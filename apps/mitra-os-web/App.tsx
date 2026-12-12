@@ -28,6 +28,7 @@ const PrivacyPolicy = lazyNamed(() => import('./components/PrivacyPolicy'), 'Pri
 const TermsOfService = lazyNamed(() => import('./components/TermsOfService'), 'TermsOfService');
 const StoreDashboard = lazyNamed(() => import('./components/StoreDashboard'), 'StoreDashboard');
 const OverviewModule = lazyNamed(() => import('./components/dashboard/OverviewModule'), 'OverviewModule');
+const PosBillingModule = lazyNamed(() => import('./components/dashboard/PosBillingModule'), 'PosBillingModule');
 const LedgerModule = lazyNamed(() => import('./components/dashboard/LedgerModule'), 'LedgerModule');
 const InventoryModule = lazyNamed(() => import('./components/dashboard/InventoryModule'), 'InventoryModule');
 const AlertsModule = lazyNamed(() => import('./components/dashboard/AlertsModule'), 'AlertsModule');
@@ -242,6 +243,7 @@ function AppContent() {
           {/* Merchant Routes */}
           <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />}>
             <Route index element={<OverviewModule />} />
+            <Route path="pos" element={<PosBillingModule />} />
             <Route path="ledger" element={<LedgerModule />} />
             <Route path="inventory" element={<InventoryModule />} />
             <Route path="alerts" element={<AlertsModule />} />
@@ -258,6 +260,7 @@ function AppContent() {
             }
           >
             <Route index element={<OverviewModule />} />
+            <Route path="pos" element={<PosBillingModule />} />
             <Route path="ledger" element={<LedgerModule />} />
             <Route path="inventory" element={<InventoryModule />} />
             <Route path="alerts" element={<AlertsModule />} />

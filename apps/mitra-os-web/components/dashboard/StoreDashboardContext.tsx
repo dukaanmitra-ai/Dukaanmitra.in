@@ -1,14 +1,19 @@
-import { createContext, useContext } from "react";
+import React, { createContext, useContext } from "react";
 import {
   Customer as CustomerType,
   InventoryItem,
   ParsedTransaction,
   Transaction,
 } from "../../types";
+import {
+  CompletedInvoice,
+  InventoryProduct,
+} from "../../services/posService";
 
 export interface StoreData {
   id: string;
   name: string;
+  gstin?: string;
   totalSales: number;
   totalUdhaar: number;
 }
@@ -31,6 +36,17 @@ export interface StoreDashboardContextValue {
   transactions: Transaction[];
   customers: CustomerType[];
   inventoryItems: InventoryItem[];
+  posInventory: InventoryProduct[];
+  isPosInventoryLoading: boolean;
+  isPosInventoryOffline: boolean;
+  nextInvoiceNumber: string;
+  loadPosInventory: () => Promise<void>;
+  setPosInventory: React.Dispatch<React.SetStateAction<InventoryProduct[]>>;
+  handlePosCheckoutSuccess: (
+    invoice: CompletedInvoice,
+    updatedInventory: InventoryProduct[],
+    nextNum: string,
+  ) => void;
   recordTransaction: (parsed: ParsedTransaction) => Promise<void>;
   addInventoryItem: (item: Omit<InventoryItem, "id" | "updatedAt">) => void;
   adjustInventoryQuantity: (id: string, delta: number) => void;

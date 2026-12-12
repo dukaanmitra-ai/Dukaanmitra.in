@@ -292,17 +292,16 @@ export class CustomerIntelligenceAgent {
       amount,
       mode,
       phone,
+      storeId,
+      saleId,
       orderId,
       transactionId,
       buyerName,
       items,
+      gst,
       source: payloadSource,
     } = event.payload;
-
-    if (!phone) {
-      console.log('Sale without phone number, skipping customer intelligence');
-      return;
-    }
+    const normalizedPhone = typeof phone === 'string' && phone.trim().length > 0 ? phone.trim() : null;
 
     // Idempotency guard: skip duplicate insertions for the same event.id or ONDC orderId
     const orConditions: Array<Record<string, any>> = [];
@@ -312,7 +311,7 @@ export class CustomerIntelligenceAgent {
     if (orderId) {
       orConditions.push({ metadata: { path: ['ondc_order_id'], equals: orderId } });
     }
-    if (orConditions.length > 0 && typeof this.prisma.sale?.findFirst === 'function') {
+    if (!saleId && orConditions.length > 0 && typeof this.prisma.sale?.findFirst === 'function') {
       const existingSale = await this.prisma.sale.findFirst({
         where: { OR: orConditions },
       });
@@ -322,41 +321,57 @@ export class CustomerIntelligenceAgent {
       }
     }
 
-    let customer = await this.prisma.customer.findUnique({
-      where: { phone },
-    });
+    let customerId: string | null = null;
+    let customer: any = null;
 
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          phone,
-          ...(buyerName ? { name: buyerName } : {}),
-          totalSales: 0,
-          totalOrders: 0,
-        },
+    if (normalizedPhone) {
+      customer = await this.prisma.customer.findUnique({
+        where: { phone: normalizedPhone },
       });
+
+      if (!customer) {
+        customer = await this.prisma.customer.create({
+          data: {
+            phone: normalizedPhone,
+            ...(buyerName ? { name: buyerName } : {}),
+            totalSales: 0,
+            totalOrders: 0,
+          },
+        });
+      }
+      customerId = customer.id;
     }
 
     const saleMetadata =
-      orderId || transactionId || items
+      orderId || transactionId || items || gst
         ? {
             ...(orderId ? { ondc_order_id: orderId, orderId } : {}),
             ...(transactionId ? { transaction_id: transactionId } : {}),
             ...(items ? { items } : {}),
+            ...(gst ? { gst } : {}),
           }
         : undefined;
 
-    await this.prisma.sale.create({
-      data: {
-        customerId: customer.id,
-        amount,
-        mode,
-        source: payloadSource || event.source,
-        confidence: event.payload.confidence || 1.0,
-        eventId: event.id,
-        ...(saleMetadata ? { metadata: saleMetadata } : {}),
-      },
-    });
+    // Persist the Sale record unless it was already created synchronously (e.g. POS checkout)
+    if (!saleId) {
+      await this.prisma.sale.create({
+        data: {
+          ...(storeId ? { storeId } : {}),
+          customerId,
+          amount,
+          mode,
+          source: payloadSource || event.source,
+          confidence: event.payload.confidence || 1.0,
+          eventId: event.id,
+          ...(saleMetadata ? { metadata: saleMetadata } : {}),
+        },
+      });
+    }
+
+    // Customer LTV aggregation runs only when a customer phone number is present
+    if (!customer) {
+      return;
+    }
 
     const updatedCustomer = await this.prisma.customer.update({
       where: { id: customer.id },
@@ -365,6 +380,7 @@ export class CustomerIntelligenceAgent {
         totalSales: { increment: amount },
         totalOrders: { increment: 1 },
         lastOrderAt: new Date(),
+        preferredMode: mode && mode !== 'UNKNOWN' ? mode : customer.preferredMode,
       },
     });
 

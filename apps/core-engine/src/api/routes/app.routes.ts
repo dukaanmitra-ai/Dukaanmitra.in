@@ -4,6 +4,8 @@ import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService, BulkImportRequestSchema, StrictProductEditSchema } from '../../core/services/inventory.service';
+import { PosCheckoutService } from '../../core/services/pos-checkout.service';
+import { generateGstInvoicePdfBuffer } from '../../core/services/invoice-pdf.service';
 import { QuotaService } from '../../core/services/quota.service';
 import { StaffService } from '../../core/services/staff.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
@@ -37,6 +39,7 @@ const AnnotationCreateSchema = z.object({
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const posCheckout = new PosCheckoutService(prisma);
   const quotaService = new QuotaService(prisma);
   const staffService = new StaffService(prisma, eventRouter);
   const subscriptionService = new SubscriptionService(prisma);
@@ -132,6 +135,126 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       res.status(202).json({ success: true, message: 'Onboarding started' });
     } catch (error) {
       res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  // ─── Synchronous Transactional POS Checkout & GST Invoicing ───────────────
+
+  /** Atomic POS checkout: Sale + SaleItem + Invoice + StockMovement (SALE_OUT) + stock decrement. */
+  router.post('/stores/:storeId/pos/checkout', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+    try {
+      const protocol = req.protocol || 'http';
+      const host = req.get('host');
+      const baseUrl = host ? `${protocol}://${host}` : undefined;
+      const result = await posCheckout.checkout(req.params.storeId, {
+        ...req.body,
+        baseUrl: req.body?.baseUrl ?? baseUrl,
+      });
+      res.status(201).json({ success: true, ...result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'POS checkout failed';
+      const status = message.includes('Store not found') ? 404 : 400;
+      res.status(status).json({ success: false, error: message });
+    }
+  });
+
+  /** Preview the next sequential financial-year invoice number for a store. */
+  router.get('/stores/:storeId/invoices/next-number', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+    try {
+      const preview = await posCheckout.getNextInvoiceNumberPreview(req.params.storeId);
+      res.json({ success: true, ...preview });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  /** List recent GST invoices for a store. */
+  router.get('/stores/:storeId/invoices', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+    try {
+      const invoices = await prisma.invoice.findMany({
+        where: { storeId: req.params.storeId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+      res.json({ success: true, invoices });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  /** Get full invoice JSON including line items. */
+  router.get('/invoices/:id', merchantAuth, async (req: Request, res: Response) => {
+    try {
+      const invoice = await posCheckout.getInvoiceWithItems(req.params.id);
+      if (!invoice) {
+        return res.status(404).json({ success: false, error: 'Invoice not found' });
+      }
+      const ownsStore = await verifyStoreOwnership(req.merchant, invoice.storeId, prisma);
+      if (!ownsStore) {
+        return res.status(403).json({ success: false, error: 'Forbidden: invoice does not belong to caller store' });
+      }
+      res.json({ success: true, invoice });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  /** Generate and stream downloadable A4 GST Tax Invoice PDF. */
+  router.get('/invoices/:id/pdf', merchantAuth, async (req: Request, res: Response) => {
+    try {
+      const invoice = await posCheckout.getInvoiceWithItems(req.params.id);
+      if (!invoice) {
+        return res.status(404).json({ success: false, error: 'Invoice not found' });
+      }
+      const ownsStore = await verifyStoreOwnership(req.merchant, invoice.storeId, prisma);
+      if (!ownsStore) {
+        return res.status(403).json({ success: false, error: 'Forbidden: invoice does not belong to caller store' });
+      }
+
+      const taxSummaryObj = (invoice.taxSummary && typeof invoice.taxSummary === 'object')
+        ? (invoice.taxSummary as { slabs?: any[] })
+        : {};
+
+      const pdfBuffer = generateGstInvoicePdfBuffer({
+        invoiceNumber: invoice.invoiceNumber,
+        date: invoice.createdAt,
+        storeName: invoice.storeName,
+        storeGstin: invoice.storeGstin,
+        storeAddress: invoice.store?.address,
+        storePhone: invoice.store?.phone,
+        customerName: invoice.customerName,
+        customerPhone: invoice.customerPhone,
+        customerGstin: invoice.customerGstin,
+        isInterState: invoice.isInterState,
+        paymentMode: invoice.paymentMode,
+        items: (invoice.sale?.items || []).map((item: any) => ({
+          name: item.name || item.product?.name || 'Item',
+          hsn: item.hsn || item.product?.hsn || 'N/A',
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          taxRate: item.taxRate ?? item.product?.taxRate ?? 0,
+          taxableValue: item.taxableValue ?? item.lineTotal,
+          cgstAmount: item.cgstAmount ?? 0,
+          sgstAmount: item.sgstAmount ?? 0,
+          igstAmount: item.igstAmount ?? 0,
+          lineTotal: item.lineTotal,
+        })),
+        slabSummary: taxSummaryObj.slabs,
+        subtotal: invoice.subtotal,
+        cgstAmount: invoice.cgstAmount,
+        sgstAmount: invoice.sgstAmount,
+        igstAmount: invoice.igstAmount,
+        taxAmount: invoice.taxAmount,
+        grandTotal: invoice.grandTotal,
+      });
+
+      const safeFilename = `GST-Invoice-${invoice.invoiceNumber.replace(/[^a-zA-Z0-9-_]/g, '_')}.pdf`;
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      res.status(200).send(pdfBuffer);
+    } catch (error) {
+      res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'PDF generation failed' });
     }
   });
 
