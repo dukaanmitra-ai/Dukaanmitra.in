@@ -1,8 +1,32 @@
 import React from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
+
+vi.mock("firebase/auth", () => ({
+  getAuth: vi.fn(() => ({})),
+  onAuthStateChanged: vi.fn((_auth, cb: (user: unknown) => void) => {
+    cb(null);
+    return vi.fn();
+  }),
+  signOut: vi.fn().mockResolvedValue(undefined),
+  GoogleAuthProvider: vi.fn(),
+  signInWithPopup: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(),
+}));
+
+vi.mock("firebase/firestore", () => ({
+  getFirestore: vi.fn(() => ({})),
+  doc: vi.fn(),
+  getDoc: vi.fn().mockResolvedValue({ exists: () => false, data: () => ({}) }),
+  setDoc: vi.fn(),
+  collection: vi.fn(),
+  addDoc: vi.fn(),
+  serverTimestamp: vi.fn(),
+}));
+
+import { AuthSessionProvider } from "../../contexts/AuthSessionContext";
 import Layout from "../Layout";
 import { Button } from "../ui/Button";
 import { StatWidget } from "../ui/StatWidget";
@@ -12,11 +36,13 @@ import Features from "../Features";
 describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
   it("renders a skip link targeting #main-content and semantic landmarks in the public shell", () => {
     const { container } = render(
-      <MemoryRouter initialEntries={["/features"]}>
-        <Layout>
-          <h1>Features Heading</h1>
-        </Layout>
-      </MemoryRouter>,
+      <AuthSessionProvider>
+        <MemoryRouter initialEntries={["/features"]}>
+          <Layout>
+            <h1>Features Heading</h1>
+          </Layout>
+        </MemoryRouter>
+      </AuthSessionProvider>,
     );
 
     const skipLink = screen.getByRole("link", { name: /skip to main content/i });
@@ -41,11 +67,13 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
 
   it("opens and closes the public mobile drawer as an accessible modal dialog with nav landmark", () => {
     render(
-      <MemoryRouter initialEntries={["/pricing"]}>
-        <Layout>
-          <h1>Pricing</h1>
-        </Layout>
-      </MemoryRouter>,
+      <AuthSessionProvider>
+        <MemoryRouter initialEntries={["/pricing"]}>
+          <Layout>
+            <h1>Pricing</h1>
+          </Layout>
+        </MemoryRouter>
+      </AuthSessionProvider>,
     );
 
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -66,11 +94,13 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
 
   it("renders skip link, labeled primary nav, aria-current, and #main-content in the authenticated shell", () => {
     const { container } = render(
-      <MemoryRouter initialEntries={["/dashboard"]}>
-        <Layout>
-          <h1>Store Dashboard</h1>
-        </Layout>
-      </MemoryRouter>,
+      <AuthSessionProvider>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Layout>
+            <h1>Store Dashboard</h1>
+          </Layout>
+        </MemoryRouter>
+      </AuthSessionProvider>,
     );
 
     const skipLink = screen.getByRole("link", { name: /skip to main content/i });
