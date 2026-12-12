@@ -7,15 +7,12 @@ import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
 import HoldVerificationGate from '@/components/security/hold-verification-gate';
-import dynamic from 'next/dynamic';
+import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import {NextIntlClientProvider} from 'next-intl';
-import {getMessages, getTranslations} from 'next-intl/server';
+import {getMessages, getTranslations, setRequestLocale} from 'next-intl/server';
 import {routing} from '@/i18n/routing';
 import {notFound} from 'next/navigation';
-
-// Dynamically load heavy interactive components to improve initial page load speed
-const ChatAssistant = dynamic(() => import('@/components/chat/chat-assistant'), { ssr: false });
-const Mitraa = dynamic(() => import('@/components/robot'), { ssr: false });
+import { MarketingWidgets } from '@/components/layout/marketing-widgets';
 
 export async function generateMetadata({params: {locale}}: {params: {locale: string}}): Promise<Metadata> {
   const t = await getTranslations({locale, namespace: 'Metadata'});
@@ -65,6 +62,8 @@ export default async function RootLayout({
     notFound();
   }
 
+  setRequestLocale(locale);
+
   // Providing all messages to the client
   // side is the easiest way to get started
   const messages = await getMessages();
@@ -80,8 +79,10 @@ export default async function RootLayout({
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "All",
       "offers": {
-        "@type": "Offer",
-        "price": "1999",
+        "@type": "AggregateOffer",
+        "offerCount": "3",
+        "lowPrice": "0",
+        "highPrice": "899",
         "priceCurrency": "INR"
       },
       "author": {
@@ -151,7 +152,7 @@ export default async function RootLayout({
         />
       </head>
       <body className={cn("font-sans antialiased", "min-h-screen")}>
-        <NextIntlClientProvider messages={messages}>
+        <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeProvider
               attribute="class"
               defaultTheme="system"
@@ -159,12 +160,12 @@ export default async function RootLayout({
               disableTransitionOnChange
           >
               <FirebaseClientProvider>
+                  <AnalyticsProvider />
                   <HoldVerificationGate>
                     <Header />
                     <main className="flex-1">{children}</main>
                     <Footer />
-                    <ChatAssistant />
-                    <Mitraa />
+                    <MarketingWidgets />
                     <Toaster />
                   </HoldVerificationGate>
               </FirebaseClientProvider>

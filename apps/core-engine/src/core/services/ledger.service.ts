@@ -33,6 +33,8 @@ export interface SaleItemInput {
   unitPrice?: number;
 }
 
+export type SaleLedgerIntent = 'INSTANT_SALE' | 'UDHAAR_ENTRY' | 'JAMA_ENTRY';
+
 export interface RecordSaleInput {
   amount: number | Prisma.Decimal;
   mode: string;
@@ -43,6 +45,8 @@ export interface RecordSaleInput {
   storeId?: string;
   eventId?: string;
   externalOrderId?: string;
+  intent?: SaleLedgerIntent;
+  originalMessageId?: string;
   metadata?: Record<string, unknown>;
   items?: SaleItemInput[];
   /**
@@ -59,6 +63,24 @@ export interface RecordSaleResult {
   items: SaleItem[];
   movements: StockMovement[];
   deduplicated: boolean;
+  creditBalance?: number;
+}
+
+export interface HoldPendingProposalInput {
+  phone: string;
+  customerName?: string;
+  amount: number;
+  mode: string;
+  intent: SaleLedgerIntent;
+  confidence?: number;
+  source: string;
+  originalMessageId?: string;
+  parentEventId?: string;
+}
+
+export interface HoldPendingProposalResult {
+  customer: Customer;
+  proposalId: string;
 }
 
 export const LEAN_PRODUCT_SELECT = {
@@ -166,10 +188,12 @@ interface LockedProductRow {
 interface LockedCustomerRow {
   id: string;
   phone: string;
+  name: string | null;
   totalSales: Prisma.Decimal.Value;
   totalOrders: number;
   preferredMode: string | null;
   lastOrderAt: Date | null;
+  metadata: Prisma.JsonValue | null;
 }
 
 export function toMoneyDecimal(value: Prisma.Decimal.Value): Prisma.Decimal {
@@ -199,7 +223,10 @@ export class LedgerService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      return await this.runInTx(async (tx) => {
+        const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+        const persistMoney = (v: Prisma.Decimal) => (hasRawLock ? v : v.toNumber());
+
         // 1. Database-level idempotency check inside transaction
         const existing = await this.findExistingSale(tx, input.eventId, input.externalOrderId);
         if (existing) {
@@ -226,7 +253,7 @@ export class LedgerService {
         // 3. Ensure & lock Customer row when phone is provided
         let lockedCustomer: LockedCustomerRow | null = null;
         if (input.phone) {
-          const customer = await this.ensureCustomerInTx(tx, input.phone, input.customerName, input.mode);
+          const customer = await this.ensureCustomerInTx(tx, input.phone, input.customerName, input.mode, hasRawLock);
           lockedCustomer = await this.lockCustomerRow(tx, customer.id);
         }
 
@@ -294,18 +321,61 @@ export class LedgerService {
           }
         }
 
-        // 5. Create Sale record
+        // 5. Compute khata ledger metadata & customer updates for UDHAAR_ENTRY / JAMA_ENTRY / INSTANT_SALE
+        const resolvedIntent: SaleLedgerIntent = input.intent ?? 'INSTANT_SALE';
+        const existingMetadata: Record<string, unknown> =
+          lockedCustomer?.metadata && typeof lockedCustomer.metadata === 'object' && !Array.isArray(lockedCustomer.metadata)
+            ? { ...(lockedCustomer.metadata as Record<string, unknown>) }
+            : {};
+
+        let saleMetadata: Record<string, unknown> | undefined = input.metadata ? { ...input.metadata } : undefined;
+        let nextCreditBalanceNum: number | undefined;
+
+        if (resolvedIntent === 'UDHAAR_ENTRY') {
+          const previousCreditBalance = toMoneyDecimal((existingMetadata.creditBalance as Prisma.Decimal.Value | undefined) ?? 0);
+          const nextCreditBalance = previousCreditBalance.plus(saleAmount).toDecimalPlaces(2);
+          nextCreditBalanceNum = nextCreditBalance.toNumber();
+          saleMetadata = {
+            ...(saleMetadata ?? {}),
+            ledgerType: 'UDHAAR_ENTRY',
+            intent: 'UDHAAR_ENTRY',
+            customerName: input.customerName || lockedCustomer?.name || undefined,
+            previousCreditBalance: previousCreditBalance.toNumber(),
+            creditBalance: nextCreditBalanceNum,
+            originalMessageId: input.originalMessageId,
+          };
+        } else if (resolvedIntent === 'JAMA_ENTRY') {
+          const previousCreditBalance = toMoneyDecimal((existingMetadata.creditBalance as Prisma.Decimal.Value | undefined) ?? 0);
+          const rawNext = previousCreditBalance.minus(saleAmount).toDecimalPlaces(2);
+          const nextCreditBalance = rawNext.isNegative() ? toMoneyDecimal(0) : rawNext;
+          const rawOverpayment = saleAmount.minus(previousCreditBalance).toDecimalPlaces(2);
+          const overpayment = rawOverpayment.isNegative() ? toMoneyDecimal(0) : rawOverpayment;
+          nextCreditBalanceNum = nextCreditBalance.toNumber();
+          saleMetadata = {
+            ...(saleMetadata ?? {}),
+            ledgerType: 'JAMA_ENTRY',
+            intent: 'JAMA_ENTRY',
+            customerName: input.customerName || lockedCustomer?.name || undefined,
+            settlementAmount: saleAmount.toNumber(),
+            previousCreditBalance: previousCreditBalance.toNumber(),
+            creditBalance: nextCreditBalanceNum,
+            overpayment: overpayment.toNumber(),
+            originalMessageId: input.originalMessageId,
+          };
+        }
+
+        // Create Sale record
         const sale = await tx.sale.create({
           data: {
             storeId: resolvedStoreId ?? null,
             customerId: lockedCustomer?.id ?? null,
-            amount: saleAmount,
+            amount: persistMoney(saleAmount) as Prisma.Decimal,
             mode: input.mode,
             source: input.source,
             confidence: input.confidence ?? null,
             eventId: input.eventId ?? null,
             externalOrderId: input.externalOrderId ?? null,
-            metadata: (input.metadata as Prisma.InputJsonValue | undefined) ?? undefined,
+            metadata: (saleMetadata as Prisma.InputJsonValue | undefined) ?? undefined,
           },
         });
 
@@ -365,23 +435,38 @@ export class LedgerService {
           }
         }
 
-        // 7. Update Customer totals in a single Decimal write
+        // 7. Update Customer totals or khata creditBalance in a single Decimal write
         let updatedCustomer: Customer | null = null;
         if (lockedCustomer) {
-          const newTotalSales = toMoneyDecimal(lockedCustomer.totalSales).plus(saleAmount).toDecimalPlaces(2);
-          const newTotalOrders = lockedCustomer.totalOrders + 1;
-          const newAverageOrderValue = newTotalSales.div(newTotalOrders).toDecimalPlaces(2);
+          if (resolvedIntent === 'UDHAAR_ENTRY' || resolvedIntent === 'JAMA_ENTRY') {
+            updatedCustomer = await tx.customer.update({
+              where: { id: lockedCustomer.id },
+              data: {
+                ...(input.customerName && !lockedCustomer.name ? { name: input.customerName } : {}),
+                lastOrderAt: new Date(),
+                metadata: {
+                  ...existingMetadata,
+                  creditBalance: nextCreditBalanceNum ?? 0,
+                } as Prisma.InputJsonValue,
+              },
+            });
+          } else {
+            const newTotalSales = toMoneyDecimal(lockedCustomer.totalSales).plus(saleAmount).toDecimalPlaces(2);
+            const newTotalOrders = lockedCustomer.totalOrders + 1;
+            const newAverageOrderValue = newTotalSales.div(newTotalOrders).toDecimalPlaces(2);
 
-          updatedCustomer = await tx.customer.update({
-            where: { id: lockedCustomer.id },
-            data: {
-              totalSales: newTotalSales,
-              totalOrders: newTotalOrders,
-              averageOrderValue: newAverageOrderValue,
-              lastOrderAt: new Date(),
-              preferredMode: input.mode !== 'UNKNOWN' ? input.mode : lockedCustomer.preferredMode,
-            },
-          });
+            updatedCustomer = await tx.customer.update({
+              where: { id: lockedCustomer.id },
+              data: {
+                ...(input.customerName && !lockedCustomer.name ? { name: input.customerName } : {}),
+                totalSales: persistMoney(newTotalSales) as Prisma.Decimal,
+                totalOrders: newTotalOrders,
+                averageOrderValue: persistMoney(newAverageOrderValue) as Prisma.Decimal,
+                lastOrderAt: new Date(),
+                preferredMode: input.mode !== 'UNKNOWN' ? input.mode : lockedCustomer.preferredMode,
+              },
+            });
+          }
         }
 
         return {
@@ -390,6 +475,7 @@ export class LedgerService {
           items: createdItems,
           movements: createdMovements,
           deduplicated: false,
+          ...(nextCreditBalanceNum !== undefined ? { creditBalance: nextCreditBalanceNum } : {}),
         };
       });
     } catch (err) {
@@ -408,6 +494,54 @@ export class LedgerService {
       }
       throw err;
     }
+  }
+
+  /**
+   * Atomically holds an unconfirmed high-value khata entry as a pending maker-checker
+   * proposal inside Customer.metadata without creating a Sale row.
+   */
+  async holdPendingProposal(input: HoldPendingProposalInput): Promise<HoldPendingProposalResult> {
+    return this.runInTx(async (tx) => {
+      const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+      const customer = await this.ensureCustomerInTx(tx, input.phone, input.customerName, input.mode, hasRawLock);
+      const locked = await this.lockCustomerRow(tx, customer.id);
+      const existingMetadata: Record<string, unknown> =
+        locked?.metadata && typeof locked.metadata === 'object' && !Array.isArray(locked.metadata)
+          ? { ...(locked.metadata as Record<string, unknown>) }
+          : {};
+
+      const proposalId = `prop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const pendingProposals: Record<string, unknown> =
+        existingMetadata.pendingProposals && typeof existingMetadata.pendingProposals === 'object'
+          ? { ...(existingMetadata.pendingProposals as Record<string, unknown>) }
+          : {};
+
+      pendingProposals[proposalId] = {
+        proposalId,
+        amount: input.amount,
+        mode: input.mode,
+        intent: input.intent,
+        customerName: input.customerName || locked?.name || undefined,
+        confidence: input.confidence,
+        source: input.source,
+        originalMessageId: input.originalMessageId,
+        parentEventId: input.parentEventId,
+        createdAt: new Date().toISOString(),
+      };
+
+      const updatedCustomer = await tx.customer.update({
+        where: { id: customer.id },
+        data: {
+          metadata: {
+            ...existingMetadata,
+            pendingProposals,
+            latestProposalId: proposalId,
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      return { customer: updatedCustomer, proposalId };
+    });
   }
 
   private async runInTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
@@ -861,27 +995,47 @@ export class LedgerService {
     eventId?: string,
     externalOrderId?: string,
   ): Promise<{ sale: Sale; customer: Customer | null; items: SaleItem[] } | null> {
-    if (!client.sale || typeof client.sale.findUnique !== 'function') {
+    if (!client.sale) {
       return null;
     }
 
-    if (eventId) {
-      const found = await client.sale.findUnique({
-        where: { eventId },
-        include: { customer: true, items: true },
-      });
-      if (found) {
-        return { sale: found, customer: found.customer ?? null, items: found.items ?? [] };
+    if (typeof client.sale.findUnique === 'function') {
+      if (eventId) {
+        const found = await client.sale.findUnique({
+          where: { eventId },
+          include: { customer: true, items: true },
+        });
+        if (found) {
+          return { sale: found, customer: found.customer ?? null, items: found.items ?? [] };
+        }
       }
+
+      if (externalOrderId) {
+        const found = await client.sale.findUnique({
+          where: { externalOrderId },
+          include: { customer: true, items: true },
+        });
+        if (found) {
+          return { sale: found, customer: found.customer ?? null, items: found.items ?? [] };
+        }
+      }
+      return null;
     }
 
-    if (externalOrderId) {
-      const found = await client.sale.findUnique({
-        where: { externalOrderId },
-        include: { customer: true, items: true },
-      });
-      if (found) {
-        return { sale: found, customer: found.customer ?? null, items: found.items ?? [] };
+    if (typeof client.sale.findFirst === 'function') {
+      const orConditions: Array<Record<string, unknown>> = [];
+      if (eventId) orConditions.push({ eventId });
+      if (externalOrderId) {
+        orConditions.push({ externalOrderId });
+        orConditions.push({ metadata: { path: ['ondc_order_id'], equals: externalOrderId } });
+      }
+      if (orConditions.length > 0) {
+        const found = await client.sale.findFirst({
+          where: { OR: orConditions as never },
+        });
+        if (found) {
+          return { sale: found, customer: null, items: [] };
+        }
       }
     }
 
@@ -893,16 +1047,18 @@ export class LedgerService {
     phone: string,
     name?: string,
     mode?: string,
+    hasRawLock: boolean = true,
   ): Promise<Customer> {
+    const zeroMoney = (hasRawLock ? toMoneyDecimal(0) : 0) as Prisma.Decimal;
     if (typeof tx.customer.upsert === 'function') {
       return tx.customer.upsert({
         where: { phone },
         create: {
           phone,
           name: name ?? null,
-          totalSales: toMoneyDecimal(0),
+          totalSales: zeroMoney,
           totalOrders: 0,
-          averageOrderValue: toMoneyDecimal(0),
+          averageOrderValue: zeroMoney,
           preferredMode: mode && mode !== 'UNKNOWN' ? mode : null,
         },
         update: {},
@@ -916,9 +1072,9 @@ export class LedgerService {
       data: {
         phone,
         name: name ?? null,
-        totalSales: toMoneyDecimal(0),
+        totalSales: zeroMoney,
         totalOrders: 0,
-        averageOrderValue: toMoneyDecimal(0),
+        averageOrderValue: zeroMoney,
         preferredMode: mode && mode !== 'UNKNOWN' ? mode : null,
       },
     });
@@ -930,7 +1086,7 @@ export class LedgerService {
   ): Promise<LockedCustomerRow | null> {
     if (typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function') {
       const rows = await tx.$queryRaw<LockedCustomerRow[]>`
-        SELECT "id", "phone", "totalSales", "totalOrders", "preferredMode", "lastOrderAt"
+        SELECT "id", "phone", "name", "totalSales", "totalOrders", "preferredMode", "lastOrderAt", "metadata"
         FROM "Customer"
         WHERE "id" = ${customerId}
         FOR UPDATE
@@ -943,10 +1099,12 @@ export class LedgerService {
     return {
       id: customer.id,
       phone: customer.phone,
+      name: customer.name ?? null,
       totalSales: customer.totalSales ?? 0,
       totalOrders: customer.totalOrders ?? 0,
       preferredMode: customer.preferredMode ?? null,
       lastOrderAt: customer.lastOrderAt ?? null,
+      metadata: customer.metadata ?? null,
     };
   }
 

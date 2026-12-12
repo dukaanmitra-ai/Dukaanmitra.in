@@ -1,6 +1,7 @@
 -- CreateTable
 CREATE TABLE "Event" (
     "id" TEXT NOT NULL,
+    "idempotencyKey" TEXT,
     "type" TEXT NOT NULL,
     "source" TEXT NOT NULL,
     "payload" JSONB NOT NULL,
@@ -10,6 +11,86 @@ CREATE TABLE "Event" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Event_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WorkflowOutbox" (
+    "id" TEXT NOT NULL,
+    "eventId" TEXT NOT NULL,
+    "workflowKey" TEXT NOT NULL,
+    "targetUrl" TEXT NOT NULL,
+    "idempotencyKey" TEXT NOT NULL,
+    "payload" JSONB NOT NULL,
+    "headers" JSONB,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "maxAttempts" INTEGER NOT NULL DEFAULT 5,
+    "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lockedAt" TIMESTAMP(3),
+    "lockedBy" TEXT,
+    "dispatchedAt" TIMESTAMP(3),
+    "lastError" TEXT,
+    "lastStatusCode" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "WorkflowOutbox_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "WorkflowSchedule" (
+    "id" TEXT NOT NULL,
+    "scheduleKey" TEXT NOT NULL,
+    "eventType" TEXT NOT NULL,
+    "workflowKey" TEXT NOT NULL,
+    "intervalMinutes" INTEGER NOT NULL DEFAULT 1440,
+    "payload" JSONB,
+    "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "lastRunAt" TIMESTAMP(3),
+    "nextRunAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "WorkflowSchedule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ApprovalCheckpoint" (
+    "id" TEXT NOT NULL,
+    "eventId" TEXT NOT NULL,
+    "outboxId" TEXT,
+    "workflowKey" TEXT NOT NULL,
+    "reason" TEXT NOT NULL,
+    "riskLevel" TEXT NOT NULL DEFAULT 'HIGH',
+    "requiredRoles" TEXT[] DEFAULT ARRAY['super_admin', 'finance']::TEXT[],
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "requestedBy" TEXT,
+    "requestedRole" TEXT,
+    "resolvedBy" TEXT,
+    "resolvedRole" TEXT,
+    "resolutionNote" TEXT,
+    "resolvedAt" TIMESTAMP(3),
+    "metadata" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ApprovalCheckpoint_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "IntegrationAuditLog" (
+    "id" TEXT NOT NULL,
+    "actorId" TEXT,
+    "actorRole" TEXT,
+    "action" TEXT NOT NULL,
+    "endpoint" TEXT NOT NULL,
+    "outcome" TEXT NOT NULL,
+    "statusCode" INTEGER NOT NULL,
+    "reason" TEXT,
+    "metadata" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "IntegrationAuditLog_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -213,6 +294,9 @@ CREATE TABLE "KnowledgeDoc" (
 );
 
 -- CreateIndex
+CREATE UNIQUE INDEX "Event_idempotencyKey_key" ON "Event"("idempotencyKey");
+
+-- CreateIndex
 CREATE INDEX "Event_type_idx" ON "Event"("type");
 
 -- CreateIndex
@@ -223,6 +307,42 @@ CREATE INDEX "Event_status_idx" ON "Event"("status");
 
 -- CreateIndex
 CREATE INDEX "Event_createdAt_idx" ON "Event"("createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WorkflowOutbox_idempotencyKey_key" ON "WorkflowOutbox"("idempotencyKey");
+
+-- CreateIndex
+CREATE INDEX "WorkflowOutbox_status_nextAttemptAt_idx" ON "WorkflowOutbox"("status", "nextAttemptAt");
+
+-- CreateIndex
+CREATE INDEX "WorkflowOutbox_eventId_idx" ON "WorkflowOutbox"("eventId");
+
+-- CreateIndex
+CREATE INDEX "WorkflowOutbox_workflowKey_idx" ON "WorkflowOutbox"("workflowKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "WorkflowSchedule_scheduleKey_key" ON "WorkflowSchedule"("scheduleKey");
+
+-- CreateIndex
+CREATE INDEX "WorkflowSchedule_enabled_nextRunAt_idx" ON "WorkflowSchedule"("enabled", "nextRunAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ApprovalCheckpoint_outboxId_key" ON "ApprovalCheckpoint"("outboxId");
+
+-- CreateIndex
+CREATE INDEX "ApprovalCheckpoint_status_idx" ON "ApprovalCheckpoint"("status");
+
+-- CreateIndex
+CREATE INDEX "ApprovalCheckpoint_eventId_idx" ON "ApprovalCheckpoint"("eventId");
+
+-- CreateIndex
+CREATE INDEX "IntegrationAuditLog_actorRole_idx" ON "IntegrationAuditLog"("actorRole");
+
+-- CreateIndex
+CREATE INDEX "IntegrationAuditLog_outcome_idx" ON "IntegrationAuditLog"("outcome");
+
+-- CreateIndex
+CREATE INDEX "IntegrationAuditLog_createdAt_idx" ON "IntegrationAuditLog"("createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Customer_phone_key" ON "Customer"("phone");
@@ -319,6 +439,15 @@ CREATE INDEX "Annotation_assetId_idx" ON "Annotation"("assetId");
 
 -- CreateIndex
 CREATE INDEX "KnowledgeDoc_storeId_kind_idx" ON "KnowledgeDoc"("storeId", "kind");
+
+-- AddForeignKey
+ALTER TABLE "WorkflowOutbox" ADD CONSTRAINT "WorkflowOutbox_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "Event"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ApprovalCheckpoint" ADD CONSTRAINT "ApprovalCheckpoint_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "Event"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ApprovalCheckpoint" ADD CONSTRAINT "ApprovalCheckpoint_outboxId_fkey" FOREIGN KEY ("outboxId") REFERENCES "WorkflowOutbox"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Sale" ADD CONSTRAINT "Sale_storeId_fkey" FOREIGN KEY ("storeId") REFERENCES "Store"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'on-primary-container': '#f4fffb', 'primary-container': '#008376', 'surface-dim': '#d2d9f4', 'primary-fixed-dim': '#72d8c8', 'surface': '#faf8ff', 'outline': '#6d7a77', 'tertiary-fixed': '#66ff8e', 'on-primary': '#ffffff', 'tertiary-fixed-dim': '#3de273', 'error': '#ba1a1a', 'on-primary-fixed-variant': '#005047', 'on-surface-variant': '#3d4946', 'on-secondary-container': '#684000', 'secondary-fixed': '#ffddb8', 'primary-fixed': '#8ff4e3', 'on-error-container': '#93000a', 'on-secondary': '#ffffff', 'background': '#faf8ff', 'tertiary': '#006b2e', 'secondary': '#855300', 'on-primary-fixed': '#00201c', 'surface-container': '#eaedff', 'on-secondary-fixed-variant': '#653e00', 'on-error': '#ffffff', 'surface-tint': '#006b5f', 'inverse-on-surface': '#eef0ff', 'primary': '#00685d', 'inverse-surface': '#283044', 'secondary-fixed-dim': '#ffb95f', 'surface-container-lowest': '#ffffff', 'outline-variant': '#bdc9c5', 'inverse-primary': '#72d8c8', 'error-container': '#ffdad6', 'surface-variant': '#dae2fd', 'surface-container-highest': '#dae2fd', 'tertiary-container': '#00873c', 'on-surface': '#131b2e', 'surface-container-high': '#e2e7ff', 'on-tertiary-fixed': '#002109', 'on-background': '#131b2e', 'on-tertiary-container': '#f7fff3', 'on-secondary-fixed': '#2a1700', 'on-tertiary': '#ffffff', 'surface-container-low': '#f2f3ff', 'on-tertiary-fixed-variant': '#005322', 'surface-bright': '#faf8ff', 'secondary-container': '#fea619' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-xl': '2rem', 'margin-desktop': '2rem', 'gutter-desktop': '1.5rem', 'space-md': '0.75rem', 'gutter-tablet': '1.25rem', 'margin-tablet': '1.5rem', 'space-xs': '0.25rem', 'space-sm': '0.5rem', 'space-lg': '1.25rem', 'margin': '1rem', 'gutter': '1rem' }, 'fontFamily': { 'currency-display': ['Space Grotesk'], 'display-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg': ['Plus Jakarta Sans'], 'headline-md': ['Plus Jakarta Sans'], 'headline-sm': ['Plus Jakarta Sans'], 'display-lg': ['Plus Jakarta Sans'], 'currency-md': ['Space Grotesk'], 'body-md': ['Plus Jakarta Sans'], 'label-sm': ['Space Grotesk'], 'body-sm': ['Plus Jakarta Sans'], 'body-lg': ['Plus Jakarta Sans'], 'label-md': ['Space Grotesk'] }, 'fontSize': { 'currency-display': ['32px', { 'lineHeight': '36px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'display-lg-mobile': ['32px', { 'lineHeight': '40px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'headline-lg-mobile': ['24px', { 'lineHeight': '32px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-lg': ['28px', { 'lineHeight': '36px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '28px', 'fontWeight': '700' }], 'headline-sm': ['18px', { 'lineHeight': '24px', 'fontWeight': '600' }], 'display-lg': ['40px', { 'lineHeight': '48px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'currency-md': ['18px', { 'lineHeight': '24px', 'fontWeight': '700' }], 'body-md': ['14px', { 'lineHeight': '20px', 'fontWeight': '400' }], 'label-sm': ['11px', { 'lineHeight': '14px', 'letterSpacing': '0.05em', 'fontWeight': '600' }], 'body-sm': ['12px', { 'lineHeight': '16px', 'fontWeight': '400' }], 'body-lg': ['16px', { 'lineHeight': '24px', 'fontWeight': '500' }], 'label-md': ['13px', { 'lineHeight': '16px', 'letterSpacing': '0.04em', 'fontWeight': '600' }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=apparel,arrow_forward,auto_awesome,block,bolt,celebration,chat,check,check_circle,close,compare_arrows,expand_more,forum,hub,lightbulb,local_fire_department,medication,menu_book,person,receipt_long,recommend,star,stars,storefront,support_agent,trending_up,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra OS Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBZ7vyQW2BQu9Tw6EeFWzwK-UfnJKJ7ZwfjGTOg4ucW3SaMn19YngR_M3IP_WhF4DnTSzyO0YKSK1tnjf_ViszFFgJ2QJY9UYWU46DgcBDLGHce-f1WlCiE6JS1ZF3YfGgJv797VPjuS7vpNj5BnTJmvtPeIdu9m-kYC4keHdNydThDu0sGzB2lA2P3GZ47Q9THNwdEhAEa_Fqs-9LgCMjhFmDBnGyA5QIr7q43bw"/><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-on-surface truncate">Sharma Kirana Store</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span></div><div class="flex items-center gap-space-xs"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary">Munim AI Live</span></div></div></div><div class="flex items-center gap-space-sm shrink-0"><button aria-label="Switch Language" class="h-9 px-space-sm rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center min-w-[44px] hover:bg-surface-container-high transition-colors"><span class="font-bold text-primary">अ</span><span class="text-outline-variant mx-0.5">/</span><span>EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full px-margin pb-space-xl">
+<!-- Offline / Sync Status Pill -->
+<div class="flex items-center justify-between py-space-xs mb-space-sm">
+<div class="flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1 rounded-full shadow-sm">
+<span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cloud Sync Active • v2.4</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary font-bold">Trusted by 45,000+ Dukaans</span>
+</div>
+<!-- Hero Header & Value Proposition -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container-high p-space-lg mb-space-lg shadow-sm">
+<div class="absolute -right-6 -bottom-6 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col gap-space-xs">
+<div class="inline-flex items-center gap-space-xs bg-secondary-container/20 text-on-secondary-container px-space-sm py-1 rounded-full w-fit">
+<span class="material-symbols-outlined text-[15px] text-secondary">verified</span>
+<span class="font-label-sm text-label-sm font-bold tracking-tight">14-Days Free Trial Active on Merchant Pro • No Credit Card Required</span>
+</div>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mt-1">
+        Aapki Dukaan Ke Liye Sahi Plan Chunein
+      </h1>
+<p class="font-body-md text-body-md text-on-surface-variant">
+        Bolkar hisaab likhein WhatsApp par. Billing, Khata, aur Stock bina kisi computer ke sambhalein.
+      </p>
+</div>
+</div>
+<!-- Store Type Interactive Filter Pills -->
+<div class="flex flex-col gap-space-xs mb-space-lg">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Aapka Karobaar (Store Type):</span>
+<span class="font-label-sm text-label-sm text-tertiary flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span> Recommended match
+      </span>
+</div>
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1 -mx-margin px-margin no-scrollbar">
+<button class="store-pill shrink-0 px-space-md py-space-xs rounded-full bg-primary text-on-primary font-label-md text-label-md shadow-sm transition-all flex items-center gap-1.5" onclick="setStoreType(this, 'kirana')">
+<span class="material-symbols-outlined text-[16px]">storefront</span>
+<span>Kirana Store (किराना)</span>
+</button>
+<button class="store-pill shrink-0 px-space-md py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md transition-all flex items-center gap-1.5" onclick="setStoreType(this, 'medical')">
+<span class="material-symbols-outlined text-[16px]">medication</span>
+<span>Medical / Chemist (दवा)</span>
+</button>
+<button class="store-pill shrink-0 px-space-md py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md transition-all flex items-center gap-1.5" onclick="setStoreType(this, 'hardware')">
+<span class="material-symbols-outlined text-[16px]">bolt</span>
+<span>Hardware &amp; Electrical</span>
+</button>
+<button class="store-pill shrink-0 px-space-md py-space-xs rounded-full bg-surface-container-high text-on-surface-variant font-label-md text-label-md transition-all flex items-center gap-1.5" onclick="setStoreType(this, 'retail')">
+<span class="material-symbols-outlined text-[16px]">apparel</span>
+<span>Garments / Retail</span>
+</button>
+</div>
+</div>
+<!-- Dynamic Recommendation Banner -->
+<div class="mb-space-lg bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex items-center gap-space-sm" id="recommendation-callout">
+<div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary-fixed text-[20px]">recommend</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Merchant Pro is best for Kirana</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Instant voice billing on WhatsApp + automatic udhar reminders with UPI link.</span>
+</div>
+</div>
+<!-- Pricing Cards Stack -->
+<div class="flex flex-col gap-space-lg mb-space-xl">
+<!-- PLAN 1: Khata Basic -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col relative">
+<div class="flex justify-between items-start mb-space-sm">
+<div>
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Starter Ledger</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Khata Basic</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Small tapri, seasonal stalls, local vendors</p>
+</div>
+<div class="bg-surface-container-high px-space-sm py-1 rounded-full">
+<span class="font-label-sm text-label-sm text-on-surface font-semibold">Active Now</span>
+</div>
+</div>
+<div class="my-space-sm flex items-baseline gap-1">
+<span class="font-currency-display text-currency-display text-on-surface">₹0</span>
+<span class="font-body-md text-body-md text-on-surface-variant">/ Free Forever</span>
+</div>
+<div class="flex flex-col gap-space-sm py-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">100 Munim AI WhatsApp entries / month</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Basic Udhar ledger &amp; customer receipts</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Daily Hisab summary at 9:00 PM</span>
+</div>
+<div class="flex items-center gap-space-sm opacity-50">
+<span class="material-symbols-outlined text-outline text-[18px]">block</span>
+<span class="font-body-md text-body-md text-on-surface-variant">Automatic UPI WhatsApp recovery</span>
+</div>
+</div>
+<button class="w-full py-space-sm px-space-md rounded-xl bg-surface-container-high text-on-surface-variant font-label-md text-label-md font-bold text-center cursor-default" disabled="">
+        Currently Active
+      </button>
+</div>
+<!-- PLAN 2: Merchant Pro (Featured / High Contrast / Delight) -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-lg shadow-md flex flex-col overflow-hidden">
+<!-- Top edge accent banner -->
+<div class="absolute top-0 left-0 right-0 h-1.5 bg-primary"></div>
+<div class="flex justify-between items-start mb-space-sm pt-1">
+<div>
+<div class="inline-flex items-center gap-1 bg-secondary-container text-on-secondary-container px-2 py-0.5 rounded-full mb-1">
+<span class="material-symbols-outlined text-[13px]">local_fire_department</span>
+<span class="font-label-sm text-label-sm font-bold uppercase tracking-wider">Most Popular • बेस्ट सेलर</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Merchant Pro</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Sharma Kirana &amp; daily neighborhood stores</p>
+</div>
+<div class="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[22px]" style="font-variation-settings: 'FILL' 1;">stars</span>
+</div>
+</div>
+<div class="my-space-sm flex items-baseline gap-space-xs">
+<span class="font-currency-display text-currency-display text-primary">₹299</span>
+<span class="font-body-md text-body-md text-on-surface-variant">/ month</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold ml-1">Save ₹1,200 yearly</span>
+</div>
+<!-- Feature Visual Strip -->
+<div class="p-space-sm rounded-lg bg-surface-container-low mb-space-md flex items-center gap-space-sm">
+<img class="w-12 h-12 rounded-lg object-cover shrink-0" data-alt="Micro retail shopkeeper scanning barcodes on smartphone in a colorful Indian Kirana store with stacked pulses, oil, spices and tea jars in soft morning daylight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB7UEDuc_zbaPsUKT0m7oLw_ahHyBUq1hhGrW9r8Q1tnORc5dw1evr5ZgOPm0hnbuhWN1PtluHz2Zx0qSvya9WFCIG05hMbW04fFFzElxNrI2eqAiDcIk39Y_J_6gqlZPTdkTpn2wcauwrKPXtCC2GN9aFe975KIo5ZI8-t7KQ-9ZN3i9gCcwG2_Hs7ayK-L0T-jybLu7XaCo7RpeWnhP19y5lfj_xADECAocfjAg"/>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">WhatsApp Direct Billing</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Voice message 'Ramesh 2kg Chini' &amp; slip is ready instantly!</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-sm py-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface font-semibold">Unlimited WhatsApp transactions (No limits)</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Instant Stock Deduction &amp; Low Stock Alerts</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">GST &amp; Non-GST bills generated directly</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Google Business local SEO &amp; Maps store rank</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Auto WhatsApp payment recovery with UPI links</span>
+</div>
+</div>
+<!-- CTA Button with micro-interaction state -->
+<button class="w-full min-h-[52px] py-space-sm px-space-md rounded-xl bg-primary hover:bg-primary-container text-on-primary font-headline-sm text-headline-sm font-bold shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-space-sm" onclick="triggerTrialModal()">
+<span>Start 14-Day Free Trial</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+<span class="font-label-sm text-label-sm text-center text-on-surface-variant mt-2">₹299/mo after trial • Cancel anytime with 1-click</span>
+</div>
+<!-- PLAN 3: Growth + Supply -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col">
+<div class="flex justify-between items-start mb-space-sm">
+<div>
+<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider font-bold">Scale &amp; B2B Connect</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Growth + Supply</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Wholesalers, High-volume Kirana &amp; Supermarkets</p>
+</div>
+<div class="w-10 h-10 rounded-full bg-secondary-container/20 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[22px]">hub</span>
+</div>
+</div>
+<div class="my-space-sm flex items-baseline gap-space-xs">
+<span class="font-currency-display text-currency-display text-on-surface">₹899</span>
+<span class="font-body-md text-body-md text-on-surface-variant">/ month</span>
+</div>
+<div class="flex flex-col gap-space-sm py-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">verified</span>
+<span class="font-body-md text-body-md text-on-surface font-semibold">Everything in Merchant Pro</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">B2B Direct Wholesale Distributor connect &amp; trade discounts</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Advanced Sales Margin &amp; Profit Analytics</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Google Cloud &amp; Google Sheets Live Auto-Sync</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-md text-body-md text-on-surface">Multi-counter POS &amp; Staff role management</span>
+</div>
+</div>
+<button class="w-full py-space-sm px-space-md rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface font-label-md text-label-md font-bold transition-all text-center">
+        Upgrade to Growth Plan
+      </button>
+</div>
+</div>
+<!-- Trust Badges & Retailer Spotlight -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-space-lg flex items-center gap-space-md">
+<img class="w-14 h-14 rounded-full object-cover shrink-0" data-alt="Portrait of a smiling middle-aged Indian merchant in traditional kurta sitting in his well-stocked retail store with ledger books in natural light." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDFR_NlrkFfQRihP0mciHpdUt0yhcrWI9ZSVV4qMn_FAuAhyjlXATBklUQohUfkAmckpOUowbhwXF1wTo7p5maEAKf1vO2pa4R-NzODPOJJY7kfJ8wcE1Npt1110jIERvsmGpXme1Og4JeosgSHCzgZFIX5jctqCQ4PP5wk-xPLGSCbk_pU9P5SCgi9QizagE4CcAnvEI-TYd7xpIgwVGaXX1qChzNA94KrcLBXEA"/>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface font-medium italic mt-0.5 line-clamp-2">
+        "Munim AI ne 15 din mein mera ₹48,000 ka udhar recover karwaya bina kisi behas ke."
+      </p>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-semibold mt-1">Rameshwar Sharma • Sharma Kirana Store</span>
+</div>
+</div>
+<!-- DukaanMitra vs Khatabook / Vyapar Comparison Card -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md mb-space-lg">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary-fixed text-[18px]">compare_arrows</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">DukaanMitra vs Khatabook / Vyapar</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Kyun 45,000+ Dukaandar DukaanMitra pasand karte hain?</p>
+</div>
+</div>
+<!-- Comparison Table Grid -->
+<div class="flex flex-col gap-space-sm bg-surface-container-low p-space-md rounded-xl">
+<!-- Feature 1 -->
+<div class="flex items-start justify-between gap-space-sm pb-space-sm">
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-label-md text-label-md text-on-surface font-bold">Billing &amp; Entry Medium</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Manual app typing vs WhatsApp Voice</span>
+</div>
+<div class="flex flex-col items-end shrink-0 text-right">
+<span class="font-label-sm text-label-sm text-primary font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">check</span> 100% WhatsApp Voice
+          </span>
+<span class="font-label-sm text-label-sm text-outline">Khatabook: Type manually in app</span>
+</div>
+</div>
+<!-- Feature 2 -->
+<div class="flex items-start justify-between gap-space-sm py-space-sm">
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-label-md text-label-md text-on-surface font-bold">Customer Reach</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Where customers view their balance</span>
+</div>
+<div class="flex flex-col items-end shrink-0 text-right">
+<span class="font-label-sm text-label-sm text-primary font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">check</span> Direct WhatsApp Bill + Pay
+          </span>
+<span class="font-label-sm text-label-sm text-outline">Vyapar: Requires app/desktop</span>
+</div>
+</div>
+<!-- Feature 3 -->
+<div class="flex items-start justify-between gap-space-sm pt-space-sm">
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-label-md text-label-md text-on-surface font-bold">Hardware Requirement</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Computer/Barcode machine required?</span>
+</div>
+<div class="flex flex-col items-end shrink-0 text-right">
+<span class="font-label-sm text-label-sm text-tertiary font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-[14px]">check</span> Only Simple Phone
+          </span>
+<span class="font-label-sm text-label-sm text-outline">Others: Expensive PC needed</span>
+</div>
+</div>
+</div>
+<!-- Summary Box -->
+<div class="bg-primary/5 p-space-md rounded-xl flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px] shrink-0 mt-0.5">lightbulb</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+<strong class="text-on-surface">The DukaanMitra Difference:</strong> Khatabook requires typing inside an app manually; DukaanMitra works 100% inside your existing WhatsApp via Munim AI speech and simple Hindi/English texts! No computer needed.
+      </p>
+</div>
+</div>
+<!-- Frequently Asked Questions Accordion -->
+<div class="flex flex-col gap-space-xs mb-space-lg">
+<h3 class="font-headline-sm text-headline-sm text-on-surface px-space-xs mb-space-xs">Aksar Puche Jaane Wale Sawal (FAQs)</h3>
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm">
+<button class="w-full p-space-md text-left flex justify-between items-center transition-colors hover:bg-surface-container-low" onclick="toggleFaq(this)">
+<span class="font-label-md text-label-md text-on-surface font-semibold">14 din trial ke baad kya mere paise katenge?</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] transition-transform duration-200">expand_more</span>
+</button>
+<div class="faq-content hidden px-space-md pb-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Bilkul nahi! Free trial ke liye kisi Credit Card ya debit card ki zarurat nahi hai. Agar aap Pro nahi lete, to aapka account hamesha ke liye Free Khata Basic plan par chalta rahega.
+        </p>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm">
+<button class="w-full p-space-md text-left flex justify-between items-center transition-colors hover:bg-surface-container-low" onclick="toggleFaq(this)">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Kya Munim AI Hindi aur Hinglish audio samajhta hai?</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] transition-transform duration-200">expand_more</span>
+</button>
+<div class="faq-content hidden px-space-md pb-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Haan ji! Aap WhatsApp par voice note bhej sakte hain jaise: 'Sharma ji ko 5 kilo aata udhar diya'. Munim AI hisaab record karke unhe slip bhej dega.
+        </p>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm">
+<button class="w-full p-space-md text-left flex justify-between items-center transition-colors hover:bg-surface-container-low" onclick="toggleFaq(this)">
+<span class="font-label-md text-label-md text-on-surface font-semibold">B2B Wholesale supply leads kaise kaam karti hain?</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[18px] transition-transform duration-200">expand_more</span>
+</button>
+<div class="faq-content hidden px-space-md pb-space-md">
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Growth plan mein hum aapko direct FMCG aur grain distributors se jodte hain jisse aapko mandi se 3-5% saste daam par maal sidha dukan par mil jata hai.
+        </p>
+</div>
+</div>
+</div>
+<!-- Direct WhatsApp Support Assist Bar -->
+<div class="bg-surface-container-high rounded-xl p-space-md flex items-center justify-between shadow-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-full bg-[#25D366]/20 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[#128C7E] text-[22px]">support_agent</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Plan chunne mein madad chahiye?</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Humare Munim Saathi se WhatsApp par baat karein</span>
+</div>
+</div>
+<button class="shrink-0 px-space-md py-space-xs rounded-full bg-[#25D366] text-on-primary font-label-md text-label-md font-bold flex items-center gap-1 shadow-sm hover:opacity-90">
+<span class="material-symbols-outlined text-[16px]">chat</span>
+<span>Help</span>
+</button>
+</div>
+<!-- Interactive Feedback Sheet / Trial Toast Simulation -->
+<div class="fixed inset-x-0 bottom-16 z-50 p-space-md hidden" id="trial-sheet">
+<div class="bg-inverse-surface text-inverse-on-surface p-space-md rounded-xl shadow-xl flex items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-tertiary-fixed text-[24px]">celebration</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-inverse-on-surface">14-Day Free Trial Activated!</span>
+<span class="font-body-sm text-body-sm opacity-80">Welcome to Merchant Pro. Check WhatsApp for welcome slip.</span>
+</div>
+</div>
+<button class="text-inverse-on-surface opacity-60 hover:opacity-100" onclick="closeTrialModal()">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+</div>
+</div>
+<script>
+  function setStoreType(btn, type) {
+    const pills = document.querySelectorAll('.store-pill');
+    pills.forEach(p => {
+      p.classList.remove('bg-primary', 'text-on-primary', 'shadow-sm');
+      p.classList.add('bg-surface-container-high', 'text-on-surface-variant');
+    });
+    btn.classList.add('bg-primary', 'text-on-primary', 'shadow-sm');
+    btn.classList.remove('bg-surface-container-high', 'text-on-surface-variant');
+
+    const callout = document.getElementById('recommendation-callout');
+    if (!callout) return;
+
+    if (type === 'kirana') {
+      callout.innerHTML = `
+        <div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-on-primary-fixed text-[20px]">storefront</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-headline-sm text-headline-sm text-on-surface truncate">Merchant Pro is best for Kirana</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">Instant voice billing on WhatsApp + automatic udhar reminders with UPI link.</span>
+        </div>
+      `;
+    } else if (type === 'medical') {
+      callout.innerHTML = `
+        <div class="w-10 h-10 rounded-full bg-secondary-fixed flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-on-secondary-fixed text-[20px]">medication</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-headline-sm text-headline-sm text-on-surface truncate">Merchant Pro recommended for Medical</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">Batch expiry WhatsApp alerts + instant GST customer invoices via phone.</span>
+        </div>
+      `;
+    } else if (type === 'hardware') {
+      callout.innerHTML = `
+        <div class="w-10 h-10 rounded-full bg-tertiary-fixed flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-on-tertiary-fixed text-[20px]">bolt</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-headline-sm text-headline-sm text-on-surface truncate">Growth + Supply for Hardware</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">Bulk order catalog management, contractor ledger & wholesale sync.</span>
+        </div>
+      `;
+    } else {
+      callout.innerHTML = `
+        <div class="w-10 h-10 rounded-full bg-primary-fixed flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-on-primary-fixed text-[20px]">apparel</span>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-headline-sm text-headline-sm text-on-surface truncate">Merchant Pro for Retail &amp; Garments</span>
+          <span class="font-body-sm text-body-sm text-on-surface-variant">Customer size preference khata + seasonal festival discount broadcast.</span>
+        </div>
+      `;
+    }
+  }
+
+  function toggleFaq(btn) {
+    const content = btn.nextElementSibling;
+    const icon = btn.querySelector('.material-symbols-outlined');
+    const isHidden = content.classList.contains('hidden');
+    
+    document.querySelectorAll('.faq-content').forEach(c => c.classList.add('hidden'));
+    document.querySelectorAll('.material-symbols-outlined').forEach(i => {
+      if (i.textContent === 'expand_more' && i.style.transform) i.style.transform = 'rotate(0deg)';
+    });
+
+    if (isHidden) {
+      content.classList.remove('hidden');
+      icon.style.transform = 'rotate(180deg)';
+    } else {
+      content.classList.add('hidden');
+      icon.style.transform = 'rotate(0deg)';
+    }
+  }
+
+  function triggerTrialModal() {
+    const sheet = document.getElementById('trial-sheet');
+    sheet.classList.remove('hidden');
+    setTimeout(() => {
+      sheet.classList.add('hidden');
+    }, 5000);
+  }
+
+  function closeTrialModal() {
+    const sheet = document.getElementById('trial-sheet');
+    sheet.classList.add('hidden');
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-chat" href="#"><span class="material-symbols-outlined text-[22px]">forum</span><span class="font-label-sm text-label-sm mt-0.5">Munim AI</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="udhar-khata" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm mt-0.5">Khata</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="stock-and-bill" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm mt-0.5">Billing</span></a><a aria-current="page" class="flex flex-col items-center justify-center w-16 h-12 transition-colors text-primary font-bold" data-path="plans-and-growth" href="#"><span class="material-symbols-outlined text-[22px]">trending_up</span><span class="font-label-sm text-label-sm mt-0.5">Growth</span></a></div></nav></body></html>
