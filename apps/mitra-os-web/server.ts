@@ -6,6 +6,11 @@ import Razorpay from "razorpay";
 import compression from "compression";
 import crypto from "crypto";
 import { z } from "zod";
+import {
+  extractClientIp,
+  handleLeadSubmission,
+  recordVerifiedPaymentOnLead,
+} from "./lib/leads-service";
 import { verifyRazorpaySignature } from "./lib/verifyRazorpaySignature";
 
 export const PLAN_DETAILS: Record<"basic" | "pro", { amount: number; name: string }> = {
@@ -216,6 +221,20 @@ export function createApp(options: CreateAppOptions = {}) {
     res.json({ status: "ok" });
   });
 
+  app.post("/api/leads", async (req, res) => {
+    const clientIp = extractClientIp(
+      req.headers as Record<string, string | string[] | undefined>,
+      req.socket?.remoteAddress
+    );
+    const result = await handleLeadSubmission(req.body, clientIp);
+    if (result.headers) {
+      for (const [key, value] of Object.entries(result.headers)) {
+        res.setHeader(key, value);
+      }
+    }
+    return res.status(result.statusCode).json(result.body);
+  });
+
   app.post("/api/create-order", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const keyId = (process.env.RAZORPAY_KEY_ID || "").trim();
@@ -270,7 +289,7 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   });
 
-  app.post("/api/verify-payment", requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  app.post("/api/verify-payment", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
       const secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
       if (!secret) {
@@ -308,6 +327,18 @@ export function createApp(options: CreateAppOptions = {}) {
 
       orderRecord.verified = true;
       orderRecord.paymentId = razorpay_payment_id;
+
+      const { lead_id, plan_name } = req.body as Record<string, unknown>;
+      if (typeof lead_id === "string" && lead_id.trim()) {
+        await recordVerifiedPaymentOnLead({
+          leadId: lead_id.trim(),
+          orderId: razorpay_order_id,
+          paymentId: razorpay_payment_id,
+          planName: typeof plan_name === "string" ? plan_name : PLAN_DETAILS[orderRecord.plan].name,
+          amount: orderRecord.amount,
+        });
+      }
+
       return res.status(result.status).json({
         success: true,
         message: result.message,

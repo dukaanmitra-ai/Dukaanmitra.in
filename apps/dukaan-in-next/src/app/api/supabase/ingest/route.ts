@@ -1,53 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
-import { insertSupabaseRow } from '@/lib/supabase';
-import { verifyFirebaseRequest, verifyShopMembership } from '@/lib/api-auth';
+import { handleSupabaseIngest } from '@/lib/supabase-ingest';
 
-const IngestionSchema = z.object({
-  eventType: z.string().min(1),
-  shopId: z.string().min(1).optional(),
-  source: z.string().min(1).default('vercel'),
-  payload: z.record(z.any()).default({}),
-  createdAt: z.string().datetime().optional(),
-});
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
-  try {
-    const authResult = await verifyFirebaseRequest(request);
-    if (!authResult.ok) {
-      return authResult.response;
-    }
-
-    const body = await request.json().catch(() => null);
-    const parsed = IngestionSchema.safeParse(body);
-
-    if (!parsed.success) {
-      return NextResponse.json(
-        { message: 'Invalid payload', errors: parsed.error.flatten() },
-        { status: 400 }
-      );
-    }
-
-    if (parsed.data.shopId) {
-      const membershipResult = await verifyShopMembership(authResult.user.uid, parsed.data.shopId);
-      if (!membershipResult.ok) {
-        return membershipResult.response;
-      }
-    }
-
-    const row = {
-      event_type: parsed.data.eventType,
-      shop_id: parsed.data.shopId ?? null,
-      source: parsed.data.source,
-      payload: parsed.data.payload,
-      created_at: parsed.data.createdAt ?? new Date().toISOString(),
-    };
-
-    await insertSupabaseRow('ingestion_events', row);
-
-    return NextResponse.json({ message: 'Data injected to Supabase successfully.' });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown server error';
-    return NextResponse.json({ message: errorMessage }, { status: 500 });
-  }
+  const result = await handleSupabaseIngest(request);
+  return NextResponse.json(result.body, { status: result.status });
 }
