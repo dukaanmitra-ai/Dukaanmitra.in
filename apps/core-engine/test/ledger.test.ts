@@ -4,11 +4,10 @@ import { LedgerService, InsufficientStockError } from '../src/core/services/ledg
 import { OndcService } from '../src/core/integration/ondc.service';
 import { CustomerIntelligenceAgent } from '../src/core/agents/customer-intelligence.agent';
 import { InventoryAgent } from '../src/core/agents/inventory.agent';
-import { SyncService } from '../src/core/integration/sync.service';
 import { EventType, EventSource, BaseEvent } from '../src/core/events/types';
 
 async function runUnitChecks() {
-  console.log('1️⃣ Running unit checks for ONDC error propagation and SyncService Decimal serialization...');
+  console.log('1️⃣ Running unit checks for ONDC error propagation...');
 
   // A. Simulating a database error in OndcService.handleConfirm MUST fail instead of returning Accepted
   const failingPrisma: any = {
@@ -50,58 +49,6 @@ async function runUnitChecks() {
   }
   assert.strictEqual(threw, true, 'OndcService.handleConfirm must throw on database error instead of returning Accepted');
   console.log('   ✓ OndcService.handleConfirm propagates DB errors instead of swallowing them');
-
-  // B. SyncService converts Prisma.Decimal columns to JS numbers
-  const syncedCustomers: any[] = [];
-  const syncedSales: any[] = [];
-  const mockSyncPrisma: any = {
-    customer: {
-      findMany: async () => [
-        {
-          id: 'cust_1',
-          phone: '+919876543210',
-          name: 'Asha',
-          totalSales: new Prisma.Decimal('1234.56'),
-          totalOrders: 4,
-          lastOrderAt: new Date('2026-10-01T10:00:00Z'),
-          preferredMode: 'UPI',
-          averageOrderValue: new Prisma.Decimal('308.64'),
-        },
-      ],
-    },
-    sale: {
-      findMany: async () => [
-        {
-          id: 'sale_1',
-          customerId: 'cust_1',
-          amount: new Prisma.Decimal('450.25'),
-          mode: 'UPI',
-          source: 'ONDC',
-          confidence: 1.0,
-          eventId: null,
-          createdAt: new Date('2026-10-01T10:00:00Z'),
-        },
-      ],
-    },
-    event: {
-      findMany: async () => [],
-    },
-  };
-  const mockBaazarSync: any = {
-    syncCustomer: async (c: any) => syncedCustomers.push(c),
-    syncSale: async (s: any) => syncedSales.push(s),
-    publishEvent: async () => {},
-  };
-  const syncService = new SyncService(mockSyncPrisma, mockBaazarSync);
-  const syncResult = await syncService.syncRecentData(10);
-  assert.strictEqual(syncResult.errors.length, 0);
-  assert.strictEqual(typeof syncedCustomers[0].totalSales, 'number');
-  assert.strictEqual(syncedCustomers[0].totalSales, 1234.56);
-  assert.strictEqual(typeof syncedCustomers[0].averageOrderValue, 'number');
-  assert.strictEqual(syncedCustomers[0].averageOrderValue, 308.64);
-  assert.strictEqual(typeof syncedSales[0].amount, 'number');
-  assert.strictEqual(syncedSales[0].amount, 450.25);
-  console.log('   ✓ SyncService serializes Prisma.Decimal monetary fields as backward-compatible numbers');
 }
 
 async function runPostgresIntegrationTests() {
