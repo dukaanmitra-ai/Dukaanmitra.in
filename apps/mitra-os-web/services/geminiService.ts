@@ -82,7 +82,9 @@ export const extractMemories = async (
     );
     const memories = Array.isArray(res.memories) ? res.memories : [];
     for (const m of memories) {
-      await memoryService.remember(storeId, customer, m.type, m.relationship, m.target);
+      if (m.type && m.relationship && m.target) {
+        await memoryService.remember(storeId, customer, m.type, m.relationship, m.target);
+      }
     }
   } catch (e) {
     console.warn("Memory extraction failed", e);
@@ -164,6 +166,7 @@ export const generateMarketingContent = async (type: string, details: string): P
   }
 };
 
+// Multimodal image generation remains on Gemini until a separate media provider migration occurs.
 export const generateMarketingPoster = async (prompt: string): Promise<string> => {
   try {
     const res = await callAiProxy<{ imageDataUrl: string }>("marketing-poster", { prompt });
