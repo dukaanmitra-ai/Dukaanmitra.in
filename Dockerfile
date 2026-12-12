@@ -4,12 +4,13 @@ FROM node:20-alpine AS core-builder
 WORKDIR /app
 COPY packages/rbac ./packages/rbac
 COPY apps/core-engine/package*.json ./apps/core-engine/
+COPY apps/core-engine/prisma ./apps/core-engine/prisma
 RUN npm --prefix apps/core-engine ci
 COPY apps/core-engine ./apps/core-engine
 RUN npm --prefix apps/core-engine run prisma:generate && npm --prefix apps/core-engine run build
 
 # Stage 2: Unified Production Runner (Node.js + Python 3.11)
-FROM python:3.11-slim-bullseye AS runner
+FROM python:3.11-slim-bookworm AS runner
 WORKDIR /app
 
 # Install Node.js, SQLite3 and required build tools
@@ -33,9 +34,12 @@ COPY apps/ai-services ./apps/ai-services
 COPY scripts ./scripts
 COPY package.json ./
 
+RUN mkdir -p /app/data
+
 ENV NODE_ENV=production
 ENV PYTHONUNBUFFERED=1
 ENV PORT=3000
+ENV DUKAANMITRA_DB=/app/data/dukaanmitra.db
 
 EXPOSE 3000 8000
 

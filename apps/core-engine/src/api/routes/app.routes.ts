@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
+import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
-import { InventoryService } from '../../core/services/inventory.service';
+import { InventoryService, StrictProductEditSchema } from '../../core/services/inventory.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
@@ -12,6 +14,15 @@ import {
   requireStoreAccess,
   type TokenVerifier,
 } from '../middleware/auth.middleware';
+
+const AnnotationCreateSchema = z.object({
+  assetId: z.string().min(1).optional(),
+  label: z.string().min(1).max(200),
+  box: z.record(z.unknown()).optional(),
+  note: z.string().max(1000).optional(),
+  target: z.enum(['MEDIA', 'PRODUCT', 'KNOWLEDGE_DOC']).default('MEDIA'),
+  targetId: z.string().min(1).optional(),
+});
 
 export interface AppRoutesOptions {
   verifyToken?: TokenVerifier;
@@ -34,17 +45,39 @@ export function createAppRoutes(
     return product?.storeId ?? null;
   };
 
+  // ─── Public health & template catalog reads ───────────────────────────────
+
+  router.get('/health', (_req: Request, res: Response) => {
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  /** List pre-generated business templates (kirana, pharmacy, salon, ...). */
+  router.get('/templates', (_req: Request, res: Response) => {
+    res.json({ success: true, templates: listTemplates() });
+  });
+
+  router.get('/templates/:key', (req: Request, res: Response) => {
+    const template = getTemplate(req.params.key);
+    if (!template) return res.status(404).json({ success: false, error: 'Unknown template' });
+    res.json({ success: true, template });
+  });
+
+  // ─── Authenticated merchant & RBAC routes ─────────────────────────────────
+
   router.post(
     '/sales',
     requireAuth,
     requireRoles('super_admin', 'client'),
-    requireStoreAccess((req) => req.body?.storeId),
+    requireStoreAccess((req) => req.body?.storeId ?? req.auth?.shopId),
     async (req: Request, res: Response) => {
       try {
         const eventData = SaleAddSchema.parse({
           type: EventType.SALE_ADD,
           source: EventSource.APP,
-          payload: req.body,
+          payload: {
+            ...req.body,
+            storeId: req.body?.storeId ?? req.auth?.shopId,
+          },
         });
 
         await eventRouter.route(eventData);
@@ -64,17 +97,6 @@ export function createAppRoutes(
   );
 
   // ─── Onboarding (UPI-simple) ───────────────────────────────────────────────
-
-  /** List pre-generated business templates (kirana, pharmacy, salon, ...). */
-  router.get('/templates', (_req: Request, res: Response) => {
-    res.json({ success: true, templates: listTemplates() });
-  });
-
-  router.get('/templates/:key', (req: Request, res: Response) => {
-    const template = getTemplate(req.params.key);
-    if (!template) return res.status(404).json({ success: false, error: 'Unknown template' });
-    res.json({ success: true, template });
-  });
 
   /** Start onboarding — phone verified like UPI login; optional template pick. */
   router.post(
@@ -104,8 +126,12 @@ export function createAppRoutes(
     requireRoles('super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'),
     requireStoreAccess((req) => req.params.storeId),
     async (req: Request, res: Response) => {
-      const snapshot = await inventory.stockSnapshot(req.params.storeId);
-      res.json({ success: true, inventory: snapshot });
+      try {
+        const snapshot = await inventory.stockSnapshot(req.params.storeId);
+        res.json({ success: true, inventory: snapshot });
+      } catch (error) {
+        res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
   );
 
@@ -115,8 +141,12 @@ export function createAppRoutes(
     requireRoles('super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'),
     requireStoreAccess((req) => req.params.storeId),
     async (req: Request, res: Response) => {
-      const items = await inventory.lowStockProducts(req.params.storeId);
-      res.json({ success: true, items });
+      try {
+        const items = await inventory.lowStockProducts(req.params.storeId);
+        res.json({ success: true, items });
+      } catch (error) {
+        res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
   );
 
@@ -141,7 +171,7 @@ export function createAppRoutes(
     }
   );
 
-  /** Direct product edit (app UI). */
+  /** Direct product edit (app UI) with strict allowlist & store ownership check. */
   router.patch(
     '/products/:id',
     requireAuth,
@@ -149,7 +179,24 @@ export function createAppRoutes(
     requireStoreAccess(resolveProductStoreId),
     async (req: Request, res: Response) => {
       try {
-        const product = await inventory.editProduct(req.params.id, req.body);
+        const existing = await prisma.product.findUnique({
+          where: { id: req.params.id },
+          select: { id: true, storeId: true },
+        });
+        if (!existing) {
+          return res.status(404).json({ success: false, error: 'Product not found' });
+        }
+
+        const parsedPatch = StrictProductEditSchema.safeParse(req.body);
+        if (!parsedPatch.success) {
+          return res.status(400).json({
+            success: false,
+            error: 'Invalid or disallowed product fields',
+            details: parsedPatch.error.flatten(),
+          });
+        }
+
+        const product = await inventory.editProduct(req.params.id, parsedPatch.data);
         res.json({ success: true, product });
       } catch (error) {
         res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
@@ -163,8 +210,20 @@ export function createAppRoutes(
     requireRoles('super_admin', 'client'),
     requireStoreAccess(resolveProductStoreId),
     async (req: Request, res: Response) => {
-      await inventory.archiveProduct(req.params.id);
-      res.json({ success: true });
+      try {
+        const existing = await prisma.product.findUnique({
+          where: { id: req.params.id },
+          select: { id: true, storeId: true },
+        });
+        if (!existing) {
+          return res.status(404).json({ success: false, error: 'Product not found' });
+        }
+
+        await inventory.archiveProduct(req.params.id);
+        res.json({ success: true });
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
   );
 
@@ -176,7 +235,11 @@ export function createAppRoutes(
     requireStoreAccess((req) => req.params.storeId),
     async (req: Request, res: Response) => {
       try {
-        const result = await inventory.seedFromTemplate(req.params.storeId, req.body.templateKey);
+        const templateKey = typeof req.body?.templateKey === 'string' ? req.body.templateKey : '';
+        if (!templateKey) {
+          return res.status(400).json({ success: false, error: 'Field "templateKey" is required' });
+        }
+        const result = await inventory.seedFromTemplate(req.params.storeId, templateKey);
         res.json({ success: true, ...result });
       } catch (error) {
         res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
@@ -191,14 +254,14 @@ export function createAppRoutes(
     '/media',
     requireAuth,
     requireRoles('super_admin', 'client'),
-    requireStoreAccess((req) => req.body?.storeId),
+    requireStoreAccess((req) => req.body?.storeId ?? req.auth?.shopId),
     async (req: Request, res: Response) => {
       try {
         const { storeId, kind, url, mimeType } = req.body;
         await eventRouter.route({
           type: EventType.MEDIA_RECEIVED,
           source: EventSource.APP,
-          payload: { storeId, kind, url, mimeType },
+          payload: { storeId: storeId ?? req.auth?.shopId, kind, url, mimeType },
         });
         res.status(202).json({ success: true, message: 'Media queued for processing' });
       } catch (error) {
@@ -215,9 +278,18 @@ export function createAppRoutes(
     requireStoreAccess((req) => req.params.storeId),
     async (req: Request, res: Response) => {
       try {
-        const { assetId, label, box, note, target = 'MEDIA', targetId } = req.body;
+        const parsed = AnnotationCreateSchema.parse(req.body);
         const annotation = await prisma.annotation.create({
-          data: { storeId: req.params.storeId, assetId, target, targetId, label, box, note, createdBy: 'MERCHANT' as never },
+          data: {
+            storeId: req.params.storeId,
+            assetId: parsed.assetId,
+            target: parsed.target,
+            targetId: parsed.targetId,
+            label: parsed.label,
+            box: parsed.box as any,
+            note: parsed.note,
+            createdBy: 'MERCHANT' as never,
+          },
         });
         res.status(201).json({ success: true, annotation });
       } catch (error) {
@@ -254,16 +326,51 @@ export function createAppRoutes(
     requireRoles('super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'),
     requireStoreAccess((req) => req.params.storeId),
     async (req: Request, res: Response) => {
-      const docs = await prisma.knowledgeDoc.findMany({
-        where: { storeId: req.params.storeId },
-        orderBy: { createdAt: 'desc' },
-      });
-      res.json({ success: true, docs });
+      try {
+        const docs = await prisma.knowledgeDoc.findMany({
+          where: { storeId: req.params.storeId },
+          orderBy: { createdAt: 'desc' },
+        });
+        res.json({ success: true, docs });
+      } catch (error) {
+        res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
   );
 
-  router.get('/health', (req: Request, res: Response) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  router.get('/v1/health', async (_req: Request, res: Response) => {
+    const aiPort = process.env.AI_BRAIN_PORT || '8000';
+    const aiServicesUrl = (process.env.AI_SERVICES_URL || `http://127.0.0.1:${aiPort}`).replace(/\/+$/, '');
+    const timestamp = new Date().toISOString();
+
+    try {
+      const response = await axios.get(`${aiServicesUrl}/api/v1/health`, { timeout: 3000 });
+      if (response.status >= 200 && response.status < 300) {
+        return res.status(200).json({
+          status: 'healthy',
+          service: 'dukaanmitra-enterprise',
+          coreEngine: 'ok',
+          aiServices: response.data?.status || 'healthy',
+          timestamp,
+        });
+      }
+      return res.status(503).json({
+        status: 'degraded',
+        service: 'dukaanmitra-enterprise',
+        coreEngine: 'ok',
+        aiServices: 'unhealthy',
+        timestamp,
+      });
+    } catch (error) {
+      return res.status(503).json({
+        status: 'degraded',
+        service: 'dukaanmitra-enterprise',
+        coreEngine: 'ok',
+        aiServices: 'unavailable',
+        error: error instanceof Error ? error.message : 'FastAPI health check failed',
+        timestamp,
+      });
+    }
   });
 
   return router;

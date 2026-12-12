@@ -129,7 +129,6 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || isSalesRep() || isDeliveryLead() || isFinance() || isShopClient(shopId);
       allow update: if isSuperAdmin() || isSalesRep() || isShopClient(shopId);
       allow delete: if isSuperAdmin();
-
       match /customers/{customerId} {
         allow read: if isSuperAdmin() || isSalesRep() || isDeliveryLead() || isFinance() || isShopClient(shopId);
         allow write: if isSuperAdmin() || isShopClient(shopId);

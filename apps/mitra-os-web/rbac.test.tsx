@@ -99,7 +99,7 @@ describe('Mitra OS Web Five-Tier RBAC Enforcement', () => {
       renderAtRoute(protectedPath);
 
       await waitFor(() => {
-        expect(screen.getByText(/DukaanMitra Login/i)).toBeTruthy();
+        expect(screen.getByText(/DukaanMitra Merchant Portal/i)).toBeTruthy();
       });
 
       expect(screen.queryByTestId('admin-dashboard')).toBeNull();
@@ -179,7 +179,7 @@ describe('Mitra OS Web Five-Tier RBAC Enforcement', () => {
     renderAtRoute('/dashboard');
 
     await waitFor(() => {
-      expect(screen.getByText(/DukaanMitra Login/i)).toBeTruthy();
+      expect(screen.getByText(/DukaanMitra Merchant Portal/i)).toBeTruthy();
     });
     expect(screen.queryByTestId('store-dashboard')).toBeNull();
   });
