@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
@@ -170,6 +171,41 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.get('/health', (req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  router.get('/v1/health', async (_req: Request, res: Response) => {
+    const aiPort = process.env.AI_BRAIN_PORT || '8000';
+    const aiServicesUrl = (process.env.AI_SERVICES_URL || `http://127.0.0.1:${aiPort}`).replace(/\/+$/, '');
+    const timestamp = new Date().toISOString();
+
+    try {
+      const response = await axios.get(`${aiServicesUrl}/api/v1/health`, { timeout: 3000 });
+      if (response.status >= 200 && response.status < 300) {
+        return res.status(200).json({
+          status: 'healthy',
+          service: 'dukaanmitra-enterprise',
+          coreEngine: 'ok',
+          aiServices: response.data?.status || 'healthy',
+          timestamp,
+        });
+      }
+      return res.status(503).json({
+        status: 'degraded',
+        service: 'dukaanmitra-enterprise',
+        coreEngine: 'ok',
+        aiServices: 'unhealthy',
+        timestamp,
+      });
+    } catch (error) {
+      return res.status(503).json({
+        status: 'degraded',
+        service: 'dukaanmitra-enterprise',
+        coreEngine: 'ok',
+        aiServices: 'unavailable',
+        error: error instanceof Error ? error.message : 'FastAPI health check failed',
+        timestamp,
+      });
+    }
   });
 
   return router;

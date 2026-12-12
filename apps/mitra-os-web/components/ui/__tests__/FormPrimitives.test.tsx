@@ -15,6 +15,12 @@ vi.mock("../../../firebase", () => ({
   db: {},
 }));
 
+vi.mock("../../../contexts/AuthSessionContext", () => ({
+  useAuthSession: () => ({
+    startDemoSession: vi.fn(),
+  }),
+}));
+
 vi.mock("firebase/auth", () => ({
   GoogleAuthProvider: vi.fn(),
   signInWithPopup: vi.fn(),
@@ -126,13 +132,14 @@ describe("Migrated public forms", () => {
       </HelmetProvider>,
     );
 
-    expect(screen.getByLabelText("Mobile / Email")).toBeInTheDocument();
-    expect(screen.getByLabelText("PIN / Password")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email Address")).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /sign in to store/i }));
+    const form = document.getElementById("merchant-login-form") as HTMLFormElement;
+    fireEvent.submit(form);
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Please enter email and password.",
+      "Please enter your email address and password.",
     );
   });
 
