@@ -145,11 +145,14 @@ check("scripts/start-production.js runs as foreground PID 1 supervisor without d
   if (/detached\s*:\s*true/.test(content)) {
     throw new Error("scripts/start-production.js must not spawn children with detached: true");
   }
+  if (/shell\s*:\s*true/.test(content)) {
+    throw new Error("scripts/start-production.js must not use shell: true when spawning services");
+  }
   if (!content.includes('SIGTERM') || !content.includes('SIGINT')) {
     throw new Error("scripts/start-production.js must handle SIGTERM and SIGINT");
   }
-  if (!content.includes('DUKAANMITRA_DB')) {
-    throw new Error("scripts/start-production.js must configure DUKAANMITRA_DB");
+  if (!content.includes('process.env.PORT') || !content.includes('process.env.AI_BRAIN_PORT') || !content.includes('process.env.DUKAANMITRA_DB')) {
+    throw new Error("scripts/start-production.js must read PORT, AI_BRAIN_PORT, and DUKAANMITRA_DB from environment variables");
   }
 });
 
@@ -203,6 +206,7 @@ check("docker-compose.yml defines multi-service orchestration without wiring reg
   if (!content.includes('dukaanmitra-enterprise:')) throw new Error("Missing enterprise container");
   if (!content.includes('mitra-os-web:')) throw new Error("Missing mitra-os-web container");
   if (!content.includes('dukaan-in-next:')) throw new Error("Missing dukaan-in-next container");
+  if (content.includes('npm install')) throw new Error("docker-compose.yml must not run npm install at container startup");
 
   if (/:\s*\/app\/apps\/ai-services\b/.test(content)) {
     throw new Error("docker-compose.yml must not mount a volume over /app/apps/ai-services");
@@ -213,10 +217,13 @@ check("docker-compose.yml defines multi-service orchestration without wiring reg
   if (!content.includes('OPENWA_URL=http://openwa-gateway:2785')) {
     throw new Error("docker-compose.yml must set OPENWA_URL=http://openwa-gateway:2785 on dukaanmitra-enterprise");
   }
+  if (!content.includes('http://localhost:3000/api/v1/health') || !content.includes('http://localhost:8000/api/v1/health')) {
+    throw new Error("docker-compose.yml healthcheck must probe /api/v1/health on both ports 3000 and 8000");
+  }
 
   const internalHostPattern = /https?:\/\/(?:dukaanmitra-enterprise|openwa-gateway|mitra-os-web|dukaan-in-next)(?::\d+)?/i;
   for (const line of content.split(/\r?\n/)) {
-    if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*=/.test(line)) {
+    if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*[:=]/.test(line)) {
       if (internalHostPattern.test(line)) {
         throw new Error(`Browser-facing API URL must not use Docker-internal hostname: ${line.trim()}`);
       }
@@ -233,6 +240,29 @@ check("scripts/start-dev.js launches all five local services including web front
       throw new Error(`scripts/start-dev.js is missing ${serviceDir}`);
     }
   }
+});
+
+// 5c. Production Compose Postgres & Nginx DNS Upstreams
+check("infra/docker/docker-compose.prod.yml defines postgres with healthcheck and Nginx uses Compose DNS upstreams", () => {
+  const prodComposeFile = path.join(ROOT, 'infra', 'docker', 'docker-compose.prod.yml');
+  const prodCompose = fs.readFileSync(prodComposeFile, 'utf8');
+  if (!prodCompose.includes('postgres:')) throw new Error("docker-compose.prod.yml must define a postgres service");
+  if (!prodCompose.includes('postgres:16-alpine')) throw new Error("docker-compose.prod.yml must use postgres:16-alpine");
+  if (!prodCompose.includes('pg_isready')) throw new Error("docker-compose.prod.yml postgres service must define a pg_isready healthcheck");
+  if (!prodCompose.includes('condition: service_healthy')) throw new Error("core-engine must wait on postgres healthcheck");
+
+  const nginxFile = path.join(ROOT, 'nginx', 'dukaanmitra.in.conf');
+  const nginxConf = fs.readFileSync(nginxFile, 'utf8');
+  if (!nginxConf.includes('server ai-services:8000')) throw new Error("nginx/dukaanmitra.in.conf must route ai-services via Compose DNS");
+  if (!nginxConf.includes('server core-engine:3000')) throw new Error("nginx/dukaanmitra.in.conf must route core-engine via Compose DNS");
+  if (!nginxConf.includes('server whatsapp-gateway:2785')) throw new Error("nginx/dukaanmitra.in.conf must route whatsapp-gateway via Compose DNS");
+});
+
+check("Core engine exposes /api/v1/health alongside /api/health", () => {
+  const routesFile = path.join(ROOT, 'apps', 'core-engine', 'src', 'api', 'routes', 'app.routes.ts');
+  const content = fs.readFileSync(routesFile, 'utf8');
+  if (!content.includes("router.get('/health'")) throw new Error("Missing GET /health handler");
+  if (!content.includes("router.get('/v1/health'")) throw new Error("Missing GET /v1/health handler");
 });
 
 // 6. WhatsApp Admin Dev Console
