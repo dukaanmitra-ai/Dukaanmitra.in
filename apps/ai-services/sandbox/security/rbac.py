@@ -21,6 +21,7 @@ CANONICAL_ROLES: Set[str] = {
 FINANCIAL_APPROVER_ROLES: Set[str] = {
     "super_admin",
     "finance",
+    "merchant",
     # Legacy aliases preserved for backward compatibility with existing superintelligence tests
     "owner",
     "manager",
@@ -36,6 +37,8 @@ FORBIDDEN_APPROVER_ROLES: Set[str] = {
     "ai",
     "staff",
     "viewer",
+    "ops",
+    "growth",
 }
 
 # Allowed sandbox agents per RBAC tier
