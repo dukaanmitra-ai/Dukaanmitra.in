@@ -35,6 +35,7 @@
     "types.ts",
     "api",
     "components",
+    "contexts",
     "hooks",
     "lib",
     "schema",
