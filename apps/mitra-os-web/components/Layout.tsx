@@ -558,12 +558,15 @@ const Layout: React.FC<LayoutProps> = ({
             </div>
           </div>
 
-          <div className="marquee whitespace-nowrap text-4xl font-black italic tracking-widest uppercase opacity-10 pointer-events-none">
+          <div
+            aria-hidden="true"
+            className="marquee whitespace-nowrap text-4xl font-black italic tracking-widest uppercase text-slate-500 pointer-events-none select-none"
+          >
             DukaanMitra • Jahan Inventory, Wahan DukaanMitra • AI Business OS •
             WhatsApp First • DukaanMitra • Jahan Inventory, Wahan DukaanMitra •
             AI Business OS • WhatsApp First
           </div>
-          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest opacity-40">
+          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest text-muted-on-dark">
             © 2026 DukaanMitra. Aligned with JanSunwai 2.0 Initiative. All
             Rights Reserved.
           </div>
@@ -672,7 +675,7 @@ const Layout: React.FC<LayoutProps> = ({
         </Link>
 
         <nav className="flex-1 p-6 space-y-3 overflow-y-auto no-scrollbar">
-          <div className="px-5 mb-4 mt-2 text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 italic flex items-center justify-between">
+          <div className="px-5 mb-4 mt-2 text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-dark italic flex items-center justify-between">
             <span>Core Navigation</span>
             <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.5)]"></span>
           </div>
