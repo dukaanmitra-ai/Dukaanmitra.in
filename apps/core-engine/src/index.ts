@@ -204,7 +204,14 @@ const apiAuthMiddleware = createAuthMiddleware({
   publicPaths: ['/health', '/v1/health', '/info'],
 });
 
-app.use('/whatsapp', whatsappHmac, createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use(
+  '/whatsapp',
+  whatsappHmac,
+  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
+    sttConfigured: Boolean(sttProvider),
+    ocrConfigured: Boolean(ocrProvider),
+  })
+);
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/api', apiAuthMiddleware, createAppRoutes(eventRouter, prisma));
 app.use('/ondc', ondcHmac, createOndcRoutes(prisma, eventRouter));

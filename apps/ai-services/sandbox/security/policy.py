@@ -4,7 +4,9 @@ Enforces Deny-by-Default five-tier RBAC authorization, sensitive keyword guards,
 and maker-checker gates from the shared canonical RBAC contract.
 """
 
-from typing import FrozenSet, Optional
+import os
+import sys
+from typing import Any, Dict, FrozenSet, Optional, Union
 from ..schemas import PolicyEvaluationResult
 from rbac_contract import (
     PROPOSAL_POLICY,
@@ -12,6 +14,18 @@ from rbac_contract import (
     is_agent_allowed_for_role,
     is_blocked_system_actor,
     is_canonical_role,
+)
+
+_ADK_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "sdks", "agent-development-kit")
+)
+if _ADK_ROOT not in sys.path:
+    sys.path.insert(0, _ADK_ROOT)
+
+from dukan_mitra_adk.recursion_guard import (
+    ExecutionGuardContext,
+    evaluate_guard,
+    log_guard_audit,
 )
 
 SENSITIVE_KEYWORDS = list(SANDBOX_POLICY["sensitiveKeywords"])
@@ -25,15 +39,16 @@ def evaluate_request(
     agent: str,
     question: str,
     role: Optional[str] = None,
+    guard_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
 ) -> PolicyEvaluationResult:
     """
     Evaluates whether an incoming agent request is authorized for the caller's
     canonical five-tier role and whether it requires human maker-checker approval.
-    Follows zero-trust & deny-by-default principles.
+    Follows zero-trust & deny-by-default principles, plus recursion depth/cycle/budget guards.
     """
     normalized_agent = (agent or "").strip().lower()
 
-    # 0. Deny-by-default: reject missing, blocked system/AI, or unrecognized roles
+    # 0a. Deny-by-default: reject missing, blocked system/AI, or unrecognized roles
     if is_blocked_system_actor(role):
         return PolicyEvaluationResult(
             allowed=False,
@@ -51,6 +66,21 @@ def evaluate_request(
             flagged_terms=[],
             reason=f"Access denied: role '{role}' is not a recognized canonical five-tier role.",
         )
+
+    # 0b. Recursion depth, cycle, and budget guard (blocks autonomous runaway loops immediately)
+    if guard_context is not None:
+        node_signature = f"sandbox_agent:{normalized_agent}"
+        decision = evaluate_guard(guard_context, node_signature, mode="agent")
+        if not decision.allowed:
+            if decision.audit_event:
+                log_guard_audit(decision.audit_event)
+            return PolicyEvaluationResult(
+                allowed=False,
+                approval_required=False,
+                requires_maker_checker=False,
+                flagged_terms=[decision.reason],
+                reason=decision.message or f"Blocked by recursion guard ({decision.reason}).",
+            )
 
     q_lower = question.lower()
     flagged = [term for term in SENSITIVE_KEYWORDS if term in q_lower]
