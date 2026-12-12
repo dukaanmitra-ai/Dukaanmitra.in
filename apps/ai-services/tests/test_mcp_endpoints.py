@@ -17,7 +17,6 @@ from fastapi.testclient import TestClient
 from app import app, init_db, db
 from mcp_server import issue_mcp_token
 
-
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -3,10 +3,10 @@ DukaanMitra MCP Tool Gateway & Agent Interface
 Implements standard Model Context Protocol (MCP) typed tools with Zero Trust tenant scoping,
 policy checks, and maker-checker approval controls.
 """
-import json, sqlite3, os, hmac, hashlib, base64, time
+import json, sqlite3, os, hmac, hashlib, base64, time, uuid
 from dataclasses import dataclass
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timezone, timedelta
+from typing import Dict, Any, Optional
+from datetime import datetime, timezone
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -343,7 +343,7 @@ def execute_mcp_tool(
             now_iso = datetime.now(timezone.utc).isoformat()
             conn.execute(
                 "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                ("aud_" + str(int(datetime.now(timezone.utc).timestamp())), tenant_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
+                ("aud_" + uuid.uuid4().hex[:12], tenant_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
             )
             conn.commit()
             return {
@@ -541,9 +541,23 @@ def call_mcp_tool(
                     }
                 elif body.tool_name == "record_voice_transaction":
                     voice_text = body.arguments.get("voice_text", "")
-                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(conn, verified_tenant_id, voice_text)
+                    actor_id = principal.sub or "mcp_voice_agent"
+                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(
+                        conn, verified_tenant_id, voice_text, actor_id=actor_id
+                    )
+                    if res.get("type") == "business_not_found":
+                        return {
+                            "isError": True,
+                            "content": [{"type": "text", "text": res.get("reply") or res.get("message", "Business not found"), "details": res}],
+                        }
                     conn.commit()
-                    return {"content": [{"type": "text", "text": res["reply"], "details": res}]}
+                    return {
+                        "content": [{
+                            "type": "text",
+                            "text": res.get("reply") or res.get("message", ""),
+                            "details": res,
+                        }]
+                    }
                 elif body.tool_name == "get_supplier_mandi_arbitrage":
                     arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, verified_tenant_id)
                     return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}

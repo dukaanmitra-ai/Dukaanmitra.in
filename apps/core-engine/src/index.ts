@@ -155,7 +155,7 @@ app.use('/whatsapp', (req, res, next) => {
 });
 
 app.use('/api', (req, res, next) => {
-  if (req.method === 'GET' && req.path === '/health') {
+  if (req.method === 'GET' && (req.path === '/health' || req.path === '/v1/health')) {
     return next();
   }
   return requireBearerAuth(req as RawBodyRequest, res, next);
