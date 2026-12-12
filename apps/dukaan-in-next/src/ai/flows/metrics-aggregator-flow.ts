@@ -4,15 +4,18 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
+import { FieldValue } from 'firebase-admin/firestore';
+import { aggregateGlobalMetrics, type FirestoreDbLike } from './metrics-aggregator-core';
 import { reconcileGlobalMetrics, type ReconcileMetricsResult } from '@/lib/metrics';
-
-const DEFAULT_PAGE_SIZE = 500;
 
 export { reconcileGlobalMetrics, type ReconcileMetricsResult };
 
 /**
  * Platform-wide metrics aggregator.
- * Calculates MRR, shop counts, and conversion rates via cursor pagination.
+ * Paginates through all shops via cursor pagination (`startAfter`), filters for
+ * verified active subscriptions, writes append-only daily snapshots under
+ * `metrics/daily/snapshots/{YYYY-MM-DD}`, and updates `metrics/global` with
+ * computed deltas, trends, and deterministic 30-day MRR forecasts.
  */
 const metricsAggregatorFlow = ai.defineFlow(
   {
@@ -21,17 +24,30 @@ const metricsAggregatorFlow = ai.defineFlow(
     outputSchema: z.object({
       success: z.boolean(),
       shopsProcessed: z.number(),
-      pagesScanned: z.number(),
-      mrr: z.number(),
-      activeSubscriptions: z.number(),
-      activeTrials: z.number(),
-      churnedShops: z.number(),
-      trialToPaidConversionRate: z.number(),
+      pagesProcessed: z.number(),
+      snapshotDate: z.string(),
+      dailySnapshotCreated: z.boolean(),
     }),
   },
   async () => {
-    console.log('[MetricsAggregator] Starting paginated global platform reconciliation...');
-    return reconcileGlobalMetrics(adminDb, DEFAULT_PAGE_SIZE);
+    console.log('[MetricsAggregator] Starting paginated global platform aggregation...');
+
+    const result = await aggregateGlobalMetrics(adminDb as unknown as FirestoreDbLike, {
+      pageSize: 500,
+      serverTimestamp: () => FieldValue.serverTimestamp(),
+    });
+
+    console.log(
+      `[MetricsAggregator] Processed ${result.shopsProcessed} shops across ${result.pagesProcessed} page(s) for ${result.snapshotDate}.`
+    );
+
+    return {
+      success: result.success,
+      shopsProcessed: result.shopsProcessed,
+      pagesProcessed: result.pagesProcessed,
+      snapshotDate: result.snapshotDate,
+      dailySnapshotCreated: result.dailySnapshotCreated,
+    };
   }
 );
 

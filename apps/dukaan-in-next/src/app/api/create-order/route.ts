@@ -5,30 +5,37 @@ import Razorpay from 'razorpay';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from 'firebase-admin';
-import { CHECKOUT_PLAN_IDS, PLAN_CATALOG } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 
-const storefrontPlanAmounts: Record<string, number> = {
-  mitra: 499,
-  vyapari_pro: 999,
-  merchant_pro: 299,
-  growth: 899,
+const planDetails: Record<string, { amount: number; name: string }> = {
+  'khata-basic': { amount: 0, name: 'Khata Basic' },
+  'merchant-pro': { amount: 299, name: 'Merchant Pro' },
+  'growth-supply': { amount: 899, name: 'Growth + Supply' },
+  merchant_pro: { amount: 299, name: 'Merchant Pro' },
+  growth: { amount: 899, name: 'Growth + Supply' },
+  // Legacy aliases mapped to aligned paid tiers
+  mitra: { amount: 299, name: 'Merchant Pro' },
+  vyapari_pro: { amount: 899, name: 'Growth + Supply' },
+  basic: { amount: 299, name: 'Merchant Pro' },
+  pro: { amount: 899, name: 'Growth + Supply' },
 };
-
-const ALL_CHECKOUT_PLAN_IDS = [
-  ...CHECKOUT_PLAN_IDS,
-  'mitra',
-  'vyapari_pro',
-  'merchant_pro',
-  'growth',
-] as const;
 
 const requestBodySchema = z.object({
   shopId: z.string().min(1),
-  plan: z.enum(ALL_CHECKOUT_PLAN_IDS),
+  plan: z.enum([
+    'khata-basic',
+    'merchant-pro',
+    'growth-supply',
+    'merchant_pro',
+    'growth',
+    'mitra',
+    'vyapari_pro',
+    'basic',
+    'pro',
+  ]),
 });
 
 export async function POST(request: Request) {
@@ -65,10 +72,13 @@ export async function POST(request: Request) {
       key_secret: RAZORPAY_KEY_SECRET,
     });
 
-    const amount =
-      plan in PLAN_CATALOG
-        ? PLAN_CATALOG[plan as keyof typeof PLAN_CATALOG].monthlyFeeInr
-        : storefrontPlanAmounts[plan];
+    const amount = planDetails[plan].amount;
+    if (amount === 0) {
+      return NextResponse.json(
+        { message: 'Khata Basic is free forever and does not require checkout' },
+        { status: 400 }
+      );
+    }
     const amountInPaise = amount * 100;
 
     const razorpayOrder = await razorpay.orders.create({

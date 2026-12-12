@@ -5,8 +5,59 @@ import { doc } from 'firebase/firestore';
 import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, DollarSign, TrendingUp, Users, ArrowUpRight, ArrowDownRight, CreditCard } from "lucide-react";
-import type { GlobalMetrics } from '@/docs/backend-types';
+import { Loader2, DollarSign, TrendingUp, Users, ArrowUpRight, ArrowDownRight, Minus, CreditCard } from "lucide-react";
+import type { GlobalMetrics, MetricTrend } from '@/docs/backend-types';
+
+function renderTrendIndicator(
+  trend: MetricTrend | undefined,
+  delta: number | null | undefined,
+  growthPct: number | null | undefined,
+  unit: 'currency' | 'count' | 'percent',
+  baselineDate?: string | null
+) {
+  if (!trend || trend === 'not_measured' || delta === null || delta === undefined) {
+    return (
+      <span className="flex items-center gap-1 text-muted-foreground">
+        <Minus size={14} /> Not yet measured
+      </span>
+    );
+  }
+
+  const sign = delta > 0 ? '+' : '';
+  const formattedDelta =
+    unit === 'currency'
+      ? `${sign}₹${delta.toLocaleString('en-IN')}`
+      : unit === 'percent'
+        ? `${sign}${delta.toFixed(1)} pp`
+        : `${sign}${delta}`;
+  const pctSuffix =
+    growthPct !== null && growthPct !== undefined && unit !== 'percent'
+      ? ` (${sign}${growthPct.toFixed(1)}%)`
+      : '';
+  const suffix = baselineDate ? ` vs ${baselineDate}` : '';
+
+  if (trend === 'up') {
+    return (
+      <span className="flex items-center gap-1 text-success">
+        <ArrowUpRight size={14} /> {formattedDelta}{pctSuffix}{suffix}
+      </span>
+    );
+  }
+
+  if (trend === 'down') {
+    return (
+      <span className="flex items-center gap-1 text-destructive">
+        <ArrowDownRight size={14} /> {formattedDelta}{pctSuffix}{suffix}
+      </span>
+    );
+  }
+
+  return (
+    <span className="flex items-center gap-1 text-muted-foreground">
+      <Minus size={14} /> No change{suffix}
+    </span>
+  );
+}
 
 export default function RevenuePage() {
   const firestore = useFirestore();
@@ -34,44 +85,91 @@ export default function RevenuePage() {
     );
   }
 
-  const totalShops = metrics.totalShops || 0;
-  const activeSubscriptions = metrics.activeSubscriptions || 0;
-  const activeTrials = metrics.activeTrials || 0;
-  const churnedShops = metrics.churnedShops || 0;
+  const hasBaselineHistory = (metrics.snapshotCount ?? 0) >= 2;
+  const totalShops = metrics.totalShops ?? 0;
+  const activeSubscriptions = metrics.activeSubscriptions ?? 0;
+  const activeTrials = metrics.activeTrials ?? 0;
+  const churnedShops = metrics.churnedShops ?? 0;
   const activeSharePct = totalShops > 0 ? Math.min(100, (activeSubscriptions / totalShops) * 100) : 0;
   const trialSharePct = totalShops > 0 ? Math.min(100, (activeTrials / totalShops) * 100) : 0;
-  const churnRatePct = totalShops > 0 ? (churnedShops / totalShops) * 100 : 0;
+  const churnSharePct = totalShops > 0 ? (churnedShops / totalShops) * 100 : 0;
 
-  const stats = [
+  const stats: Array<{
+    title: string;
+    value: string | number;
+    description: string;
+    icon: JSX.Element;
+    trend: MetricTrend | undefined;
+    delta: number | null | undefined;
+    growthPct: number | null | undefined;
+    unit: 'currency' | 'count' | 'percent';
+  }> = [
     {
       title: "Monthly Recurring Revenue (MRR)",
       value: `₹${(metrics.mrr ?? 0).toLocaleString('en-IN')}`,
-      description: "Total subscription value of active shops.",
+      description: "Verified active subscription value across all shops.",
       icon: <DollarSign className="text-success" />,
-      trend: "up"
+      trend: metrics.mrrTrend,
+      delta: metrics.mrrDelta,
+      growthPct: metrics.mrrGrowthPct,
+      unit: 'currency',
     },
     {
       title: "Active Subscriptions",
       value: activeSubscriptions,
-      description: "Paying businesses currently on the platform.",
+      description: "Verified paying businesses currently on the platform.",
       icon: <CreditCard className="text-primary" />,
-      trend: "up"
+      trend: metrics.activeSubscriptionsTrend,
+      delta: metrics.activeSubscriptionsDelta,
+      growthPct: metrics.activeSubscriptionsGrowthPct,
+      unit: 'count',
     },
     {
       title: "Conversion Rate",
       value: `${(metrics.trialToPaidConversionRate ?? 0).toFixed(1)}%`,
-      description: "Trials successfully converted to paid plans.",
+      description: "Trials successfully converted to verified paid plans.",
       icon: <TrendingUp className="text-accent" />,
-      trend: "stable"
+      trend: metrics.conversionRateTrend,
+      delta: metrics.conversionRateDelta,
+      growthPct: null,
+      unit: 'percent',
     },
     {
       title: "Total Shops",
       value: totalShops,
       description: "Total registered businesses (Active + Trial + Cancelled).",
       icon: <Users className="text-muted-foreground" />,
-      trend: "up"
+      trend: metrics.totalShopsTrend,
+      delta: metrics.totalShopsDelta,
+      growthPct: metrics.totalShopsGrowthPct,
+      unit: 'count',
     }
   ];
+
+  const renderRevenueVelocityCopy = () => {
+    if (!hasBaselineHistory || metrics.projected30dMrr === null || metrics.projected30dMrr === undefined) {
+      return (
+        `Not yet measured — ${metrics.snapshotCount ?? 0} daily snapshot(s) recorded. ` +
+        `At least two daily snapshots are required to compute revenue velocity and a 30-day MRR forecast. ` +
+        `${metrics.activeTrials} trial shop(s) are currently in the pipeline.`
+      );
+    }
+
+    const delta = metrics.mrrDelta ?? 0;
+    const sign = delta > 0 ? '+' : '';
+    const pctText =
+      metrics.mrrGrowthPct !== null && metrics.mrrGrowthPct !== undefined
+        ? ` (${sign}${metrics.mrrGrowthPct.toFixed(1)}%)`
+        : '';
+
+    return (
+      `Period MRR change: ${sign}₹${delta.toLocaleString('en-IN')}${pctText} ` +
+      `from ${metrics.baselineDate} to ${metrics.latestSnapshotDate}. ` +
+      `Deterministic 30-day MRR forecast: ₹${metrics.projected30dMrr.toLocaleString('en-IN')} ` +
+      `(${metrics.snapshotCount} daily snapshots). ` +
+      `${metrics.activeTrials} trial shop(s) are currently in the pipeline.`
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -80,7 +178,14 @@ export default function RevenuePage() {
           <h1 className="text-3xl font-bold tracking-tight">Revenue Dashboard</h1>
           <p className="text-muted-foreground">Platform-wide financial health and subscription metrics.</p>
         </div>
-        <Badge variant="outline" className="font-mono">Schema v{metrics.version}</Badge>
+        <div className="flex items-center gap-2">
+          {metrics.latestSnapshotDate && (
+            <Badge variant="secondary" className="font-mono">
+              Snapshot {metrics.latestSnapshotDate}
+            </Badge>
+          )}
+          <Badge variant="outline" className="font-mono">Schema v{metrics.version}</Badge>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -96,11 +201,7 @@ export default function RevenuePage() {
                 {stat.description}
               </p>
               <div className="mt-4 flex items-center gap-1 text-xs">
-                {stat.trend === 'up' ? (
-                  <span className="flex items-center text-success"><ArrowUpRight size={14}/> Growth</span>
-                ) : (
-                  <span className="flex items-center text-muted-foreground"><TrendingUp size={14}/> Stable</span>
-                )}
+                {renderTrendIndicator(stat.trend, stat.delta, stat.growthPct, stat.unit, metrics.baselineDate)}
               </div>
             </CardContent>
           </Card>
@@ -120,8 +221,8 @@ export default function RevenuePage() {
                 <span className="font-bold">{metrics.activeSubscriptions}</span>
               </div>
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-primary" 
+                <div
+                  className="h-full bg-primary"
                   style={{ width: `${activeSharePct}%` }}
                 />
               </div>
@@ -132,8 +233,8 @@ export default function RevenuePage() {
                 <span className="font-bold">{activeTrials}</span>
               </div>
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-accent" 
+                <div
+                  className="h-full bg-accent"
                   style={{ width: `${trialSharePct}%` }}
                 />
               </div>
@@ -150,20 +251,24 @@ export default function RevenuePage() {
         <Card className="bg-primary/5 border-primary/20">
           <CardHeader>
             <CardTitle>Chief Architect Insights</CardTitle>
-            <CardDescription>Automated performance observations.</CardDescription>
+            <CardDescription>Deterministic snapshot-grounded revenue observations.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="p-3 bg-background rounded-lg border text-sm">
               <p className="font-bold text-primary flex items-center gap-2">
-                <TrendingUp size={16}/> Revenue Velocity
+                <TrendingUp size={16} /> Revenue Velocity &amp; 30-Day Forecast
               </p>
-              <p className="text-muted-foreground mt-1">MRR is stable. Focus on converting the {activeTrials} trial users currently in the pipeline.</p>
+              <p className="text-muted-foreground mt-1">{renderRevenueVelocityCopy()}</p>
             </div>
             <div className="p-3 bg-background rounded-lg border text-sm">
               <p className="font-bold text-accent flex items-center gap-2">
-                <CreditCard size={16}/> Churn Alert
+                <CreditCard size={16} /> Churn Alert
               </p>
-              <p className="text-muted-foreground mt-1">Churned shops represent {churnRatePct.toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.</p>
+              <p className="text-muted-foreground mt-1">
+                {totalShops > 0
+                  ? `Churned shops represent ${churnSharePct.toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.`
+                  : "Not yet measured — no registered shops recorded yet."}
+              </p>
             </div>
           </CardContent>
         </Card>

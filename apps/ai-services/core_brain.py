@@ -78,16 +78,51 @@ def init_core_brain_db(db_path: str):
             features_json TEXT NOT NULL DEFAULT '[]',
             expires_at TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            synced_at TEXT,
             FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        -- Subscription Sync Cache Metadata (TTL tracking without altering shop_subscriptions columns)
+        CREATE TABLE IF NOT EXISTS shop_subscription_sync_meta(
+            business_id TEXT PRIMARY KEY,
+            synced_at TEXT NOT NULL
+        );
+
+        -- Append-only Subscription Events Audit Log
+        CREATE TABLE IF NOT EXISTS subscription_events(
+            id TEXT PRIMARY KEY,
+            business_id TEXT NOT NULL,
+            previous_tier TEXT,
+            new_tier TEXT NOT NULL,
+            previous_monthly_fee REAL NOT NULL DEFAULT 0.0,
+            new_monthly_fee REAL NOT NULL DEFAULT 0.0,
+            event_type TEXT NOT NULL, -- 'upgrade', 'downgrade', 'renewal', 'cancellation', 'initial'
+            ledger_entry_id TEXT,
+            payment_reference TEXT,
+            verified INTEGER NOT NULL DEFAULT 0,
+            actor_id TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(business_id) REFERENCES businesses(id),
+            FOREIGN KEY(ledger_entry_id) REFERENCES ledger_entries(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sub_events_biz ON subscription_events(business_id, created_at);
+
+        -- Append-only Daily MRR Snapshots (reconciled per business per UTC day)
+        CREATE TABLE IF NOT EXISTS mrr_daily_snapshots(
+            id TEXT PRIMARY KEY,
+            business_id TEXT NOT NULL,
+            snapshot_date TEXT NOT NULL, -- YYYY-MM-DD (UTC)
+            mrr REAL NOT NULL DEFAULT 0.0,
+            active_plan_count INTEGER NOT NULL DEFAULT 0,
+            plan_tier TEXT NOT NULL DEFAULT 'free',
+            reconciled_ledger_total REAL NOT NULL DEFAULT 0.0,
+            reconciled_sales_total REAL NOT NULL DEFAULT 0.0,
+            reconciliation_status TEXT NOT NULL DEFAULT 'reconciled',
+            created_at TEXT NOT NULL,
+            UNIQUE(business_id, snapshot_date),
+            FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mrr_snapshots_biz_date ON mrr_daily_snapshots(business_id, snapshot_date);
         """)
-        # Ensure synced_at column exists on upgraded SQLite databases
-        sub_cols = {
-            row[1] for row in conn.execute("PRAGMA table_info(shop_subscriptions)").fetchall()
-        }
-        if "synced_at" not in sub_cols:
-            conn.execute("ALTER TABLE shop_subscriptions ADD COLUMN synced_at TEXT")
         # Seed default Mandi benchmarks if empty
         cur = conn.cursor()
         cur.execute("SELECT COUNT(*) FROM supplier_benchmarks")
@@ -866,15 +901,14 @@ def _upsert_subscription_cache(conn: sqlite3.Connection, sub: Dict[str, Any]) ->
     try:
         conn.execute(
             """
-            INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at, synced_at)
-            VALUES(?,?,?,?,?,?,?,?)
+            INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
+            VALUES(?,?,?,?,?,?,?)
             ON CONFLICT(business_id) DO UPDATE SET
                 plan_tier=excluded.plan_tier,
                 status=excluded.status,
                 monthly_fee=excluded.monthly_fee,
                 features_json=excluded.features_json,
-                expires_at=excluded.expires_at,
-                synced_at=excluded.synced_at
+                expires_at=excluded.expires_at
             """,
             (
                 sub["business_id"],
@@ -884,8 +918,15 @@ def _upsert_subscription_cache(conn: sqlite3.Connection, sub: Dict[str, Any]) ->
                 json.dumps(features),
                 expires_at,
                 now_ts,
-                now_ts,
             ),
+        )
+        conn.execute(
+            """
+            INSERT INTO shop_subscription_sync_meta (business_id, synced_at)
+            VALUES(?,?)
+            ON CONFLICT(business_id) DO UPDATE SET synced_at=excluded.synced_at
+            """,
+            (sub["business_id"], now_ts),
         )
         conn.commit()
     except sqlite3.IntegrityError:
@@ -898,8 +939,11 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Di
     row = conn.execute("SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)).fetchone()
 
     if row:
-        row_keys = row.keys()
-        synced_at = row["synced_at"] if "synced_at" in row_keys else None
+        meta_row = conn.execute(
+            "SELECT synced_at FROM shop_subscription_sync_meta WHERE business_id=?",
+            (business_id,),
+        ).fetchone()
+        synced_at = meta_row["synced_at"] if meta_row else None
         if _is_cache_fresh(synced_at, ttl_seconds):
             tier_info = TIER_PLANS.get(row["plan_tier"], TIER_PLANS["free"])
             return {
@@ -943,6 +987,129 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Di
     return default_sub
 
 
+def record_subscription_upgrade(
+    conn: sqlite3.Connection,
+    business_id: str,
+    target_tier: str,
+    payment_reference: Optional[str] = None,
+    actor_id: Optional[str] = None,
+    verified: bool = True,
+) -> Dict[str, Any]:
+    """
+    Appends an immutable audit row to `subscription_events` and links verified paid
+    billing events to `ledger_entries` before updating `shop_subscriptions`.
+    """
+    if target_tier not in TIER_PLANS:
+        raise ValueError(f"Unknown subscription tier: {target_tier}")
+
+    now_ts = now_iso()
+    exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    plan_info = TIER_PLANS[target_tier]
+    new_fee = float(plan_info["monthly_fee"])
+
+    existing = conn.execute(
+        "SELECT plan_tier, monthly_fee FROM shop_subscriptions WHERE business_id=?",
+        (business_id,),
+    ).fetchone()
+    prev_tier = existing["plan_tier"] if existing else "free"
+    prev_fee = float(existing["monthly_fee"]) if existing else 0.0
+
+    if new_fee > prev_fee:
+        event_type = "upgrade"
+    elif new_fee < prev_fee:
+        event_type = "downgrade"
+    else:
+        event_type = "renewal"
+
+    event_id = "subevt_" + str(uuid.uuid4())
+    ledger_entry_id: Optional[str] = None
+    pay_ref = payment_reference or f"bill_{event_id}"
+
+    # Link verified paid billing events to ledger_entries before updating shop_subscriptions
+    if new_fee > 0.0 and verified:
+        idemp_key = f"sub_bill_{business_id}_{pay_ref}"
+        existing_ledger = conn.execute(
+            "SELECT id FROM ledger_entries WHERE business_id=? AND idempotency_key=?",
+            (business_id, idemp_key),
+        ).fetchone()
+        if existing_ledger:
+            ledger_entry_id = existing_ledger["id"]
+        else:
+            ledger_entry_id = "ledg_" + str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO ledger_entries (
+                    id, business_id, customer_id, entry_type, amount, notes,
+                    idempotency_key, created_at, created_by
+                ) VALUES (?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    ledger_entry_id,
+                    business_id,
+                    None,
+                    "credit",
+                    new_fee,
+                    f"Verified subscription billing: {target_tier} (ref: {pay_ref})",
+                    idemp_key,
+                    now_ts,
+                    actor_id or "billing_system",
+                ),
+            )
+
+    # Append immutable audit row to subscription_events BEFORE updating shop_subscriptions
+    conn.execute(
+        """
+        INSERT INTO subscription_events (
+            id, business_id, previous_tier, new_tier, previous_monthly_fee,
+            new_monthly_fee, event_type, ledger_entry_id, payment_reference,
+            verified, actor_id, created_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        """,
+        (
+            event_id,
+            business_id,
+            prev_tier,
+            target_tier,
+            prev_fee,
+            new_fee,
+            event_type,
+            ledger_entry_id,
+            pay_ref,
+            1 if verified else 0,
+            actor_id,
+            now_ts,
+        ),
+    )
+
+    conn.execute(
+        """
+        INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
+        VALUES(?,?,?,?,?,?,?)
+        ON CONFLICT(business_id) DO UPDATE SET
+            plan_tier=excluded.plan_tier,
+            status=excluded.status,
+            monthly_fee=excluded.monthly_fee,
+            features_json=excluded.features_json,
+            expires_at=excluded.expires_at
+        """,
+        (business_id, target_tier, "active", new_fee, json.dumps(plan_info["features"]), exp_ts, now_ts),
+    )
+
+    return {
+        "status": "upgraded",
+        "business_id": business_id,
+        "previous_tier": prev_tier,
+        "new_tier": target_tier,
+        "event_type": event_type,
+        "event_id": event_id,
+        "ledger_entry_id": ledger_entry_id,
+        "verified": verified,
+        "plan_name": plan_info["name"],
+        "monthly_fee": new_fee,
+        "expires_at": exp_ts,
+    }
+
+
 # ==============================================================================
 # 6. FASTAPI ROUTER & REST ENDPOINTS
 # ==============================================================================
@@ -963,6 +1130,9 @@ class SubscriptionUpgrade(BaseModel):
     status: str = "active"
     monthly_fee: Optional[float] = None
     expires_at: Optional[str] = None
+    payment_reference: Optional[str] = None
+    actor_id: Optional[str] = None
+    verified: bool = True
 
 def _open_db_conn() -> sqlite3.Connection:
     from app import DB_PATH
@@ -1214,6 +1384,24 @@ async def upgrade_subscription(
         "monthly_fee": monthly_fee,
         "expires_at": exp_ts
     }
+
+
+@router.post("/snapshots/run")
+def trigger_daily_snapshots(snapshot_date: Optional[str] = None):
+    """Triggers the daily MRR snapshot reconciliation job across all businesses."""
+    from app import DB_PATH
+    from mrr_snapshots import run_daily_snapshot_job
+    return run_daily_snapshot_job(DB_PATH, snapshot_date=snapshot_date)
+
+
+@router.get("/snapshots/{business_id}")
+def list_business_snapshots(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+    """Returns append-only daily MRR snapshots for a business ordered chronologically."""
+    rows = conn.execute(
+        "SELECT * FROM mrr_daily_snapshots WHERE business_id=? ORDER BY snapshot_date ASC",
+        (business_id,),
+    ).fetchall()
+    return {"business_id": business_id, "snapshots": [dict(r) for r in rows]}
 
 
 def register_core_brain_routes(app: FastAPI, db_path: str):
