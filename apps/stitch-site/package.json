@@ -1,0 +1,10 @@
+{
+  "name": "dukaanmitra-stitch-site",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Synchronized static Stitch screens showcase for dukaanmitra.in with Material Symbols deduplication and Google Fonts icon_names subsetting",
+  "scripts": {
+    "build": "node ../../scripts/optimize-stitch-fonts.js",
+    "check:fonts": "node ../../scripts/optimize-stitch-fonts.js --check"
+  }
+}

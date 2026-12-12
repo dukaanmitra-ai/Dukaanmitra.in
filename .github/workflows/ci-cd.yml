@@ -5,6 +5,8 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  merge_group:
+    types: [ checks_requested ]
   workflow_dispatch:
 
 permissions:
@@ -71,7 +73,7 @@ jobs:
                   package.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
                     run_all=true
                     ;;
-                  apps/core-engine/*)
+                  apps/core-engine/*|apps/stitch-site/*)
                     core_engine=true
                     ;;
                   apps/mitra-os-web/*)
@@ -83,7 +85,7 @@ jobs:
                   apps/whatsapp-gateway/*)
                     whatsapp_gateway=true
                     ;;
-                  apps/ai-services/*|sdks/agent-development-kit/*|packages/agent-mesh/*)
+                  apps/ai-services/*|sdks/agent-development-kit/*|packages/agent-mesh/*|workflows/n8n/*)
                     ai_services_and_adk=true
                     ;;
                   android/*)
@@ -138,7 +140,9 @@ jobs:
           cache-dependency-path: apps/core-engine/package-lock.json
 
       - name: Install Core Engine Dependencies
-        run: npm --prefix apps/core-engine ci --workspaces=false
+        run: |
+          npm --prefix apps/core-engine ci --workspaces=false
+          npm --prefix apps/core-engine run prisma:generate
 
       - name: Build Core Engine
         run: npm --prefix apps/core-engine run build
@@ -319,6 +323,41 @@ jobs:
             --skipLibCheck \
             packages/enterprise-agents/index.ts
 
+  ai-n8n-contracts:
+    name: Groq Provider & n8n Webhook Contract Tests
+    needs: detect-changes
+    if: needs.detect-changes.outputs.ai_services_and_adk == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: apps/ai-services/requirements.txt
+
+      - name: Install Python AI & Test Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements.txt pytest httpx
+
+      - name: Validate Versioned n8n Workflows & JSON Schemas
+        run: |
+          node scripts/validate-n8n-contracts.js
+
+      - name: Run Groq Llama-3.3-70b & HMAC Webhook Contract Tests
+        run: |
+          pytest apps/ai-services/tests/test_groq_and_n8n_contracts.py apps/ai-services/tests/test_sandbox_api.py apps/ai-services/tests/test_sandbox_policy.py
+
   docker-composition-check:
     name: Docker & Multi-Service Composition Check
     needs: detect-changes
@@ -331,7 +370,6 @@ jobs:
 
       - name: Validate Docker Compose Configuration
         run: |
-          docker compose config
           docker compose -f docker-compose.yml config
 
       - name: Build Unified Production Container
@@ -348,6 +386,7 @@ jobs:
       - dukaan-in-next
       - whatsapp-gateway
       - ai-services-and-adk
+      - ai-n8n-contracts
       - android-pr-check
       - sdks-and-packages
       - docker-composition-check
@@ -362,6 +401,7 @@ jobs:
           DUKAAN_IN_NEXT: ${{ needs.dukaan-in-next.result }}
           WHATSAPP_GATEWAY: ${{ needs.whatsapp-gateway.result }}
           AI_SERVICES_AND_ADK: ${{ needs.ai-services-and-adk.result }}
+          AI_N8N_CONTRACTS: ${{ needs.ai-n8n-contracts.result }}
           ANDROID_PR_CHECK: ${{ needs.android-pr-check.result }}
           SDKS_AND_PACKAGES: ${{ needs.sdks-and-packages.result }}
           DOCKER_COMPOSITION_CHECK: ${{ needs.docker-composition-check.result }}
@@ -374,6 +414,7 @@ jobs:
           echo "dukaan-in-next:           ${DUKAAN_IN_NEXT}"
           echo "whatsapp-gateway:         ${WHATSAPP_GATEWAY}"
           echo "ai-services-and-adk:      ${AI_SERVICES_AND_ADK}"
+          echo "ai-n8n-contracts:         ${AI_N8N_CONTRACTS}"
           echo "android-pr-check:         ${ANDROID_PR_CHECK}"
           echo "sdks-and-packages:        ${SDKS_AND_PACKAGES}"
           echo "docker-composition-check: ${DOCKER_COMPOSITION_CHECK}"
@@ -389,6 +430,7 @@ jobs:
             "$DUKAAN_IN_NEXT" \
             "$WHATSAPP_GATEWAY" \
             "$AI_SERVICES_AND_ADK" \
+            "$AI_N8N_CONTRACTS" \
             "$ANDROID_PR_CHECK" \
             "$SDKS_AND_PACKAGES" \
             "$DOCKER_COMPOSITION_CHECK"
