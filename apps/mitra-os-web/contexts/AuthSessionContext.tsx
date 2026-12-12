@@ -7,7 +7,14 @@ import React, {
   useState,
 } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore";
 import {
   normalizeRole,
   type AccountStatus,
@@ -143,6 +150,24 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
                     role: "client",
                     status: "active",
                     storeId,
+                  });
+                } else if (firebaseUser.emailVerified) {
+                  const storeRef = await addDoc(collection(db, "stores"), {
+                    name: `${firebaseUser.displayName || "Merchant"}'s Retail Store`,
+                    ownerUid: firebaseUser.uid,
+                    whatsappNumber: "+91 98765 43210",
+                    createdAt: serverTimestamp(),
+                    totalSales: 45200,
+                    totalUdhaar: 12500,
+                  });
+                  await setDoc(doc(db, "merchants", firebaseUser.uid), {
+                    storeId: storeRef.id,
+                  });
+                  setFirebaseRole({
+                    uid: firebaseUser.uid,
+                    role: "client",
+                    status: "active",
+                    storeId: storeRef.id,
                   });
                 } else {
                   setFirebaseRole(null);
