@@ -4,9 +4,11 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router-dom";
 
-// Mock firestore onSnapshot/updateDoc for AdminDashboard & StoreDashboard tests
+// Mock firestore functions for AdminDashboard & StoreDashboard tests
 const mockOnSnapshot = vi.fn();
 const mockUpdateDoc = vi.fn();
+const mockGetDocs = vi.fn();
+const mockGetAggregateFromServer = vi.fn();
 
 vi.mock("firebase/firestore", async () => {
   const actual = await vi.importActual<typeof import("firebase/firestore")>(
@@ -16,8 +18,16 @@ vi.mock("firebase/firestore", async () => {
     ...actual,
     collection: vi.fn((_db, name) => ({ name })),
     query: vi.fn((ref) => ref),
+    orderBy: vi.fn(() => ({ type: "orderBy" })),
+    limit: vi.fn((n: number) => ({ type: "limit", value: n })),
+    startAfter: vi.fn((cursor) => ({ type: "startAfter", cursor })),
+    count: vi.fn(() => ({ type: "count" })),
+    sum: vi.fn((field: string) => ({ type: "sum", field })),
     doc: vi.fn((_db, ...segments) => ({ path: segments.join("/") })),
     onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
+    getDocs: (...args: unknown[]) => mockGetDocs(...args),
+    getAggregateFromServer: (...args: unknown[]) =>
+      mockGetAggregateFromServer(...args),
     updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
   };
 });
@@ -331,17 +341,21 @@ describe("AdminDashboard empty state and row action menu", () => {
   beforeEach(() => {
     mockOnSnapshot.mockReset();
     mockUpdateDoc.mockReset();
+    mockGetDocs.mockReset();
+    mockGetAggregateFromServer.mockReset();
   });
 
   it("shows explicit empty state when Firestore returns zero stores and allows optional demo preview + row actions", async () => {
-    mockOnSnapshot.mockImplementation((_q, onNext) => {
-      onNext({ docs: [] });
-      return () => {};
+    mockGetAggregateFromServer.mockResolvedValue({
+      data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
     });
+    mockGetDocs.mockResolvedValue({ docs: [] });
 
     render(<AdminDashboard />);
 
-    expect(screen.getByTestId("admin-empty-state")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId("admin-empty-state")).toBeInTheDocument();
+    });
     expect(screen.getByText(/no stores registered yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/Ramesh Inventory Business/i)).not.toBeInTheDocument();
 

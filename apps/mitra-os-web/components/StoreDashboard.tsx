@@ -1,14 +1,16 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { db } from "../firebase";
 import {
   collection,
   query,
   where,
   limit,
-  onSnapshot,
   doc,
   updateDoc,
   serverTimestamp,
+  DocumentData,
+  DocumentSnapshot,
+  QuerySnapshot,
 } from "firebase/firestore";
 import QRCode from "qrcode";
 import {
@@ -24,6 +26,7 @@ import {
   Package,
   AlertCircle,
   ExternalLink,
+  FileText,
 } from "lucide-react";
 import {
   BarChart,
@@ -37,10 +40,15 @@ import {
 } from "recharts";
 import { cn } from "../lib/utils";
 import { standeeOrderSchema } from "../lib/leadSchemas";
+import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { SkeletonCard } from "./ui/SkeletonCard";
+import { EmptyState } from "./ui/EmptyState";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { useToast } from "./ui/ToastProvider";
 
 const ENABLE_EXPERIMENTAL_TABS =
   import.meta.env.VITE_ENABLE_EXPERIMENTAL_TABS === "true";
@@ -93,6 +101,13 @@ export function buildWhatsAppReminderUrl(
   const message = `Namaste ${customer.name}, this is a gentle reminder from ${cleanStore} regarding your pending udhaar balance of ₹${amount.toLocaleString("en-IN")}. Please settle at your convenience. Thank you!`;
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
 }
+
+const DEMO_STORE: StoreData = {
+  id: "sharma-kirana-demo",
+  name: "Sharma Kirana & General Store (Live Demo)",
+  totalSales: 45200,
+  totalUdhaar: 12500,
+};
 
 const DEMO_TRANSACTIONS: DashboardTransaction[] = [
   {
@@ -169,14 +184,123 @@ const DEMO_CUSTOMERS: DashboardCustomer[] = [
 export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const isDemoMode =
     storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
-
-  const [store, setStore] = useState<StoreData | null>(null);
-  const [transactions, setTransactions] = useState<DashboardTransaction[]>([]);
-  const [customers, setCustomers] = useState<DashboardCustomer[]>([]);
-  const [loading, setLoading] = useState(true);
-
+  const { toast, dismissToast } = useToast();
   const [activeTab, setActiveTab] = useState<"overview" | "qr">("overview");
   const [showAllTransactions, setShowAllTransactions] = useState(false);
+
+  const storeSub = useFirestoreSubscription<StoreData | null>(
+    () => doc(db, "stores", storeId),
+    {
+      enabled: !isDemoMode,
+      initialData: null,
+      key: `store:${storeId}`,
+      transform: (snapshot) => {
+        const docSnap = snapshot as DocumentSnapshot<DocumentData>;
+        return docSnap.exists()
+          ? ({ id: docSnap.id, ...docSnap.data() } as StoreData)
+          : null;
+      },
+    },
+  );
+
+  const transactionsSub = useFirestoreSubscription<DashboardTransaction[]>(
+    () =>
+      query(
+        collection(doc(db, "stores", storeId), "transactions"),
+        limit(showAllTransactions ? 100 : 10),
+      ),
+    {
+      enabled: !isDemoMode,
+      initialData: [],
+      key: `transactions:${storeId}:${showAllTransactions ? "all" : "recent"}`,
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        const txs = querySnap.docs.map(
+          (item) => ({ id: item.id, ...item.data() }) as DashboardTransaction,
+        );
+        // Memory sort to prevent index missing errors
+        txs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        return txs;
+      },
+    },
+  );
+
+  const customersSub = useFirestoreSubscription<DashboardCustomer[]>(
+    () =>
+      query(
+        collection(doc(db, "stores", storeId), "customers"),
+        where("balance", ">", 0),
+        limit(25),
+      ),
+    {
+      enabled: !isDemoMode,
+      initialData: [],
+      key: `customers:${storeId}`,
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        const custs = querySnap.docs.map(
+          (item) => ({ id: item.id, ...item.data() }) as DashboardCustomer,
+        );
+        // Memory sort to prevent index missing errors
+        custs.sort((a, b) => (b.balance || 0) - (a.balance || 0));
+        return custs;
+      },
+    },
+  );
+
+  const store = isDemoMode ? DEMO_STORE : storeSub.data;
+  const transactions = isDemoMode ? DEMO_TRANSACTIONS : transactionsSub.data;
+  const customers = isDemoMode ? DEMO_CUSTOMERS : customersSub.data;
+  const storeError = storeSub.error;
+  const transactionsError = transactionsSub.error;
+  const customersError = customersSub.error;
+  const retryStore = storeSub.retry;
+  const retryTransactions = transactionsSub.retry;
+  const retryCustomers = customersSub.retry;
+
+  const syncError = isDemoMode
+    ? null
+    : storeError || transactionsError || customersError;
+  const loading =
+    !isDemoMode && !syncError && (storeSub.loading || transactionsSub.loading);
+
+  const handleRetrySync = useCallback(() => {
+    if (isDemoMode) return;
+    if (storeError) retryStore();
+    if (transactionsError) retryTransactions();
+    if (customersError) retryCustomers();
+    if (!storeError && !transactionsError && !customersError) {
+      retryStore();
+      retryTransactions();
+      retryCustomers();
+    }
+  }, [
+    isDemoMode,
+    storeError,
+    transactionsError,
+    customersError,
+    retryStore,
+    retryTransactions,
+    retryCustomers,
+  ]);
+
+  useEffect(() => {
+    if (syncError) {
+      toast({
+        id: "store-dashboard-sync-error",
+        variant: "warning",
+        title: "Sync delayed for live store data",
+        description: "Your dashboard data is safe. Retry when ready.",
+        action: {
+          label: "Retry Sync",
+          onClick: handleRetrySync,
+        },
+        duration: 0,
+      });
+    } else {
+      dismissToast("store-dashboard-sync-error");
+    }
+  }, [syncError, toast, dismissToast, handleRetrySync]);
 
   // Udhaar reminder state
   const [reminderBanner, setReminderBanner] = useState<string | null>(null);
@@ -202,62 +326,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [isOrderingAcrylic, setIsOrderingAcrylic] = useState(false);
 
   useEffect(() => {
-    if (isDemoMode) {
-      setStore({
-        id: "sharma-kirana-demo",
-        name: "Sharma Kirana & General Store (Live Demo)",
-        totalSales: 45200,
-        totalUdhaar: 12500,
-      });
-      setTransactions(DEMO_TRANSACTIONS);
-      setCustomers(DEMO_CUSTOMERS);
-      setLoading(false);
-      return;
+    if (!isDemoMode && !hasEditedQrShop && store?.name) {
+      setQrShopName(store.name);
     }
-
-    const storeRef = doc(db, "stores", storeId);
-    const unsubscribeStore = onSnapshot(storeRef, (snapshot) => {
-      if (snapshot.exists()) {
-        const storeData = { id: snapshot.id, ...snapshot.data() } as StoreData;
-        setStore(storeData);
-        if (!hasEditedQrShop && storeData.name) {
-          setQrShopName(storeData.name);
-        }
-      }
-    });
-
-    const transactionsRef = collection(storeRef, "transactions");
-    const qTransactions = query(
-      transactionsRef,
-      limit(showAllTransactions ? 100 : 10),
-    );
-    const unsubscribeTransactions = onSnapshot(qTransactions, (snapshot) => {
-      const txs = snapshot.docs.map(
-        (docSnap) =>
-          ({ id: docSnap.id, ...docSnap.data() }) as DashboardTransaction,
-      );
-      txs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      setTransactions(txs);
-      setLoading(false);
-    });
-
-    const customersRef = collection(storeRef, "customers");
-    const qCustomers = query(customersRef, where("balance", ">", 0), limit(25));
-    const unsubscribeCustomers = onSnapshot(qCustomers, (snapshot) => {
-      const custs = snapshot.docs.map(
-        (docSnap) =>
-          ({ id: docSnap.id, ...docSnap.data() }) as DashboardCustomer,
-      );
-      custs.sort((a, b) => (b.balance || 0) - (a.balance || 0));
-      setCustomers(custs);
-    });
-
-    return () => {
-      unsubscribeStore();
-      unsubscribeTransactions();
-      unsubscribeCustomers();
-    };
-  }, [storeId, isDemoMode, showAllTransactions, hasEditedQrShop]);
+  }, [isDemoMode, hasEditedQrShop, store?.name]);
 
   const upiUri = useMemo(
     () => (qrUpi.trim() ? buildUpiUri(qrUpi, qrShopName) : ""),
@@ -504,12 +576,48 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">Loading your Munim...</div>
+      <div
+        className="p-6 space-y-8 max-w-6xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Store Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="space-y-2">
+            <div className="h-8 w-64 rounded-xl bg-slate-200" />
+            <div className="h-4 w-44 rounded-lg bg-slate-100" />
+          </div>
+          <div className="h-10 w-32 rounded-full bg-indigo-50" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <SkeletonCard variant="banner" />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <SkeletonCard variant="list" rows={3} />
+          <SkeletonCard variant="list" rows={3} />
+        </div>
+      </div>
     );
   }
 
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
+      {syncError && (
+        <ErrorBanner
+          title="Unable to sync live store data"
+          message={
+            syncError.message ||
+            "We could not connect to Firestore to refresh your store dashboard."
+          }
+          onRetry={handleRetrySync}
+          retryLabel="Retry Sync"
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -587,7 +695,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             {/* Recent Transactions */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Recent Transactions</Card.Title>
+                <Card.Title as="h2">Recent Transactions</Card.Title>
                 <Button
                   type="button"
                   variant="ghost"
@@ -602,9 +710,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               </Card.Header>
               <Card.Content>
                 {visibleTransactions.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-6 text-center">
-                    No transactions recorded yet.
-                  </p>
+                  <EmptyState
+                    icon={<FileText className="w-6 h-6" aria-hidden="true" />}
+                    iconTone="indigo"
+                    title="No transactions recorded yet"
+                    description="New sales, udhaar entries, and payments logged via WhatsApp will appear here automatically."
+                  />
                 ) : (
                   visibleTransactions.map((tx) => (
                     <div
@@ -616,10 +727,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                           className={cn(
                             "w-11 h-11 rounded-full flex items-center justify-center shrink-0",
                             tx.type === "sale"
-                              ? "bg-emerald-100 text-emerald-600"
+                              ? "bg-emerald-100 text-success-fg"
                               : tx.type === "udhaar"
-                                ? "bg-rose-100 text-rose-600"
-                                : "bg-emerald-100 text-emerald-600",
+                                ? "bg-rose-100 text-danger-fg"
+                                : "bg-emerald-100 text-success-fg",
                           )}
                         >
                           {tx.type === "sale" ? (
@@ -644,15 +755,15 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                           className={cn(
                             "text-sm font-extrabold",
                             tx.type === "udhaar"
-                              ? "text-rose-600"
-                              : "text-emerald-600",
+                              ? "text-danger-fg"
+                              : "text-success-fg",
                           )}
                         >
                           {tx.type === "udhaar" ? "-" : "+"}₹
                           {tx.amount.toLocaleString("en-IN")}
                         </p>
                         {tx.date && (
-                          <p className="text-[11px] text-slate-400">{tx.date}</p>
+                          <p className="text-[11px] text-muted-on-light">{tx.date}</p>
                         )}
                       </div>
                     </div>
@@ -664,7 +775,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             {/* Top Udhaar Customers */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Top Udhaar Customers</Card.Title>
+                <Card.Title as="h2">Top Udhaar Customers</Card.Title>
                 <Button
                   type="button"
                   variant="ghost"
@@ -708,9 +819,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 )}
 
                 {customers.length === 0 ? (
-                  <p className="text-sm text-slate-500 py-6 text-center">
-                    All customer udhaar balances are settled!
-                  </p>
+                  <EmptyState
+                    icon={<Users className="w-6 h-6" aria-hidden="true" />}
+                    iconTone="rose"
+                    title="No pending udhaar balances"
+                    description="Customers with open credit balances will appear here automatically."
+                  />
                 ) : (
                   customers.map((cust) => {
                     const key = cust.id || cust.phone;
@@ -737,7 +851,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-1.5">
-                          <p className="text-sm font-extrabold text-rose-600">
+                          <p className="text-sm font-extrabold text-danger-fg">
                             ₹{amount.toLocaleString("en-IN")}
                           </p>
                           <Button

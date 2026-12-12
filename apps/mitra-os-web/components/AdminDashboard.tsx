@@ -1,6 +1,20 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { db } from "../firebase";
-import { collection, onSnapshot, query, doc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  updateDoc,
+  getDocs,
+  query,
+  orderBy,
+  limit,
+  startAfter,
+  getAggregateFromServer,
+  count,
+  sum,
+  type QueryDocumentSnapshot,
+  type DocumentData,
+} from "firebase/firestore";
 import {
   LayoutDashboard,
   Store,
@@ -17,12 +31,19 @@ import {
   X,
   ExternalLink,
   AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { BarChart, Bar, Tooltip, ResponsiveContainer } from "recharts";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
+import { ErrorBanner } from "./ui/ErrorBanner";
 import { Input } from "./ui/Input";
+import { SkeletonCard } from "./ui/SkeletonCard";
 import { StatWidget } from "./ui/StatWidget";
+
+const PAGE_SIZE = 50;
 
 export interface StoreData {
   id: string;
@@ -33,6 +54,12 @@ export interface StoreData {
   totalUdhaar: number;
   status?: "active" | "flagged";
   createdAt: { toMillis?: () => number } | null;
+}
+
+interface PlatformKpis {
+  totalStores: number;
+  totalSales: number;
+  totalUdhaar: number;
 }
 
 const DEMO_PREVIEW_STORES: StoreData[] = [
@@ -79,8 +106,19 @@ export const AdminDashboard: React.FC = () => {
   const [demoStores, setDemoStores] = useState<StoreData[]>([]);
   const [isDemoPreview, setIsDemoPreview] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isPageLoading, setIsPageLoading] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
+  const [kpis, setKpis] = useState<PlatformKpis>({
+    totalStores: 0,
+    totalSales: 0,
+    totalUdhaar: 0,
+  });
+  const [cursorStack, setCursorStack] = useState<
+    QueryDocumentSnapshot<DocumentData>[]
+  >([]);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
 
   const [openMenuStoreId, setOpenMenuStoreId] = useState<string | null>(null);
   const [selectedStore, setSelectedStore] = useState<StoreData | null>(null);
@@ -89,57 +127,153 @@ export const AdminDashboard: React.FC = () => {
     text: string;
   } | null>(null);
 
+  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
+    null,
+  );
+
+  // Fetch server-side platform KPIs without downloading the full stores collection
   useEffect(() => {
+    let cancelled = false;
     const storesRef = collection(db, "stores");
-    const q = query(storesRef);
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
+
+    getAggregateFromServer(storesRef, {
+      totalStores: count(),
+      totalSales: sum("totalSales"),
+      totalUdhaar: sum("totalUdhaar"),
+    })
+      .then((aggregateSnapshot) => {
+        if (cancelled) return;
+        const data = aggregateSnapshot.data();
+        setKpis({
+          totalStores: Number(data.totalStores ?? 0),
+          totalSales: Number(data.totalSales ?? 0),
+          totalUdhaar: Number(data.totalUdhaar ?? 0),
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Failed to fetch platform KPI aggregations:", err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshToken]);
+
+  // Fetch cursor-paginated stores ordered by createdAt desc
+  useEffect(() => {
+    let cancelled = false;
+    setIsPageLoading(true);
+
+    const storesRef = collection(db, "stores");
+    const activeCursor =
+      cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
+    const q = activeCursor
+      ? query(
+          storesRef,
+          orderBy("createdAt", "desc"),
+          startAfter(activeCursor),
+          limit(PAGE_SIZE),
+        )
+      : query(storesRef, orderBy("createdAt", "desc"), limit(PAGE_SIZE));
+
+    getDocs(q)
+      .then((snapshot) => {
+        if (cancelled) return;
         const storesList = snapshot.docs.map(
           (docSnap) => ({ id: docSnap.id, ...docSnap.data() }) as StoreData,
         );
-
-        storesList.sort((a, b) => {
-          const timeA = a.createdAt?.toMillis?.() || 0;
-          const timeB = b.createdAt?.toMillis?.() || 0;
-          return timeB - timeA;
-        });
 
         setFirestoreStores(storesList);
         if (storesList.length > 0) {
           setIsDemoPreview(false);
         }
-        setLoadError(null);
+        setHasNextPage(snapshot.docs.length === PAGE_SIZE);
+        lastVisibleDocRef.current =
+          snapshot.docs.length > 0
+            ? snapshot.docs[snapshot.docs.length - 1]
+            : null;
+        setError(null);
         setLoading(false);
-      },
-      (err) => {
-        console.error("AdminDashboard stores snapshot error:", err);
-        setLoadError(
-          "Unable to load stores from Firestore. Verify your admin permissions or network connection.",
+        setIsPageLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Failed to fetch stores page:", err);
+        setError(
+          err instanceof Error
+            ? err
+            : new Error("We could not connect to Firestore to load store metrics."),
         );
+        setHasNextPage(false);
         setLoading(false);
-      },
-    );
+        setIsPageLoading(false);
+      });
 
-    return () => unsubscribe();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [cursorStack, refreshToken]);
 
-  const stores = isDemoPreview ? demoStores : firestoreStores;
+  const hasPrevPage = cursorStack.length > 0;
 
-  const totalSales = stores.reduce((acc, s) => acc + (s.totalSales || 0), 0);
-  const totalUdhaar = stores.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0);
+  const handleNextPage = useCallback(() => {
+    const cursor = lastVisibleDocRef.current;
+    if (!hasNextPage || isPageLoading || !cursor) return;
+    setCursorStack((prev) => [...prev, cursor]);
+  }, [hasNextPage, isPageLoading]);
 
-  const filteredStores = stores.filter(
-    (s) =>
-      (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (s.whatsappNumber || "").includes(searchTerm),
+  const handlePrevPage = useCallback(() => {
+    if (isPageLoading) return;
+    setCursorStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+  }, [isPageLoading]);
+
+  const handleRefresh = useCallback(() => {
+    if (isPageLoading) return;
+    setError(null);
+    setRefreshToken((token) => token + 1);
+  }, [isPageLoading]);
+
+  const retry = handleRefresh;
+
+  const stores = useMemo(
+    () => (isDemoPreview ? demoStores : firestoreStores),
+    [isDemoPreview, demoStores, firestoreStores],
   );
 
-  const chartData = stores.slice(0, 5).map((s) => ({
-    name: s.name,
-    sales: s.totalSales || 0,
-    udhaar: s.totalUdhaar || 0,
-  }));
+  const displayKpis = useMemo<PlatformKpis>(() => {
+    if (isDemoPreview) {
+      return {
+        totalStores: demoStores.length,
+        totalSales: demoStores.reduce((acc, s) => acc + (s.totalSales || 0), 0),
+        totalUdhaar: demoStores.reduce(
+          (acc, s) => acc + (s.totalUdhaar || 0),
+          0,
+        ),
+      };
+    }
+    return kpis;
+  }, [isDemoPreview, demoStores, kpis]);
+
+  const filteredStores = useMemo(
+    () =>
+      stores.filter(
+        (s) =>
+          (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (s.whatsappNumber || "").includes(searchTerm),
+      ),
+    [stores, searchTerm],
+  );
+
+  const chartData = useMemo(
+    () =>
+      stores.slice(0, 5).map((s) => ({
+        name: s.name,
+        sales: s.totalSales || 0,
+        udhaar: s.totalUdhaar || 0,
+      })),
+    [stores],
+  );
 
   const handleLoadDemoStores = () => {
     setDemoStores(DEMO_PREVIEW_STORES.map((s) => ({ ...s })));
@@ -202,6 +336,11 @@ export const AdminDashboard: React.FC = () => {
       await updateDoc(doc(db, "stores", storeItem.id), {
         status: nextStatus,
       });
+      setFirestoreStores((prev) =>
+        prev.map((s) =>
+          s.id === storeItem.id ? { ...s, status: nextStatus } : s,
+        ),
+      );
       if (selectedStore?.id === storeItem.id) {
         setSelectedStore({ ...storeItem, status: nextStatus });
       }
@@ -220,14 +359,50 @@ export const AdminDashboard: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">
-        Loading Admin Dashboard...
+      <div
+        className="p-8 space-y-10 max-w-7xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Admin Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-slate-200" />
+            <div className="space-y-2">
+              <div className="h-7 w-40 rounded-xl bg-slate-200" />
+              <div className="h-4 w-56 rounded-lg bg-slate-100" />
+            </div>
+          </div>
+          <div className="h-12 w-36 rounded-2xl bg-slate-100" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+          <SkeletonCard variant="table" rows={4} className="lg:col-span-2" />
+          <SkeletonCard variant="panel" />
+        </div>
       </div>
     );
   }
 
   return (
     <div className="p-8 space-y-8 max-w-7xl mx-auto">
+      {error && (
+        <ErrorBanner
+          title="Unable to sync platform stores"
+          message={
+            error.message ||
+            "We could not connect to Firestore to load store metrics."
+          }
+          onRetry={retry}
+          retryLabel="Retry Sync"
+        />
+      )}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -250,16 +425,6 @@ export const AdminDashboard: React.FC = () => {
           <span className="font-bold text-gray-700 pr-4">Dashboard</span>
         </div>
       </div>
-
-      {loadError && (
-        <div
-          role="alert"
-          className="px-5 py-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-bold flex items-center gap-3"
-        >
-          <AlertCircle size={18} className="shrink-0" />
-          <span>{loadError}</span>
-        </div>
-      )}
 
       {isDemoPreview && (
         <div
@@ -314,25 +479,25 @@ export const AdminDashboard: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <StatWidget
           label="Total Stores"
-          value={stores.length}
+          value={displayKpis.totalStores}
           icon={<Store size={24} />}
           color="indigo"
         />
         <StatWidget
           label="Platform Sales"
-          value={`₹${totalSales.toLocaleString("en-IN")}`}
+          value={`₹${displayKpis.totalSales.toLocaleString()}`}
           icon={<TrendingUp size={24} />}
           color="emerald"
         />
         <StatWidget
           label="Active Udhaar"
-          value={`₹${totalUdhaar.toLocaleString("en-IN")}`}
+          value={`₹${displayKpis.totalUdhaar.toLocaleString()}`}
           icon={<IndianRupee size={24} />}
           color="rose"
         />
         <StatWidget
           label="Avg. Store Sales"
-          value={`₹${Math.round(totalSales / (stores.length || 1)).toLocaleString("en-IN")}`}
+          value={`₹${Math.round(displayKpis.totalSales / (displayKpis.totalStores || 1)).toLocaleString()}`}
           icon={<ArrowUpRight size={24} />}
           color="amber"
         />
@@ -507,6 +672,45 @@ export const AdminDashboard: React.FC = () => {
                 </table>
               </div>
             )}
+          </div>
+          <div className="flex items-center justify-between gap-2 px-8 py-4 border-t border-slate-100 bg-slate-50/50">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isPageLoading}
+              leftIcon={
+                <RefreshCw
+                  size={14}
+                  className={isPageLoading ? "animate-spin" : ""}
+                />
+              }
+            >
+              Refresh
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handlePrevPage}
+                disabled={!hasPrevPage || isPageLoading}
+                leftIcon={<ChevronLeft size={14} />}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleNextPage}
+                disabled={!hasNextPage || isPageLoading}
+                rightIcon={<ChevronRight size={14} />}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         </Card>
 
