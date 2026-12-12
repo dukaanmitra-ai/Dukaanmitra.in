@@ -25,6 +25,16 @@ export enum EventType {
 
   // Canonical Approvals & n8n Workflow Loops
   HINGLISH_KHATA_PARSED = 'HINGLISH_KHATA_PARSED',
+
+  // n8n Event Bridge & Self-Recursive Governance
+  N8N_WEBHOOK_DISPATCH = 'N8N_WEBHOOK_DISPATCH',
+  N8N_CALLBACK_RECEIVED = 'N8N_CALLBACK_RECEIVED',
+  WORKFLOW_TRIGGERED = 'WORKFLOW_TRIGGERED',
+  LEDGER_PROPOSAL_APPROVED = 'LEDGER_PROPOSAL_APPROVED',
+  MRR_FORECAST_VARIANCE = 'MRR_FORECAST_VARIANCE',
+  CIRCUIT_BREAKER_TRIPPED = 'CIRCUIT_BREAKER_TRIPPED',
+
+  // Automated n8n workflow & human-in-the-loop approval events
   KHATA_PARSED = 'KHATA_PARSED',
   MERCHANT_ONBOARDING_HANDOFF = 'MERCHANT_ONBOARDING_HANDOFF',
   DELIVERY_STATUS_UPDATED = 'DELIVERY_STATUS_UPDATED',
@@ -48,6 +58,7 @@ export enum EventSource {
   ANDROID = 'ANDROID',
   CONSUMER_APP = 'CONSUMER_APP',
   AI_SERVICES = 'AI_SERVICES',
+  N8N = 'N8N',
 }
 
 export enum EventStatus {
@@ -57,13 +68,27 @@ export enum EventStatus {
   FAILED = 'FAILED',
 }
 
+export type RbacRole = 'super_admin' | 'sales_rep' | 'delivery_lead' | 'finance' | 'client';
+
+export const RecursiveTraceMetadataSchema = z.object({
+  correlationId: z.string().optional(),
+  recursionDepth: z.number().int().min(0).default(0).optional(),
+  visitedNodes: z.array(z.string()).default([]).optional(),
+  workflowNode: z.string().optional(),
+  tenantId: z.string().optional(),
+  role: z.string().optional(),
+  maxDepth: z.number().int().min(1).optional(),
+}).catchall(z.any());
+
+export type RecursiveTraceMetadata = z.infer<typeof RecursiveTraceMetadataSchema>;
+
 export const BaseEventSchema = z.object({
   id: z.string().optional(),
   idempotencyKey: z.string().min(1).optional(),
   type: z.nativeEnum(EventType),
   source: z.nativeEnum(EventSource),
   payload: z.record(z.any()),
-  metadata: z.record(z.any()).optional(),
+  metadata: RecursiveTraceMetadataSchema.optional(),
   status: z.nativeEnum(EventStatus).default(EventStatus.PENDING),
   actorId: z.string().optional(),
   actorRole: z.string().optional(),

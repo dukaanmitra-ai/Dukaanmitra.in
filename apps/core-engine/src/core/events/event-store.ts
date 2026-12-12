@@ -96,7 +96,7 @@ export class EventStore {
             type: event.type,
             source: event.source,
             payload: event.payload,
-            metadata: event.metadata || {},
+            metadata: (event.metadata || {}) as any,
             status: event.status || EventStatus.PENDING,
             actorId: event.actorId || null,
             actorRole: event.actorRole || null,

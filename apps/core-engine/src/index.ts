@@ -5,6 +5,8 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
+import { EventType } from './core/events/types';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -189,14 +191,28 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nBridgeDispatcher = new N8nDispatcher(eventStore);
+const N8N_BRIDGE_EVENTS = new Set<EventType>([
+  EventType.N8N_WEBHOOK_DISPATCH,
+  EventType.WORKFLOW_TRIGGERED,
+  EventType.LEDGER_PROPOSAL_APPROVED,
+  EventType.MRR_FORECAST_VARIANCE,
+]);
 const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
 if (n8nDispatcherQueue) {
-  n8nDispatcherQueue.process(async (job) => { await n8nDispatcher.process(job); });
+  n8nDispatcherQueue.process(async (job) => {
+    if (N8N_BRIDGE_EVENTS.has(job.data.type)) {
+      await n8nBridgeDispatcher.dispatch(job.data);
+    } else {
+      await n8nDispatcher.process(job);
+    }
+  });
 }
 
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api/v1', createV1Routes({ approvalService, auditService, n8nDispatcher, pushService, eventRouter }));
 app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
