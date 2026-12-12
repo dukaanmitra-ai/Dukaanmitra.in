@@ -5,6 +5,7 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -48,6 +49,18 @@ app.use(
     },
   })
 );
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,x-staff-token,x-staff-id,x-razorpay-signature'
+  );
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -167,8 +180,21 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+const n8nDispatcher = new N8nDispatcher(eventStore);
+const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nQueue) {
+  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+}
+
+app.use(
+  '/whatsapp',
+  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
+    sttConfigured: Boolean(sttProvider),
+    ocrConfigured: Boolean(ocrProvider),
+  })
+);
 app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 

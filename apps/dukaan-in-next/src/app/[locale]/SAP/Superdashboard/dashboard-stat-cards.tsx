@@ -28,28 +28,31 @@ export default function DashboardStatCards() {
     );
   }
 
+  const activeSubscriptions = metrics.activeSubscriptions ?? 0;
+  const activeTrials = metrics.activeTrials ?? 0;
+
   const stats = [
     {
       title: "Total Revenue (MRR)",
-      value: `₹${metrics.mrr?.toLocaleString('en-IN')}`,
+      value: `₹${(metrics.mrr ?? 0).toLocaleString('en-IN')}`,
       icon: <DollarSign className="text-success h-4 w-4" />,
       desc: "Combined platform revenue"
     },
     {
       title: "Active Shops",
-      value: metrics.activeSubscriptions + metrics.activeTrials,
+      value: activeSubscriptions + activeTrials,
       icon: <ShieldCheck className="text-primary h-4 w-4" />,
-      desc: `${metrics.activeSubscriptions} Paid, ${metrics.activeTrials} Trial`
+      desc: `${activeSubscriptions} Paid, ${activeTrials} Trial`
     },
     {
       title: "Conversion Rate",
-      value: `${metrics.trialToPaidConversionRate?.toFixed(1)}%`,
+      value: `${(metrics.trialToPaidConversionRate ?? 0).toFixed(1)}%`,
       icon: <TrendingUp className="text-accent h-4 w-4" />,
       desc: "Trial to Paid conversion"
     },
     {
       title: "Platform Scale",
-      value: metrics.totalShops,
+      value: metrics.totalShops ?? 0,
       icon: <Zap className="text-yellow-500 h-4 w-4" />,
       desc: "Total registered businesses"
     }

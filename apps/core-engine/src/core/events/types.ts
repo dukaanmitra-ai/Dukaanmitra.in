@@ -23,6 +23,14 @@ export enum EventType {
   STORE_ONBOARDED = 'STORE_ONBOARDED',
   KNOWLEDGE_CAPTURED = 'KNOWLEDGE_CAPTURED',
 
+  // n8n Event Bridge & Self-Recursive Governance
+  N8N_WEBHOOK_DISPATCH = 'N8N_WEBHOOK_DISPATCH',
+  N8N_CALLBACK_RECEIVED = 'N8N_CALLBACK_RECEIVED',
+  WORKFLOW_TRIGGERED = 'WORKFLOW_TRIGGERED',
+  LEDGER_PROPOSAL_APPROVED = 'LEDGER_PROPOSAL_APPROVED',
+  MRR_FORECAST_VARIANCE = 'MRR_FORECAST_VARIANCE',
+  CIRCUIT_BREAKER_TRIPPED = 'CIRCUIT_BREAKER_TRIPPED',
+
   // Automated n8n workflow & human-in-the-loop approval events
   KHATA_PARSED = 'KHATA_PARSED',
   MERCHANT_ONBOARDING_HANDOFF = 'MERCHANT_ONBOARDING_HANDOFF',
@@ -38,6 +46,7 @@ export enum EventSource {
   POS = 'POS',
   VOICE = 'VOICE',
   SYSTEM = 'SYSTEM',
+  N8N = 'N8N',
 }
 
 export enum EventStatus {
@@ -47,13 +56,39 @@ export enum EventStatus {
   FAILED = 'FAILED',
 }
 
+export const ExecutionGuardContextSchema = z.object({
+  correlationId: z.string(),
+  causationId: z.string().optional(),
+  depth: z.number().int().min(0).default(0),
+  maxDepth: z.number().int().min(1).max(10).default(5),
+  visitedNodes: z.array(z.string()).default([]),
+  remainingBudgetUsd: z.number().min(0).optional(),
+});
+
+export type EventGuardContext = z.input<typeof ExecutionGuardContextSchema>;
+
+export type RbacRole = 'super_admin' | 'sales_rep' | 'delivery_lead' | 'finance' | 'client';
+
+export const RecursiveTraceMetadataSchema = z.object({
+  correlationId: z.string().optional(),
+  recursionDepth: z.number().int().min(0).default(0).optional(),
+  visitedNodes: z.array(z.string()).default([]).optional(),
+  workflowNode: z.string().optional(),
+  tenantId: z.string().optional(),
+  role: z.string().optional(),
+  maxDepth: z.number().int().min(1).optional(),
+}).catchall(z.any());
+
+export type RecursiveTraceMetadata = z.infer<typeof RecursiveTraceMetadataSchema>;
+
 export const BaseEventSchema = z.object({
   id: z.string().optional(),
   idempotencyKey: z.string().min(1).optional(),
   type: z.nativeEnum(EventType),
   source: z.nativeEnum(EventSource),
   payload: z.record(z.any()),
-  metadata: z.record(z.any()).optional(),
+  metadata: RecursiveTraceMetadataSchema.optional(),
+  guardContext: ExecutionGuardContextSchema.optional(),
   status: z.nativeEnum(EventStatus).default(EventStatus.PENDING),
   createdAt: z.date().optional(),
 });

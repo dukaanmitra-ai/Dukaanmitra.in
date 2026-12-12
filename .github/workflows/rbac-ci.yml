@@ -46,14 +46,14 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '20'
+          cache: 'npm'
 
       - name: Install MitraOS Web Dependencies
-        working-directory: apps/mitra-os-web
-        run: npm ci --no-audit --no-fund
+        run: npm ci --workspace=apps/mitra-os-web --no-audit --no-fund
 
       - name: Run Web Auth & RBAC Tests (Non-Watch)
         working-directory: apps/mitra-os-web
