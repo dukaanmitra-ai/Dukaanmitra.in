@@ -1,0 +1,509 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { ToastProvider } from "../../components/ui/ToastProvider";
+
+// --- Firebase / Firestore Mocks ---
+const mockOnSnapshot = vi.fn();
+const mockGetDocs = vi.fn();
+const mockGetAggregateFromServer = vi.fn();
+const mockDoc = vi.fn((_db: unknown, _col: string, id: string) => ({
+  type: "document",
+  path: `${_col}/${id}`,
+}));
+const mockCollection = vi.fn((parent: unknown, name?: string) => ({
+  type: "collection",
+  path: name ? `${(parent as { path?: string })?.path || ""}/${name}` : String(parent),
+}));
+const mockQuery = vi.fn((ref: unknown) => ({
+  type: "query",
+  path: (ref as { path?: string })?.path || "query",
+}));
+const mockWhere = vi.fn();
+const mockLimit = vi.fn();
+const mockOrderBy = vi.fn();
+const mockStartAfter = vi.fn();
+const mockCount = vi.fn(() => ({ type: "count" }));
+const mockSum = vi.fn((field: string) => ({ type: "sum", field }));
+
+const mockAuthState: {
+  currentUser: {
+    displayName?: string | null;
+    email?: string | null;
+    phoneNumber?: string | null;
+  } | null;
+} = {
+  currentUser: null,
+};
+
+vi.mock("../../firebase", () => ({
+  db: { __mockDb: true },
+  auth: {
+    get currentUser() {
+      return mockAuthState.currentUser;
+    },
+  },
+}));
+
+vi.mock("firebase/firestore", () => ({
+  doc: (...args: unknown[]) => mockDoc(...(args as [unknown, string, string])),
+  collection: (...args: unknown[]) => mockCollection(...(args as [unknown, string?])),
+  query: (...args: unknown[]) => mockQuery(...(args as [unknown])),
+  where: (...args: unknown[]) => mockWhere(...args),
+  limit: (...args: unknown[]) => mockLimit(...args),
+  orderBy: (...args: unknown[]) => mockOrderBy(...args),
+  startAfter: (...args: unknown[]) => mockStartAfter(...args),
+  count: () => mockCount(),
+  sum: (...args: unknown[]) => mockSum(...(args as [string])),
+  getDocs: (...args: unknown[]) => mockGetDocs(...args),
+  getAggregateFromServer: (...args: unknown[]) => mockGetAggregateFromServer(...args),
+  onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
+}));
+
+// --- Core API Mocks ---
+const mockGetStoreSummary = vi.fn();
+const mockListLedger = vi.fn();
+const mockListCustomers = vi.fn();
+const mockListStores = vi.fn();
+
+vi.mock("../../services/coreApi", () => ({
+  coreApi: {
+    getStoreSummary: (...args: unknown[]) => mockGetStoreSummary(...args),
+    listLedger: (...args: unknown[]) => mockListLedger(...args),
+    listCustomers: (...args: unknown[]) => mockListCustomers(...args),
+    listStores: (...args: unknown[]) => mockListStores(...args),
+  },
+}));
+
+// --- Gemini Service Mocks ---
+const mockGenerateAlertAction = vi.fn();
+const mockGenerateMarketingContent = vi.fn();
+const mockGenerateMarketingPoster = vi.fn();
+
+vi.mock("../../services/geminiService", () => ({
+  generateAlertAction: (...args: unknown[]) => mockGenerateAlertAction(...args),
+  generateMarketingContent: (...args: unknown[]) => mockGenerateMarketingContent(...args),
+  generateMarketingPoster: (...args: unknown[]) => mockGenerateMarketingPoster(...args),
+}));
+
+// --- Analytics Hook Mock ---
+vi.mock("../../hooks/useAnalyticsEvent", () => ({
+  useAnalyticsEvent: () => ({
+    trackEvent: vi.fn(),
+  }),
+}));
+
+// --- Recharts ResponsiveContainer Mock (jsdom has 0x0 layout) ---
+vi.mock("recharts", async () => {
+  const actual = await vi.importActual<typeof import("recharts")>("recharts");
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
+      <div data-testid="recharts-responsive">{children}</div>
+    ),
+  };
+});
+
+import { StoreDashboard } from "../../components/StoreDashboard";
+import { AdminDashboard } from "../../components/AdminDashboard";
+import {
+  RazorpayCheckoutButton,
+  resetRazorpayScriptLoader,
+} from "../../components/RazorpayCheckoutButton";
+import { useFirestoreSubscription } from "../../hooks/useFirestoreSubscription";
+
+const renderWithToast = (ui: React.ReactElement) =>
+  render(<ToastProvider>{ui}</ToastProvider>);
+
+describe("useFirestoreSubscription", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("clears loading on Firestore error and recovers when retry() is called", async () => {
+    const unsubscribe = vi.fn();
+    let callCount = 0;
+
+    mockOnSnapshot.mockImplementation(
+      (_target: unknown, onNext: (snap: unknown) => void, onError: (err: Error) => void) => {
+        callCount += 1;
+        if (callCount === 1) {
+          setTimeout(() => onError(new Error("Missing or insufficient permissions")), 0);
+        } else {
+          setTimeout(() => onNext({ docs: [{ id: "1", data: () => ({ name: "Ok" }) }] }), 0);
+        }
+        return unsubscribe;
+      },
+    );
+
+    const Harness = () => {
+      const { data, loading, error, retry } = useFirestoreSubscription<string[]>(
+        () => ({ type: "query" } as never),
+        {
+          initialData: [],
+          key: "test-sub",
+          transform: (snap) =>
+            (snap as { docs: Array<{ id: string }> }).docs.map((d) => d.id),
+        },
+      );
+      return (
+        <div>
+          <span data-testid="loading">{String(loading)}</span>
+          <span data-testid="error">{error?.message || ""}</span>
+          <span data-testid="data">{data.join(",")}</span>
+          <button onClick={retry}>Retry</button>
+        </div>
+      );
+    };
+
+    render(<Harness />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+      expect(screen.getByTestId("error").textContent).toBe(
+        "Missing or insufficient permissions",
+      );
+    });
+
+    fireEvent.click(screen.getByText("Retry"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("error").textContent).toBe("");
+      expect(screen.getByTestId("data").textContent).toBe("1");
+      expect(screen.getByTestId("loading").textContent).toBe("false");
+    });
+  });
+});
+
+describe("StoreDashboard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("preserves demo mode without calling coreApi or attaching Firestore listeners", () => {
+    renderWithToast(<StoreDashboard storeId="demo-mode" />);
+    expect(
+      screen.getByText("Sharma Kirana & General Store (Live Demo)"),
+    ).toBeInTheDocument();
+    expect(mockGetStoreSummary).not.toHaveBeenCalled();
+    expect(mockOnSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("clears loading and shows ErrorBanner with working Retry Sync when coreApi fails", async () => {
+    mockGetStoreSummary
+      .mockRejectedValueOnce(new Error("Core engine permission denied"))
+      .mockResolvedValueOnce({
+        storeName: "Gupta Kirana",
+        totalSales: 12000,
+        totalUdhaar: 1500,
+      });
+    mockListLedger.mockResolvedValue([]);
+    mockListCustomers.mockResolvedValue([]);
+
+    renderWithToast(<StoreDashboard storeId="store-1" />);
+
+    // Initially shows layout-matched skeleton loader
+    expect(screen.getByLabelText("Loading Store Dashboard")).toBeInTheDocument();
+
+    // Error clears loading and displays ErrorBanner with Retry Sync
+    await waitFor(() => {
+      expect(screen.getByText("Unable to sync live store data")).toBeInTheDocument();
+      expect(screen.getByText("Core engine permission denied")).toBeInTheDocument();
+    });
+
+    const retryButtons = screen.getAllByRole("button", { name: /Retry Sync/i });
+    fireEvent.click(retryButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Gupta Kirana")).toBeInTheDocument();
+      expect(
+        screen.queryByText("Unable to sync live store data"),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders guided EmptyState cards when transactions and customers are empty and switches to Live Desk", async () => {
+    mockGetStoreSummary.mockResolvedValue({
+      storeName: "Fresh Kirana",
+      totalSales: 0,
+      totalUdhaar: 0,
+    });
+    mockListLedger.mockResolvedValue([]);
+    mockListCustomers.mockResolvedValue([]);
+
+    renderWithToast(<StoreDashboard storeId="store-empty" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("No transactions recorded yet")).toBeInTheDocument();
+      expect(screen.getByText("No pending udhaar balances")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Live Desk" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Active Channels")).toBeInTheDocument();
+    });
+  });
+
+  it("resets spinners and shows retryable inline errors when AI generators reject", async () => {
+    mockGetStoreSummary.mockResolvedValue({
+      storeName: "AI Kirana",
+      totalSales: 5000,
+      totalUdhaar: 500,
+    });
+    mockListLedger.mockResolvedValue([]);
+    mockListCustomers.mockResolvedValue([]);
+
+    mockGenerateAlertAction
+      .mockRejectedValueOnce(new Error("Gemini quota exceeded"))
+      .mockResolvedValueOnce("Namaste! Kripya udhaar clear karein.");
+
+    mockGenerateMarketingContent
+      .mockRejectedValueOnce(new Error("Marketing API offline"))
+      .mockResolvedValueOnce("Diwali Dhamaka 20% Off!");
+
+    mockGenerateMarketingPoster.mockRejectedValueOnce(
+      new Error("Poster render failed"),
+    );
+
+    renderWithToast(<StoreDashboard storeId="store-ai" />);
+
+    await waitFor(() => {
+      expect(screen.getByText("AI Kirana")).toBeInTheDocument();
+    });
+
+    // 1. Smart Alerts modal error & retry
+    fireEvent.click(screen.getByRole("button", { name: /Smart Alerts/i }));
+    const resolveButtons = screen.getAllByRole("button", {
+      name: /RESOLVE & SEND/i,
+    });
+    fireEvent.click(resolveButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Could not generate reminder nudge")).toBeInTheDocument();
+      expect(screen.getByText("Gemini quota exceeded")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('"Namaste! Kripya udhaar clear karein."'),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reject & Close" }));
+
+    // 2. Marketing Hub text & poster errors + retry
+    fireEvent.click(screen.getByRole("button", { name: /Marketing Hub/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Write Text" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Marketing copy failed")).toBeInTheDocument();
+      expect(screen.getByText("Marketing API offline")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+
+    await waitFor(() => {
+      expect(screen.getByText('"Diwali Dhamaka 20% Off!"')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "AI Poster" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Poster generation failed")).toBeInTheDocument();
+      expect(screen.getByText("Poster render failed")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("AdminDashboard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on coreApi error", async () => {
+    mockListStores
+      .mockRejectedValueOnce(new Error("Admin read denied"))
+      .mockResolvedValueOnce([]);
+
+    renderWithToast(<AdminDashboard />);
+    expect(screen.getByLabelText("Loading Admin Dashboard")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText("Unable to sync platform stores")).toBeInTheDocument();
+      expect(screen.getByText("Admin read denied")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry Sync" }));
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Unable to sync platform stores"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText("Super Admin")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("RazorpayCheckoutButton", () => {
+  const originalFetch = global.fetch;
+  let alertSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetRazorpayScriptLoader();
+    document
+      .querySelectorAll('script[src="https://checkout.razorpay.com/v1/checkout.js"]')
+      .forEach((el) => el.remove());
+    mockAuthState.currentUser = null;
+    alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    delete (window as unknown as { Razorpay?: unknown }).Razorpay;
+    vi.unstubAllEnvs();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    alertSpy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it("fails cleanly without alert() when VITE_RAZORPAY_KEY_ID is missing", async () => {
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "");
+
+    renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Checkout unavailable")).toBeInTheDocument();
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("fails cleanly without alert() when window.Razorpay SDK is missing", async () => {
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
+
+    renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+
+    const script = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+    );
+    expect(script).not.toBeNull();
+    // Script loads without initializing window.Razorpay
+    script!.dispatchEvent(new Event("load"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Checkout failed")).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/Razorpay checkout SDK failed to initialize/i).length,
+      ).toBeGreaterThan(0);
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("handles non-JSON HTTP error responses cleanly without SyntaxError or alert()", async () => {
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
+    (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn();
+
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response("<html><body>502 Bad Gateway</body></html>", {
+        status: 502,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+
+    renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Checkout failed")).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/Order creation failed \(HTTP 502\)/i).length,
+      ).toBeGreaterThan(0);
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("omits prefill when unauthenticated and populates prefill from auth.currentUser when authenticated", async () => {
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
+
+    const capturedOptions: Array<Record<string, unknown>> = [];
+    const openMock = vi.fn();
+    const onMock = vi.fn();
+
+    (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn(
+      function (this: unknown, opts: Record<string, unknown>) {
+        capturedOptions.push(opts);
+        return { open: openMock, on: onMock };
+      },
+    );
+
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/create-order") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ order_id: "order_123", amount: 99900, currency: "INR" }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ success: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    });
+
+    // 1. Unauthenticated: prefill should be omitted (no Demo Merchant)
+    const { unmount } = renderWithToast(
+      <RazorpayCheckoutButton amount={999} planName="Pro" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+
+    await waitFor(() => {
+      expect(openMock).toHaveBeenCalledTimes(1);
+    });
+    expect(capturedOptions[0].key).toBe("rzp_live_12345");
+    expect(capturedOptions[0].prefill).toBeUndefined();
+
+    // Simulate payment verification callback -> toast success without alert()
+    await act(async () => {
+      const handler = capturedOptions[0].handler as (res: Record<string, string>) => Promise<void>;
+      await handler({
+        razorpay_payment_id: "pay_1",
+        razorpay_order_id: "order_123",
+        razorpay_signature: "sig_1",
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Payment successful")).toBeInTheDocument();
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+
+    unmount();
+
+    // 2. Authenticated via auth.currentUser: prefill populated with real details
+    mockAuthState.currentUser = {
+      displayName: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      phoneNumber: "+919876543210",
+    };
+
+    renderWithToast(<RazorpayCheckoutButton amount={1499} planName="Growth" />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay ₹1499" }));
+
+    await waitFor(() => {
+      expect(openMock).toHaveBeenCalledTimes(2);
+    });
+    expect(capturedOptions[1].prefill).toEqual({
+      name: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      contact: "+919876543210",
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+});

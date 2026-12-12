@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { coreApi } from "../services/coreApi";
 import {
   TrendingUp,
@@ -10,6 +10,7 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  FileText,
 } from "lucide-react";
 import {
   BarChart,
@@ -32,6 +33,10 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { SkeletonCard } from "./ui/SkeletonCard";
+import { EmptyState } from "./ui/EmptyState";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { useToast } from "./ui/ToastProvider";
 
 interface StoreData {
   id: string;
@@ -40,11 +45,105 @@ interface StoreData {
   totalUdhaar: number;
 }
 
+const DEMO_STORE: StoreData = {
+  id: "sharma-kirana-demo",
+  name: "Sharma Kirana & General Store (Live Demo)",
+  totalSales: 45200,
+  totalUdhaar: 12500,
+};
+
+const DEMO_TRANSACTIONS: Transaction[] = [
+  {
+    id: "1",
+    type: "sale",
+    amount: 500,
+    items: "2kg Sugar, Milk",
+    date: "Just now",
+    timestamp: 0,
+    customerName: "",
+    customerPhone: "",
+  },
+  {
+    id: "2",
+    type: "udhaar",
+    amount: 1500,
+    items: "Flour 10kg, Cooking Oil",
+    date: "2 hours ago",
+    timestamp: 0,
+    customerName: "",
+    customerPhone: "",
+  },
+  {
+    id: "3",
+    type: "payment",
+    amount: 800,
+    items: "Paid old udhaar",
+    date: "Yesterday",
+    timestamp: 0,
+    customerName: "",
+    customerPhone: "",
+  },
+];
+
+const DEMO_CUSTOMERS: CustomerType[] = [
+  {
+    phone: "9876543210",
+    name: "Ramesh Singh",
+    totalLTV: 4500,
+    balance: 2500,
+    lastSeen: "",
+  },
+  {
+    phone: "9876543211",
+    name: "Suresh Kumar",
+    totalLTV: 1500,
+    balance: 1500,
+    lastSeen: "",
+  },
+];
+
 export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
-  const [store, setStore] = useState<StoreData | null>(null);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [customers, setCustomers] = useState<CustomerType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isDemoMode =
+    storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
+  const { toast, dismissToast } = useToast();
+
+  const [store, setStore] = useState<StoreData | null>(
+    isDemoMode ? DEMO_STORE : null,
+  );
+  const [transactions, setTransactions] = useState<Transaction[]>(
+    isDemoMode ? DEMO_TRANSACTIONS : [],
+  );
+  const [customers, setCustomers] = useState<CustomerType[]>(
+    isDemoMode ? DEMO_CUSTOMERS : [],
+  );
+  const [loading, setLoading] = useState(!isDemoMode);
+  const [syncError, setSyncError] = useState<Error | null>(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  const handleRetrySync = useCallback(() => {
+    if (isDemoMode) return;
+    setSyncError(null);
+    setLoading(true);
+    setRefreshToken((prev) => prev + 1);
+  }, [isDemoMode]);
+
+  useEffect(() => {
+    if (syncError) {
+      toast({
+        id: "store-dashboard-sync-error",
+        variant: "warning",
+        title: "Sync delayed for live store data",
+        description: "Your dashboard data is safe. Retry when ready.",
+        action: {
+          label: "Retry Sync",
+          onClick: handleRetrySync,
+        },
+        duration: 0,
+      });
+    } else {
+      dismissToast("store-dashboard-sync-error");
+    }
+  }, [syncError, toast, dismissToast, handleRetrySync]);
 
   const [activeTab, setActiveTab] = useState<
     "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
@@ -81,6 +180,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [generatedPoster, setGeneratedPoster] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPosterGenerating, setIsPosterGenerating] = useState(false);
+  const [marketingError, setMarketingError] = useState<string | null>(null);
+  const [lastMarketingAction, setLastMarketingAction] = useState<
+    "text" | "poster"
+  >("text");
   const [qrShopName, setQrShopName] = useState("My Inventory Business");
   const [qrUpi, setQrUpi] = useState("shop@upi");
   const [selectedAlert, setSelectedAlert] = useState<{
@@ -89,6 +192,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     count: number;
   } | null>(null);
   const [alertNudge, setAlertNudge] = useState("");
+  const [alertError, setAlertError] = useState<string | null>(null);
   const [isAlertProcessing, setIsAlertProcessing] = useState(false);
   const [triggeredAlerts, setTriggeredAlerts] = useState<Set<string>>(
     new Set(),
@@ -99,66 +203,17 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [blastProgress, setBlastProgress] = useState(0);
 
   useEffect(() => {
-    if (storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId) {
-      setStore({
-        id: "sharma-kirana-demo",
-        name: "Sharma Kirana & General Store (Live Demo)",
-        totalSales: 45200,
-        totalUdhaar: 12500,
-      });
-      setTransactions([
-        {
-          id: "1",
-          type: "sale",
-          amount: 500,
-          items: "2kg Sugar, Milk",
-          date: "Just now",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-        {
-          id: "2",
-          type: "udhaar",
-          amount: 1500,
-          items: "Flour 10kg, Cooking Oil",
-          date: "2 hours ago",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-        {
-          id: "3",
-          type: "payment",
-          amount: 800,
-          items: "Paid old udhaar",
-          date: "Yesterday",
-          timestamp: 0,
-          customerName: "",
-          customerPhone: "",
-        },
-      ]);
-      setCustomers([
-        {
-          phone: "9876543210",
-          name: "Ramesh Singh",
-          totalLTV: 4500,
-          balance: 2500,
-          lastSeen: "",
-        },
-        {
-          phone: "9876543211",
-          name: "Suresh Kumar",
-          totalLTV: 1500,
-          balance: 1500,
-          lastSeen: "",
-        },
-      ]);
+    if (isDemoMode) {
+      setStore(DEMO_STORE);
+      setTransactions(DEMO_TRANSACTIONS);
+      setCustomers(DEMO_CUSTOMERS);
+      setSyncError(null);
       setLoading(false);
       return;
     }
 
     let cancelled = false;
+    setLoading(true);
 
     const loadCanonicalStoreData = async () => {
       try {
@@ -193,7 +248,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             timestamp: entry.createdAt ? new Date(entry.createdAt).getTime() : 0,
             customerName: entry.customerName || entry.customer?.name || "",
             customerPhone: entry.customerPhone || entry.customer?.phone || "",
-          })) as Transaction[]
+          })) as Transaction[],
         );
 
         setCustomers(
@@ -204,40 +259,59 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               name: c.name || c.phone,
               totalLTV: c.totalSales || 0,
               balance: c.balance || 0,
-              lastSeen: c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString() : "",
+              lastSeen: c.lastOrderAt
+                ? new Date(c.lastOrderAt).toLocaleDateString()
+                : "",
             }))
-            .sort((a: any, b: any) => b.balance - a.balance) as unknown as CustomerType[]
+            .sort((a: any, b: any) => b.balance - a.balance) as unknown as CustomerType[],
         );
+        setSyncError(null);
       } catch (err) {
+        if (cancelled) return;
         console.error("Failed to load store data from core-engine:", err);
+        setSyncError(
+          err instanceof Error
+            ? err
+            : new Error("We could not connect to core-engine to refresh your store dashboard."),
+        );
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
 
-    loadCanonicalStoreData();
+    void loadCanonicalStoreData();
     return () => {
       cancelled = true;
     };
-  }, [storeId]);
-
+  }, [isDemoMode, storeId, refreshToken]);
   const handleAlertAction = async (
     title: string,
     desc: string,
     count: number,
   ) => {
     setSelectedAlert({ title, desc, count });
+    setAlertError(null);
+    setAlertNudge("");
     setIsAlertProcessing(true);
-    let nudge = "";
-    if (storeId === "demo-mode") {
-      await new Promise((r) => setTimeout(r, 1500));
-      nudge =
-        "Namaste Ramesh, aapka ₹2450 ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
-    } else {
-      nudge = await generateAlertAction(title, desc);
+    try {
+      let nudge = "";
+      if (storeId === "demo-mode") {
+        await new Promise((r) => setTimeout(r, 1500));
+        nudge =
+          "Namaste Ramesh, aapka ₹2450 ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
+      } else {
+        nudge = await generateAlertAction(title, desc);
+      }
+      setAlertNudge(nudge);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate WhatsApp nudge. Please try again.";
+      setAlertError(message);
+    } finally {
+      setIsAlertProcessing(false);
     }
-    setAlertNudge(nudge);
-    setIsAlertProcessing(false);
   };
 
   const handleExecuteBlast = async () => {
@@ -273,23 +347,36 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   };
 
   const handleGenerateMarketing = async () => {
+    setLastMarketingAction("text");
+    setMarketingError(null);
     setIsGenerating(true);
-    if (storeId === "demo-mode") {
-      await new Promise((r) => setTimeout(r, 1500));
-      setGeneratedContent(
-        "🎉 Festive Offer! 🎉 20% off on all dairy items this Sunday! Jaldi aaiye Amit's Supermart mein. 🏃‍♂️💨",
-      );
-    } else {
-      const content = await generateMarketingContent(
-        marketingType,
-        marketingDetails,
-      );
-      setGeneratedContent(content);
+    try {
+      if (storeId === "demo-mode") {
+        await new Promise((r) => setTimeout(r, 1500));
+        setGeneratedContent(
+          "🎉 Festive Offer! 🎉 20% off on all dairy items this Sunday! Jaldi aaiye Amit's Supermart mein. 🏃‍♂️💨",
+        );
+      } else {
+        const content = await generateMarketingContent(
+          marketingType,
+          marketingDetails,
+        );
+        setGeneratedContent(content);
+      }
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate marketing copy. Please try again.";
+      setMarketingError(message);
+    } finally {
+      setIsGenerating(false);
     }
-    setIsGenerating(false);
   };
 
   const handleGeneratePoster = async () => {
+    setLastMarketingAction("poster");
+    setMarketingError(null);
     setIsPosterGenerating(true);
     try {
       if (storeId === "demo-mode") {
@@ -303,8 +390,13 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         );
         setGeneratedPoster(poster);
       }
-    } catch (e) {
-      console.error("Poster gen failed", e);
+    } catch (error: unknown) {
+      console.error("Poster gen failed", error);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate promotional poster. Please try again.";
+      setMarketingError(message);
     } finally {
       setIsPosterGenerating(false);
     }
@@ -339,13 +431,50 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     },
   ];
 
-  if (loading)
+  if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">Loading your Munim...</div>
+      <div
+        className="p-6 space-y-8 max-w-6xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Store Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="space-y-2">
+            <div className="h-8 w-64 rounded-xl bg-slate-200" />
+            <div className="h-4 w-44 rounded-lg bg-slate-100" />
+          </div>
+          <div className="h-10 w-32 rounded-full bg-indigo-50" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <SkeletonCard variant="banner" />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <SkeletonCard variant="list" rows={3} />
+          <SkeletonCard variant="list" rows={3} />
+        </div>
+      </div>
     );
+  }
 
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
+      {syncError && (
+        <ErrorBanner
+          title="Unable to sync live store data"
+          message={
+            syncError.message ||
+            "We could not connect to Firestore to refresh your store dashboard."
+          }
+          onRetry={handleRetrySync}
+          retryLabel="Retry Sync"
+        />
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -713,106 +842,130 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             {/* Recent Transactions */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Recent Transactions</Card.Title>
+                <Card.Title as="h2">Recent Transactions</Card.Title>
                 <Button variant="ghost" size="sm" className="h-10">
                   View All
                 </Button>
               </Card.Header>
               <Card.Content>
-                {transactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between p-4 hover:bg-slate-50 rounded-[1.5rem] transition-colors border border-transparent hover:border-slate-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={cn(
-                          "w-10 h-10 rounded-full flex items-center justify-center",
-                          tx.type === "sale"
-                            ? "bg-emerald-100 text-success-fg"
-                            : tx.type === "udhaar"
-                              ? "bg-rose-100 text-danger-fg"
-                              : "bg-blue-100 text-blue-600",
-                        )}
-                      >
-                        {tx.type === "sale" ? (
-                          <ArrowUpRight size={20} />
-                        ) : tx.type === "udhaar" ? (
-                          <ArrowDownRight size={20} />
-                        ) : (
-                          <IndianRupee size={20} />
-                        )}
+                {transactions.length === 0 ? (
+                  <EmptyState
+                    icon={<FileText className="w-6 h-6" aria-hidden="true" />}
+                    iconTone="indigo"
+                    title="No transactions recorded yet"
+                    description="Log your first sale or payment on Live Desk to see live entries here."
+                    actionLabel="Open Live Desk"
+                    onAction={() => setActiveTab("live-desk")}
+                    actionVariant="primary"
+                  />
+                ) : (
+                  transactions.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between p-4 hover:bg-slate-50 rounded-[1.5rem] transition-colors border border-transparent hover:border-slate-100"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={cn(
+                            "w-10 h-10 rounded-full flex items-center justify-center",
+                            tx.type === "sale"
+                              ? "bg-emerald-100 text-success-fg"
+                              : tx.type === "udhaar"
+                                ? "bg-rose-100 text-danger-fg"
+                                : "bg-blue-100 text-blue-600",
+                          )}
+                        >
+                          {tx.type === "sale" ? (
+                            <ArrowUpRight size={20} />
+                          ) : tx.type === "udhaar" ? (
+                            <ArrowDownRight size={20} />
+                          ) : (
+                            <IndianRupee size={20} />
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-slate-900 capitalize">
+                            {tx.type}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {tx.items || "No description"}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900 capitalize">
-                          {tx.type}
+                      <div className="text-right">
+                        <p
+                          className={cn(
+                            "text-sm font-bold",
+                            tx.type === "sale"
+                              ? "text-success-fg"
+                              : tx.type === "udhaar"
+                                ? "text-danger-fg"
+                                : "text-blue-600",
+                          )}
+                        >
+                          {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          {tx.items || "No description"}
-                        </p>
+                        <p className="text-[10px] text-muted-on-light">{tx.date}</p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p
-                        className={cn(
-                          "text-sm font-bold",
-                          tx.type === "sale"
-                            ? "text-success-fg"
-                            : tx.type === "udhaar"
-                              ? "text-danger-fg"
-                              : "text-blue-600",
-                        )}
-                      >
-                        {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
-                      </p>
-                      <p className="text-[10px] text-muted-on-light">{tx.date}</p>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </Card.Content>
             </Card>
 
             {/* Top Udhaar Customers */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Top Udhaar Customers</Card.Title>
+                <Card.Title as="h2">Top Udhaar Customers</Card.Title>
                 <Button variant="ghost" size="sm" className="h-10">
                   Remind All
                 </Button>
               </Card.Header>
               <Card.Content>
-                {customers.map((cust) => (
-                  <div
-                    key={cust.phone}
-                    className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold">
-                        {cust.name[0]}
+                {customers.length === 0 ? (
+                  <EmptyState
+                    icon={<Users className="w-6 h-6" aria-hidden="true" />}
+                    iconTone="rose"
+                    title="No pending udhaar balances"
+                    description="Customers with open credit balances will appear here automatically."
+                    actionLabel="Record Udhaar Entry"
+                    onAction={() => setActiveTab("live-desk")}
+                    actionVariant="outline"
+                  />
+                ) : (
+                  customers.map((cust) => (
+                    <div
+                      key={cust.phone}
+                      className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold">
+                          {cust.name[0]}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {cust.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Last seen: Today
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">
-                          {cust.name}
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-danger-fg">
+                          ₹{cust.totalLTV}
                         </p>
-                        <p className="text-xs text-slate-500">
-                          Last seen: Today
-                        </p>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className="mt-1 h-6 px-2 text-[8px]"
+                        >
+                          Send Reminder
+                        </Button>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-danger-fg">
-                        ₹{cust.totalLTV}
-                      </p>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        className="mt-1 h-6 px-2 text-[8px]"
-                      >
-                        Send Reminder
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </Card.Content>
 
               {/* Chart */}
@@ -1046,7 +1199,25 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 </div>
 
                 <div className="flex-1 bg-white/5 backdrop-blur-md border border-white/10 p-6 rounded-[2rem] flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[250px]">
-                  {isPosterGenerating ? (
+                  {marketingError ? (
+                    <ErrorBanner
+                      variant="dark"
+                      title={
+                        lastMarketingAction === "poster"
+                          ? "Poster generation failed"
+                          : "Marketing copy failed"
+                      }
+                      message={marketingError}
+                      onRetry={
+                        lastMarketingAction === "poster"
+                          ? handleGeneratePoster
+                          : handleGenerateMarketing
+                      }
+                      retryLabel="Try Again"
+                      isRetrying={isGenerating || isPosterGenerating}
+                      className="w-full"
+                    />
+                  ) : isPosterGenerating ? (
                     <div className="space-y-4">
                       <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
                       <p className="text-indigo-400 font-black uppercase text-[10px] tracking-widest animate-pulse">
@@ -1232,6 +1403,21 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         Computing Best Outcome...
                       </span>
                     </div>
+                  ) : alertError ? (
+                    <ErrorBanner
+                      title="Could not generate reminder nudge"
+                      message={alertError}
+                      onRetry={() =>
+                        handleAlertAction(
+                          selectedAlert.title,
+                          selectedAlert.desc,
+                          selectedAlert.count,
+                        )
+                      }
+                      retryLabel="Try Again"
+                      isRetrying={isAlertProcessing}
+                      className="w-full"
+                    />
                   ) : (
                     <div className="space-y-4 text-center animate-in fade-in duration-500">
                       <p className="text-xl font-black italic text-slate-800 leading-relaxed tracking-tight">
@@ -1256,7 +1442,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 <Button
                   onClick={handleExecuteBlast}
                   isLoading={isBlasting}
-                  disabled={isAlertProcessing}
+                  disabled={isAlertProcessing || Boolean(alertError) || !alertNudge}
                   variant="primary"
                   className="py-5 relative overflow-hidden"
                 >

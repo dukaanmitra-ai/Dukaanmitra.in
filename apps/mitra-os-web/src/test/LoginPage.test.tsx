@@ -131,7 +131,7 @@ describe("LoginPage email verification flow", () => {
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
   });
 
-  it("guards automatic default store creation in AuthSessionProvider behind emailVerified", async () => {
+  it("reads unified users/{uid} in AuthSessionProvider without writing legacy stores or merchants documents", async () => {
     renderLoginPage();
 
     expect(authStateCallback).toBeTypeOf("function");

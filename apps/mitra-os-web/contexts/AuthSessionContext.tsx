@@ -68,11 +68,13 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
-          // Verify superadmin status strictly via Firestore admins/{uid} when Firestore is configured
-          const adminDoc = db
-            ? await getDoc(doc(db, "admins", firebaseUser.uid))
+          // Read unified `users/{uid}` profile when Firestore is configured; legacy `stores`, `merchants`, and `admins` writes are retired.
+          const userDoc = db
+            ? await getDoc(doc(db, "users", firebaseUser.uid))
             : null;
-          if (adminDoc?.exists()) {
+          const profile = userDoc?.exists() ? userDoc.data() : null;
+
+          if (profile?.role === "super_admin" || profile?.role === "superadmin") {
             setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
           } else {
             const authCtx = {
@@ -103,10 +105,16 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
                 role: "merchant",
                 storeId: store.id,
               });
+            } else {
+              setFirebaseRole({
+                uid: firebaseUser.uid,
+                role: "merchant",
+                storeId: profile?.shopId as string | undefined,
+              });
             }
           }
         } catch (error) {
-          console.error("Auth init error:", error);
+          console.error("Unified auth init error:", error);
           setFirebaseRole(null);
         }
       } else {
