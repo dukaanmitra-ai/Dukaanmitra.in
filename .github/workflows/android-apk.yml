@@ -1,6 +1,10 @@
 name: Build & Release DukaanMitra Android APK
 
 on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
   push:
     branches: [ main ]
     paths:
@@ -23,12 +27,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-apk:
-    name: Build Signed Android APK
+  verify-android:
+    name: Verify Android App (Test, Lint, Debug)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Android SDK 35 & Build Tools
+        shell: bash
+        run: |
+          SDK_MANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+          yes | "$SDK_MANAGER" --licenses >/dev/null || true
+          "$SDK_MANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Run Unit Tests, Release Lint & Debug Build
+        shell: bash
+        run: gradle -p android testDebugUnitTest lintRelease assembleDebug --no-daemon
+
+  release-apk:
+    name: Build Signed Android Release APK
+    needs: verify-android
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v')
+    environment: android-release
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      signing_verified: ${{ steps.signing.outputs.verified }}
 
     steps:
       - name: Validate Release Signing Secrets
@@ -38,10 +76,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           missing=()
-          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_SIGNING_CERT_SHA256; do
             if [ -z "${!var:-}" ]; then
               missing+=("$var")
             fi
@@ -72,32 +111,35 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Ensure Android Signing Keystore
+      - name: Verify & Decode Android Signing Keystore
+        id: signing
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
         run: |
           set -euo pipefail
           missing=()
-          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_SIGNING_CERT_SHA256; do
             if [ -z "${!var:-}" ]; then
               missing+=("$var")
             fi
           done
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Missing required Android release signing secrets: ${missing[*]}"
+            echo "::error::Missing required Android release signing secrets: ${missing[*]}. Aborting release build."
             exit 1
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           if [ ! -s "$ANDROID_KEYSTORE_PATH" ]; then
-            echo "::error::Decoded Android release keystore is empty"
+            echo "::error::Decoded Android release keystore is empty. Aborting release build."
             exit 1
           fi
           chmod 600 "$ANDROID_KEYSTORE_PATH"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
 
       - name: Determine Version Metadata
         id: meta
@@ -124,7 +166,7 @@ jobs:
           echo "ANDROID_VERSION_NAME=${VER}" >> "$GITHUB_ENV"
           echo "ANDROID_VERSION_CODE=${RUN_NUMBER}" >> "$GITHUB_ENV"
 
-      - name: Build Release APK
+      - name: Build Production Release APK
         shell: bash
         env:
           REQUIRE_RELEASE_SIGNING: "true"
@@ -132,34 +174,46 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle -p android assembleRelease --no-daemon
+          ANDROID_TARGET_URL: ${{ vars.ANDROID_TARGET_URL }}
+        run: gradle -p android assembleProductionRelease --no-daemon
 
-      - name: Verify APK Signature & Package Output
+      - name: Verify APK Signature, Certificate Pin & Package Output
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          EXPECTED_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           mkdir -p dist-apk
-          RAW_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          RAW_APK=$(find android/app/build/outputs/apk/production/release -name "*.apk" | head -n 1)
           if [ -z "$RAW_APK" ]; then
-            echo "No release APK produced!"
+            echo "::error::No production release APK produced!"
             exit 1
           fi
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$RAW_APK")
-          echo "$VERIFY_OUTPUT"
+          printf '%s\n' "$VERIFY_OUTPUT"
 
-          if echo "$VERIFY_OUTPUT" | grep -qi "CN=Android Debug"; then
+          if printf '%s\n' "$VERIFY_OUTPUT" | grep -qi "CN=Android Debug"; then
             echo "::error::Release APK is signed with an Android Debug certificate!"
             exit 1
           fi
 
-          APK_CERT_SHA256=$(echo "$VERIFY_OUTPUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')
-          EXPECTED_CERT_SHA256=$(keytool -list -v \
+          ACTUAL_SHA256=$(printf '%s\n' "$VERIFY_OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {gsub(/[^0-9a-fA-F]/, "", $2); print tolower($2); exit}')
+          EXPECTED_NORMALIZED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -dc '0-9a-fA-F' | tr '[:upper:]' '[:lower:]')
+          if [[ ! "$EXPECTED_NORMALIZED" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::ANDROID_SIGNING_CERT_SHA256 must be a valid 64-character SHA-256 hex digest."
+            exit 1
+          fi
+          if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$EXPECTED_NORMALIZED" ]; then
+            echo "::error::Signed APK certificate SHA-256 mismatch! Expected ${EXPECTED_NORMALIZED}, got ${ACTUAL_SHA256:-<empty>}"
+            exit 1
+          fi
+
+          KEYSTORE_CERT_SHA256=$(keytool -list -v \
             -keystore "$ANDROID_KEYSTORE_PATH" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" \
@@ -167,12 +221,10 @@ jobs:
             | head -n 1 \
             | tr -d ':' \
             | tr '[:upper:]' '[:lower:]')
-
-          if [ -z "$APK_CERT_SHA256" ] || [ -z "$EXPECTED_CERT_SHA256" ] || [ "$APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::APK signing certificate SHA-256 (${APK_CERT_SHA256:-missing}) does not match configured release keystore certificate (${EXPECTED_CERT_SHA256:-missing})."
+          if [ -z "$KEYSTORE_CERT_SHA256" ] || [ "$ACTUAL_SHA256" != "$KEYSTORE_CERT_SHA256" ]; then
+            echo "::error::APK signing certificate SHA-256 (${ACTUAL_SHA256:-missing}) does not match configured release keystore certificate (${KEYSTORE_CERT_SHA256:-missing})."
             exit 1
           fi
-
           cp "$RAW_APK" dist-apk/dukaanmitra.apk
           cp "$RAW_APK" "dist-apk/dukaanmitra-${RELEASE_TAG}.apk"
           sha256sum dist-apk/dukaanmitra.apk > dist-apk/dukaanmitra.apk.sha256
@@ -185,8 +237,8 @@ jobs:
 
   publish-release:
     name: Attest & Publish GitHub Release
-    needs: build-apk
-    if: startsWith(github.ref, 'refs/tags/android-v')
+    needs: release-apk
+    if: needs.release-apk.outputs.signing_verified == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -210,7 +262,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.build-apk.outputs.tag }}
+          RELEASE_TAG: ${{ needs.release-apk.outputs.tag }}
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then

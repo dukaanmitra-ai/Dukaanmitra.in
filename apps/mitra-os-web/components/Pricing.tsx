@@ -1,14 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Helmet } from "react-helmet-async";
-import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { LeadCaptureModal } from "./LeadCaptureModal";
+import { DEFAULT_OG_IMAGE_URL } from "../lib/brandLinks";
 
 const Pricing: React.FC = () => {
-  const { trackEvent } = useAnalyticsEvent();
-
-  const handleFreeGetStarted = () => {
-    trackEvent("whatsapp_contact", { plan: "Khata Basic", source: "pricing_page" });
-  };
+  const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
 
   return (
     <div className="max-w-6xl mx-auto py-12 px-6">
@@ -26,6 +23,21 @@ const Pricing: React.FC = () => {
           content="free shop management app, affordable AI Business OS, dukaan ka hisaab kaise rakhe app, Inventory Business software price"
         />
         <link rel="canonical" href="https://dukaanmitra.in/pricing" />
+        <meta
+          property="og:title"
+          content="DukaanMitra Pricing | Free Shop Management App & Affordable AI Business OS"
+        />
+        <meta
+          property="og:description"
+          content="Simple and affordable pricing plans for every small business. Start managing your dukaan today with our free shop management app and AI-powered tools."
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://dukaanmitra.in/pricing" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
       <h1 className="text-4xl font-black text-slate-900 mb-8 italic tracking-tighter uppercase text-center">
         Simple Pricing
@@ -89,25 +101,35 @@ const Pricing: React.FC = () => {
               ))}
             </ul>
             {p.price === "Free Forever" ? (
-              <a
-                href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleFreeGetStarted}
+              <button
+                type="button"
+                onClick={() => setSelectedFreePlan(p.name)}
                 className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               >
                 Get Started
-              </a>
+              </button>
             ) : (
               <RazorpayCheckoutButton
                 amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                 planName={p.name}
+                sourceRoute="/pricing"
                 className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               />
             )}
           </div>
         ))}
       </div>
+
+      <LeadCaptureModal
+        isOpen={selectedFreePlan !== null}
+        onClose={() => setSelectedFreePlan(null)}
+        planName={selectedFreePlan || "Khata Basic"}
+        sourceRoute="/pricing"
+        ctaAction="whatsapp_handoff"
+        title="Start Your Free Khata Trial"
+        subtitle="Share your WhatsApp number so our onboarding team can activate Khata Basic and connect you on WhatsApp."
+        submitLabel="Start Free Trial"
+      />
     </div>
   );
 };
