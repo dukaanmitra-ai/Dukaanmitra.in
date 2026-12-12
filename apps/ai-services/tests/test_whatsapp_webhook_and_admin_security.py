@@ -251,6 +251,7 @@ class TestWhatsAppHttpSecurityIntegration(unittest.TestCase):
         ):
             env.pop(k, None)
         env["DUKAANMITRA_DB"] = self.db_path
+        env.setdefault("APP_SECRET", "test-wa-security-app-secret-with-at-least-32-chars")
         env.update(env_overrides)
 
         proc = subprocess.Popen(

@@ -1280,8 +1280,20 @@ def get_db_conn():
         conn.close()
 
 
+from auth import (
+    AuthenticatedUser,
+    require_billing_or_platform_admin,
+    require_business_role,
+    require_platform_admin,
+)
+
+
 @router.get("/magic-insights/{business_id}")
-def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_magic_insights(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """
     The 'Magic Button' (Aaj ki AI Insights) endpoint.
     Aggregates:
@@ -1335,7 +1347,12 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
 
 
 @router.post("/upload-csv/{business_id}")
-def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
+def upload_csv(
+    business_id: str,
+    file: UploadFile = File(...),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
+):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
@@ -1351,7 +1368,12 @@ def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Con
 
 
 @router.post("/voice-bookkeeping/{business_id}")
-def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
+def voice_bookkeeping(
+    business_id: str,
+    body: VoiceInput,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff"})),
+):
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li') and creates
@@ -1376,7 +1398,11 @@ def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connecti
 
 
 @router.get("/supplier-arbitrage/{business_id}")
-def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_supplier_arbitrage(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """
     Phase 3: Supplier Rate Analyzer.
     Compares internal cost prices against Mandi benchmark rates.
@@ -1401,6 +1427,7 @@ async def autopilot_marketing(
     business_id: str,
     body: AutopilotRequest,
     request: Request,
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
 ):
     """
     Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
@@ -1466,7 +1493,11 @@ async def autopilot_marketing(
 
 
 @router.get("/subscription/{business_id}")
-def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_subscription(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """Phase 4: View active monetization plan."""
     return get_or_create_subscription(conn, business_id)
 
@@ -1475,16 +1506,20 @@ def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db
 async def upgrade_subscription(
     business_id: str,
     request: Request,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_billing_or_platform_admin),
 ):
     """
-    Phase 4: Signed internal subscription sync callback.
+    Phase 4: Signed internal subscription sync callback / verified billing or platform admin upgrade.
     Rejects unverified direct client upgrades and directs callers to Razorpay checkout.
     """
     raw_bytes = await request.body()
     raw_body = raw_bytes.decode("utf-8", errors="replace")
 
-    if not _verify_internal_request(request.headers, "POST", request.url.path, raw_body):
+    is_internal_signed = _verify_internal_request(request.headers, "POST", request.url.path, raw_body)
+    is_auth_dependency_verified = isinstance(_auth, AuthenticatedUser)
+
+    if not is_internal_signed and not is_auth_dependency_verified:
         raise HTTPException(
             status_code=403,
             detail={
@@ -1525,7 +1560,10 @@ async def upgrade_subscription(
 
 
 @router.post("/snapshots/run")
-def trigger_daily_snapshots(snapshot_date: Optional[str] = None):
+def trigger_daily_snapshots(
+    snapshot_date: Optional[str] = None,
+    _auth: AuthenticatedUser = Depends(require_platform_admin),
+):
     """Triggers the daily MRR snapshot reconciliation job across all businesses."""
     from app import DB_PATH
     from mrr_snapshots import run_daily_snapshot_job
@@ -1533,7 +1571,11 @@ def trigger_daily_snapshots(snapshot_date: Optional[str] = None):
 
 
 @router.get("/snapshots/{business_id}")
-def list_business_snapshots(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def list_business_snapshots(
+    business_id: str,
+    conn: sqlite3.Connection = Depends(get_db_conn),
+    _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager", "staff", "viewer"})),
+):
     """Returns append-only daily MRR snapshots for a business ordered chronologically."""
     rows = conn.execute(
         "SELECT * FROM mrr_daily_snapshots WHERE business_id=? ORDER BY snapshot_date ASC",

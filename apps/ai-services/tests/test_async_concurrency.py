@@ -36,8 +36,12 @@ if AI_SERVICES_DIR not in sys.path:
     sys.path.insert(0, AI_SERVICES_DIR)
 
 import app as app_mod
+import auth as auth_mod
 import core_brain
 import dukaanmitra_platform
+
+TEST_APP_SECRET = "concurrency-test-secret-key-at-least-32-chars!"
+TEST_OWNER_ID = "usr_concurrency_owner"
 
 
 class TestAsyncConcurrencyAndRegression(unittest.TestCase):
@@ -45,6 +49,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         self._orig_db = app_mod.DB_PATH
         self._orig_wa_token = app_mod.WA_ACCESS_TOKEN
         self._orig_wa_phone = app_mod.WA_PHONE_NUMBER_ID
+        self._orig_app_secret = os.environ.get("APP_SECRET")
+        os.environ["APP_SECRET"] = TEST_APP_SECRET
+        self._auth_headers = {
+            "Authorization": f"Bearer {auth_mod.create_access_token(TEST_OWNER_ID, secret=TEST_APP_SECRET)}"
+        }
         self._tmp_dir = tempfile.TemporaryDirectory()
         self.test_db = os.path.join(self._tmp_dir.name, "concurrency_test.db")
         app_mod.DB_PATH = self.test_db
@@ -63,6 +72,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         app_mod.DB_PATH = self._orig_db
         app_mod.WA_ACCESS_TOKEN = self._orig_wa_token
         app_mod.WA_PHONE_NUMBER_ID = self._orig_wa_phone
+        if self._orig_app_secret is None:
+            os.environ.pop("APP_SECRET", None)
+        else:
+            os.environ["APP_SECRET"] = self._orig_app_secret
         self._tmp_dir.cleanup()
 
     def _seed_missed_customers(self, biz_id: str, count: int):
@@ -71,6 +84,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         conn.execute(
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
             (biz_id, "Concurrency Test Kirana", "retail", "INR", now.isoformat()),
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
+            (f"{TEST_OWNER_ID}_{biz_id}", biz_id, "Concurrency Owner", "owner", now.isoformat()),
         )
         for i in range(count):
             phone = f"982900{i:04d}"
@@ -126,7 +143,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         self.assertEqual(warm.status_code, 200)
 
                         send_task = asyncio.create_task(
-                            client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Namaste"})
+                            client.post(
+                                "/api/whatsapp/send",
+                                json={"to": "919876543210", "message": "Namaste"},
+                                headers=self._auth_headers,
+                            )
                         )
                         await asyncio.sleep(0.05)
 
@@ -165,7 +186,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
                     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                        res = await client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Test"})
+                        res = await client.post(
+                            "/api/whatsapp/send",
+                            json={"to": "919876543210", "message": "Test"},
+                            headers=self._auth_headers,
+                        )
                         self.assertEqual(res.status_code, 502)
                         self.assertIn("WhatsApp provider request failed: HTTPStatusError", res.json()["detail"])
                 finally:
@@ -203,12 +228,19 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
                     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                        biz10_headers = {
+                            "Authorization": f"Bearer {auth_mod.create_access_token(f'{TEST_OWNER_ID}_{biz_10}', secret=TEST_APP_SECRET)}"
+                        }
+                        biz15_headers = {
+                            "Authorization": f"Bearer {auth_mod.create_access_token(f'{TEST_OWNER_ID}_{biz_15}', secret=TEST_APP_SECRET)}"
+                        }
                         # 10 targets @ 200ms each should complete in ~200ms (< 400ms), not > 2000ms
                         t0 = time.perf_counter()
                         bcast_task = asyncio.create_task(
                             client.post(
                                 f"/api/v1/core-brain/autopilot-marketing/{biz_10}",
                                 json={"openwa_url": "http://localhost:2785", "dry_run": False},
+                                headers=biz10_headers,
                             )
                         )
                         await asyncio.sleep(0.05)
@@ -238,6 +270,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         bcast15_res = await client.post(
                             f"/api/v1/core-brain/autopilot-marketing/{biz_15}",
                             json={"openwa_url": "http://localhost:2785", "dry_run": False},
+                            headers=biz15_headers,
                         )
                         self.assertEqual(bcast15_res.status_code, 200)
                         self.assertEqual(bcast15_res.json()["total_targets"], 15)
@@ -262,6 +295,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
             (biz_id, "Concurrent Store", "retail", "INR", now_ts),
         )
+        conn.execute(
+            "INSERT OR IGNORE INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
+            (TEST_OWNER_ID, biz_id, "Concurrency Owner", "owner", now_ts),
+        )
         conn.commit()
         conn.close()
 
@@ -285,12 +322,14 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                                 client.post(
                                     "/api/uploads",
                                     files={"file": (f"note_{i}.txt", f"Invoice #{i} total 250".encode(), "text/plain")},
+                                    headers=self._auth_headers,
                                 )
                             )
                             tasks.append(
                                 client.post(
                                     f"/api/v1/core-brain/upload-csv/{biz_id}",
                                     files={"file": (f"sales_{i}.csv", csv_payload, "text/csv")},
+                                    headers=self._auth_headers,
                                 )
                             )
                             wh_raw = json.dumps(

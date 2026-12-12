@@ -178,14 +178,19 @@ class CompanyService:
         return {"branch_id": bid, "branch_name": branch_name, "status": "active"}
 
 def register_company_routes(app, db_path: str):
+    from fastapi import Depends
+    from auth import AuthenticatedUser, require_platform_admin, require_business_role
 
     @app.post("/api/v1/company/profile")
-    def api_create_or_update_company(req: CompanyProfileRequest):
+    def api_create_or_update_company(
+        req: CompanyProfileRequest,
+        _auth: AuthenticatedUser = Depends(require_platform_admin),
+    ):
         with open_db(db_path) as conn:
             return CompanyService.register_or_update_company(conn, req)
 
     @app.get("/api/v1/company/profile")
-    def api_get_company():
+    def api_get_company(_auth: AuthenticatedUser = Depends(require_platform_admin)):
         with open_db(db_path) as conn:
             res = CompanyService.get_company_profile(conn)
             if "error" in res:
@@ -194,6 +199,13 @@ def register_company_routes(app, db_path: str):
             return res
 
     @app.post("/api/v1/company/branches")
-    def api_add_branch(company_id: str, business_id: str, branch_name: str, city: str, pincode: str):
+    def api_add_branch(
+        company_id: str,
+        business_id: str,
+        branch_name: str,
+        city: str,
+        pincode: str,
+        _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
+    ):
         with open_db(db_path) as conn:
             return CompanyService.add_branch_outlet(conn, company_id, business_id, branch_name, city, pincode)

@@ -409,10 +409,16 @@ class OndcBecknService:
 # ==============================================================================
 
 def get_ondc_router(get_db_conn) -> APIRouter:
+    from fastapi import Depends
+    from auth import AuthenticatedUser, require_business_role, verify_beckn_or_bearer_auth
+
     router = APIRouter(prefix="/api/v1/ondc", tags=["ONDC Beckn Protocol Integration"])
 
     @router.post("/search")
-    def ondc_search(req: OndcSearchIn):
+    def ondc_search(
+        req: OndcSearchIn,
+        _auth: AuthenticatedUser = Depends(verify_beckn_or_bearer_auth),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.search(conn, req)
@@ -420,7 +426,10 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/select")
-    def ondc_select(req: OndcSelectIn):
+    def ondc_select(
+        req: OndcSelectIn,
+        _auth: AuthenticatedUser = Depends(verify_beckn_or_bearer_auth),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.select(conn, req)
@@ -428,7 +437,10 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/init")
-    def ondc_init(req: OndcInitIn):
+    def ondc_init(
+        req: OndcInitIn,
+        _auth: AuthenticatedUser = Depends(verify_beckn_or_bearer_auth),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.init(conn, req)
@@ -436,7 +448,10 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/confirm")
-    def ondc_confirm(req: OndcConfirmIn):
+    def ondc_confirm(
+        req: OndcConfirmIn,
+        _auth: AuthenticatedUser = Depends(verify_beckn_or_bearer_auth),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.confirm(conn, req)
@@ -444,7 +459,10 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/status")
-    def ondc_status(req: OndcStatusIn):
+    def ondc_status(
+        req: OndcStatusIn,
+        _auth: AuthenticatedUser = Depends(verify_beckn_or_bearer_auth),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.status(conn, req)
@@ -452,7 +470,10 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/cancel")
-    def ondc_cancel(req: OndcCancelIn):
+    def ondc_cancel(
+        req: OndcCancelIn,
+        _auth: AuthenticatedUser = Depends(verify_beckn_or_bearer_auth),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.cancel(conn, req)
@@ -460,7 +481,10 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/catalog/{business_id}/sync")
-    def ondc_catalog_sync(business_id: str):
+    def ondc_catalog_sync(
+        business_id: str,
+        _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
+    ):
         conn = get_db_conn()
         try:
             return OndcBecknService.sync_catalog(conn, business_id)
