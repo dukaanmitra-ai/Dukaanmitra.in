@@ -286,7 +286,7 @@ const Contact: React.FC = () => {
                       setFormData({ ...formData, name: e.target.value })
                     }
                     placeholder="Your Name *"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
                   />
                 </div>
                 <div>
@@ -299,7 +299,7 @@ const Contact: React.FC = () => {
                       setFormData({ ...formData, phone: e.target.value })
                     }
                     placeholder="WhatsApp Number (10-digit) *"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
                   />
                 </div>
                 <div>
@@ -311,7 +311,7 @@ const Contact: React.FC = () => {
                       setFormData({ ...formData, businessName: e.target.value })
                     }
                     placeholder="Shop / Company Name (Optional)"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
                   />
                 </div>
                 <div>
@@ -323,7 +323,7 @@ const Contact: React.FC = () => {
                       setFormData({ ...formData, email: e.target.value })
                     }
                     placeholder="Work Email (Optional)"
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
                   />
                 </div>
                 <div>
@@ -333,7 +333,7 @@ const Contact: React.FC = () => {
                     onChange={(e) =>
                       setFormData({ ...formData, planInterest: e.target.value })
                     }
-                    className="w-full px-6 py-4 rounded-2xl bg-slate-800 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all"
+                    className="w-full px-6 py-4 rounded-2xl bg-slate-800 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   >
                     {PLAN_OPTIONS.map((plan) => (
                       <option key={plan} value={plan} className="bg-slate-900 text-white">
@@ -351,7 +351,7 @@ const Contact: React.FC = () => {
                     }
                     placeholder="How can we help you grow?"
                     rows={3}
-                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-indigo-500 transition-all placeholder:text-slate-400 resize-none"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400 resize-none"
                   ></textarea>
                 </div>
                 <button

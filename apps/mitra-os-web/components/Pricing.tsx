@@ -72,7 +72,7 @@ const Pricing: React.FC = () => {
                 Popular
               </span>
             )}
-            <h3 className="text-2xl font-black mb-2">{p.name}</h3>
+            <h2 className="text-2xl font-black mb-2">{p.name}</h2>
             <div className="text-4xl font-black mb-6 italic">{p.price}</div>
             <ul className="space-y-4 mb-10">
               {p.features.map((f, j) => (

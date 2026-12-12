@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { HelmetProvider } from "react-helmet-async";
 import Contact from "../../components/Contact";
@@ -118,6 +118,11 @@ describe("Pricing and RazorpayCheckoutButton lead capture", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     window.gtag = vi.fn();
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_test_configured");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("opens LeadCaptureModal on Khata Basic CTA before WhatsApp handoff", async () => {

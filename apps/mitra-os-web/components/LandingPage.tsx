@@ -927,7 +927,7 @@ const LandingPage: React.FC = () => {
                   <input
                     type="text"
                     placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   />
                 </div>
                 <div className="space-y-2">
@@ -941,7 +941,7 @@ const LandingPage: React.FC = () => {
                     <input
                       type="tel"
                       placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                     />
                   </div>
                 </div>
@@ -952,7 +952,7 @@ const LandingPage: React.FC = () => {
                   <input
                     type="text"
                     placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   />
                 </div>
               </div>
@@ -1161,9 +1161,9 @@ const LandingPage: React.FC = () => {
                     ⏰
                   </div>
                   <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
+                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
                       Zero Interface Friction
-                    </h4>
+                    </h3>
                     <p className="text-indigo-100 font-bold">
                       Navigate complex information spaces without physically
                       interacting with a screen.
@@ -1175,9 +1175,9 @@ const LandingPage: React.FC = () => {
                     🧠
                   </div>
                   <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
+                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
                       AI-Assisted Processing
-                    </h4>
+                    </h3>
                     <p className="text-indigo-100 font-bold">
                       Our internal AI automatically clusters and coordinates
                       your data based on contextual intent.
@@ -1566,9 +1566,9 @@ const LandingPage: React.FC = () => {
                       D
                     </span>
                   </div>
-                  <h4 className="font-black text-xs uppercase tracking-widest text-slate-400">
+                  <h3 className="font-black text-xs uppercase tracking-widest text-slate-400">
                     Sync status
-                  </h4>
+                  </h3>
                   <div className="h-2 bg-slate-800 rounded-full overflow-hidden w-2/3 mx-auto">
                     <div className="h-full bg-emerald-500 w-full animate-pulse" />
                   </div>
@@ -1601,9 +1601,9 @@ const LandingPage: React.FC = () => {
                   key={i}
                   className="p-8 rounded-[2.5rem] bg-slate-50 border border-slate-100 space-y-4"
                 >
-                  <h4 className="text-2xl font-black italic tracking-tighter text-slate-900 uppercase">
+                  <h3 className="text-2xl font-black italic tracking-tighter text-slate-900 uppercase">
                     Q: {faq.q}
-                  </h4>
+                  </h3>
                   <p className="text-slate-600 font-bold leading-relaxed italic">
                     A: {faq.a}
                   </p>
@@ -1633,9 +1633,9 @@ const LandingPage: React.FC = () => {
                   <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
                     Step 1
                   </p>
-                  <h4 className="text-2xl font-black italic tracking-tighter uppercase">
+                  <h3 className="text-2xl font-black italic tracking-tighter uppercase">
                     Start Free Trial
-                  </h4>
+                  </h3>
                   <p className="text-sm font-bold opacity-60">
                     Join our WhatsApp Channel to activate your Munim.
                   </p>
@@ -1644,9 +1644,9 @@ const LandingPage: React.FC = () => {
                   <p className="text-[10px] font-black uppercase tracking-widest text-indigo-400">
                     Step 2
                   </p>
-                  <h4 className="text-2xl font-black italic tracking-tighter uppercase">
+                  <h3 className="text-2xl font-black italic tracking-tighter uppercase">
                     Try Live Demo
-                  </h4>
+                  </h3>
                   <p className="text-sm font-bold opacity-60">
                     Experience the Dashboard instantly.
                   </p>
