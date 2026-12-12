@@ -24,8 +24,16 @@ vi.mock("firebase/firestore", () => ({
   collection: vi.fn(() => ({})),
   query: vi.fn(() => ({})),
   where: vi.fn(() => ({})),
+  orderBy: vi.fn(() => ({})),
+  startAfter: vi.fn(() => ({})),
   limit: vi.fn(() => ({})),
   doc: vi.fn(() => ({})),
+  count: vi.fn(() => ({})),
+  sum: vi.fn(() => ({})),
+  getDocs: vi.fn().mockResolvedValue({ docs: [] }),
+  getAggregateFromServer: vi.fn().mockResolvedValue({
+    data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
+  }),
   onSnapshot: vi.fn((_ref: unknown, cb: (snap: unknown) => void) => {
     cb({
       docs: [],
@@ -273,11 +281,11 @@ describe("Migrated icon controls across Mitra OS Web", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("exposes merchant context accessible names for AdminDashboard row action buttons", () => {
+  it("exposes merchant context accessible names for AdminDashboard row action buttons", async () => {
     render(<AdminDashboard />);
 
     expect(
-      screen.getByRole("button", {
+      await screen.findByRole("button", {
         name: "More actions for Ramesh Inventory Business",
       }),
     ).toBeInTheDocument();
