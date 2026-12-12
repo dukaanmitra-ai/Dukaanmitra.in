@@ -253,9 +253,13 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       );
       await assertSucceeds(batch.commit());
 
-      // Seed an insight and notification as system/backend for shopA
+      // Seed a ledger entry, insight, and notification as system/backend for shopA
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
         const adminDb = ctx.firestore();
+        await setDoc(doc(adminDb, "shops", "shopA", "ledger", "l1"), {
+          shop_id: "shopA",
+          amount: 250,
+        });
         await setDoc(doc(adminDb, "shops", "shopA", "insights", "ins1"), {
           summary: "Sales up 10%",
         });
@@ -279,8 +283,9 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
         getDoc(doc(dbA, "shops", "shopA", "customers", "c1"))
       );
 
-      await assertSucceeds(
-        setDoc(doc(dbA, "shops", "shopA", "ledger", "l1"), {
+      // Direct client ledger creation is blocked; reads of server-created entries succeed
+      await assertFails(
+        setDoc(doc(dbA, "shops", "shopA", "ledger", "lDirect"), {
           shop_id: "shopA",
           amount: 250,
         })
@@ -346,11 +351,14 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       await assertSucceeds(
         getDoc(doc(dbStaff, "shops", "shopA", "customers", "cust1"))
       );
-      await assertSucceeds(
+      await assertFails(
         setDoc(doc(dbStaff, "shops", "shopA", "ledger", "lStaff"), {
           shop_id: "shopA",
           amount: 50,
         })
+      );
+      await assertSucceeds(
+        getDoc(doc(dbStaff, "shops", "shopA", "ledger", "entry1"))
       );
       await assertSucceeds(
         getDoc(doc(dbStaff, "shops", "shopA", "insights", "insight1"))

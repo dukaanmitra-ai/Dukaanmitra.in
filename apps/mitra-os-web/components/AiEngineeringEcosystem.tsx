@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import {
   Sparkles,
@@ -72,6 +73,7 @@ interface ArbitrageItem {
 }
 
 export const AiEngineeringEcosystem: React.FC = () => {
+  const navigate = useNavigate();
   const [activePhase, setActivePhase] = useState<"phase1" | "phase2" | "phase3" | "phase4" | "ai_gateway">("ai_gateway");
 
   // External AI Gateway (ChatGPT / Gemini / MCP Simulator) States
@@ -278,7 +280,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-black text-lg tracking-tight uppercase">DukaanMitra AI Engineering</span>
+                <h1 className="font-black text-lg tracking-tight uppercase">DukaanMitra AI Engineering</h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   Monorepo v2.0
                 </span>
@@ -587,7 +589,10 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       <p className="text-[11px] text-slate-400">Add to claude_desktop_config.json</p>
                     </div>
                   </div>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Copy MCP configuration"
                     onClick={() =>
                       copyToClipboard(
                         JSON.stringify(
@@ -608,11 +613,15 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         "mcp_config"
                       )
                     }
-                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                    className="h-auto w-auto md:h-auto md:w-auto p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
                     title="Copy MCP Config"
                   >
-                    {copiedKey === "mcp_config" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                  </button>
+                    {copiedKey === "mcp_config" ? (
+                      <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </Button>
                 </div>
 
                 <pre className="bg-slate-950 p-3 rounded-xl font-mono text-[11px] text-slate-300 overflow-x-auto border border-slate-800">
@@ -648,13 +657,20 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       <p className="text-[11px] text-slate-400">OpenAPI Spec & Plugin Discovery</p>
                     </div>
                   </div>
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Copy OpenAPI URL"
                     onClick={() => copyToClipboard("https://api.dukaanmitra.in/openapi.json", "openapi_url")}
-                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                    className="h-auto w-auto md:h-auto md:w-auto p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
                     title="Copy OpenAPI URL"
                   >
-                    {copiedKey === "openapi_url" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                  </button>
+                    {copiedKey === "openapi_url" ? (
+                      <Check className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </Button>
                 </div>
 
                 <div className="space-y-2.5">
@@ -739,12 +755,15 @@ export const AiEngineeringEcosystem: React.FC = () => {
         {showQrModal && (
           <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="bg-slate-900 border border-emerald-500/40 rounded-2xl max-w-md w-full p-6 space-y-6 shadow-2xl relative animate-fadeIn">
-              <button
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close WhatsApp QR code dialog"
                 onClick={() => setShowQrModal(false)}
-                className="absolute top-4 right-4 text-slate-400 hover:text-white text-lg font-bold"
+                className="absolute top-4 right-4 h-auto w-auto md:h-auto md:w-auto p-1 text-slate-400 hover:bg-transparent hover:text-white text-lg font-bold not-italic"
               >
-                ✕
-              </button>
+                <span aria-hidden="true">✕</span>
+              </Button>
 
               <div className="text-center space-y-1">
                 <div className="w-12 h-12 rounded-2xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto mb-2">
@@ -1023,17 +1042,25 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <FileSpreadsheet className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-black text-white text-base">Import Existing Sales Data (Vyapar / Khatabook)</h3>
-                    <p className="text-xs text-slate-400">Upload your CSV or Excel export to instantly train the AI Core Brain.</p>
+                    <h3 className="font-black text-white text-base">Bulk Catalog Import (Vyapar / myBillBook / Excel / CSV)</h3>
+                    <p className="text-xs text-slate-400">Upload your CSV or Excel item catalog with auto-mapped columns, inline validation, and idempotent batch import.</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <label className="cursor-pointer px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 border border-slate-700 transition-all">
-                    <Upload className="w-4 h-4 text-emerald-400" />
-                    <span>Upload Vyapar CSV</span>
-                    <input type="file" accept=".csv" className="hidden" onChange={() => alert("CSV Uploaded! Ingested 45 sales, created 12 customers, and updated product levels.")} />
-                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hasDemoAuth =
+                        typeof window !== "undefined" && Boolean(localStorage.getItem("dm_demo_auth"));
+                      navigate(hasDemoAuth ? "/dashboard?tab=inventory" : "/demo?tab=inventory");
+                    }}
+                    className="cursor-pointer px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 border border-indigo-500 transition-all"
+                  >
+                    <Upload className="w-4 h-4 text-emerald-300" />
+                    <span>Open Bulk Catalog Importer</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </div>

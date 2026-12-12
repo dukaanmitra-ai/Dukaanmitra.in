@@ -3,7 +3,8 @@ import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { UserProfile } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
-import { eventBus } from '@/lib/services/domain-event-bus';
+import { publishServerEvent } from '@/lib/services/server-event-publisher';
+import crypto from 'crypto';
 
 /**
  * AuthService: Hardened User Management.
@@ -44,7 +45,28 @@ export class AuthService {
       metadata,
     });
 
-    eventBus.emit('auth.role.updated', 'AuthService', { targetUid, newRole });
+    await publishServerEvent({
+      type: 'APPROVAL_REQUIRED',
+      source: 'APP',
+      idempotencyKey: `auth-role:${targetUid}:${newRole}:${crypto.randomUUID()}`,
+      actor: {
+        id: actor.id,
+        role: actor.role,
+      },
+      payload: {
+        workflowKey: 'auth-role-updated',
+        reason: `Role change for user ${targetUid} from ${before?.role || 'unknown'} to ${newRole}`,
+        riskLevel: newRole === 'super_admin' || (newRole as string) === 'finance' ? 'HIGH' : 'MEDIUM',
+        requiredRole: 'super_admin',
+        targetEntityId: targetUid,
+        previousRole: before?.role,
+        newRole,
+      },
+      metadata: {
+        sourceModule: 'auth',
+      },
+    });
+
     return { auditLogId };
   }
 

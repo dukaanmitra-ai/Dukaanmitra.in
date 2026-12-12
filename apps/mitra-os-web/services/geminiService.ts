@@ -125,19 +125,74 @@ export const getSmartSuggestions = async (transactions: Transaction[]): Promise<
   }
 };
 
+function normalizeGeminiError(error: unknown, fallbackMessage: string): Error {
+  if (error instanceof Error) {
+    const raw = error.message?.trim();
+    if (!raw) {
+      return new Error(fallbackMessage);
+    }
+    if (/api.?key|unauthorized|401|403/i.test(raw)) {
+      return new Error("AI service credentials are unavailable. Please check your configuration and try again.");
+    }
+    if (/quota|429|rate.?limit/i.test(raw)) {
+      return new Error("AI service is temporarily busy. Please wait a moment and try again.");
+    }
+    if (/network|fetch|timeout|econn|offline/i.test(raw)) {
+      return new Error("Network error while contacting AI service. Please check your connection and try again.");
+    }
+    return new Error(raw);
+  }
+  if (typeof error === "string" && error.trim()) {
+    return new Error(error.trim());
+  }
+  return new Error(fallbackMessage);
+}
+
 export const generateMarketingContent = async (type: string, details: string): Promise<string> => {
-  const res = await callAiProxy<{ text: string }>("marketing-content", { type, details });
-  return res.text || "";
+  try {
+    const res = await callAiProxy<{ text: string }>("marketing-content", { type, details });
+    const text = res.text?.replace(/^"|"$/g, "").trim() || "";
+    if (!text) {
+      throw new Error("AI returned an empty marketing message. Please try again.");
+    }
+    return text;
+  } catch (error) {
+    throw normalizeGeminiError(
+      error,
+      "Unable to generate marketing copy right now. Please try again.",
+    );
+  }
 };
 
 export const generateMarketingPoster = async (prompt: string): Promise<string> => {
-  const res = await callAiProxy<{ imageDataUrl: string }>("marketing-poster", { prompt });
-  return res.imageDataUrl || "";
+  try {
+    const res = await callAiProxy<{ imageDataUrl: string }>("marketing-poster", { prompt });
+    if (res.imageDataUrl) {
+      return res.imageDataUrl;
+    }
+    throw new Error("AI could not render a poster image for this prompt. Please try again.");
+  } catch (error) {
+    throw normalizeGeminiError(
+      error,
+      "Unable to generate promotional poster right now. Please try again.",
+    );
+  }
 };
 
 export const generateAlertAction = async (title: string, desc: string): Promise<string> => {
-  const res = await callAiProxy<{ text: string }>("alert-action", { title, desc });
-  return res.text || "";
+  try {
+    const res = await callAiProxy<{ text: string }>("alert-action", { title, desc });
+    const text = res.text?.replace(/^"|"$/g, "").trim() || "";
+    if (!text) {
+      throw new Error("AI returned an empty reminder nudge. Please try again.");
+    }
+    return text;
+  } catch (error) {
+    throw normalizeGeminiError(
+      error,
+      "Unable to generate WhatsApp nudge right now. Please try again.",
+    );
+  }
 };
 
 export const generateDailyBlogs = async (): Promise<BlogPost[]> => {
