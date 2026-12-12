@@ -392,9 +392,10 @@ export const AdminDashboard: React.FC = () => {
                           <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={`More actions for ${s.name}`}
                             className="h-10 w-10"
                           >
-                            <MoreVertical size={20} />
+                            <MoreVertical size={20} aria-hidden="true" />
                           </Button>
                         </td>
                       </tr>

@@ -2,11 +2,11 @@
 name: Deploy DukaanMitra Web to Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ["DukaanMitra-OS CI/CD Pipeline"]
+    types:
+      - completed
     branches: ["main"]
-    paths:
-      - "apps/mitra-os-web/**"
-      - ".github/workflows/deploy-mitra-os-web.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,10 +14,17 @@ permissions:
 
 jobs:
   verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Monorepo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -42,6 +49,8 @@ jobs:
     steps:
       - name: Checkout Monorepo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -55,6 +64,11 @@ jobs:
 
       - name: Build DukaanMitra Web App
         run: npm --prefix apps/mitra-os-web run build
+        env:
+          VITE_GA_MEASUREMENT_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
+          VITE_LINKEDIN_PARTNER_ID: ${{ secrets.VITE_LINKEDIN_PARTNER_ID }}
+          VITE_LINKEDIN_CONVERSION_ID_LEAD: ${{ secrets.VITE_LINKEDIN_CONVERSION_ID_LEAD }}
+          VITE_LINKEDIN_CONVERSION_ID_SIGNUP: ${{ secrets.VITE_LINKEDIN_CONVERSION_ID_SIGNUP }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

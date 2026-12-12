@@ -53,8 +53,55 @@ def db():
     return conn
 
 def init_db():
-    """Deprecated: Business and inventory persistence now lives in core-engine PostgreSQL."""
-    return None
+    """Legacy SQLite schema initializer for isolated test/migration helpers.
+    Not auto-invoked on import; production persistence lives in core-engine PostgreSQL.
+    """
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS businesses(
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'INR', created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS users(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('owner','manager','staff','viewer','merchant','finance','ops','growth','super_admin')),
+          created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE TABLE IF NOT EXISTS products(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, name TEXT NOT NULL,
+          sku TEXT, category TEXT, unit TEXT NOT NULL DEFAULT 'pcs',
+          quantity REAL NOT NULL DEFAULT 0, reorder_level REAL NOT NULL DEFAULT 0,
+          cost_price REAL, selling_price REAL, batch TEXT, expiry_date TEXT,
+          attributes_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_products_business ON products(business_id);
+        CREATE TABLE IF NOT EXISTS stock_movements(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, product_id TEXT NOT NULL,
+          delta REAL NOT NULL, reason TEXT NOT NULL, actor_id TEXT,
+          created_at TEXT NOT NULL, FOREIGN KEY(product_id) REFERENCES products(id)
+        );
+        CREATE TABLE IF NOT EXISTS knowledge(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, title TEXT NOT NULL,
+          body TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS audit_log(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT,
+          action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT,
+          details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pending_actions(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT,
+          action_type TEXT NOT NULL, payload_json TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS channel_links(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, channel TEXT NOT NULL,
+          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff',
+          created_at TEXT NOT NULL, UNIQUE(channel, external_user_id)
+        );
+        """)
 
 TEMPLATES = {
  "retail": {"label":"Retail / Kirana","fields":["sku","category","unit","quantity","reorder_level","cost_price","selling_price","batch","expiry_date"],"defaults":{"unit":"pcs","reorder_level":5}},
