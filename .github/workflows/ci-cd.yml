@@ -70,7 +70,7 @@ jobs:
 
               for file in "${changed_files[@]}"; do
                 case "$file" in
-                  package.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
+                  package.json|package-lock.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
                     run_all=true
                     ;;
                   apps/core-engine/*|apps/stitch-site/*)
@@ -137,11 +137,10 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/core-engine/package-lock.json
 
       - name: Install Core Engine Dependencies
         run: |
-          npm --prefix apps/core-engine ci --workspaces=false
+          npm ci --workspace=apps/core-engine
           npm --prefix apps/core-engine run prisma:generate
 
       - name: Build Core Engine
@@ -165,10 +164,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Mitra OS Web Dependencies
-        run: npm --prefix apps/mitra-os-web ci --workspaces=false
+        run: npm ci --workspace=apps/mitra-os-web
 
       - name: Lint Mitra OS Web
         run: npm --prefix apps/mitra-os-web run lint
@@ -195,10 +193,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/dukaan-in-next/package-lock.json
 
       - name: Install Dukaan.in Next.js Dependencies
-        run: npm --prefix apps/dukaan-in-next ci --workspaces=false
+        run: npm ci --workspace=apps/dukaan-in-next
 
       - name: Lint Dukaan.in Next.js
         run: npm --prefix apps/dukaan-in-next run lint
@@ -227,9 +224,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install WhatsApp Gateway Dependencies
-        run: npm --prefix apps/whatsapp-gateway install --workspaces=false
+        run: npm ci --workspace=apps/whatsapp-gateway
 
       - name: Build WhatsApp Gateway
         run: npm --prefix apps/whatsapp-gateway run build
@@ -313,15 +311,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install & Build DukaanMitra TypeScript SDK
         run: |
-          npm --prefix sdks/dukaan-mitra-sdk install --workspaces=false
+          npm ci --workspace=sdks/dukaan-mitra-sdk
           npm --prefix sdks/dukaan-mitra-sdk run build
 
       - name: Typecheck Enterprise Agents Package
         run: |
-          ./sdks/dukaan-mitra-sdk/node_modules/.bin/tsc \
+          ./node_modules/.bin/tsc \
             --noEmit \
             --target ES2022 \
             --module commonjs \
@@ -463,7 +462,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Generate Production Sitemap & Submit IndexNow
         env:
           SITE_URL: https://dukaanmitra.in

@@ -3,9 +3,9 @@
 import { Tool, Thought, Action, Observation, AgentConfig } from "./types";
 import { toolRegistry } from "./toolRegistry";
 import { MemoryManager } from "./memoryManager";
-import { ai } from "./genkit";
-import { gemini15Flash } from "@genkit-ai/google-genai";
 import { z } from "zod";
+
+const AI_GATEWAY_URL = (process.env.AI_GATEWAY_URL || process.env.NEXT_PUBLIC_AI_GATEWAY_URL || "http://localhost:8000").replace(/\/$/, "");
 
 const ThoughtSchema = z.object({
   reasoning: z.string(),
@@ -150,7 +150,7 @@ export class AgentWorker {
   }
 
   /**
-   * Invokes the LLM using Genkit and records cost/usage.
+   * Invokes the shared Groq gateway (/v1/agents/run) without direct client API keys.
    */
   private async invokeLLM(context: string[], mode: "thought" | "action"): Promise<{ data: any, cost: number }> {
     const prompt = `You are an autonomous AI agent.
@@ -159,29 +159,68 @@ Available tools: ${toolRegistry.list().join(", ")}.
 Conversation History:
 ${context.join("\n")}
 
-Respond as a ${mode}.`;
+Respond strictly as JSON for mode "${mode}".
+${mode === "thought" ? 'Schema: {"reasoning": string, "plan"?: string[]}' : 'Schema: {"toolName": string, "parameters": object}'}`;
 
     const schema = mode === "thought" ? ThoughtSchema : ActionSchema;
 
-    const response = await ai.generate({
-      model: gemini15Flash,
-      prompt,
-      output: { schema }
+    const response = await fetch(`${AI_GATEWAY_URL}/v1/agents/run`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        agent: "shopping",
+        question: prompt,
+        tenant_id: this.config.agentId,
+        user_id: this.config.agentId,
+        role: "sales_rep",
+        context: {
+          mode,
+          source: "dukaan-in-next",
+          expected_schema: mode,
+        },
+      }),
     });
 
-    // Estimate cost based on Genkit usage data
-    // (Assuming rough Gemini 1.5 Flash pricing: $0.075/1M input, $0.30/1M output tokens)
-    const usage = response.usage || { inputCharacters: 0, outputCharacters: 0, inputTokens: 0, outputTokens: 0 };
-    const cost = ((usage.inputTokens || 0) * 0.000000075) + ((usage.outputTokens || 0) * 0.00000030);
+    if (!response.ok) {
+      throw new Error(`Groq gateway error (${response.status}): ${await response.text()}`);
+    }
+
+    const gatewayJson: any = await response.json();
+    const rec = gatewayJson?.recommendation;
+    const rawPayload = rec?.structured_payload || {};
+    let parsedOutput: any = null;
+
+    if (mode === "thought" && typeof rawPayload.reasoning === "string") {
+      parsedOutput = { reasoning: rawPayload.reasoning, plan: rawPayload.plan };
+    } else if (mode === "action" && typeof rawPayload.toolName === "string") {
+      parsedOutput = { toolName: rawPayload.toolName, parameters: rawPayload.parameters || {} };
+    } else if (typeof rec?.recommendation === "string") {
+      try {
+        parsedOutput = JSON.parse(rec.recommendation);
+      } catch {
+        parsedOutput = mode === "thought"
+          ? { reasoning: rec.recommendation, plan: [] }
+          : { toolName: "", parameters: {} };
+      }
+    }
+
+    const validated = schema.parse(parsedOutput);
+    const estimatedInputTokens = Math.ceil(prompt.length / 4);
+    const estimatedOutputTokens = Math.ceil(JSON.stringify(validated).length / 4);
+    // Rough Groq Llama-3.3-70b pricing estimate
+    const cost = (estimatedInputTokens * 0.00000059) + (estimatedOutputTokens * 0.00000079);
 
     logEvent({
       type: "llm_usage",
       agentId: this.config.agentId,
-      model: "gemini15Flash",
-      usage,
-      cost
+      model: rawPayload.model || "llama-3.3-70b-versatile",
+      provider: rawPayload.provider || "groq",
+      usage: { inputTokens: estimatedInputTokens, outputTokens: estimatedOutputTokens },
+      cost,
     });
 
-    return { data: response.output, cost };
+    return { data: validated, cost };
   }
 }
