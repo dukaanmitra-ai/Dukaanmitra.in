@@ -1,0 +1,214 @@
+{
+  "version": "1.0.0",
+  "description": "Shared JSON test vectors verifying parity between packages/workflow-guard (TS) and dukan_mitra_adk/recursion_guard.py (Python)",
+  "evaluateCases": [
+    {
+      "name": "ingress_default_allowed",
+      "mode": "event",
+      "context": null,
+      "nodeSignature": "event:WHATSAPP_MESSAGE_RECEIVED",
+      "expected": {
+        "allowed": true,
+        "reason": "ALLOWED",
+        "depth": 0,
+        "maxDepth": 5
+      }
+    },
+    {
+      "name": "agent_default_max_depth_3",
+      "mode": "agent",
+      "context": {
+        "correlationId": "corr-agent-01",
+        "depth": 0
+      },
+      "nodeSignature": "agent:munim",
+      "expected": {
+        "allowed": true,
+        "reason": "ALLOWED",
+        "depth": 0,
+        "maxDepth": 3
+      }
+    },
+    {
+      "name": "max_depth_ceiling_clamped_to_10",
+      "mode": "event",
+      "context": {
+        "correlationId": "corr-ceil-01",
+        "depth": 9,
+        "maxDepth": 50,
+        "visitedNodes": ["event:A"]
+      },
+      "nodeSignature": "event:B",
+      "expected": {
+        "allowed": true,
+        "reason": "ALLOWED",
+        "depth": 9,
+        "maxDepth": 10
+      }
+    },
+    {
+      "name": "max_depth_ceiling_blocks_at_10",
+      "mode": "event",
+      "context": {
+        "correlationId": "corr-ceil-02",
+        "depth": 10,
+        "maxDepth": 99,
+        "visitedNodes": ["event:A"]
+      },
+      "nodeSignature": "event:B",
+      "expected": {
+        "allowed": false,
+        "reason": "MAX_DEPTH_EXCEEDED",
+        "depth": 10,
+        "maxDepth": 10
+      }
+    },
+    {
+      "name": "event_max_depth_5_blocks_at_5",
+      "mode": "event",
+      "context": {
+        "correlationId": "corr-depth-05",
+        "causationId": "evt-4",
+        "depth": 5,
+        "maxDepth": 5,
+        "visitedNodes": ["event:A", "event:B", "event:C", "event:D", "event:E"]
+      },
+      "nodeSignature": "event:F",
+      "expected": {
+        "allowed": false,
+        "reason": "MAX_DEPTH_EXCEEDED",
+        "depth": 5,
+        "maxDepth": 5
+      }
+    },
+    {
+      "name": "agent_max_depth_3_blocks_at_3",
+      "mode": "agent",
+      "context": {
+        "correlationId": "corr-agent-depth-03",
+        "depth": 3
+      },
+      "nodeSignature": "agent:child",
+      "expected": {
+        "allowed": false,
+        "reason": "MAX_DEPTH_EXCEEDED",
+        "depth": 3,
+        "maxDepth": 3
+      }
+    },
+    {
+      "name": "cycle_detected_a_b_a",
+      "mode": "event",
+      "context": {
+        "correlationId": "corr-cycle-01",
+        "causationId": "evt-2",
+        "depth": 2,
+        "maxDepth": 5,
+        "visitedNodes": ["event:A", "event:B"]
+      },
+      "nodeSignature": "event:A",
+      "expected": {
+        "allowed": false,
+        "reason": "CYCLE_DETECTED",
+        "depth": 2,
+        "maxDepth": 5
+      }
+    },
+    {
+      "name": "budget_exhausted_zero",
+      "mode": "agent",
+      "context": {
+        "correlationId": "corr-budget-01",
+        "depth": 1,
+        "maxDepth": 3,
+        "visitedNodes": ["agent:root"],
+        "remainingBudgetUsd": 0
+      },
+      "nodeSignature": "agent:child",
+      "expected": {
+        "allowed": false,
+        "reason": "BUDGET_EXHAUSTED",
+        "depth": 1,
+        "maxDepth": 3
+      }
+    },
+    {
+      "name": "budget_exhausted_estimated_exceeds_remaining",
+      "mode": "agent",
+      "context": {
+        "correlationId": "corr-budget-02",
+        "depth": 1,
+        "maxDepth": 3,
+        "visitedNodes": ["agent:root"],
+        "remainingBudgetUsd": 0.005
+      },
+      "estimatedCostUsd": 0.01,
+      "nodeSignature": "agent:child",
+      "expected": {
+        "allowed": false,
+        "reason": "BUDGET_EXHAUSTED",
+        "depth": 1,
+        "maxDepth": 3
+      }
+    },
+    {
+      "name": "budget_sufficient_allowed",
+      "mode": "agent",
+      "context": {
+        "correlationId": "corr-budget-03",
+        "depth": 1,
+        "maxDepth": 3,
+        "visitedNodes": ["agent:root"],
+        "remainingBudgetUsd": 0.05
+      },
+      "estimatedCostUsd": 0.01,
+      "nodeSignature": "agent:child",
+      "expected": {
+        "allowed": true,
+        "reason": "ALLOWED",
+        "depth": 1,
+        "maxDepth": 3
+      }
+    }
+  ],
+  "hashParityCases": [
+    {
+      "name": "flat_object_key_order_independent",
+      "a": { "b": 2, "a": 1 },
+      "b": { "a": 1, "b": 2 },
+      "expectedEqual": true
+    },
+    {
+      "name": "nested_object_key_order_independent",
+      "a": { "sku": "maggi", "meta": { "qty": 5, "unit": "pack" } },
+      "b": { "meta": { "unit": "pack", "qty": 5 }, "sku": "maggi" },
+      "expectedEqual": true
+    },
+    {
+      "name": "different_values_different_hash",
+      "a": { "sku": "maggi", "qty": 5 },
+      "b": { "sku": "maggi", "qty": 6 },
+      "expectedEqual": false
+    }
+  ],
+  "toolLoopCases": [
+    {
+      "name": "trips_on_third_identical_call",
+      "threshold": 3,
+      "calls": [
+        { "toolName": "check_stock", "parameters": { "sku": "atta-5kg", "store": "s1" }, "expectedTripped": false, "expectedCount": 1 },
+        { "toolName": "check_stock", "parameters": { "store": "s1", "sku": "atta-5kg" }, "expectedTripped": false, "expectedCount": 2 },
+        { "toolName": "check_stock", "parameters": { "sku": "atta-5kg", "store": "s1" }, "expectedTripped": true, "expectedCount": 3 }
+      ]
+    },
+    {
+      "name": "different_params_do_not_trip",
+      "threshold": 3,
+      "calls": [
+        { "toolName": "check_stock", "parameters": { "sku": "atta-5kg" }, "expectedTripped": false, "expectedCount": 1 },
+        { "toolName": "check_stock", "parameters": { "sku": "rice-1kg" }, "expectedTripped": false, "expectedCount": 1 },
+        { "toolName": "check_stock", "parameters": { "sku": "oil-1l" }, "expectedTripped": false, "expectedCount": 1 }
+      ]
+    }
+  ]
+}

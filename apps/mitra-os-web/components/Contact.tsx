@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from "../lib/supportConfig";
 import { submitLead, LeadSubmissionError } from "../lib/leads-client";
 import {
   DEFAULT_OG_IMAGE_URL,
@@ -40,7 +41,7 @@ const Contact: React.FC = () => {
     image: "https://dukaanmitra.in/logo.svg",
     "@id": "https://dukaanmitra.in",
     url: "https://dukaanmitra.in",
-    telephone: "+91 63937 41171",
+    telephone: SUPPORT_CONFIG.phoneDisplay,
     email: OFFICIAL_PARTNERSHIPS_EMAIL,
     address: {
       "@type": "PostalAddress",
@@ -164,7 +165,7 @@ const Contact: React.FC = () => {
                 Fastest way to reach us for app set up or business queries.
               </p>
               <a
-                href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
+                href={getWhatsAppSupportUrl("Hi DukaanMitra Support, I need help with my retail shop setup.")}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleWhatsAppClick}
@@ -223,10 +224,10 @@ const Contact: React.FC = () => {
                 Direct Founder Contact
               </p>
               <a
-                href="tel:+916393741171"
+                href={SUPPORT_CONFIG.phoneHref}
                 className="text-indigo-600 font-black uppercase tracking-widest text-sm hover:underline"
               >
-                +91 63937 41171
+                {SUPPORT_CONFIG.phoneDisplay}
               </a>
             </div>
           </div>
@@ -296,7 +297,6 @@ const Contact: React.FC = () => {
                     </p>
                   </div>
                 )}
-
                 <div>
                   <input
                     type="text"

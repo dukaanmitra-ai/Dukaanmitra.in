@@ -3,6 +3,16 @@
  * which persists them in PostgreSQL and dispatches workflow triggers to n8n.
  */
 
+import {
+  advanceGuardContext,
+  createGuardContext,
+  evaluateGuard,
+  generateCorrelationId,
+  logGuardAudit,
+  type ExecutionGuardContext,
+  type GuardDecision,
+} from '@dukaanmitra/workflow-guard';
+
 export type DomainEvent =
   | 'ledger.entry.created'
   | 'shop.status.updated'
@@ -15,6 +25,7 @@ export interface EventEnvelope {
   correlationId: string;
   sourceModule: string;
   payload: any;
+  guardContext?: ExecutionGuardContext;
 }
 
 type Callback = (envelope: EventEnvelope) => void;
@@ -36,6 +47,8 @@ function generateId(): string {
 class DomainEventBus {
   private static instance: DomainEventBus;
   private listeners: Map<DomainEvent, Callback[]> = new Map();
+  private activeContextStack: ExecutionGuardContext[] = [];
+  private failedEvents: Array<{ event: DomainEvent; reason: string; correlationId: string; timestamp: number }> = [];
 
   private constructor() {}
 
@@ -53,21 +66,27 @@ class DomainEventBus {
     this.listeners.get(event)?.push(callback);
   }
 
-  async emit(
+  clearListeners(event?: DomainEvent) {
+    if (event) {
+      this.listeners.delete(event);
+    } else {
+      this.listeners.clear();
+    }
+  }
+
+  getFailedEvents() {
+    return [...this.failedEvents];
+  }
+
+  private forwardToCoreEngine(
     event: DomainEvent,
     sourceModule: string,
     payload: any,
-    correlationId: string = generateId()
-  ) {
-    const envelope: EventEnvelope = {
-      eventId: generateId(),
-      timestamp: Date.now(),
-      correlationId,
-      sourceModule,
-      payload,
-    };
-
-    this.listeners.get(event)?.forEach((cb) => cb(envelope));
+    envelope: EventEnvelope,
+  ): void {
+    if (typeof fetch !== 'function') {
+      return;
+    }
 
     const baseUrl = (
       process.env.CORE_ENGINE_URL ||
@@ -82,7 +101,7 @@ class DomainEventBus {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      'Idempotency-Key': `domain:${event}:${correlationId}`,
+      'Idempotency-Key': `domain:${event}:${envelope.correlationId}`,
       'X-Actor-Id': payload?.actorId || 'dukaan-in-next',
       'X-Actor-Role': payload?.actorRole || 'finance',
     };
@@ -90,28 +109,102 @@ class DomainEventBus {
       headers['X-Service-Token'] = serviceToken;
     }
 
-    try {
-      await fetch(`${baseUrl}/integration/events`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          type: DOMAIN_EVENT_MAP[event] || 'KHATA_PARSED',
-          source: 'APP',
-          idempotencyKey: `domain:${event}:${correlationId}`,
-          payload: {
-            ...(typeof payload === 'object' && payload !== null ? payload : { value: payload }),
-            domainEvent: event,
-          },
-          metadata: {
-            correlationId,
-            sourceModule,
-            envelopeEventId: envelope.eventId,
-          },
-        }),
-      });
-    } catch (err) {
+    void fetch(`${baseUrl}/integration/events`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        type: DOMAIN_EVENT_MAP[event] || 'KHATA_PARSED',
+        source: 'APP',
+        idempotencyKey: `domain:${event}:${envelope.correlationId}`,
+        payload: {
+          ...(typeof payload === 'object' && payload !== null ? payload : { value: payload }),
+          domainEvent: event,
+        },
+        metadata: {
+          correlationId: envelope.correlationId,
+          sourceModule,
+          envelopeEventId: envelope.eventId,
+          guardContext: envelope.guardContext,
+        },
+      }),
+    }).catch((err) => {
       console.error(`[DomainEventBus] Failed to forward ${event} to core-engine:`, err);
+    });
+  }
+
+  emit(
+    event: DomainEvent,
+    sourceModule: string,
+    payload: any,
+    correlationId?: string,
+    parentGuardContext?: Partial<ExecutionGuardContext>,
+  ): GuardDecision {
+    const activeParent =
+      parentGuardContext ??
+      (this.activeContextStack.length > 0
+        ? this.activeContextStack[this.activeContextStack.length - 1]
+        : undefined);
+
+    const guardCtx = createGuardContext(
+      {
+        ...activeParent,
+        correlationId:
+          activeParent?.correlationId ?? correlationId ?? generateCorrelationId(),
+      },
+      { mode: 'event' },
+    );
+
+    const nodeSignature = `domain_event:${event}:${sourceModule}`;
+    const decision = evaluateGuard(guardCtx, nodeSignature, { mode: 'event' });
+
+    if (!decision.allowed) {
+      if (decision.auditEvent) {
+        logGuardAudit(decision.auditEvent);
+      }
+      this.failedEvents.push({
+        event,
+        reason: decision.reason,
+        correlationId: decision.context.correlationId,
+        timestamp: Date.now(),
+      });
+      return decision;
     }
+
+    const eventId = generateCorrelationId() || generateId();
+    const nextGuard = advanceGuardContext(decision.context, nodeSignature, {
+      causationId: eventId,
+      mode: 'event',
+    });
+
+    const envelope: EventEnvelope = {
+      eventId,
+      timestamp: Date.now(),
+      correlationId: nextGuard.correlationId,
+      sourceModule,
+      payload,
+      guardContext: nextGuard,
+    };
+
+    console.log(`[DomainEventBus] Emitting: ${event}`, {
+      eventId: envelope.eventId,
+      correlationId: envelope.correlationId,
+      sourceModule: envelope.sourceModule,
+      depth: nextGuard.depth,
+    });
+
+    this.activeContextStack.push(nextGuard);
+    try {
+      this.listeners.get(event)?.forEach((cb) => cb(envelope));
+    } finally {
+      this.activeContextStack.pop();
+    }
+
+    this.forwardToCoreEngine(event, sourceModule, payload, envelope);
+
+    return {
+      ...decision,
+      context: nextGuard,
+    };
   }
 }
 
