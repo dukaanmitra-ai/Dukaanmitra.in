@@ -165,6 +165,7 @@ check('Retired platform manifests (Render, Railway, GitHub Pages, Firebase App H
     path.join('apps', 'dukaan-in-next', 'apphosting.yaml'),
     path.join('infra', 'k8s', 'deployment.yaml'),
     path.join('.github', 'workflows', 'nextjs.yml'),
+    path.join('.github', 'workflows', 'deploy-mitra-os-web.yml'),
     path.join('.github', 'workflows', 'deploy.yml'),
   ];
   const remaining = retiredFiles.filter((rel) => fs.existsSync(path.join(ROOT, rel)));
