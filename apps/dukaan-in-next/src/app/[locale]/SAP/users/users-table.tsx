@@ -2,7 +2,7 @@
 'use client';
 
 import { collection, query, orderBy } from 'firebase/firestore';
-import { usePaginatedCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { useAuth, usePaginatedCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import type { UserProfile } from '@/docs/backend-types';
 import { Loader2, MoreHorizontal, UserCheck, Shield, UserX, Crown, Briefcase, UserPlus } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -13,7 +13,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { useTransition } from 'react';
-import { updateUserRole, updateUserStatus } from '@/firebase/admin-actions';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,6 +53,7 @@ const renderStatusBadge = (status: string) => {
 }
 
 export default function UsersTable() {
+    const auth = useAuth();
     const firestore = useFirestore();
     const { toast } = useToast();
     const [isPending, startTransition] = useTransition();
@@ -75,10 +75,24 @@ export default function UsersTable() {
     
     const handleUpdateRole = (targetUid: string, newRole: UserProfile['role']) => {
         if (!currentUser?.role) return;
-        const actorRole = currentUser.role as UserProfile['role'];
         startTransition(async () => {
             try {
-                await updateUserRole(firestore, { id: currentUser.uid, role: actorRole }, targetUid, newRole);
+                const idToken = await auth.currentUser?.getIdToken();
+                if (!idToken) {
+                    throw new Error('Authentication session expired. Please sign in again.');
+                }
+                const response = await fetch(`/api/admin/users/${encodeURIComponent(targetUid)}/role`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${idToken}`,
+                    },
+                    body: JSON.stringify({ role: newRole }),
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(payload.error || 'Failed to update user role.');
+                }
                 refresh();
                 toast({
                     title: 'Success',
@@ -97,10 +111,24 @@ export default function UsersTable() {
     
     const handleUpdateStatus = (targetUid: string, newStatus: UserProfile['status']) => {
         if (!currentUser?.role) return;
-        const actorRole = currentUser.role as UserProfile['role'];
         startTransition(async () => {
             try {
-                await updateUserStatus(firestore, { id: currentUser.uid, role: actorRole }, targetUid, newStatus);
+                const idToken = await auth.currentUser?.getIdToken();
+                if (!idToken) {
+                    throw new Error('Authentication session expired. Please sign in again.');
+                }
+                const response = await fetch(`/api/admin/users/${encodeURIComponent(targetUid)}/status`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${idToken}`,
+                    },
+                    body: JSON.stringify({ status: newStatus }),
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(payload.error || 'Failed to update user status.');
+                }
                 refresh();
                 toast({
                     title: 'Success',

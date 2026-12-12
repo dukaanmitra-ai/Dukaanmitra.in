@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { GoogleGenAI } from "@google/genai";
 
 const TrainingCenter: React.FC = () => {
   const [isVideoGenerating, setIsVideoGenerating] = useState(false);
@@ -52,44 +51,9 @@ const TrainingCenter: React.FC = () => {
     }, 4000);
 
     try {
-      // Initialize GoogleGenAI immediately before the call to ensure the latest API key is used
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-      const prompt =
-        "A high-quality 3D cinematic animation of a friendly Indian inventory business owner happily using a mobile phone. He types 'Rahul 500 Sugar' into WhatsApp, and a large green confirmation checkmark appears over his phone. The shop is modern, clean, and filled with colorful groceries. The lighting is warm and professional. 4K detail, vibrant colors.";
-
-      // Video generation can take a few minutes. Using veo-3.1-fast-generate-preview for general video generation tasks.
-      let operation = await ai.models.generateVideos({
-        model: "veo-3.1-fast-generate-preview",
-        prompt: prompt,
-        config: {
-          numberOfVideos: 1,
-          resolution: "1080p",
-          aspectRatio: "16:9",
-        },
-      });
-
-      // Poll the operation until it's finished
-      while (!operation.done) {
-        await new Promise((resolve) => setTimeout(resolve, 10000));
-        operation = await ai.operations.getVideosOperation({
-          operation: operation,
-        });
-      }
-
-      const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
-
-      if (downloadLink) {
-        // Fetch the MP4 bytes using the download link with the API key appended
-        const response = await fetch(
-          `${downloadLink}&key=${process.env.GEMINI_API_KEY}`,
-        );
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
-        setVideoUrl(url);
-      } else {
-        throw new Error("Video generation failed to return a link.");
-      }
+      throw new Error(
+        "Server-side video generation proxy is required; direct browser Gemini API key usage has been disabled."
+      );
     } catch (err: any) {
       console.error("Veo Generation Error:", err);
       // Handle the specific error indicating an invalid/unpaid project API key

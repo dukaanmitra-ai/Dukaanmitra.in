@@ -13,7 +13,8 @@ export class AuthService {
   static async updateRole(
     actor: { id: string; role: string },
     targetUid: string,
-    newRole: UserProfile['role']
+    newRole: UserProfile['role'],
+    metadata?: { ipAddress?: string; userAgent?: string }
   ) {
     if (actor.role !== 'super_admin') {
       throw new Error('[AuthService] Permission Denied: SuperAdmin path required.');
@@ -33,14 +34,15 @@ export class AuthService {
       updated_at: FieldValue.serverTimestamp() 
     });
 
-    await AuditService.log({
+    const auditLogId = await AuditService.log({
       actorId: actor.id,
       actorRole: actor.role,
       action: 'auth:role:update',
       targetType: 'user',
       targetId: targetUid,
       before: { role: before?.role },
-      after: { role: newRole }
+      after: { role: newRole },
+      metadata,
     });
 
     await publishServerEvent({
@@ -54,7 +56,7 @@ export class AuthService {
       payload: {
         workflowKey: 'auth-role-updated',
         reason: `Role change for user ${targetUid} from ${before?.role || 'unknown'} to ${newRole}`,
-        riskLevel: newRole === 'super_admin' || newRole === 'finance' ? 'HIGH' : 'MEDIUM',
+        riskLevel: newRole === 'super_admin' || (newRole as string) === 'finance' ? 'HIGH' : 'MEDIUM',
         requiredRole: 'super_admin',
         targetEntityId: targetUid,
         previousRole: before?.role,
@@ -64,12 +66,15 @@ export class AuthService {
         sourceModule: 'auth',
       },
     });
+
+    return { auditLogId };
   }
 
   static async updateStatus(
     actor: { id: string; role: string },
     targetUid: string,
-    status: UserProfile['status']
+    status: UserProfile['status'],
+    metadata?: { ipAddress?: string; userAgent?: string }
   ) {
     if (actor.role !== 'super_admin') throw new Error('Unauthorized');
 
@@ -85,14 +90,17 @@ export class AuthService {
       updated_at: FieldValue.serverTimestamp() 
     });
 
-    await AuditService.log({
+    const auditLogId = await AuditService.log({
       actorId: actor.id,
       actorRole: actor.role,
       action: 'auth:status:update',
       targetType: 'user',
       targetId: targetUid,
       before: { status: before?.status },
-      after: { status }
+      after: { status },
+      metadata,
     });
+
+    return { auditLogId };
   }
 }

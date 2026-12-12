@@ -26,7 +26,21 @@ service cloud.firestore {
     }
     
     function isFranchiseAdmin() {
-      return hasRole('franchise_admin');
+      return isAuthenticated() &&
+             getUserProfile().status == 'active' &&
+             getUserProfile().role == 'franchise_admin' &&
+             getUserProfile().franchiseId is string &&
+             getUserProfile().franchiseId.size() > 0;
+    }
+
+    function isFranchiseAdminForShop(shopId) {
+      return isFranchiseAdmin() &&
+             get(/databases/$(database)/documents/shops/$(shopId)).data.franchiseId == getUserProfile().franchiseId;
+    }
+
+    function isFranchiseAdminForUser(userData) {
+      return isFranchiseAdmin() &&
+             userData.franchiseId == getUserProfile().franchiseId;
     }
 
     function isFinance() {
@@ -109,14 +123,15 @@ service cloud.firestore {
     // User & Order Collections
     // =================================
     match /users/{userId} {
-      allow read: if isOwner(userId) || isSuperAdmin() || isFranchiseAdmin();
-      allow list: if isSuperAdmin() || isFranchiseAdmin();
+      allow read: if isOwner(userId) || isSuperAdmin() || isFranchiseAdminForUser(resource.data);
+      allow list: if isSuperAdmin() || (isFranchiseAdmin() && resource.data.franchiseId == getUserProfile().franchiseId);
       allow create: if isOwner(userId) &&
-                       request.resource.data.role == 'owner' &&
-                       !('shopId' in request.resource.data);
+                    request.resource.data.role == 'owner' &&
+                    !request.resource.data.keys().hasAny(['shopId', 'franchiseId']) &&
+                    (!request.resource.data.keys().hasAny(['status']) || request.resource.data.status in ['active', 'pending']);
       allow update: if isSuperAdmin() ||
                     (isOwner(userId) &&
-                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']) &&
+                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'franchiseId']) &&
                      (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
                       isValidInitialShopBind()));
       allow delete: if isSuperAdmin();
@@ -137,7 +152,7 @@ service cloud.firestore {
     // =================================
     match /shops/{shopId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.owner_id);
-      allow read: if isSuperAdmin() || isFranchiseAdmin() || isShopMember(shopId);
+      allow read: if isSuperAdmin() || (isFranchiseAdmin() && resource.data.franchiseId == getUserProfile().franchiseId) || isShopMember(shopId);
       allow update: if isSuperAdmin() ||
                        (isShopOwner(shopId) &&
                         ('owner_id' in request.resource.data) &&
@@ -145,19 +160,19 @@ service cloud.firestore {
       allow delete: if isSuperAdmin() || isShopOwner(shopId);
 
       match /members/{memberId} {
-        allow read: if isShopOwner(shopId) || isOwner(memberId) || isSuperAdmin() || isFranchiseAdmin();
+        allow read: if isShopOwner(shopId) || isOwner(memberId) || isSuperAdmin() || isFranchiseAdminForShop(shopId);
         allow write: if isShopOwner(shopId) || isSuperAdmin();
       }
       
       match /customers/{customerId} {
         allow write: if isShopMember(shopId);
-        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
+        allow read: if isShopMember(shopId) || isFranchiseAdminForShop(shopId) || isSuperAdmin();
       }
       
       match /ledger/{ledgerId} {
         // Ledger writes are enforced exclusively through the authenticated server API (LedgerService)
         allow create: if false;
-        allow read: if isShopMember(shopId) || isFranchiseAdmin() || isSuperAdmin();
+        allow read: if isShopMember(shopId) || isFranchiseAdminForShop(shopId) || isSuperAdmin();
         allow update, delete: if false; // Ledger is immutable
       }
 

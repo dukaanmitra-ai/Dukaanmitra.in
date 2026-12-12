@@ -11,34 +11,36 @@ DukaanMitra prioritizes robust data isolation, cryptographic integrity, and comp
 
 | Security Domain | Posture Assessment | Threat Mitigation Level | Status |
 | :--- | :--- | :--- | :--- |
-| **API Keys Isolation** | Perfect (Express proxy handles routing) | No Client-Side Exposure | 🟢 Verified |
-| **Data Persistence Isolation** | Multi-tenant Firebase Firestore Rules | Zero Cross-Tenant Leakage | 🟢 Verified |
-| **Access Controls** | RBAC + ABAC + Decryption Handshakes | Highly Gated | 🟢 Verified |
-| **Information Security** | Explicit doc clearance boundaries | Zero Intellectual Property Leakage | 🟢 Verified |
+| **API Keys Isolation** | Express `/api/ai/*` proxy with Firebase ID token auth, rate limiting, and payload limits | No Client-Side `GEMINI_API_KEY` Exposure | 🟢 Verified |
+| **Data Persistence Isolation** | Multi-tenant Firestore Rules requiring `email_verified == true` and `/admins/{uid}` lookup | Strict Owner & Admin Isolation | 🟢 Verified |
+| **Access Controls** | Firebase Auth + Firestore `/admins/{uid}` verification (no `localStorage` admin bypass) | Verified Admin Gating | 🟢 Verified |
+| **Information Security** | Explicit doc clearance boundaries | Internal Docs Gated to Verified SuperAdmins | 🟢 Verified |
 
 ---
 
 ## Core Security Controls
 
-### 1. The Three-Layer Documentation Hierarchy (v3.0)
-To eliminate phishing, social engineering, and targeted credential attacks, all documentation pages are divided into distinct accessibility buckets:
-- **Public:** Free to crawl. General product, vision, roadmap, FAQs, and conceptual modules. No secrets or actual code endpoints.
-- **Developer:** Requires merchant account verification. Accesses SDK guidelines, integration modules, and non-sensitive ADRs.
-- **Internal:** Gated behind a physical passcode entry or superadmin credentials. Houses prompts, communication bus patterns, and vulnerability matrices.
+### 1. Admin & Internal Route Protection
+- Admin routes (`/admin`, `/bible`, `/engineering-bible`, `/seo-dashboard`) require a verified Firebase Auth user with a matching `/admins/{uid}` document in Firestore.
+- Instant demo sessions (`dm_demo_auth`) are restricted exclusively to the sandboxed merchant view and cannot grant `superadmin` privileges.
 
 ### 2. Multi-Tenant Firestore Isolation Rules
-Firestore rule configurations enforce that merchants can only execute queries bounded to their specific `storeId`:
+Firestore rules enforce verified email addresses for store creation, strict owner checks (`ownerUid == request.auth.uid`), and database-backed admin membership (no hardcoded personal email bypass):
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /merchants/{merchantId} {
-      allow read, write: if request.auth != null && request.auth.uid == merchantId;
+    function isEmailVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
   }
 }
 ```
 
-### 3. Cryptographic Secrets Protection
-- **Rule:** Absolute prohibition against compiling plain-text variables in client-facing JavaScript packages.
-- **Implementation:** Secrets like Razorpay Merchant Key or Google GenAI Keys are pulled server-side via `process.env` inside Node.js Express controllers and never forwarded to client-side views.
+### 3. Server-Side Secret & AI Proxy Isolation
+- **Rule:** Client bundles built by Vite must never embed `GEMINI_API_KEY` or `API_KEY`.
+- **Implementation:** All Gemini requests in `services/geminiService.ts` call authenticated `/api/ai/*` routes on the Node.js Express server (`server.ts`), which verifies Firebase ID tokens, enforces rate limits and payload size limits, and reads `process.env.GEMINI_API_KEY` strictly on the server.

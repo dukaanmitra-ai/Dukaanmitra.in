@@ -378,10 +378,32 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
   });
 
   describe("Super-admin and franchise-admin access paths", () => {
-    it("preserves super_admin and franchise_admin read/write access", async () => {
+    it("preserves super_admin and franchise-scoped franchise_admin read/write access", async () => {
       await seedShopAAndUsers();
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore();
+        await setDoc(
+          doc(db, "users", "userA"),
+          { franchiseId: "franchise1" },
+          { merge: true }
+        );
+        await setDoc(
+          doc(db, "shops", "shopA"),
+          { franchiseId: "franchise1" },
+          { merge: true }
+        );
+        await setDoc(doc(db, "shops", "shopOtherFranchise"), {
+          id: "shopOtherFranchise",
+          owner_id: "userOther",
+          franchiseId: "franchise2",
+          name: "Other Franchise Shop",
+        });
+        await setDoc(doc(db, "users", "userOther"), {
+          uid: "userOther",
+          role: "owner",
+          status: "active",
+          franchiseId: "franchise2",
+        });
         await setDoc(doc(db, "users", "superAdmin"), {
           uid: "superAdmin",
           role: "super_admin",
@@ -391,6 +413,7 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
           uid: "franchiseAdmin",
           role: "franchise_admin",
           status: "active",
+          franchiseId: "franchise1",
         });
       });
 
@@ -412,7 +435,8 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       );
       await assertSucceeds(getDoc(doc(dbSuper, "notifications", "notifA")));
 
-      // Franchise admin can read shops, customers, ledger, and users, but cannot mutate shops
+      // Franchise admin can read shops, customers, ledger, and users within their franchise,
+      // cannot mutate shops, and cannot read shops/users from another franchise
       await assertSucceeds(getDoc(doc(dbFranchise, "shops", "shopA")));
       await assertSucceeds(
         getDoc(doc(dbFranchise, "shops", "shopA", "customers", "cust1"))
@@ -424,6 +448,10 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       await assertFails(
         updateDoc(doc(dbFranchise, "shops", "shopA"), { name: "No Write" })
       );
+      await assertFails(
+        getDoc(doc(dbFranchise, "shops", "shopOtherFranchise"))
+      );
+      await assertFails(getDoc(doc(dbFranchise, "users", "userOther")));
     });
   });
 });

@@ -1,15 +1,13 @@
-
-import { GoogleGenAI } from "@google/genai";
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
-import { db } from "../firebase";
-import { 
-  ParsedBill, 
-  Transaction, 
-  BlogPost, 
-  OpsHealthSnapshot, 
+import {
+  ParsedBill,
+  Transaction,
+  BlogPost,
+  OpsHealthSnapshot,
   AgentRoutingResponse,
   ChatHistoryMessage
 } from "../types";
+import { auth, db } from "../firebase";
 import { memoryService } from "./memoryService";
 
 export interface TemporalMrrSnapshot {
@@ -30,125 +28,41 @@ export interface TemporalForecastResult {
 }
 
 const MAX_MRR_SNAPSHOTS_FOR_FORECAST = 6;
-
-const DUKAAN_MITRA_v2_SYSTEM_PROMPT = `
-Role: DukaanMitra v2.0 "Bharat OS" AI Orchestrator.
-System: WhatsApp-Native CRM for Kirana stores.
-Capabilities:
-1. Mem0g: Graph-based memory for customer preferences.
-2. Swarm Architecture: Specialized agents (Sales, Udhaar, Inventory).
-3. Hybrid Guardrails: Deterministic pricing (strictly forbid hallucinations).
-
-Tone: Helpful "Digital Dost" (Hinglish/English).
-`;
-
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-const getGatewayBaseUrl = (): string => {
-  const envUrl =
-    (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_AI_GATEWAY_URL) ||
-    (typeof process !== "undefined" && (process.env?.VITE_AI_GATEWAY_URL || process.env?.AI_GATEWAY_URL)) ||
-    "http://localhost:8000";
-  return String(envUrl).replace(/\/$/, "");
-};
+async function callAiProxy<T>(endpoint: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const idToken = await auth.currentUser?.getIdToken();
+  if (!idToken) {
+    throw new Error("Authentication required to use AI features.");
+  }
 
-interface GatewayRunResult {
-  recommendation?: {
-    summary?: string;
-    recommendation?: string;
-    structured_payload?: Record<string, any>;
-  };
-  status?: string;
-}
-
-/**
- * Shared Groq Gateway client (no client-side API keys).
- * Routes inference through apps/ai-services POST /v1/agents/run.
- */
-const invokeGroqGateway = async (
-  agent: string,
-  question: string,
-  tenantId: string = "tenant_sandbox_default",
-  role: string = "sales_rep",
-  context: Record<string, any> = {}
-): Promise<{ text: string; payload: Record<string, any> }> => {
-  const res = await fetch(`${getGatewayBaseUrl()}/v1/agents/run`, {
+  const response = await fetch(`/api/ai/${endpoint}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-User-Role": role,
+      Authorization: `Bearer ${idToken}`,
     },
-    body: JSON.stringify({
-      agent,
-      question,
-      tenant_id: tenantId,
-      role,
-      context: {
-        ...context,
-        surface: "mitra-os-web",
-      },
-    }),
+    body: JSON.stringify(payload),
   });
 
-  if (!res.ok) {
-    throw new Error(`Groq gateway request failed (${res.status})`);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || `AI proxy request failed (${response.status})`);
   }
 
-  const data = (await res.json()) as GatewayRunResult;
-  const text = data?.recommendation?.recommendation || data?.recommendation?.summary || "";
-  const payload = data?.recommendation?.structured_payload || {};
-  return { text, payload };
+  return data as T;
+}
+
+// Agent Swarm: Triage logic
+export const routeMessage = async (text: string, _storeId: string): Promise<AgentRoutingResponse> => {
+  return callAiProxy<AgentRoutingResponse>("route-message", { text });
 };
 
-const safeJsonParse = <T>(raw: string, fallback: T): T => {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    const start = raw.indexOf("{");
-    const end = raw.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      try {
-        return JSON.parse(raw.slice(start, end + 1)) as T;
-      } catch {
-        // fall through
-      }
-    }
-    const arrStart = raw.indexOf("[");
-    const arrEnd = raw.lastIndexOf("]");
-    if (arrStart !== -1 && arrEnd > arrStart) {
-      try {
-        return JSON.parse(raw.slice(arrStart, arrEnd + 1)) as T;
-      } catch {
-        // fall through
-      }
-    }
-    return fallback;
-  }
-};
-
-// Agent Swarm: Triage logic via shared Groq Gateway
-export const routeMessage = async (text: string, storeId: string): Promise<AgentRoutingResponse> => {
-  const prompt = `Classify this user message from a shopkeeper or customer into ORDER, CREDIT, INVENTORY, GENERAL, or CLARIFICATION. Return JSON with keys: intent, confidence, reasoning, suggestedAgent. Message: "${text}"`;
-  const { text: raw, payload } = await invokeGroqGateway("shopping", prompt, storeId || "tenant_sandbox_default", "sales_rep", {
-    task: "triage",
-  });
-  if (payload && payload.intent) {
-    return payload as AgentRoutingResponse;
-  }
-  return safeJsonParse<AgentRoutingResponse>(raw, {
-    intent: "GENERAL",
-    confidence: 0.75,
-    reasoning: "Routed via Groq gateway",
-    suggestedAgent: "shopping",
-  });
-};
-
-// Main Chat with Memory Context via shared Groq Gateway
+// Main Chat with Memory Context
 export const generateV2Response = async (
-  prompt: string, 
-  storeId: string, 
-  customerName?: string, 
+  prompt: string,
+  storeId: string,
+  customerName?: string,
   history: ChatHistoryMessage[] = []
 ): Promise<string> => {
   // 1. Retrieve Memory Context (Mem0g)
@@ -160,43 +74,32 @@ export const generateV2Response = async (
     }
   }
 
-  // 2. Deterministic Pricing Check
-  const hybridGuardrail = "\n[GUARDRAIL]: If query is about price, ONLY use prices provided in context. Never guess.";
-  const historyText = history
-    .map(m => `${m.role || (m.sender === 'bot' ? 'model' : 'user')}: ${m.text}`)
-    .join("\n");
-
-  const fullPrompt = [
-    DUKAAN_MITRA_v2_SYSTEM_PROMPT,
+  const response = await callAiProxy<{ text: string }>("chat-v2", {
+    prompt,
     memoryContext,
-    hybridGuardrail,
-    historyText ? `\n[HISTORY]:\n${historyText}` : "",
-    `\n[USER]: ${prompt}`,
-  ].join("\n");
+    history,
+  });
 
-  const { text: replyText } = await invokeGroqGateway(
-    "shopping",
-    fullPrompt,
-    storeId || "tenant_sandbox_default",
-    "sales_rep",
-    { customerName }
-  );
-
-  // 3. Post-processing: Extract new memories
-  if (customerName && replyText) {
-    extractMemories(storeId, customerName, prompt, replyText);
+  // 2. Post-processing: Extract new memories
+  if (customerName && response.text) {
+    extractMemories(storeId, customerName, prompt, response.text);
   }
 
-  return replyText || "Munim focus kar raha hai...";
+  return response.text || "Munim focus kar raha hai...";
 };
 
-const extractMemories = async (storeId: string, customer: string, input: string, output: string) => {
+export const extractMemories = async (
+  storeId: string,
+  customer: string,
+  input: string,
+  output: string
+) => {
   try {
-    const prompt = `Extract customer preferences or debts as a JSON array of {relationship: string, target: string, type: string}.\nUser: ${input}\nAI: ${output}`;
-    const { text: raw } = await invokeGroqGateway("shopping", prompt, storeId || "tenant_sandbox_default", "sales_rep", {
-      task: "memory_extraction",
-    });
-    const memories = safeJsonParse<Array<{ relationship: string; target: string; type: string }>>(raw, []);
+    const res = await callAiProxy<{ memories: Array<{ type: string; relationship: string; target: string }> }>(
+      "extract-memories",
+      { input, output }
+    );
+    const memories = Array.isArray(res.memories) ? res.memories : [];
     for (const m of memories) {
       if (m.type && m.relationship && m.target) {
         await memoryService.remember(storeId, customer, m.type, m.relationship, m.target);
@@ -207,38 +110,40 @@ const extractMemories = async (storeId: string, customer: string, input: string,
   }
 };
 
-export const parseMessage = async (text: string, context?: string, retries = 2): Promise<ParsedBill & { logic_trace: string[] }> => {
+export const parseMessage = async (
+  text: string,
+  context?: string,
+  retries = 2
+): Promise<ParsedBill & { logic_trace: string[] }> => {
   try {
-    const prompt = `[SYSTEM_PROTOCOL: MUNIM_INTELLIGENCE_v1M] STRICT JSON OUTPUT.\n[STATE]: ${context || 'Initial'}\n[INGRESS]: ${text}`;
-    const { text: raw, payload } = await invokeGroqGateway("credit_recovery", prompt, "tenant_sandbox_default", "finance", {
-      task: "parse_message",
-    });
-    if (payload && payload.action) {
-      return payload as ParsedBill & { logic_trace: string[] };
-    }
-    return safeJsonParse<ParsedBill & { logic_trace: string[] }>(raw, {
-      action: 'clarification_required',
-      user_message: raw || "Please clarify.",
-      confidence: 0.5,
-      strategic_intent: "Clarify",
-      logic_trace: ["GROQ_GATEWAY"],
+    return await callAiProxy<ParsedBill & { logic_trace: string[] }>("parse-message", {
+      text,
+      context,
     });
   } catch {
-    if (retries > 0) { await delay(1000); return parseMessage(text, context, retries - 1); }
-    return { action: 'clarification_required', user_message: "Error.", confidence: 0.1, strategic_intent: "Fail.", logic_trace: ["FAIL"] };
+    if (retries > 0) {
+      await delay(1000);
+      return parseMessage(text, context, retries - 1);
+    }
+    return {
+      action: "clarification_required",
+      user_message: "Error.",
+      confidence: 0.1,
+      strategic_intent: "Fail.",
+      logic_trace: ["FAIL"],
+    };
   }
 };
 
 export const getSmartSuggestions = async (transactions: Transaction[]): Promise<string[]> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `Suggest 3 short WhatsApp commands as a JSON string array. Data: ${JSON.stringify(transactions.slice(-5))}`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    return safeJsonParse<string[]>(raw, ["Rahul 500", "Aman 200", "Summary"]);
-  } catch { return ["Rahul 500", "Aman 200", "Summary"]; }
+    const res = await callAiProxy<{ suggestions: string[] }>("smart-suggestions", {
+      transactions: transactions.slice(-5),
+    });
+    return Array.isArray(res.suggestions) ? res.suggestions : [];
+  } catch {
+    return ["Rahul 500", "Aman 200", "Summary"];
+  }
 };
 
 function normalizeGeminiError(error: unknown, fallbackMessage: string): Error {
@@ -266,13 +171,8 @@ function normalizeGeminiError(error: unknown, fallbackMessage: string): Error {
 
 export const generateMarketingContent = async (type: string, details: string): Promise<string> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `Generate catchy message for ${type}: ${details}.`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    const text = raw?.replace(/^"|"$/g, "").trim() || "";
+    const res = await callAiProxy<{ text: string }>("marketing-content", { type, details });
+    const text = res.text?.replace(/^"|"$/g, "").trim() || "";
     if (!text) {
       throw new Error("AI returned an empty marketing message. Please try again.");
     }
@@ -288,17 +188,9 @@ export const generateMarketingContent = async (type: string, details: string): P
 // Multimodal image generation remains on Gemini until a separate media provider migration occurs.
 export const generateMarketingPoster = async (prompt: string): Promise<string> => {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-image",
-      contents: { parts: [{ text: `Indian retail poster: ${prompt}. 4K.` }] },
-      config: { imageConfig: { aspectRatio: "1:1" } },
-    });
-    const parts = response.candidates?.[0]?.content?.parts || [];
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        return `data:image/png;base64,${part.inlineData.data}`;
-      }
+    const res = await callAiProxy<{ imageDataUrl: string }>("marketing-poster", { prompt });
+    if (res.imageDataUrl) {
+      return res.imageDataUrl;
     }
     throw new Error("AI could not render a poster image for this prompt. Please try again.");
   } catch (error) {
@@ -311,13 +203,8 @@ export const generateMarketingPoster = async (prompt: string): Promise<string> =
 
 export const generateAlertAction = async (title: string, desc: string): Promise<string> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `WhatsApp nudge for ${title}: ${desc}.`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    const text = raw?.replace(/^"|"$/g, "").trim() || "";
+    const res = await callAiProxy<{ text: string }>("alert-action", { title, desc });
+    const text = res.text?.replace(/^"|"$/g, "").trim() || "";
     if (!text) {
       throw new Error("AI returned an empty reminder nudge. Please try again.");
     }
@@ -332,34 +219,33 @@ export const generateAlertAction = async (title: string, desc: string): Promise<
 
 export const generateDailyBlogs = async (): Promise<BlogPost[]> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      "Generate 3 retail insight blogs for Indian kirana stores as a JSON array with id, title, excerpt, content, tag, date.",
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    return safeJsonParse<BlogPost[]>(raw, []);
-  } catch { return []; }
+    const res = await callAiProxy<{ blogs: BlogPost[] }>("daily-blogs");
+    return Array.isArray(res.blogs) ? res.blogs : [];
+  } catch {
+    return [];
+  }
 };
 
-export const generateSEOContent = async (keyword: string): Promise<{ title: string, content: string, meta: string }> => {
+export const generateSEOContent = async (
+  keyword: string
+): Promise<{ title: string; content: string; meta: string }> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `Generate a high-ranking SEO blog post JSON {title, content, meta} for the keyword: "${keyword}". Target audience: Indian kirana store owners.`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    return safeJsonParse(raw, { title: "Error", content: "Could not generate content.", meta: "" });
+    return await callAiProxy<{ title: string; content: string; meta: string }>("seo-content", {
+      keyword,
+    });
   } catch (error) {
     console.error("SEO generation error:", error);
     return { title: "Error", content: "Could not generate content.", meta: "" };
   }
 };
 
-export const searchGroundingQuery = async (query: string): Promise<{ text: string, links: { uri: string, title: string }[] }> => {
-  const { text } = await invokeGroqGateway("shopping", query, "tenant_sandbox_default", "sales_rep");
-  return { text, links: [] };
+export const searchGroundingQuery = async (
+  query: string
+): Promise<{ text: string; links: { uri: string; title: string }[] }> => {
+  return callAiProxy<{ text: string; links: { uri: string; title: string }[] }>(
+    "search-grounding",
+    { query }
+  );
 };
 
 export const generateLandingPage = async (params: {
@@ -369,25 +255,11 @@ export const generateLandingPage = async (params: {
   painPoint: string;
   benefit: string;
   pricing: string;
-  style: 'dark-saas' | 'clean-minimal' | 'bold-startup' | 'enterprise';
-  framework: 'PAS' | 'AIDA' | 'BAB' | '4PS';
+  style: "dark-saas" | "clean-minimal" | "bold-startup" | "enterprise";
+  framework: "PAS" | "AIDA" | "BAB" | "4PS";
 }): Promise<string> => {
-  const prompt = `
-Generate a high-converting React landing page component for the following product using professional copywriting frameworks and SEO best practices.
-
-Product: ${params.product}
-Tagline: ${params.tagline}
-Target audience: ${params.audience}
-Key pain point: ${params.painPoint}
-Key benefit: ${params.benefit}
-Pricing tiers: ${params.pricing}
-Design style: ${params.style}
-Copy framework: ${params.framework}
-Return ONLY valid TSX code for a single file. No markdown block.
-`;
-
-  const { text } = await invokeGroqGateway("marketing", prompt, "tenant_sandbox_default", "sales_rep");
-  return text || "";
+  const res = await callAiProxy<{ code: string }>("landing-page", params);
+  return res.code || "";
 };
 
 function normalizeTransactionDateKey(rawDate: string): string | null {
@@ -645,33 +517,13 @@ export const getTemporalForecast = async (
   if (snapshots.length > 0) {
     const baseline = computeVarianceAdjustedForecast(snapshots, transactions);
 
-    // If GEMINI_API_KEY is configured and we have snapshots, enrich strategy explanation via Gemini
-    if (typeof process !== "undefined" && process.env?.GEMINI_API_KEY) {
+    // If authenticated and we have snapshots, enrich strategy explanation via the server-side AI proxy
+    if (auth.currentUser) {
       try {
-        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-        const snapshotContext = snapshots
-          .map(
-            (s) =>
-              `${s.periodKey}: actual_mrr=${s.mrr}, forecasted_mrr=${s.forecastedMrr ?? s.mrr}, variance=${s.varianceAmount ?? 0} (${s.variancePct ?? 0}%)`
-          )
-          .join("\n");
-
-        const response = await ai.models.generateContent({
-          model: "gemini-1.5-flash",
-          contents: `You are a SaaS finance analyst for DukaanMitra.
-Recent MRR snapshots and forecast variance deltas:
-${snapshotContext}
-
-Deterministic variance-adjusted 7-period projection: ${JSON.stringify(baseline.predicted_revenue)}
-Variance summary: ${baseline.variance_summary}
-
-Return JSON with keys: predicted_revenue (array of 7 integers), confidence_interval (string like "88%"), growth_strategy (concise actionable advice referencing the variance), variance_summary (short explanation of prior prediction error).`,
-          config: {
-            responseMimeType: "application/json",
-          },
+        const parsed = await callAiProxy<Partial<TemporalForecastResult>>("temporal-forecast", {
+          snapshots,
+          baseline,
         });
-
-        const parsed = JSON.parse(response.text || "{}");
         if (Array.isArray(parsed.predicted_revenue) && parsed.predicted_revenue.length > 0) {
           return {
             predicted_revenue: parsed.predicted_revenue.map((n: unknown) => Math.max(0, Math.round(Number(n) || 0))),
@@ -692,27 +544,17 @@ Return JSON with keys: predicted_revenue (array of 7 integers), confidence_inter
   const { result, dailyTotals, averageDailyRevenue, slope } =
     buildDeterministicForecast(transactions);
 
-  if (dailyTotals.length === 0) {
-    return result;
-  }
-
-  const apiKey =
-    typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined;
-  if (!apiKey) {
+  if (dailyTotals.length === 0 || !auth.currentUser) {
     return result;
   }
 
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: `Summarize a concise 1-2 sentence retail growth strategy in plain text for an Indian kirana store with average daily revenue ₹${Math.round(
-        averageDailyRevenue
-      )}, daily trend slope ${slope.toFixed(1)}, and 7-day baseline forecast ${JSON.stringify(
-        result.predicted_revenue
-      )}.`,
+    const parsed = await callAiProxy<{ growth_strategy?: string }>("temporal-forecast", {
+      averageDailyRevenue,
+      slope,
+      predictedRevenue: result.predicted_revenue,
     });
-    const note = response.text?.trim();
+    const note = typeof parsed.growth_strategy === "string" ? parsed.growth_strategy.trim() : "";
     if (note) {
       return {
         ...result,
