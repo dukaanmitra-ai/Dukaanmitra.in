@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -19,9 +20,9 @@ import {
   ArrowDownRight,
   IndianRupee,
   Bell,
-  Sparkles,
   Store as StoreIcon,
   BadgeCheck,
+  FileSpreadsheet,
   FileText,
 } from "lucide-react";
 import {
@@ -56,6 +57,7 @@ import {
   fetchNextInvoiceNumber,
   getClientFinancialYear,
 } from "../services/posService";
+import { BulkCatalogImport } from "./BulkCatalogImport";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -68,6 +70,43 @@ interface StoreData {
   totalSales: number;
   totalUdhaar: number;
 }
+
+type StoreTab =
+  | "overview"
+  | "pos"
+  | "live-desk"
+  | "inventory"
+  | "alerts"
+  | "marketing"
+  | "qr";
+
+function parseStoreTab(raw: string | null): StoreTab | null {
+  if (
+    raw === "overview" ||
+    raw === "pos" ||
+    raw === "live-desk" ||
+    raw === "inventory" ||
+    raw === "alerts" ||
+    raw === "marketing" ||
+    raw === "qr"
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+const RouterTabSync: React.FC<{ onTabChange: (tab: StoreTab) => void }> = ({
+  onTabChange,
+}) => {
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const nextTab = parseStoreTab(searchParams.get("tab"));
+    if (nextTab) {
+      onTabChange(nextTab);
+    }
+  }, [searchParams, onTabChange]);
+  return null;
+};
 
 const DEMO_STORE: StoreData = {
   id: "sharma-kirana-demo",
@@ -271,9 +310,14 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     }
   }, [syncError, toast, dismissToast, handleRetrySync]);
 
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "pos" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
-  >("overview");
+  const inRouter = useInRouterContext();
+  const initialTab: StoreTab =
+    (typeof window !== "undefined"
+      ? parseStoreTab(new URLSearchParams(window.location.search).get("tab"))
+      : null) ?? "overview";
+
+  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
+  const [inventoryMode, setInventoryMode] = useState<"live" | "import">("live");
   const [inventory, setInventory] = useState<InventoryProduct[]>([]);
   const [isInventoryLoading, setIsInventoryLoading] = useState(false);
   const [isInventoryOffline, setIsInventoryOffline] = useState(false);
@@ -535,6 +579,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
+      {inRouter && <RouterTabSync onTabChange={setActiveTab} />}
       {syncError && (
         <ErrorBanner
           title="Unable to sync live store data"
@@ -755,14 +800,54 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       )}
 
       {activeTab === "inventory" && (
-        <InventoryTab
-          storeId={storeId}
-          inventory={inventory}
-          isLoading={isInventoryLoading}
-          isOfflineFallback={isInventoryOffline}
-          onRefresh={loadInventory}
-          onInventoryUpdated={setInventory}
-        />
+        <div className="space-y-4">
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setInventoryMode("live");
+                loadInventory();
+              }}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                inventoryMode === "live"
+                  ? "bg-indigo-600 text-white"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Live Inventory
+            </button>
+            <button
+              type="button"
+              onClick={() => setInventoryMode("import")}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                inventoryMode === "import"
+                  ? "bg-indigo-600 text-white"
+                  : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Bulk Import (CSV / Excel)</span>
+            </button>
+          </div>
+          {inventoryMode === "import" ? (
+            <BulkCatalogImport
+              storeId={storeId}
+              onSwitchToScanner={() => {
+                setInventoryMode("live");
+                loadInventory();
+              }}
+            />
+          ) : (
+            <InventoryTab
+              storeId={storeId}
+              inventory={inventory}
+              isLoading={isInventoryLoading}
+              isOfflineFallback={isInventoryOffline}
+              onRefresh={loadInventory}
+              onInventoryUpdated={setInventory}
+            />
+          )}
+        </div>
       )}
 
       {activeTab === "overview" && (
