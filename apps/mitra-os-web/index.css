@@ -3,6 +3,15 @@
 
 @theme {
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  /* Surface-aware WCAG 2.2 AA semantic contrast tokens */
+  --color-muted-on-light: #475569;
+  --color-muted-on-dark: #94a3b8;
+  --color-success-fg: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-success-solid: #047857;
+  --color-danger-fg: #be123c;
+  --color-danger-bg: #fff1f2;
 }
 
 :root {
