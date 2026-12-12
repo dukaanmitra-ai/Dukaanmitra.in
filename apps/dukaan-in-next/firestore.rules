@@ -134,6 +134,12 @@ service cloud.firestore {
       allow read, update, delete: if isSuperAdmin();
     }
 
+    // Leads (written exclusively by server-side /api/leads with service account credentials)
+    match /leads/{leadId} {
+      allow read: if isSuperAdmin() || hasRole('sales_rep');
+      allow write: if false;
+    }
+
     // =========================================================================
     // System, Audit & Metrics Collections
     // =========================================================================

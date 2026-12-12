@@ -170,8 +170,8 @@ describe("Unified Merchant Login & 5-Tier RBAC Session Provider", () => {
 
     renderApp(["/dashboard"]);
 
-    expect(await screen.findByTestId("unified-next-redirect")).toHaveTextContent(
-      /Continue to \/dashboard/i
+    expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
+      "Store Dashboard: shop-sharma-01"
     );
 
     const endSessionButtons = screen.getAllByRole("button", {
@@ -224,9 +224,7 @@ describe("Unified Merchant Login & 5-Tier RBAC Session Provider", () => {
 
     renderApp(["/admin"]);
 
-    expect(
-      await screen.findByTestId("unified-next-redirect")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("store-dashboard")).toBeInTheDocument();
     expect(screen.queryByTestId("admin-dashboard")).not.toBeInTheDocument();
   });
 

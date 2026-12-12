@@ -4,11 +4,11 @@ FROM node:20-bookworm-slim AS core-builder
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-COPY package.json ./
+COPY package.json package-lock.json ./
 COPY packages/rbac-contract ./packages/rbac-contract
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
-RUN npm install --workspace=packages/rbac-contract --workspace=apps/core-engine --legacy-peer-deps --no-audit --no-fund
+RUN npm ci --workspace=packages/rbac-contract --workspace=apps/core-engine
 RUN npm --prefix apps/core-engine run prisma:generate
 COPY apps/core-engine/tsconfig.json ./apps/core-engine/
 COPY apps/core-engine/src ./apps/core-engine/src
@@ -36,7 +36,6 @@ RUN pip install --no-cache-dir -r ./apps/ai-services/requirements.txt
 COPY --from=core-builder /app/node_modules ./node_modules
 COPY --from=core-builder /app/packages/rbac-contract ./packages/rbac-contract
 COPY --from=core-builder /app/apps/core-engine/dist ./apps/core-engine/dist
-COPY --from=core-builder /app/apps/core-engine/node_modules ./apps/core-engine/node_modules
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/ai-services ./apps/ai-services

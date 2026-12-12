@@ -91,6 +91,8 @@ def init_db():
           action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT,
           details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
         );
+        CREATE INDEX IF NOT EXISTS idx_audit_log_business_created ON audit_log(business_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at DESC);
         CREATE TABLE IF NOT EXISTS pending_actions(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT,
           action_type TEXT NOT NULL, payload_json TEXT NOT NULL,

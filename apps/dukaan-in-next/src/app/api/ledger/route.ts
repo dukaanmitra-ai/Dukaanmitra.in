@@ -18,9 +18,10 @@ const createLedgerEntrySchema = z.object({
 });
 
 const ALLOWED_LEDGER_ROLES = new Set<UserProfile['role']>([
-  'owner',
-  'staff',
   'super_admin',
+  'finance',
+  'sales_rep',
+  'client',
 ]);
 
 export async function POST(request: Request) {

@@ -5,6 +5,7 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -172,6 +173,12 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nDispatcher = new N8nDispatcher(eventStore);
+const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nQueue) {
+  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+}
+
 const whatsappHmacGuard = verifyHmacWebhook({
   secretEnvVar: 'WHATSAPP_APP_SECRET',
   headerNames: ['x-hub-signature-256'],
@@ -187,6 +194,7 @@ const ondcHmacGuard = verifyHmacWebhook({
 
 app.get('/api/v1/health', unifiedHealthHandler);
 app.use('/whatsapp', whatsappHmacGuard, createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use('/api/integration', authenticateFirebaseToken(), createIntegrationRoutes(eventRouter, outboxService));
 app.use('/api', authenticateFirebaseToken(), createAppRoutes(eventRouter, prisma));
 app.use('/ondc', ondcHmacGuard, createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));

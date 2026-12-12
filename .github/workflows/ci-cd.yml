@@ -70,7 +70,7 @@ jobs:
 
               for file in "${changed_files[@]}"; do
                 case "$file" in
-                  package.json|Dockerfile|docker-compose.yml|firestore.rules|firebase.json|tests/firestore-rules/*|packages/rbac-contract/*|scripts/*|.github/workflows/ci-cd.yml)
+                  package.json|package-lock.json|Dockerfile|docker-compose.yml|firestore.rules|firebase.json|tests/firestore-rules/*|packages/rbac-contract/*|scripts/*|.github/workflows/ci-cd.yml)
                     run_all=true
                     ;;
                   apps/core-engine/*|apps/stitch-site/*)
@@ -136,6 +136,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
@@ -152,7 +153,7 @@ jobs:
 
       - name: Install Core Engine & Workspace Dependencies
         run: |
-          npm install --legacy-peer-deps --no-audit --no-fund
+          npm ci --include-workspace-root --workspace=packages/rbac-contract --workspace=apps/core-engine
           npm --prefix apps/core-engine run prisma:generate
 
       - name: Install Python AI Dependencies for RBAC Audit Tests
@@ -184,10 +185,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Mitra OS Web Dependencies
-        run: npm install --workspace=packages/rbac-contract --workspace=apps/mitra-os-web --legacy-peer-deps --no-audit --no-fund
+        run: npm ci --workspace=packages/rbac-contract --workspace=apps/mitra-os-web
 
       - name: Lint Mitra OS Web
         run: npm --prefix apps/mitra-os-web run lint
@@ -214,10 +214,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/dukaan-in-next/package-lock.json
 
       - name: Install Dukaan.in Next.js Dependencies
-        run: npm --prefix apps/dukaan-in-next install --workspaces=false --legacy-peer-deps --no-audit --no-fund
+        run: npm ci --workspace=packages/rbac-contract --workspace=apps/dukaan-in-next
 
       - name: Lint Dukaan.in Next.js
         run: npm --prefix apps/dukaan-in-next run lint
@@ -246,9 +245,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install WhatsApp Gateway Dependencies
-        run: npm --prefix apps/whatsapp-gateway install --workspaces=false
+        run: npm ci --workspace=apps/whatsapp-gateway
 
       - name: Build WhatsApp Gateway
         run: npm --prefix apps/whatsapp-gateway run build
@@ -326,15 +326,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: 'npm'
 
       - name: Install & Build DukaanMitra TypeScript SDK
         run: |
-          npm --prefix sdks/dukaan-mitra-sdk install --workspaces=false
+          npm ci --workspace=sdks/dukaan-mitra-sdk
           npm --prefix sdks/dukaan-mitra-sdk run build
 
       - name: Typecheck Enterprise Agents Package
         run: |
-          ./sdks/dukaan-mitra-sdk/node_modules/.bin/tsc \
+          ./node_modules/.bin/tsc \
             --noEmit \
             --target ES2022 \
             --module commonjs \
@@ -476,7 +477,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Generate Production Sitemap & Submit IndexNow
         env:
           SITE_URL: https://dukaanmitra.in
