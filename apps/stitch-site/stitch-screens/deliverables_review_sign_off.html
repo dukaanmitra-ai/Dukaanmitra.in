@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { width: 100vw; margin: 0; padding: 0; min-height: 100%; } body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); } .pt-safe { padding-top: env(safe-area-inset-top, 0px); } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-secondary": "#ffffff", "surface-container-highest": "#d3e4fe", "on-surface-variant": "#434655", "error-container": "#ffdad6", "tertiary-fixed": "#7ffc97", "inverse-on-surface": "#eaf1ff", "surface-variant": "#d3e4fe", "error": "#ba1a1a", "inverse-primary": "#b4c5ff", "on-primary-container": "#eeefff", "surface-container-lowest": "#ffffff", "secondary-fixed-dim": "#bec6dc", "on-primary": "#ffffff", "outline": "#737686", "outline-variant": "#c3c6d7", "on-error": "#ffffff", "on-primary-fixed-variant": "#003ea8", "tertiary": "#006329", "inverse-surface": "#213145", "tertiary-container": "#007f36", "on-surface": "#0b1c30", "primary-container": "#2563eb", "on-background": "#0b1c30", "surface-dim": "#cbdbf5", "on-primary-fixed": "#00174b", "secondary-container": "#d8dff5", "surface-container-low": "#eff4ff", "secondary": "#565e71", "on-tertiary-fixed": "#002109", "secondary-fixed": "#dbe2f8", "surface": "#f8f9ff", "on-tertiary-fixed-variant": "#005320", "on-tertiary": "#ffffff", "surface-container": "#e5eeff", "on-tertiary-container": "#c7ffca", "primary": "#004ac6", "on-secondary-container": "#5b6375", "tertiary-fixed-dim": "#62df7d", "on-secondary-fixed": "#131c2b", "primary-fixed-dim": "#b4c5ff", "primary-fixed": "#dbe1ff", "surface-bright": "#f8f9ff", "on-error-container": "#93000a", "surface-container-high": "#dce9ff", "background": "#f8f9ff", "surface-tint": "#0053db", "on-secondary-fixed-variant": "#3f4758" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter": "1rem", "gutter-desktop": "1.5rem", "space-xs": "0.25rem", "space-sm": "0.5rem", "space-xl": "2rem", "margin": "1rem", "margin-desktop": "2rem", "space-lg": "1.25rem", "space-md": "0.75rem" }, "fontFamily": { "body-lg": ["Inter"], "label-mono-lg": ["JetBrains Mono"], "caption": ["Inter"], "headline-lg-mobile": ["Inter"], "headline-xl": ["Inter"], "headline-md": ["Inter"], "headline-xl-mobile": ["Inter"], "headline-lg": ["Inter"], "label-mono-sm": ["JetBrains Mono"], "body-md": ["Inter"], "body-sm": ["Inter"], "label-mono-md": ["JetBrains Mono"] }, "fontSize": { "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }], "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }], "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }], "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }] } } } };</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=battery_full,check,check_circle,cloud_done,currency_rupee,devices,expand_more,fact_check,lock,notifications,open_in_new,person,rate_review,receipt_long,refresh,replay,security,send,shopping_bag,space_dashboard,support_agent,task_alt,verified_user,wifi&display=swap" rel="stylesheet"/></head><body class="bg-surface text-on-surface font-body-md text-body-md flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex flex-col justify-center min-w-0"><div class="flex items-center gap-space-xs"><span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span><span class="font-caption text-caption text-primary uppercase font-bold tracking-wider">DukaanMitra Client Portal</span></div><button class="flex items-center gap-space-xs text-left min-w-0 max-w-[200px] group"><span class="font-headline-md text-headline-md text-on-surface font-semibold truncate group-hover:text-primary transition-colors">Deliverables</span><span class="material-symbols-outlined text-[18px] text-on-surface-variant flex-shrink-0">expand_more</span></button></div><div class="flex items-center gap-space-xs flex-shrink-0"><button class="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-container-low text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors relative"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 px-gutter bg-surface min-h-screen"><div class="flex flex-col w-full pb-8 space-y-space-lg">
+<!-- Status Badge & Milestone Header -->
+<div class="flex flex-col space-y-space-xs pt-space-xs">
+<div class="flex items-center justify-between">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary-container text-on-secondary-container">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-ping"></span>
+<span class="font-label-mono-sm text-label-mono-sm font-semibold tracking-wide uppercase">In Client Review</span>
+</div>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface-variant">DEL-0482</span>
+</div>
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface font-semibold tracking-tight">Sprint 3: Storefront 2.0 Micro-Frontend &amp; Checkout Flow</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+<span>Submitted by Priyesh Shah (Tech Lead)</span>
+<span class="text-outline-variant">•</span>
+<span class="font-label-mono-sm text-label-mono-sm text-primary font-medium">v1.2 (Latest)</span>
+</p>
+</div>
+<!-- Meta Summary Strip -->
+<div class="grid grid-cols-2 gap-space-xs bg-surface-container p-space-sm rounded-xl">
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col">
+<span class="font-caption text-caption text-on-surface-variant uppercase tracking-wider">Target Deploy</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[16px] text-tertiary">cloud_done</span>
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">Staging (v2-rc)</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col">
+<span class="font-caption text-caption text-on-surface-variant uppercase tracking-wider">Escrow Unlocked</span>
+<div class="flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[16px] text-primary">currency_rupee</span>
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">₹1,45,000</span>
+</div>
+</div>
+</div>
+<!-- Live Prototype Interactive Simulation Card -->
+<div class="flex flex-col bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm">
+<div class="px-space-md py-space-sm bg-surface-container flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">devices</span>
+<span class="font-label-mono-md text-label-mono-md font-semibold text-on-surface">Interactive Sandbox</span>
+</div>
+<a class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-container-highest text-primary hover:bg-primary hover:text-on-primary transition-all" href="https://zepto-store.vercel.app" rel="noopener noreferrer" target="_blank">
+<span class="font-label-mono-sm text-label-mono-sm font-semibold">zepto-store.vercel.app</span>
+<span class="material-symbols-outlined text-[14px]">open_in_new</span>
+</a>
+</div>
+<!-- Phone Bezel Mockup in Card -->
+<div class="p-space-md flex flex-col items-center">
+<div class="w-full max-w-[320px] rounded-xl overflow-hidden bg-surface-container-low shadow-inner flex flex-col">
+<!-- Mock Top Bar -->
+<div class="h-6 bg-surface-container-highest px-3 flex items-center justify-between text-on-surface-variant">
+<span class="font-label-mono-sm text-[10px]">9:41</span>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">wifi</span>
+<span class="material-symbols-outlined text-[12px]">battery_full</span>
+</div>
+</div>
+<!-- Mock App Viewport -->
+<div class="relative w-full h-48 bg-surface-bright flex flex-col p-3 overflow-hidden">
+<div class="flex items-center justify-between mb-2">
+<div class="flex items-center gap-1.5">
+<div class="w-5 h-5 rounded bg-primary text-on-primary flex items-center justify-center font-bold text-[10px]">D</div>
+<span class="font-caption text-caption font-semibold text-on-surface">Store Checkout</span>
+</div>
+<span class="font-label-mono-sm text-label-mono-sm bg-tertiary-fixed text-on-tertiary-fixed px-1.5 py-0.5 rounded font-bold">LIVE PROTOTYPE</span>
+</div>
+<!-- Mini Checkout Cart Item -->
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-lowest shadow-sm mb-2">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[16px]">shopping_bag</span>
+</div>
+<div class="flex flex-col">
+<span class="font-caption text-[11px] font-semibold text-on-surface">Annual Retainer Plan</span>
+<span class="font-label-mono-sm text-[10px] text-on-surface-variant">Qty: 1 • Tier 2</span>
+</div>
+</div>
+<span class="font-label-mono-sm text-[11px] font-bold text-on-surface">₹24,999</span>
+</div>
+<!-- Razorpay Simulated Drawer CTA -->
+<div class="mt-auto flex items-center justify-between p-2 bg-primary text-on-primary rounded-lg">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]">security</span>
+<span class="font-label-mono-sm text-[11px] font-medium">Razorpay HMAC Validated</span>
+</div>
+<span class="material-symbols-outlined text-[16px]">check_circle</span>
+</div>
+</div>
+</div>
+<p class="font-caption text-caption text-on-surface-variant mt-2 text-center">Touch and scroll active inside browser viewport • 60 FPS verified</p>
+</div>
+<!-- Architectural Artifacts Gallery -->
+<div class="px-space-md pb-space-md grid grid-cols-2 gap-space-sm">
+<div class="flex flex-col rounded-lg overflow-hidden bg-surface-container-low">
+<img class="w-full h-20 object-cover" data-alt="High-resolution visual of a refined e-commerce mobile checkout interface with clean card elements, payment options, and subtle elevation on clean white background with blue accents." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCjfmGaTGzMeYi0a59tm-pktJqqBXamkT6-GIthpf_en8lxh11pslWNVaFM06a4agYfvO2vamVoU32xID9Sr4_ZEIfT0nYtUksbbURGp5IZyI7uFts5K0AXtaJqaTa_zfwr7ygPu1YT2f4qn-LHQ9lBwi31YANMQo__jCHgn1RkHCf0Z51AmKuSrrudAVmawAiBwtYXfxVFRIK0nV4g94Vez71wObYvTfPuUrgAHA"/>
+<div class="p-2 flex items-center justify-between bg-surface-container-lowest">
+<span class="font-caption text-caption font-medium text-on-surface truncate">Checkout UI Frame</span>
+<span class="font-label-mono-sm text-label-mono-sm text-primary">Figma</span>
+</div>
+</div>
+<div class="flex flex-col rounded-lg overflow-hidden bg-surface-container-low">
+<img class="w-full h-20 object-cover" data-alt="Clean architectural technical diagram detailing HMAC-SHA256 signature verification flow with Razorpay webhook, edge functions, and Supabase database updating in blue and green palette." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAFYN2ANmTRiFKyUM1AFvxbHZWltLgrxT7KOD6Aw3wvLGQhKRS1XOxJDmeGX_2AI-_Yo5dtWmV-qNpOwCzbDm9VsJCMhnwsa1CS5NxOK8IxXMqjcjF5HH81R15tNyiv6Px_Wdd-7fEP1DcQHwo0vw3LOwg_OuiHKawSVxGyTUz3pl0h_FkQAhyyF7SvnFIjOEtoE2kTEogMRuLQn7H0gp7ahFQTopAFNKYO1t9P2w"/>
+<div class="p-2 flex items-center justify-between bg-surface-container-lowest">
+<span class="font-caption text-caption font-medium text-on-surface truncate">HMAC Flow Spec</span>
+<span class="font-label-mono-sm text-label-mono-sm text-primary">Arch</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Scope Acceptance Criteria (4 of 4 Verified) -->
+<div class="flex flex-col bg-surface-container-lowest rounded-xl p-space-md shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-tertiary text-[20px]">fact_check</span>
+<h3 class="font-headline-md text-headline-md font-semibold text-on-surface">Acceptance Checklist</h3>
+</div>
+<span class="font-label-mono-sm text-label-mono-sm px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-bold">4/4 Passed</span>
+</div>
+<!-- Interactive Toggle Item 1 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low">
+<div class="w-5 h-5 rounded-md bg-tertiary text-on-tertiary flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">TanStack Table v8 pagination</span>
+<span class="font-caption text-caption text-on-surface-variant">Virtual scroll + zero latency page shifting tested on 1,500 mock SKUs</span>
+</div>
+</div>
+<!-- Interactive Toggle Item 2 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low">
+<div class="w-5 h-5 rounded-md bg-tertiary text-on-tertiary flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">HMAC-SHA256 Razorpay webhook</span>
+<span class="font-caption text-caption text-on-surface-variant">Cryptographic signature verification preventing spoofed payment intents</span>
+</div>
+</div>
+<!-- Interactive Toggle Item 3 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low">
+<div class="w-5 h-5 rounded-md bg-tertiary text-on-tertiary flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">Supabase Realtime notifications</span>
+<span class="font-caption text-caption text-on-surface-variant">Live order update broadcasts delivered under 85ms on 4G connections</span>
+</div>
+</div>
+<!-- Interactive Toggle Item 4 -->
+<div class="flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low">
+<div class="w-5 h-5 rounded-md bg-tertiary text-on-tertiary flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">Tailwind v4 tokens integration</span>
+<span class="font-caption text-caption text-on-surface-variant">Strict variable-driven dark/light container theming verified with zero regressions</span>
+</div>
+</div>
+</div>
+<!-- Engineering Team Annotation & Feedback -->
+<div class="flex flex-col bg-surface-container-lowest rounded-xl p-space-md shadow-sm space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">rate_review</span>
+<h3 class="font-headline-md text-headline-md font-semibold text-on-surface">Client Annotation</h3>
+</div>
+<span class="font-caption text-caption text-on-surface-variant">Optional notes</span>
+</div>
+<!-- Quick Pill Prompts -->
+<div class="flex flex-wrap gap-1.5 pt-1">
+<button class="quick-tag-btn px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-caption text-caption hover:bg-surface-container-highest transition-colors active:scale-95" data-text="Looks great! Approved from our end." type="button">
+        + Looks great!
+      </button>
+<button class="quick-tag-btn px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-caption text-caption hover:bg-surface-container-highest transition-colors active:scale-95" data-text="Please verify mobile spacing on narrow screens." type="button">
+        + Verify mobile spacing
+      </button>
+<button class="quick-tag-btn px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant font-caption text-caption hover:bg-surface-container-highest transition-colors active:scale-95" data-text="Minor copy adjustment in payment modal needed." type="button">
+        + Minor copy change
+      </button>
+</div>
+<!-- Note Input Field -->
+<div class="relative">
+<textarea class="w-full p-space-sm bg-surface-container-low rounded-lg font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:bg-surface-container-lowest focus:outline-none transition-all resize-none" id="feedback-notes" placeholder="Add feedback or revision notes for Priyesh and engineering team..." rows="3"></textarea>
+</div>
+</div>
+<!-- Sign-off Action Dock -->
+<div class="flex flex-col space-y-space-sm pt-space-xs">
+<!-- Primary Approval CTA -->
+<button class="w-full py-3.5 px-4 rounded-xl bg-tertiary text-on-tertiary flex items-center justify-center gap-2 shadow-md hover:opacity-95 active:scale-[0.98] transition-all" id="approve-btn">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+<div class="flex flex-col text-left">
+<span class="font-headline-md text-headline-md leading-tight font-semibold">Sign-off &amp; Approve Deliverable</span>
+<span class="font-caption text-[11px] opacity-90 leading-tight">Unlocks Milestone 4 &amp; generates invoice #INV-892</span>
+</div>
+</button>
+<!-- Secondary Request Revision CTA -->
+<button class="w-full py-3 px-4 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center gap-2 hover:bg-surface-container-highest transition-all active:scale-[0.98]" id="revision-btn">
+<span class="material-symbols-outlined text-[18px]">replay</span>
+<span class="font-body-md text-body-md font-semibold">Request Revision / Change Request</span>
+</button>
+</div>
+<!-- Sign-off Audit & Legal Timestamp Notice -->
+<div class="flex items-center justify-center gap-1.5 py-1">
+<span class="material-symbols-outlined text-[16px] text-tertiary">lock</span>
+<p class="font-caption text-caption text-on-surface-variant text-center">
+      Digitally signed under DukaanMitra Master Services Agreement §4.2
+    </p>
+</div>
+</div>
+<script>
+  // Simple micro-interactions for rapid testing
+  document.querySelectorAll('.quick-tag-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const textarea = document.getElementById('feedback-notes');
+      if (textarea) {
+        const text = btn.getAttribute('data-text');
+        textarea.value = textarea.value ? `${textarea.value} ${text}` : text;
+        textarea.focus();
+      }
+    });
+  });
+
+  const approveBtn = document.getElementById('approve-btn');
+  if (approveBtn) {
+    approveBtn.addEventListener('click', () => {
+      approveBtn.classList.remove('bg-tertiary');
+      approveBtn.classList.add('bg-primary');
+      approveBtn.innerHTML = `
+        <span class="material-symbols-outlined text-[20px] animate-spin">refresh</span>
+        <span class="font-headline-md text-headline-md font-semibold">Signing off milestone...</span>
+      `;
+      setTimeout(() => {
+        approveBtn.classList.remove('bg-primary');
+        approveBtn.classList.add('bg-tertiary-container');
+        approveBtn.innerHTML = `
+          <span class="material-symbols-outlined text-[20px]">check_circle</span>
+          <span class="font-headline-md text-headline-md font-semibold">Sprint 3 Approved! Invoice Generated</span>
+        `;
+      }, 900);
+    });
+  }
+
+  const revisionBtn = document.getElementById('revision-btn');
+  if (revisionBtn) {
+    revisionBtn.addEventListener('click', () => {
+      const textarea = document.getElementById('feedback-notes');
+      if (textarea && !textarea.value.trim()) {
+        textarea.focus();
+        textarea.classList.add('bg-error-container');
+        setTimeout(() => textarea.classList.remove('bg-error-container'), 1200);
+      } else {
+        revisionBtn.innerHTML = `<span class="material-symbols-outlined text-[18px]">send</span><span class="font-body-md text-body-md font-semibold">Revision Dispatched to Slack</span>`;
+      }
+    });
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.04)]" data-active-classes="text-primary font-semibold"><div class="flex justify-around items-center h-16 px-space-xs"><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="tracker" href="#"><span class="material-symbols-outlined text-[22px]">space_dashboard</span><span class="font-caption text-caption">Tracker</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="invoices" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-caption text-caption">Invoices</span></a><a aria-current="page" class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 transition-colors text-primary font-semibold" data-path="deliverables" href="#"><span class="material-symbols-outlined text-[22px]">task_alt</span><span class="font-caption text-caption">Deliverables</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="support" href="#"><span class="material-symbols-outlined text-[22px]">support_agent</span><span class="font-caption text-caption">Support</span></a></div></nav></body></html>
