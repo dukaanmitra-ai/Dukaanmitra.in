@@ -39,7 +39,7 @@ jobs:
           cache: 'pip'
           cache-dependency-path: apps/ai-services/requirements.txt
 
-      - name: Install Core Engine & Workspace Dependencies
+      - name: Install Core Engine Dependencies
         run: |
           npm --prefix apps/core-engine ci
           npm --prefix apps/core-engine run prisma:generate
