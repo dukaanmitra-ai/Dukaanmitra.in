@@ -238,29 +238,15 @@ jobs:
     name: AI Services & Agent Development Kit Tests
     needs: detect-changes
     if: needs.detect-changes.outputs.ai_services_and_adk == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: 'pip'
-          cache-dependency-path: apps/ai-services/requirements.txt
-
-      - name: Install AI Services & ADK Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r apps/ai-services/requirements.txt
-          pip install -e sdks/agent-development-kit
-          pip install httpx
-          pip install httpx2 || true
-
-      - name: Run All AI Services & ADK Test Suites
-        run: python -m unittest discover -s apps/ai-services/tests -p "test_*.py" -v
+    uses: dukaanmitra-ai/Dukaanmitra-MitraOS/.github/workflows/reusable-python-pytest.yml@eef8a01660629d0fce706088cd2e49eef0a78b78
+    with:
+      python_version: '3.11'
+      working_directory: 'apps/ai-services'
+      requirements_file: 'requirements.txt'
+      test_requirements_file: 'requirements-test.txt'
+      cache_dependency_path: 'apps/ai-services/requirements-test.txt'
+      extra_install_command: 'pip install -e ../../sdks/agent-development-kit'
+      pytest_args: 'tests/ -v'
 
   android-pr-check:
     name: Android Debug Build Check
@@ -343,12 +329,12 @@ jobs:
         with:
           python-version: '3.11'
           cache: 'pip'
-          cache-dependency-path: apps/ai-services/requirements.txt
+          cache-dependency-path: apps/ai-services/requirements-test.txt
 
       - name: Install Python AI & Test Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r apps/ai-services/requirements.txt pytest httpx
+          pip install -r apps/ai-services/requirements-test.txt
 
       - name: Validate Versioned n8n Workflows & JSON Schemas
         run: |
@@ -362,18 +348,14 @@ jobs:
     name: Docker & Multi-Service Composition Check
     needs: detect-changes
     if: needs.detect-changes.outputs.docker == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Validate Docker Compose Configuration
-        run: |
-          docker compose -f docker-compose.yml config
-
-      - name: Build Unified Production Container
-        run: docker build -t dukaanmitra-os:latest .
+    uses: dukaanmitra-ai/Dukaanmitra-MitraOS/.github/workflows/reusable-deployment-validate.yml@eef8a01660629d0fce706088cd2e49eef0a78b78
+    with:
+      node_version: '20'
+      validate_script: 'scripts/validate-deployments.js'
+      docker_compose_file: 'docker-compose.yml'
+      check_docker_compose: true
+      build_docker_image: true
+      docker_image_tag: 'dukaanmitra-os:latest'
 
   ci-gate:
     name: ci-gate
