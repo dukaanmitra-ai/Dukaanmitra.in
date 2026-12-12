@@ -7,14 +7,7 @@ import React, {
   useState,
 } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-} from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import {
   normalizeRole,
   type AccountStatus,
@@ -100,8 +93,8 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
               });
             }
           } else {
-            // 2. Rollout compatibility fallback for existing Firestore records
-            //    (strictly authenticated Firebase users only; never localStorage)
+            // 2. Rollout compatibility fallback for unified `users/{uid}` records only;
+            //    legacy `stores`, `merchants`, and `admins` collections are retired.
             const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
             if (userDoc.exists()) {
               const userData = userDoc.data();
@@ -128,55 +121,11 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
                 setFirebaseRole(null);
               }
             } else {
-              const adminDoc = await getDoc(
-                doc(db, "admins", firebaseUser.uid)
-              );
-              if (adminDoc.exists()) {
-                setFirebaseRole({
-                  uid: firebaseUser.uid,
-                  role: "super_admin",
-                  status: "active",
-                });
-              } else {
-                const merchantDoc = await getDoc(
-                  doc(db, "merchants", firebaseUser.uid)
-                );
-                if (merchantDoc.exists()) {
-                  const storeId = merchantDoc.data().storeId as
-                    | string
-                    | undefined;
-                  setFirebaseRole({
-                    uid: firebaseUser.uid,
-                    role: "client",
-                    status: "active",
-                    storeId,
-                  });
-                } else if (firebaseUser.emailVerified) {
-                  const storeRef = await addDoc(collection(db, "stores"), {
-                    name: `${firebaseUser.displayName || "Merchant"}'s Retail Store`,
-                    ownerUid: firebaseUser.uid,
-                    whatsappNumber: "+91 98765 43210",
-                    createdAt: serverTimestamp(),
-                    totalSales: 45200,
-                    totalUdhaar: 12500,
-                  });
-                  await setDoc(doc(db, "merchants", firebaseUser.uid), {
-                    storeId: storeRef.id,
-                  });
-                  setFirebaseRole({
-                    uid: firebaseUser.uid,
-                    role: "client",
-                    status: "active",
-                    storeId: storeRef.id,
-                  });
-                } else {
-                  setFirebaseRole(null);
-                }
-              }
+              setFirebaseRole(null);
             }
           }
         } catch (error) {
-          console.error("Auth init error:", error);
+          console.error("Unified auth init error:", error);
           setFirebaseRole(null);
         }
       } else {

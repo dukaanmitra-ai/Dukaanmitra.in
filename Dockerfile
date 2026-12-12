@@ -2,6 +2,8 @@
 # Stage 1: Build TypeScript Core Engine
 FROM node:20-bookworm-slim AS core-builder
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 COPY packages/rbac ./packages/rbac
 COPY apps/core-engine/package*.json ./apps/core-engine/
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
@@ -15,9 +17,11 @@ RUN npm --prefix apps/core-engine run build
 FROM python:3.11-slim-bookworm AS runner
 WORKDIR /app
 
-# Install Node.js, SQLite3 and required build tools
+# Install Node.js, SQLite3 and required runtime tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
     curl \
+    openssl \
     sqlite3 \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
@@ -31,6 +35,7 @@ RUN pip install --no-cache-dir -r ./apps/ai-services/requirements.txt
 COPY --from=core-builder /app/packages/rbac ./packages/rbac
 COPY --from=core-builder /app/apps/core-engine/dist ./apps/core-engine/dist
 COPY --from=core-builder /app/apps/core-engine/node_modules ./apps/core-engine/node_modules
+COPY apps/core-engine/prisma ./apps/core-engine/prisma
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/ai-services ./apps/ai-services
 COPY scripts ./scripts

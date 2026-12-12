@@ -11,8 +11,9 @@ import {
 } from '@dukaanmitra/rbac';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
+import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
-import { DEMO_STORE_ID } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
 
 function lazyNamed<
@@ -26,7 +27,6 @@ const FeaturePage = lazy(() => import('./components/FeaturePage'));
 const StaticPage = lazy(() => import('./components/StaticPage'));
 const PrivacyPolicy = lazyNamed(() => import('./components/PrivacyPolicy'), 'PrivacyPolicy');
 const TermsOfService = lazyNamed(() => import('./components/TermsOfService'), 'TermsOfService');
-const StoreDashboard = lazyNamed(() => import('./components/StoreDashboard'), 'StoreDashboard');
 const AdminDashboard = lazyNamed(() => import('./components/AdminDashboard'), 'AdminDashboard');
 const WhatsAppSimulation = lazyNamed(() => import('./components/WhatsAppSimulation'), 'WhatsAppSimulation');
 const About = lazy(() => import('./components/About'));
@@ -91,6 +91,44 @@ function CityRedirect() {
     return <Navigate to={`/solutions/retail-ai-${city.toLowerCase()}`} replace />;
   }
   return <NotFound />;
+}
+
+const UNIFIED_NEXT_ORIGIN =
+  import.meta.env.VITE_UNIFIED_NEXT_ORIGIN || 'https://dukaanmitra.in';
+
+function UnifiedNextRedirect({ targetPath }: { targetPath: string }) {
+  const normalizedTarget = `${UNIFIED_NEXT_ORIGIN}/en${targetPath.startsWith('/') ? targetPath : `/${targetPath}`}`;
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+      window.location.replace(normalizedTarget);
+    }
+  }, [normalizedTarget]);
+
+  return (
+    <div
+      data-testid="unified-next-redirect"
+      className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-6 text-center"
+    >
+      <div className="max-w-md rounded-3xl bg-white p-8 shadow-sm border border-slate-200 space-y-4">
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">
+          DukaanMitra Unified Console
+        </p>
+        <h1 className="text-2xl font-extrabold text-slate-900">
+          This route has moved to the unified Next.js app
+        </h1>
+        <p className="text-sm text-slate-600">
+          Your store ledger and customer balances now live on the localized DukaanMitra platform.
+        </p>
+        <a
+          href={normalizedTarget}
+          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
+        >
+          Continue to {targetPath}
+        </a>
+      </div>
+    </div>
+  );
 }
 
 function ProtectedRoute({
@@ -178,12 +216,14 @@ function AppContent() {
   };
 
   return (
-    <>
+    <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
-        <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
-        <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
       <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
       <ScrollToTop />
@@ -253,11 +293,11 @@ function AppContent() {
           <Route path="/solutions/retail-ai-:city" element={<CityPage />} />
           <Route path="/:city" element={<CityRedirect />} />
 
-          {/* Merchant Routes */}
-          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
+          {/* Retired Merchant & Storefront Routes -> Permanent Redirect to Unified Next.js App */}
+          <Route path="/demo" element={<UnifiedNextRedirect targetPath="/demo" />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || DEMO_STORE_ID} />
+              <UnifiedNextRedirect targetPath="/dashboard" />
             </ProtectedRoute>
           } />
           <Route path="/whatsapp" element={
@@ -304,7 +344,7 @@ function AppContent() {
         </Routes>
         </Suspense>
       </Layout>
-    </>
+    </ToastProvider>
   );
 }
 

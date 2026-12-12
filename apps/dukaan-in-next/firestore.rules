@@ -135,8 +135,8 @@ service cloud.firestore {
       }
 
       match /ledger/{ledgerId} {
-        // Enforce deterministic tenant isolation: shopId in path must match data and token claim
-        allow create: if (isSuperAdmin() || isShopClient(shopId)) && request.resource.data.shop_id == shopId;
+        // Ledger writes are enforced exclusively through the authenticated server API (LedgerService)
+        allow create: if false;
         allow read: if isSuperAdmin() || isFinance() || isShopClient(shopId);
         allow update, delete: if false; // Ledger is immutable
       }
@@ -150,6 +150,11 @@ service cloud.firestore {
       match /{subcollection}/{docId=**} {
         allow read, write: if false; // Strict fail-closed fallback
       }
+    }
+
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

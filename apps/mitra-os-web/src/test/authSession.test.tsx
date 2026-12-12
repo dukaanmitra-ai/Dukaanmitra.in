@@ -223,8 +223,8 @@ describe("Unified Merchant Login & Session Provider", () => {
       screen.getByRole("button", { name: /Explore Read-Only Store Demo/i })
     );
 
-    expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
-      "Store Dashboard: demo-mode"
+    expect(await screen.findByTestId("unified-next-redirect")).toHaveTextContent(
+      /Continue to \/demo/i
     );
     expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
