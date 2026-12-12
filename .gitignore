@@ -7,6 +7,7 @@ __pycache__/
 *.pyo
 .pytest_cache/
 *.db
+*.sqlite*
 *.sqlite3
 uploads/
 startup.log

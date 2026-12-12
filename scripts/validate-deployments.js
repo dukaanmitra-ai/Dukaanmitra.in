@@ -21,7 +21,7 @@ check('GitHub Actions CI/CD Workflow exists and is configured', () => {
   const file = path.join(ROOT, '.github', 'workflows', 'ci-cd.yml');
   if (!fs.existsSync(file)) throw new Error('ci-cd.yml not found');
   const content = fs.readFileSync(file, 'utf8');
-  if (!content.includes('actions/checkout@v4')) throw new Error('Missing checkout action');
+  if (!/actions\/checkout@[0-9a-f]{40}\b/.test(content)) throw new Error('Missing SHA-pinned checkout action');
   if (!content.includes('npm test')) throw new Error('Missing npm test execution');
   if (content.includes(':latest')) throw new Error('ci-cd.yml must not reference mutable :latest tags');
   if (content.includes('gcr.io')) throw new Error('ci-cd.yml must not reference legacy gcr.io');
@@ -31,7 +31,7 @@ check('Unified Release Workflow (release.yml) uses WIF, Artifact Registry, @sha2
   const file = path.join(ROOT, '.github', 'workflows', 'release.yml');
   if (!fs.existsSync(file)) throw new Error('release.yml not found');
   const content = fs.readFileSync(file, 'utf8');
-  if (!content.includes('google-github-actions/auth@v2')) throw new Error('Missing Workload Identity Federation auth');
+  if (!/google-github-actions\/auth@[0-9a-f]{40}\b/.test(content)) throw new Error('Missing SHA-pinned Workload Identity Federation auth');
   if (!content.includes('workload_identity_provider')) throw new Error('Missing workload_identity_provider');
   if (!content.includes('asia-south1-docker.pkg.dev')) throw new Error('Missing asia-south1 Artifact Registry');
   if (!content.includes('asia-south1')) throw new Error('Missing asia-south1 Cloud Run region');

@@ -88,7 +88,8 @@ resource "google_sql_database_instance" "dukaanmitra_postgres" {
   settings {
     tier = "db-f1-micro"
     ip_configuration {
-      ipv4_enabled = true
+      ipv4_enabled = false
+      require_ssl  = true
     }
   }
 }

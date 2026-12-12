@@ -35,5 +35,5 @@ docker compose -f docker-compose.yml config
 
 ## CI Guardrails
 
-- `.github/workflows/ci-cd.yml` is checked by `scripts/validate-deployments.js`, which requires `actions/checkout@v4` and `npm test` to remain present.
+- `.github/workflows/ci-cd.yml` is checked by `scripts/validate-deployments.js`, which requires a 40-character SHA-pinned `actions/checkout@<sha>` and `npm test` to remain present.
 - Pull request runs use workflow concurrency with `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` so superseded PR runs cancel while pushes to `main`/`master` run to completion.
