@@ -105,6 +105,7 @@ interface RazorpayCheckoutButtonProps {
   storeName?: string;
   contactPhone?: string;
   label?: string;
+  sourceRoute?: string;
   className?: string;
   disabled?: boolean;
   merchantName?: string;
@@ -170,6 +171,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
   storeName,
   contactPhone,
   label,
+  sourceRoute,
   className,
   disabled = false,
   merchantName,
@@ -249,6 +251,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       plan_id: plan.id,
       plan_name: plan.name,
       amount: plan.monthlyPriceInr,
+      ...(sourceRoute ? { source_route: sourceRoute } : {}),
     });
 
     try {

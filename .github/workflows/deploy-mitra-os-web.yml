@@ -2,11 +2,11 @@
 name: Deploy DukaanMitra Web to Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ["DukaanMitra-OS CI/CD Pipeline"]
+    types:
+      - completed
     branches: ["main"]
-    paths:
-      - "apps/mitra-os-web/**"
-      - ".github/workflows/deploy-mitra-os-web.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,20 +14,26 @@ permissions:
 
 jobs:
   verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Monorepo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix apps/mitra-os-web ci
+        run: npm ci --workspace=apps/mitra-os-web
 
       - name: Lint DukaanMitra Web App
         run: npm --prefix apps/mitra-os-web run lint
@@ -42,16 +48,17 @@ jobs:
     steps:
       - name: Checkout Monorepo
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: "npm"
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix apps/mitra-os-web ci
+        run: npm ci --workspace=apps/mitra-os-web
 
       - name: Build DukaanMitra Web App
         run: npm --prefix apps/mitra-os-web run build

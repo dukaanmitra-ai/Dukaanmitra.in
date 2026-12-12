@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { recordVerifiedPaymentOnLead } from "../lib/leads-service";
 import {
   handleRazorpayWebhook,
   verifyAndProvisionPayment,
@@ -24,10 +25,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(webhookResult.status).json(webhookResult.body);
   }
 
+  const body = (req.body || {}) as Record<string, unknown>;
   const result = await verifyAndProvisionPayment({
     authorizationHeader: req.headers?.authorization,
-    body: req.body || {},
+    body,
   });
+
+  if (result.status === 200 && typeof body.lead_id === "string" && body.lead_id.trim()) {
+    try {
+      await recordVerifiedPaymentOnLead({
+        leadId: body.lead_id.trim(),
+        orderId: String(body.razorpay_order_id || ""),
+        paymentId: String(body.razorpay_payment_id || ""),
+        planName:
+          typeof result.body.planName === "string"
+            ? result.body.planName
+            : typeof body.plan_name === "string"
+              ? body.plan_name
+              : undefined,
+        amount: typeof body.amount === "number" ? body.amount : undefined,
+      });
+    } catch (err) {
+      console.warn("Could not record verified payment on lead:", err);
+    }
+  }
 
   return res.status(result.status).json(result.body);
 }

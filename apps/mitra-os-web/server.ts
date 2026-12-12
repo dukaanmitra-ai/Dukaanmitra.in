@@ -8,6 +8,11 @@ import {
   handleRazorpayWebhook,
   verifyAndProvisionPayment,
 } from "./lib/server/billingService";
+import {
+  extractClientIp,
+  handleLeadSubmission,
+  recordVerifiedPaymentOnLead,
+} from "./lib/leads-service";
 
 async function startServer() {
   const app = express();
@@ -54,6 +59,20 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
+  app.post("/api/leads", async (req, res) => {
+    const clientIp = extractClientIp(
+      req.headers as Record<string, string | string[] | undefined>,
+      req.socket?.remoteAddress
+    );
+    const result = await handleLeadSubmission(req.body, clientIp);
+    if (result.headers) {
+      for (const [key, value] of Object.entries(result.headers)) {
+        res.setHeader(key, value);
+      }
+    }
+    return res.status(result.statusCode).json(result.body);
+  });
+
   app.post("/api/create-order", async (req, res) => {
     const result = await createAuthenticatedOrder({
       authorizationHeader: req.headers.authorization,
@@ -75,10 +94,31 @@ async function startServer() {
       return res.status(webhookResult.status).json(webhookResult.body);
     }
 
+    const body = (req.body || {}) as Record<string, unknown>;
     const result = await verifyAndProvisionPayment({
       authorizationHeader: req.headers.authorization,
-      body: req.body || {},
+      body,
     });
+
+    if (result.status === 200 && typeof body.lead_id === "string" && body.lead_id.trim()) {
+      try {
+        await recordVerifiedPaymentOnLead({
+          leadId: body.lead_id.trim(),
+          orderId: String(body.razorpay_order_id || ""),
+          paymentId: String(body.razorpay_payment_id || ""),
+          planName:
+            typeof result.body.planName === "string"
+              ? result.body.planName
+              : typeof body.plan_name === "string"
+                ? body.plan_name
+                : undefined,
+          amount: typeof body.amount === "number" ? body.amount : undefined,
+        });
+      } catch (err) {
+        console.warn("Could not record verified payment on lead:", err);
+      }
+    }
+
     return res.status(result.status).json(result.body);
   });
 

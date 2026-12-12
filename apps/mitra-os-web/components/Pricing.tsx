@@ -313,6 +313,7 @@ const Pricing: React.FC = () => {
                       storeName={store?.name}
                       contactPhone={store?.whatsappNumber}
                       label={plan.ctaLabel}
+                      sourceRoute="/pricing"
                       className={ctaClasses}
                       onActivated={(result) => setActivation(result)}
                     />

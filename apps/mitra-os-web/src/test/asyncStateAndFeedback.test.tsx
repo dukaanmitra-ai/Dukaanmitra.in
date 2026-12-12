@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { ToastProvider } from "../../components/ui/ToastProvider";
 
 // --- Firebase / Firestore Mocks ---
@@ -91,6 +92,9 @@ vi.mock("recharts", async () => {
 });
 
 import { StoreDashboard } from "../../components/StoreDashboard";
+import { OverviewModule } from "../../components/dashboard/OverviewModule";
+import { AlertsModule } from "../../components/dashboard/AlertsModule";
+import { MarketingQrModule } from "../../components/dashboard/MarketingQrModule";
 import { AdminDashboard } from "../../components/AdminDashboard";
 import {
   RazorpayCheckoutButton,
@@ -252,7 +256,16 @@ describe("StoreDashboard", () => {
       },
     );
 
-    renderWithToast(<StoreDashboard storeId="store-empty" />);
+    renderWithToast(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="store-empty" />}>
+            <Route index element={<OverviewModule />} />
+          </Route>
+          <Route path="/whatsapp" element={<div>WhatsApp Live Desk</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText("No transactions recorded yet")).toBeInTheDocument();
@@ -262,7 +275,7 @@ describe("StoreDashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Live Desk" }));
 
     await waitFor(() => {
-      expect(screen.getByText("Active Channels")).toBeInTheDocument();
+      expect(screen.getByText("WhatsApp Live Desk")).toBeInTheDocument();
     });
   });
 
@@ -294,14 +307,22 @@ describe("StoreDashboard", () => {
       new Error("Poster render failed"),
     );
 
-    renderWithToast(<StoreDashboard storeId="store-ai" />);
+    // 1. Smart Alerts modal error & retry on /dashboard/alerts
+    const { unmount } = renderWithToast(
+      <MemoryRouter initialEntries={["/dashboard/alerts"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="store-ai" />}>
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText("AI Kirana")).toBeInTheDocument();
     });
 
-    // 1. Smart Alerts modal error & retry
-    fireEvent.click(screen.getByRole("button", { name: /Smart Alerts/i }));
     const resolveButtons = screen.getAllByRole("button", {
       name: /RESOLVE & SEND/i,
     });
@@ -321,9 +342,25 @@ describe("StoreDashboard", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Reject & Close" }));
+    unmount();
 
-    // 2. Marketing Hub text & poster errors + retry
-    fireEvent.click(screen.getByRole("button", { name: /Marketing Hub/i }));
+    // 2. Marketing & QR text & poster errors + retry on /dashboard/marketing
+    renderWithToast(
+      <MemoryRouter initialEntries={["/dashboard/marketing"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="store-ai" />}>
+            <Route path="marketing" element={<MarketingQrModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: "AI Kirana" }),
+      ).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Write Text" }));
 
     await waitFor(() => {
@@ -435,10 +472,16 @@ describe("RazorpayCheckoutButton", () => {
     renderWithToast(<RazorpayCheckoutButton planId="merchant_pro" />);
     fireEvent.click(screen.getByRole("button", { name: /Upgrade to ₹299\/mo/i }));
 
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+        ),
+      ).not.toBeNull();
+    });
     const script = document.querySelector(
       'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
     );
-    expect(script).not.toBeNull();
     // Script loads without initializing window.Razorpay
     script!.dispatchEvent(new Event("load"));
 
@@ -460,12 +503,28 @@ describe("RazorpayCheckoutButton", () => {
     };
     (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn();
 
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response("<html><body>502 Bad Gateway</body></html>", {
-        status: 502,
-        headers: { "content-type": "text/html" },
-      }),
-    );
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/leads") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              leadId: "DM-20261211-ERR01",
+              referenceId: "DM-20261211-ERR01",
+              webhookStatus: "delivered",
+              message: "Saved",
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+    });
 
     renderWithToast(<RazorpayCheckoutButton planId="merchant_pro" />);
     fireEvent.click(screen.getByRole("button", { name: /Upgrade to ₹299\/mo/i }));
@@ -494,6 +553,20 @@ describe("RazorpayCheckoutButton", () => {
     );
 
     global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/leads") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              leadId: "DM-20261211-PAY02",
+              referenceId: "DM-20261211-PAY02",
+              webhookStatus: "delivered",
+              message: "Saved",
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
       if (url === "/api/create-order") {
         return Promise.resolve(
           new Response(
