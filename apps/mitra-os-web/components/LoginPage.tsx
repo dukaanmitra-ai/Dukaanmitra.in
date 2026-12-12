@@ -292,7 +292,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="merchant@sharmakirana.in"
                   required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
                 />
               </div>
 
@@ -312,7 +312,7 @@ export const LoginPage: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
                 />
               </div>
 

@@ -695,7 +695,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             {/* Recent Transactions */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Recent Transactions</Card.Title>
+                <Card.Title as="h2">Recent Transactions</Card.Title>
                 <Button variant="ghost" size="sm" className="h-10">
                   View All
                 </Button>
@@ -757,7 +757,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             {/* Top Udhaar Customers */}
             <Card>
               <Card.Header className="flex-row items-center justify-between">
-                <Card.Title>Top Udhaar Customers</Card.Title>
+                <Card.Title as="h2">Top Udhaar Customers</Card.Title>
                 <Button variant="ghost" size="sm" className="h-10">
                   Remind All
                 </Button>
