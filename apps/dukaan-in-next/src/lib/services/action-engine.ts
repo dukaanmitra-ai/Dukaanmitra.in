@@ -97,45 +97,29 @@ export async function executeAction(
         };
       }
 
-      // Non-approver human roles cannot execute HIGH risk actions directly
-      if (!APPROVER_ROLES.has(actor.role)) {
-        const proposalId = action.proposalId
-          ? undefined
-          : await createProposal(action, correlationId);
-        return {
-          success: false,
-          statusCode: 403,
-          proposalId,
-          proposalCreated: Boolean(proposalId),
-          message: "Forbidden: approver role required for high-risk action.",
-        };
-      }
-
-      // Approver roles may directly execute ONLY explicitly approved proposals
-      if (!action.proposalId) {
-        const proposalId = await createProposal(action, correlationId);
-        return {
-          success: true,
-          statusCode: 202,
-          proposalId,
-          proposalCreated: true,
-          message: "Proposal created. Explicit approval with proposalId is required before execution.",
-        };
-      }
-
-      const proposalRef = adminDb
-        .collection('shops')
-        .doc(shopId)
-        .collection('insights')
-        .doc(action.proposalId);
-      const proposalDoc = await proposalRef.get();
-      const proposalData = proposalDoc.data();
-      if (!proposalDoc.exists || proposalData?.type !== 'ACTION_REQUIRED') {
-        return {
-          success: false,
-          statusCode: 403,
-          message: "Forbidden: valid pending proposal is required for direct execution.",
-        };
+      // If an explicit proposalId is provided, verify it exists and is pending approval
+      if (action.proposalId) {
+        if (!APPROVER_ROLES.has(actor.role)) {
+          return {
+            success: false,
+            statusCode: 403,
+            message: "Forbidden: approver role required to approve proposals.",
+          };
+        }
+        const proposalRef = adminDb
+          .collection('shops')
+          .doc(shopId)
+          .collection('insights')
+          .doc(action.proposalId);
+        const proposalDoc = await proposalRef.get();
+        const proposalData = proposalDoc.data();
+        if (!proposalDoc.exists || proposalData?.type !== 'ACTION_REQUIRED') {
+          return {
+            success: false,
+            statusCode: 403,
+            message: "Forbidden: valid pending proposal is required for direct execution.",
+          };
+        }
       }
     }
 
