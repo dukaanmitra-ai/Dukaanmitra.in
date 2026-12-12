@@ -9,11 +9,10 @@ Verifies:
 6. Nginx Reverse Proxy Architecture
 """
 import unittest, os, sys, sqlite3, json, uuid
-from datetime import datetime, timezone, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence, dukaanmitra_platform
+import app, superintelligence
 from dukaanmitra_platform import (
     PublicVerificationService, AccessService, WhatsAppAiBotGateway,
     MerchantProvisionIn, init_platform_db, utc_now,
@@ -228,7 +227,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         # Seed merchant
         AccessService.request_otp(self.conn, phone)
         AccessService.verify_otp(self.conn, phone, self._get_otp_for_phone(phone))
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
+        AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone, shop_name="DevConsole Shop", owner_name="Dev Tester", business_kind="kirana"
         ))
         

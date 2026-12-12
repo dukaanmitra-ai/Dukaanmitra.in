@@ -9,12 +9,11 @@ Validates:
 6. ONDC Store Catalog Synchronization
 7. WhatsApp Munim Billing & Maker-Checker Confirmation Flows
 """
-import unittest, os, sys, sqlite3, json, uuid
-from datetime import datetime, timezone, timedelta
+import unittest, os, sys, sqlite3, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence, dukaanmitra_platform, ondc_network
+import app, superintelligence
 from ondc_network import (
     OndcBecknService, BecknContext, OndcSearchIn, OndcSelectIn, OndcInitIn,
     OndcConfirmIn, OndcStatusIn, OndcCancelIn, utc_now
@@ -233,7 +232,7 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
             self.conn, phone, "Ramesh ki 250 udhaari likho"
         )
         self.assertEqual(msg_res["status"], "proposal_created")
-        prop_id = msg_res["proposal_id"]
+        self.assertIn("proposal_id", msg_res)
         self.assertIn("250", msg_res["whatsapp_reply"])
 
         # Merchant confirms via '1' / 'haan'

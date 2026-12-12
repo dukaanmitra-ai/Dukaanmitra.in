@@ -25,8 +25,6 @@ sys.path.insert(0, AI_SERVICES_DIR)
 from fastapi.testclient import TestClient
 import app as app_module
 from auth import assert_production_secrets, create_access_token, verify_access_token
-import dukaanmitra_platform
-from dukaanmitra_platform import AccessService, MerchantProvisionIn, WhatsAppAiBotGateway
 from mcp_server import execute_mcp_tool
 
 
