@@ -1,7 +1,6 @@
 import React from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { auth } from "../firebase";
-import { signOut, User } from "firebase/auth";
+import { User } from "firebase/auth";
 import {
   ShieldCheck,
   LogOut,
@@ -18,6 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
+import { useAuthSession } from "../contexts/AuthSessionContext";
 
 interface NavItem {
   id: string;
@@ -36,12 +36,24 @@ interface LayoutProps {
 
 const Layout: React.FC<LayoutProps> = ({
   children,
-  isAdmin = false,
-  user = null,
-  onLogin,
+  isAdmin: isAdminProp,
+  user: userProp,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const {
+    user: sessionUser,
+    demoSession,
+    isAdmin: sessionIsAdmin,
+    isAuthenticated,
+    logout,
+  } = useAuthSession();
+  const user = userProp ?? sessionUser;
+  const isAdmin = isAdminProp ?? sessionIsAdmin;
+  const displayName =
+    user?.displayName || demoSession?.user.displayName || "Merchant";
+  const displayEmail = user?.email || demoSession?.user.email || "";
+  const hasActiveProfile = Boolean(user || demoSession);
   const activePath = location.pathname;
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
 
@@ -140,11 +152,9 @@ const Layout: React.FC<LayoutProps> = ({
   ];
 
   const handleLogout = async () => {
+    closeMobileDrawer();
     try {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("dm_demo_auth");
-      }
-      await signOut(auth);
+      await logout();
       navigate("/");
     } catch (err) {
       console.error("Logout failed", err);
@@ -253,12 +263,12 @@ const Layout: React.FC<LayoutProps> = ({
             ))}
           </div>
           <Button
-            onClick={user ? () => navigate("/dashboard") : onLogin}
+            onClick={() => navigate(isAuthenticated ? "/dashboard" : "/login")}
             size="lg"
             className="hidden lg:flex shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] hover:shadow-none translate-x-[-4px] translate-y-[-4px] hover:translate-x-0 hover:translate-y-0"
             rightIcon={<span className="text-lg">➔</span>}
           >
-            {user ? "Go to Dashboard" : "Login / Start"}
+            {isAuthenticated ? "Go to Dashboard" : "Login / Start"}
           </Button>
           <Button
             variant="ghost"
@@ -314,12 +324,11 @@ const Layout: React.FC<LayoutProps> = ({
               <Button
                 onClick={() => {
                   closeMobileDrawer();
-                  if (user) navigate("/dashboard");
-                  else if (onLogin) onLogin();
+                  navigate(isAuthenticated ? "/dashboard" : "/login");
                 }}
                 className="w-full shadow-[4px_4px_0px_0px_rgba(15,23,42,1)]"
               >
-                {user ? "Dashboard" : "Login / Start Now"}
+                {isAuthenticated ? "Dashboard" : "Login / Start Now"}
               </Button>
             </div>
           </div>
@@ -640,15 +649,13 @@ const Layout: React.FC<LayoutProps> = ({
             ))}
           </nav>
           <div className="p-4 mt-auto border-t border-white/10 space-y-3">
-            {user && (
+            {hasActiveProfile && (
               <div className="flex items-center gap-3 mb-2">
                 <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-black text-xs">
-                  {user.displayName?.[0] || "U"}
+                  {displayName[0] || "M"}
                 </div>
                 <div className="overflow-hidden">
-                  <p className="text-xs font-bold truncate">
-                    {user.displayName || "Merchant"}
-                  </p>
+                  <p className="text-xs font-bold truncate">{displayName}</p>
                 </div>
               </div>
             )}
@@ -730,18 +737,18 @@ const Layout: React.FC<LayoutProps> = ({
         </nav>
 
         <div className="p-4 border-t border-white/10 space-y-3 bg-black/20">
-          {user && (
+          {hasActiveProfile && (
             <div className="flex items-center gap-3 px-2 pb-1">
               <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-white text-sm shadow-lg shrink-0">
-                {user.displayName?.[0] || user.email?.[0]}
+                {displayName[0] || displayEmail[0] || "M"}
               </div>
               <div className="overflow-hidden">
-                <p className="text-xs font-bold truncate">
-                  {user.displayName || "Merchant"}
-                </p>
-                <p className="text-[10px] text-slate-400 truncate font-medium">
-                  {user.email}
-                </p>
+                <p className="text-xs font-bold truncate">{displayName}</p>
+                {displayEmail && (
+                  <p className="text-[10px] text-slate-400 truncate font-medium">
+                    {displayEmail}
+                  </p>
+                )}
               </div>
             </div>
           )}
