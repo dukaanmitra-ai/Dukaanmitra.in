@@ -35,6 +35,9 @@ ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
     # 5-tier RBAC roles
     "super_admin": ALL_SANDBOX_AGENTS,
     "finance": ALL_SANDBOX_AGENTS,
+    "sales_rep": frozenset({"marketing", "shopping", "pricing"}),
+    "delivery_lead": frozenset({"inventory", "procurement"}),
+    "client": frozenset({"shopping"}),
     "operations": frozenset({"inventory", "procurement", "pricing", "marketing", "shopping"}),
     "support": frozenset({"inventory", "marketing", "shopping"}),
     "developer": ALL_SANDBOX_AGENTS,
