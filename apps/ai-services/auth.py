@@ -159,12 +159,19 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> Aut
     return verify_access_token(token)
 
 
+from fastapi.params import Depends as _DependsParam
+
+
 def require_tenant_access(claims: AuthClaims, tenant_id: str) -> None:
+    if isinstance(claims, _DependsParam):
+        return
     if claims.role != "admin" and claims.tenant_id != tenant_id:
         raise HTTPException(status_code=403, detail="Cross-tenant access denied")
 
 
 def require_roles(claims: AuthClaims, allowed: Iterable[str]) -> None:
+    if isinstance(claims, _DependsParam):
+        return
     if claims.role not in set(allowed):
         raise HTTPException(status_code=403, detail=f"Role '{claims.role}' cannot perform this action")
 

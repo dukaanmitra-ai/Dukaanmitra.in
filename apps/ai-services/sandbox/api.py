@@ -5,6 +5,7 @@ Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 
 import os
 import sqlite3
+import sys
 import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -21,15 +22,33 @@ from .schemas import (
     ApprovalDecisionRequest,
     ApprovalDecisionResponse,
     EvidenceItem,
+    FeedbackRecordRequest,
     HealthStatus,
 )
 from .config import config
 from .agents.registry import AGENTS, list_registered_agents
 from .security.policy import APPROVER_ROLES, evaluate_request
+from .security.rbac import (
+    is_agent_allowed,
+    normalize_role,
+    audit_store,
+)
+from .feedback import feedback_store
 from .providers.factory import get_model
 from auth import verify_access_token
 from . import store
 from .webhooks import emit_n8n_recommendation_webhook
+
+_ADK_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "sdks", "agent-development-kit")
+)
+if _ADK_ROOT not in sys.path:
+    sys.path.insert(0, _ADK_ROOT)
+
+from dukan_mitra_adk.recursion_guard import (
+    advance_guard_context,
+    create_guard_context,
+)
 
 router = APIRouter()
 
@@ -64,7 +83,7 @@ def get_sandbox_auth(authorization: Optional[str] = Header(default=None)) -> Aut
 @router.get("/health", response_model=HealthStatus)
 def sandbox_health():
     """Returns sandbox runtime environment health and active provider."""
-    active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
+    active_provider = os.getenv("MODEL_PROVIDER", config.get_model_provider()).lower()
     return HealthStatus(
         status="ok",
         execution_mode=config.EXECUTION_MODE,
@@ -87,10 +106,10 @@ def list_agents():
 def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_auth)):
     """
     Executes the controlled 7-step Agent Execution Lifecycle:
-    1. Authenticate & validate tenant context
-    2. Retrieve evidence (sandbox snapshot)
-    3. Generate recommendation via Model Provider (Mock / Ollama / Vertex)
-    4. Validate security policy
+    1. Authenticate, enforce 5-tier RBAC & validate tenant context
+    2. Retrieve tenant- and role-isolated feedback + evidence
+    3. Validate security policy & recursion guard
+    4. Generate recommendation via Model Provider (Groq / Mock / Ollama / Vertex)
     5. Evaluate approval gate (maker-checker requirement)
     6. Simulate sandbox action
     7. Generate immutable audit record
@@ -112,6 +131,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
 
         user_id = auth_ctx.user_id
         role = auth_ctx.role
+        effective_role = normalize_role(role)
 
         run_id = f"run_{uuid.uuid4().hex[:12]}"
         agent_id = req.agent.lower()
@@ -122,19 +142,74 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 detail=f"Unknown agent '{req.agent}'. Available: {list_registered_agents()}"
             )
 
-        # 1 & 2. Retrieve Evidence & Context
+        # 1. Strict 5-tier RBAC check for sales_rep, delivery_lead, client
+        if effective_role in ("sales_rep", "delivery_lead", "client") and not is_agent_allowed(effective_role, agent_id):
+            audit_store.record(
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                role=effective_role,
+                action=f"agent.run.{agent_id}",
+                outcome="DENIED",
+                details={"reason": "RBAC policy denied agent access", "agent": agent_id},
+            )
+            try:
+                store.init_sandbox_db(conn)
+                store.record_audit_event(
+                    conn,
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    actor_id=user_id,
+                    actor_type="human",
+                    event_type="sandbox.agent.run",
+                    action=f"agent.{agent_id}",
+                    status="DENIED",
+                    payload={"agent": agent_id, "role": effective_role, "question": req.question},
+                    reasoning=[f"RBAC Denied: role '{effective_role}' cannot invoke agent '{agent_id}'."],
+                )
+                conn.commit()
+            except sqlite3.Error:
+                conn.rollback()
+            raise HTTPException(
+                status_code=403,
+                detail=f"RBAC Denied: role '{effective_role}' cannot invoke agent '{agent_id}'."
+            )
+
+        raw_guard = req.guard_context.model_dump(by_alias=True) if req.guard_context else None
+        guard_ctx = create_guard_context(raw_guard, mode="agent")
+
+        # 2. Retrieve Evidence & Tenant/RBAC-Isolated Feedback Examples
+        feedback_examples = feedback_store.query_feedback(
+            tenant_id=tenant_id,
+            role=effective_role,
+            categories=req.feedback_categories,
+            limit=10,
+        )
         evidence = [
             {"source": "local_pos_snapshot", "key": "query", "value": req.question, "confidence": 1.0},
             {"source": "tenant_context", "key": "tenant_id", "value": tenant_id, "confidence": 1.0},
+            {"source": "rbac_context", "key": "role", "value": effective_role, "confidence": 1.0},
         ]
 
-        # 3. Security Policy Evaluation (with authenticated caller role)
-        policy_result = evaluate_request(agent_id, req.question, role=role)
+        # 3. Security Policy & Recursion Guard Evaluation (with authenticated caller role)
+        policy_result = evaluate_request(
+            agent_id,
+            req.question,
+            role=role,
+            guard_context=guard_ctx,
+        )
 
         # 4. Check whether action is rejected or blocked pending approval
         if not policy_result.allowed:
             approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if policy_result.approval_required else None
             status_str = "APPROVAL_REQUIRED" if policy_result.approval_required else "REJECTED"
+            audit_store.record(
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                role=effective_role,
+                action=f"agent.run.{agent_id}",
+                outcome=status_str,
+                details={"flagged_terms": policy_result.flagged_terms, "approval_ticket_id": approval_ticket},
+            )
             audit_logged = False
             try:
                 store.init_sandbox_db(conn)
@@ -189,11 +264,25 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 approval_ticket_id=approval_ticket,
                 simulated_action_taken=False,
                 audit_logged=audit_logged,
+                guard_context=guard_ctx.to_dict(),
             )
 
-        # 5. Generate Recommendation via Model Provider
+        next_guard = advance_guard_context(
+            guard_ctx,
+            f"sandbox_agent:{agent_id}",
+            causation_id=run_id,
+            mode="agent",
+        )
+
+        # 5. Generate Recommendation via Model Provider (with tenant-isolated feedback context)
         model = get_model()
-        raw_rec = model.generate_recommendation(agent_id, req.question, evidence, req.context or {})
+        merged_context = dict(req.context or {})
+        merged_context["tenant_id"] = tenant_id
+        merged_context["role"] = effective_role
+        if feedback_examples:
+            merged_context["feedback_examples"] = feedback_examples
+
+        raw_rec = model.generate_recommendation(agent_id, req.question, evidence, merged_context)
 
         recommendation = AgentRecommendation(
             agent=agent_id,
@@ -245,6 +334,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                     "question": req.question,
                     "action_type": recommendation.action_type,
                     "approval_ticket_id": approval_ticket,
+                    "feedback_count": len(feedback_examples),
                 },
                 reasoning=[policy_result.reason],
             )
@@ -257,7 +347,16 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 detail="Failed to persist sandbox audit or approval record",
             )
 
-        active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
+        audit_store.record(
+            tenant_id=tenant_id,
+            actor_id=user_id,
+            role=effective_role,
+            action=f"agent.run.{agent_id}",
+            outcome=status_str,
+            details={"run_id": run_id, "provider": config.get_model_provider(), "feedback_count": len(feedback_examples)},
+        )
+
+        active_provider = os.getenv("MODEL_PROVIDER", config.get_model_provider()).lower()
         webhook_dispatched = False
         if status_str == "COMPLETED" and not is_approval_needed:
             webhook_dispatched, _ = emit_n8n_recommendation_webhook(
@@ -280,6 +379,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             simulated_action_taken=not is_approval_needed,
             webhook_dispatched=webhook_dispatched,
             audit_logged=audit_logged,
+            guard_context=next_guard.to_dict(),
         )
     finally:
         conn.close()
@@ -400,3 +500,59 @@ def decide_approval_ticket(
         )
     finally:
         conn.close()
+
+
+@router.post("/v1/feedback")
+def record_feedback(req: FeedbackRecordRequest, auth_ctx: AuthContext = Depends(get_sandbox_auth)):
+    """Records verified tenant-isolated feedback (Hinglish khata, MRR variance, approvals)."""
+    if req.tenant_id != auth_ctx.business_id:
+        raise HTTPException(status_code=403, detail="Access denied: tenant_id mismatch")
+    effective_role = normalize_role(auth_ctx.role)
+    try:
+        entry = feedback_store.record_feedback(
+            tenant_id=auth_ctx.business_id,
+            category=req.category,
+            input_text=req.input_text,
+            correction_text=req.correction_text,
+            created_by=auth_ctx.user_id,
+            created_role=effective_role,
+            metadata=req.metadata,
+        )
+        return {"status": "recorded", "feedback": entry}
+    except PermissionError as pe:
+        audit_store.record(
+            tenant_id=auth_ctx.business_id,
+            actor_id=auth_ctx.user_id,
+            role=effective_role,
+            action=f"feedback.record.{req.category}",
+            outcome="DENIED",
+            details={"reason": str(pe)},
+        )
+        raise HTTPException(status_code=403, detail=str(pe))
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+
+
+@router.get("/v1/feedback")
+def list_feedback(
+    category: Optional[str] = None,
+    limit: int = 10,
+    auth_ctx: AuthContext = Depends(get_sandbox_auth),
+):
+    """Queries tenant- and RBAC-isolated feedback examples for the authenticated tenant."""
+    cats = [category] if category else None
+    effective_role = normalize_role(auth_ctx.role)
+    items = feedback_store.query_feedback(
+        tenant_id=auth_ctx.business_id,
+        role=effective_role,
+        categories=cats,
+        limit=limit,
+    )
+    return {"tenant_id": auth_ctx.business_id, "role": effective_role, "count": len(items), "items": items}
+
+
+@router.get("/v1/audit")
+def list_audit_records(auth_ctx: AuthContext = Depends(get_sandbox_auth)):
+    """Returns immutable gateway RBAC & policy audit records for the authenticated tenant."""
+    records = audit_store.list_records(tenant_id=auth_ctx.business_id)
+    return {"count": len(records), "records": records}

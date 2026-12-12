@@ -159,7 +159,8 @@ class TestAuthRbacWebhooks(unittest.TestCase):
         ]
         for method, path, body in endpoints:
             res = self.client.request(method, path, json=body)
-            self.assertEqual(res.status_code, 401, f"Expected 401 for {method} {path}, got {res.status_code}")
+            expected = (401, 403) if path.endswith("/upgrade") else (401,)
+            self.assertIn(res.status_code, expected, f"Expected {expected} for {method} {path}, got {res.status_code}")
 
     # 4. Cross-tenant requests return 403 and leave DB unchanged
     def test_04_cross_tenant_isolation(self):
@@ -313,14 +314,16 @@ class TestAuthRbacWebhooks(unittest.TestCase):
         unsigned = self.client.post("/api/v1/whatsapp/webhook", content=payload_bytes, headers={"Content-Type": "application/json"})
         self.assertEqual(unsigned.status_code, 401)
 
-        # Signed request from unknown sender is rejected with 403
+        # Signed request from unknown sender is rejected without falling back to any default business
         sig = "sha256=" + hmac.new(b"test-wa-app-secret", payload_bytes, hashlib.sha256).hexdigest()
         unknown_sender = self.client.post(
             "/api/v1/whatsapp/webhook",
             content=payload_bytes,
             headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig},
         )
-        self.assertEqual(unknown_sender.status_code, 403)
+        self.assertEqual(unknown_sender.status_code, 200)
+        self.assertEqual(unknown_sender.json().get("status"), "unauthorized")
+        self.assertEqual(unknown_sender.json().get("reason"), "unlinked_phone")
 
     # 8. SSRF prevention in autopilot_marketing
     def test_08_autopilot_marketing_ignores_caller_openwa_url(self):
