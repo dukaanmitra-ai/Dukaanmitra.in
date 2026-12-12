@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 
@@ -74,7 +74,7 @@ describe("Unified Phone OTP Authentication & Guided Shop Setup", () => {
     window.localStorage.clear();
   });
 
-  it("LandingPage routes Start Free to /login?mode=signup and quick-start form forwards phone & shopName", () => {
+  it("LandingPage routes Start Free CTA directly to /login?mode=signup", () => {
     render(
       <HelmetProvider>
         <MemoryRouter initialEntries={["/"]}>
@@ -86,26 +86,10 @@ describe("Unified Phone OTP Authentication & Guided Shop Setup", () => {
       </HelmetProvider>,
     );
 
-    // Fill quick-start form with valid values (scoped to #waitlist)
-    const waitlistSection = document.getElementById("waitlist")!;
-    const waitlist = within(waitlistSection);
-    fireEvent.change(waitlist.getByLabelText(/Full Name/i), {
-      target: { value: "Ramesh Kumar" },
-    });
-    fireEvent.change(waitlist.getByLabelText(/WhatsApp Number/i), {
-      target: { value: "9829012345" },
-    });
-    fireEvent.change(waitlist.getByLabelText(/Shop Name/i), {
-      target: { value: "Krishna Enterprises" },
-    });
-
-    fireEvent.click(waitlist.getByRole("button", { name: /START FREE SHOP SETUP/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Start Free/i }));
 
     const loc = screen.getByTestId("location-display").textContent || "";
-    expect(loc).toContain("/login?");
-    expect(loc).toContain("mode=signup");
-    expect(loc).toContain("phone=9829012345");
-    expect(loc).toContain("shopName=Krishna+Enterprises");
+    expect(loc).toBe("/login?mode=signup");
   });
 
   it("LoginPage uses Firebase Phone OTP (not signInWithEmailAndPassword) for 10-digit mobile numbers", async () => {
