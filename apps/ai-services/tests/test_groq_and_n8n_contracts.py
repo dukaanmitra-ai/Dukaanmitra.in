@@ -3,15 +3,12 @@ DukaanMitra AI Engineering Sandbox - Groq Llama-3.3-70b & n8n HMAC Webhook Contr
 Runs deterministically without live Groq API keys or live n8n servers using HTTP replay fixtures.
 """
 
-import base64
-import hashlib
-import hmac
-import io
 import json
 import os
 import sys
-import time
 import urllib.request
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +16,8 @@ AI_SERVICES_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = AI_SERVICES_DIR.parent.parent
 sys.path.insert(0, str(AI_SERVICES_DIR))
 
+import app as app_module
+from sandbox import store as sandbox_store
 from sandbox.api import run_agent, sandbox_health
 from sandbox.config import config
 from sandbox.providers.factory import get_model
@@ -30,6 +29,7 @@ from sandbox.webhooks import (
     emit_n8n_recommendation_webhook,
     verify_signature,
 )
+from superintelligence import AuthContext, init_superintelligence_db, utc_now
 
 SCHEMA_PATH = REPO_ROOT / "workflows" / "n8n" / "schemas" / "ai-recommendation-webhook.v1.schema.json"
 FIXTURE_PATH = REPO_ROOT / "workflows" / "n8n" / "fixtures" / "groq-recommendation-replay.json"
@@ -104,6 +104,39 @@ def _load_fixture_and_schema():
     return fixture, schema
 
 
+@contextmanager
+def _seeded_sandbox_auth(tenant_id: str, role: str = "client"):
+    app_module.init_db()
+    init_superintelligence_db(sandbox_store.get_db_path())
+    conn = sandbox_store.get_connection()
+    sandbox_store.init_sandbox_db(conn)
+    now_ts = utc_now()
+    user_id = f"usr_groq_{uuid.uuid4().hex[:8]}"
+    existed = conn.execute("SELECT 1 FROM businesses WHERE id = ?", (tenant_id,)).fetchone() is not None
+    if not existed:
+        conn.execute(
+            "INSERT INTO businesses VALUES(?,?,?,?,?)",
+            (tenant_id, "Kanpur Kirana Test Shop", "retail", "INR", now_ts),
+        )
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)",
+        (user_id, tenant_id, "Groq Test Client", role, now_ts),
+    )
+    conn.commit()
+    conn.close()
+    try:
+        yield AuthContext(user_id=user_id, business_id=tenant_id, role=role)
+    finally:
+        cleanup_conn = sandbox_store.get_connection()
+        cleanup_conn.execute("DELETE FROM sandbox_audit_events WHERE actor_id = ?", (user_id,))
+        cleanup_conn.execute("DELETE FROM sandbox_approvals WHERE requested_by_user = ?", (user_id,))
+        cleanup_conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        if not existed:
+            cleanup_conn.execute("DELETE FROM businesses WHERE id = ?", (tenant_id,))
+        cleanup_conn.commit()
+        cleanup_conn.close()
+
+
 def test_groq_provider_registration_and_default_model():
     with patch.dict(os.environ, {"MODEL_PROVIDER": "groq"}, clear=False):
         model = get_model()
@@ -111,22 +144,6 @@ def test_groq_provider_registration_and_default_model():
         assert model.model_name == "llama-3.3-70b-versatile"
         assert config.GROQ_MODEL == "llama-3.3-70b-versatile"
         assert sandbox_health().provider == "groq"
-
-
-def _signed_auth_kwargs(role: str, store_id: str, secret: str = "test-groq-rbac-secret", uid: str = "usr_groq_test"):
-    payload = {
-        "uid": uid,
-        "role": role,
-        "storeId": store_id,
-        "exp": int(time.time()) + 120,
-    }
-    encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8").rstrip("=")
-    sig = hmac.new(secret.encode("utf-8"), encoded.encode("utf-8"), hashlib.sha256).hexdigest()
-    return {
-        "authorization": None,
-        "x_core_auth_context": encoded,
-        "x_core_auth_signature": sig,
-    }
 
 
 def test_agent_run_routes_through_groq_and_emits_signed_n8n_webhook():
@@ -144,15 +161,15 @@ def test_agent_run_routes_through_groq_and_emits_signed_n8n_webhook():
         "GROQ_API_KEY": "test-replay-key",
         "N8N_WEBHOOK_URL": "https://n8n.dukaanmitra.local/webhook/dukaanmitra/v1/ai-recommendations",
         "N8N_WEBHOOK_SECRET": fixture["webhook_secret"],
-        "CORE_ENGINE_INTERNAL_SECRET": "test-groq-rbac-secret",
     }
 
-    with patch.dict(os.environ, env, clear=False), patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+    with (
+        _seeded_sandbox_auth(fixture["groq_request"]["tenant_id"], role="delivery_lead") as auth_ctx,
+        patch.dict(os.environ, env, clear=False),
+        patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
         req_body = AgentRunRequest(**fixture["groq_request"])
-        response = run_agent(
-            req_body,
-            **_signed_auth_kwargs("delivery_lead", fixture["groq_request"]["tenant_id"]),
-        )
+        response = run_agent(req_body, auth_ctx=auth_ctx)
 
     assert response.status == "COMPLETED"
     assert response.webhook_dispatched is True
@@ -200,18 +217,21 @@ def test_max_unapproved_spending_guardrail_blocks_webhook_emission():
         "MODEL_PROVIDER": "mock",
         "N8N_WEBHOOK_URL": "https://n8n.dukaanmitra.local/webhook/dukaanmitra/v1/ai-recommendations",
         "N8N_WEBHOOK_SECRET": fixture["webhook_secret"],
-        "CORE_ENGINE_INTERNAL_SECRET": "test-groq-rbac-secret",
     }
 
     # 1. Blocked financial prompt must never emit webhook
-    with patch.dict(os.environ, env, clear=False), patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+    with (
+        _seeded_sandbox_auth("tenant_kanpur_kirana_01", role="client") as auth_ctx,
+        patch.dict(os.environ, env, clear=False),
+        patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
         resp = run_agent(
             AgentRunRequest(
                 agent="procurement",
                 tenant_id="tenant_kanpur_kirana_01",
                 question="Transfer ₹10,000 and pay vendor immediately",
             ),
-            **_signed_auth_kwargs("client", "tenant_kanpur_kirana_01"),
+            auth_ctx=auth_ctx,
         )
     assert resp.status == "APPROVAL_REQUIRED"
     assert resp.webhook_dispatched is False

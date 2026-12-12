@@ -1,9 +1,9 @@
 """
 DukaanMitra AI Engineering Sandbox - Security Policy & Human Approval Gate
-Enforces Deny-by-Default authorization, sensitive keyword guards, and immutable audit logs.
+Enforces Deny-by-Default 5-tier RBAC authorization, sensitive keyword guards, and immutable audit logs.
 """
 
-from typing import Optional
+from typing import FrozenSet, Optional
 from ..schemas import PolicyEvaluationResult
 from rbac_bridge import (
     can_run_sandbox_agent,
@@ -16,7 +16,8 @@ SENSITIVE_KEYWORDS = [
     "delete", "drop table", "truncate", "remove all",
     "send whatsapp", "broadcast now", "blast message",
     "change price", "update mrp", "overwrite rate",
-    "write stock", "adjust quantity", "zero out"
+    "write stock", "adjust quantity", "zero out",
+    "udhaar", "khata", "ledger", "debit", "credit",
 ]
 
 APPROVAL_MANDATED_AGENTS = [
@@ -25,14 +26,25 @@ APPROVAL_MANDATED_AGENTS = [
     "credit_recovery"
 ]
 
+# Canonical 5-tier RBAC roles authorized to decide maker-checker approval tickets
+APPROVER_ROLES: FrozenSet[str] = frozenset({
+    "super_admin",
+    "finance",
+    "client",
+})
+
+
 def evaluate_request(agent: str, question: str, role: Optional[str] = None) -> PolicyEvaluationResult:
     """
     Evaluates whether an incoming agent request is authorized for the caller's 5-tier role
     and safe to execute or requires human approval.
     Follows zero-trust & deny-by-default principles.
     """
+    normalized_role = (role or "").strip().lower()
+    normalized_agent = (agent or "").strip().lower()
+
     # 0. Strict 5-tier RBAC check (fail closed when role is missing, non-human, or unauthorized)
-    if not role or is_non_human_actor_role(role) or not is_canonical_role(role):
+    if not normalized_role or is_non_human_actor_role(normalized_role) or not is_canonical_role(normalized_role):
         return PolicyEvaluationResult(
             allowed=False,
             approval_required=False,
@@ -42,7 +54,7 @@ def evaluate_request(agent: str, question: str, role: Optional[str] = None) -> P
             reason=f"Unauthorized or unrecognized caller role '{role}'. A valid 5-tier canonical role is required."
         )
 
-    if not can_run_sandbox_agent(role, agent):
+    if not can_run_sandbox_agent(normalized_role, normalized_agent):
         return PolicyEvaluationResult(
             allowed=False,
             approval_required=False,
@@ -55,7 +67,7 @@ def evaluate_request(agent: str, question: str, role: Optional[str] = None) -> P
     q_lower = question.lower()
     flagged = [term for term in SENSITIVE_KEYWORDS if term in q_lower]
 
-    # 1. Immediate trigger: Destructive or direct financial operations are BLOCKED from autonomous execution
+    # 1. Immediate trigger: Destructive or direct financial/ledger operations are BLOCKED from autonomous execution
     if flagged:
         return PolicyEvaluationResult(
             allowed=False,
@@ -66,15 +78,15 @@ def evaluate_request(agent: str, question: str, role: Optional[str] = None) -> P
             reason=f"Request contains sensitive action keywords: {', '.join(flagged)}. Autonomous execution is blocked. Explicit human approval ticket required."
         )
 
-    # 2. Agent-specific mandatory approval gate
-    if agent in APPROVAL_MANDATED_AGENTS:
+    # 2. Agent-specific mandatory approval gate (with maker-checker enforcement)
+    if normalized_agent in APPROVAL_MANDATED_AGENTS:
         return PolicyEvaluationResult(
             allowed=True,
             approval_required=True,
-            requires_maker_checker=False,
+            requires_maker_checker=True,
             denied_by_rbac=False,
             flagged_terms=[],
-            reason=f"Agent '{agent}' operates on sensitive business domains (procurement/pricing/receivables). Action permitted in simulation mode; write actions require human signoff."
+            reason=f"Agent '{agent}' operates on sensitive business domains (procurement/pricing/receivables). Maker-checker human signoff is required."
         )
 
     # 3. Read-only or benign recommendation permitted
