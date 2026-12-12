@@ -637,7 +637,7 @@ export const TeamBillingPanel: React.FC<TeamBillingPanelProps> = ({
                     Unlimited entries, 3 staff seats
                   </div>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 shrink-0">
+                <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 shrink-0">
                   {sub.planKey === "merchant_pro" ? "Active" : "Popular"}
                 </span>
               </button>
@@ -659,7 +659,7 @@ export const TeamBillingPanel: React.FC<TeamBillingPanelProps> = ({
                   </div>
                 </div>
                 {sub.planKey === "growth_supply" && (
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 shrink-0">
+                  <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700 shrink-0">
                     Active
                   </span>
                 )}

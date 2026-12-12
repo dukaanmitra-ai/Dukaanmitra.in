@@ -5,6 +5,7 @@ Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 
 import os
 import sqlite3
+import sys
 import uuid
 from fastapi import APIRouter, Depends, Header, HTTPException
 from superintelligence import (
@@ -35,6 +36,17 @@ from .feedback import feedback_store
 from .providers.factory import get_model
 from . import store
 from .webhooks import emit_n8n_recommendation_webhook
+
+_ADK_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "sdks", "agent-development-kit")
+)
+if _ADK_ROOT not in sys.path:
+    sys.path.insert(0, _ADK_ROOT)
+
+from dukan_mitra_adk.recursion_guard import (
+    advance_guard_context,
+    create_guard_context,
+)
 
 router = APIRouter()
 
@@ -80,7 +92,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
     Executes the controlled 7-step Agent Execution Lifecycle:
     1. Authenticate, enforce 5-tier RBAC & validate tenant context
     2. Retrieve tenant- and role-isolated feedback + evidence
-    3. Validate security policy
+    3. Validate security policy & recursion guard
     4. Generate recommendation via Model Provider (Groq / Mock / Ollama / Vertex)
     5. Evaluate approval gate (maker-checker requirement)
     6. Simulate sandbox action
@@ -138,6 +150,9 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 detail=f"RBAC Denied: role '{effective_role}' cannot invoke agent '{agent_id}'."
             )
 
+        raw_guard = req.guard_context.model_dump(by_alias=True) if req.guard_context else None
+        guard_ctx = create_guard_context(raw_guard, mode="agent")
+
         # 2. Retrieve Evidence & Tenant/RBAC-Isolated Feedback Examples
         feedback_examples = feedback_store.query_feedback(
             tenant_id=tenant_id,
@@ -145,15 +160,19 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             categories=req.feedback_categories,
             limit=10,
         )
-
         evidence = [
             {"source": "local_pos_snapshot", "key": "query", "value": req.question, "confidence": 1.0},
             {"source": "tenant_context", "key": "tenant_id", "value": tenant_id, "confidence": 1.0},
             {"source": "rbac_context", "key": "role", "value": effective_role, "confidence": 1.0},
         ]
 
-        # 3. Security Policy Evaluation (with authenticated caller role)
-        policy_result = evaluate_request(agent_id, req.question, role=role)
+        # 3. Security Policy & Recursion Guard Evaluation (with authenticated caller role)
+        policy_result = evaluate_request(
+            agent_id,
+            req.question,
+            role=role,
+            guard_context=guard_ctx,
+        )
 
         # 4. Check whether action is rejected or blocked pending approval
         if not policy_result.allowed:
@@ -221,7 +240,15 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 approval_ticket_id=approval_ticket,
                 simulated_action_taken=False,
                 audit_logged=audit_logged,
+                guard_context=guard_ctx.to_dict(),
             )
+
+        next_guard = advance_guard_context(
+            guard_ctx,
+            f"sandbox_agent:{agent_id}",
+            causation_id=run_id,
+            mode="agent",
+        )
 
         # 5. Generate Recommendation via Model Provider (with tenant-isolated feedback context)
         model = get_model()
@@ -328,6 +355,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             simulated_action_taken=not is_approval_needed,
             webhook_dispatched=webhook_dispatched,
             audit_logged=audit_logged,
+            guard_context=next_guard.to_dict(),
         )
     finally:
         conn.close()

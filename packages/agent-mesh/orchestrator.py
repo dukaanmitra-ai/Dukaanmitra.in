@@ -6,11 +6,19 @@ Coordinates specialized autonomous agents across WhatsApp, Voice, GMB, and Web c
 
 import sys
 import os
-from typing import Any
+from typing import Any, Optional
 
 # Link to local ADK primitives
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "sdks", "agent-development-kit")))
-from dukan_mitra_adk import BaseAgent, SandboxGovernor, AgentRouter
+from dukan_mitra_adk import (
+    BaseAgent,
+    SandboxGovernor,
+    AgentRouter,
+    advance_guard_context,
+    create_guard_context,
+    evaluate_guard,
+    log_guard_audit,
+)
 
 class MunimAIAgent(BaseAgent):
     """Financial Controller: Reconciles ledgers, monitors pending udhaari, generates payment links."""
@@ -31,8 +39,15 @@ class MunimAIAgent(BaseAgent):
             customer = payload.get("customer", "Grahak")
             amount = float(payload.get("amount", 0.0))
 
-            # Sandbox Governor Security Check
-            approved, reason = SandboxGovernor.inspect_action(self.tenant_id, "record_udhaar", {"amount": amount}, max_auto_spend=5000.0)
+            # Sandbox Governor Security Check (with inherited recursion guard context)
+            guard_ctx = task.get("guard_context")
+            approved, reason = SandboxGovernor.inspect_action(
+                self.tenant_id,
+                "record_udhaar",
+                {"amount": amount},
+                max_auto_spend=5000.0,
+                guard_context=guard_ctx,
+            )
             if not approved:
                 return {
                     "status": "APPROVAL_REQUIRED",
@@ -99,21 +114,57 @@ class DukanMitraAgentMeshOrchestrator:
         self.inventory = InventoryAIAgent(tenant_id)
         self.growth = GrowthGMBAgent(tenant_id)
 
-    async def dispatch_omnichannel_command(self, raw_input: str, channel: str = "WHATSAPP") -> dict[str, Any]:
+    async def dispatch_omnichannel_command(
+        self,
+        raw_input: str,
+        channel: str = "WHATSAPP",
+        guard_context: Optional[Any] = None,
+    ) -> dict[str, Any]:
         domain = self.router.classify_intent(raw_input)
+        normalized_guard = create_guard_context(guard_context, mode="agent")
+        node_signature = f"mesh:{domain}:{channel.upper()}"
+        decision = evaluate_guard(normalized_guard, node_signature, mode="agent")
+
+        if not decision.allowed:
+            if decision.audit_event:
+                log_guard_audit(decision.audit_event)
+            return {
+                "status": "BLOCKED",
+                "reason": decision.reason,
+                "circuit_open": True,
+                "guard_context": decision.context.to_dict(),
+                "message": f"Escalation [{decision.reason}]: Omnichannel dispatch halted by recursion guard.",
+            }
+
+        next_guard = advance_guard_context(
+            decision.context,
+            node_signature,
+            causation_id=f"mesh:{self.tenant_id}:{domain}",
+            mode="agent",
+        )
 
         if domain == "accounting":
-            return await self.munim.process_task({
+            result = await self.munim.process_task({
                 "action": "record_udhaar",
-                "payload": {"customer": "Grahak", "amount": 100.0, "raw": raw_input}
+                "payload": {"customer": "Grahak", "amount": 100.0, "raw": raw_input},
+                "guard_context": next_guard,
             })
         elif domain == "inventory":
-            return await self.inventory.process_task({"action": "check_stock"})
+            result = await self.inventory.process_task({
+                "action": "check_stock",
+                "guard_context": next_guard,
+            })
         elif domain == "marketing":
-            return await self.growth.process_task({"action": "sync_gmb"})
+            result = await self.growth.process_task({
+                "action": "sync_gmb",
+                "guard_context": next_guard,
+            })
         else:
-            return {
+            result = {
                 "status": "GENERAL_ROUTED",
                 "domain": domain,
                 "message": f"DukaanMitra AI ne '{raw_input}' process kar liya hai."
             }
+
+        result["guard_context"] = next_guard.to_dict()
+        return result

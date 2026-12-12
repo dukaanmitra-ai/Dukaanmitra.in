@@ -4,10 +4,22 @@ Enforces strict typing, schema validation, and audit readiness for all agent int
 """
 
 from typing import Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime, UTC
 
+class ExecutionGuardContextModel(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    correlation_id: str | None = Field(default=None, alias="correlationId")
+    causation_id: str | None = Field(default=None, alias="causationId")
+    depth: int = Field(default=0, ge=0)
+    max_depth: int = Field(default=3, alias="maxDepth", ge=1, le=10)
+    visited_nodes: list[str] = Field(default_factory=list, alias="visitedNodes")
+    remaining_budget_usd: float | None = Field(default=None, alias="remainingBudgetUsd", ge=0.0)
+
 class AgentRunRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     agent: str = Field(..., description="Target agent identifier: inventory, procurement, pricing, marketing, shopping, credit_recovery")
     question: str = Field(..., description="User query or business problem to solve")
     tenant_id: str | None = Field(None, description="Optional multi-tenant shop identifier (must match authenticated tenant)")
@@ -15,6 +27,7 @@ class AgentRunRequest(BaseModel):
     role: str | None = Field(None, description="Optional 5-tier RBAC role hint (authoritative role derived from Bearer token)")
     feedback_categories: list[str] | None = Field(None, description="Optional feedback categories to retrieve for prompt assembly")
     context: dict[str, Any] | None = Field(default_factory=dict, description="Optional tenant or runtime context")
+    guard_context: ExecutionGuardContextModel | None = Field(default=None, alias="guardContext", description="Optional recursion guard lineage context")
 
 class FeedbackRecordRequest(BaseModel):
     tenant_id: str = Field(..., min_length=1)
@@ -58,6 +71,7 @@ class AgentRunResponse(BaseModel):
     simulated_action_taken: bool = False
     webhook_dispatched: bool = False
     audit_logged: bool = False
+    guard_context: dict[str, Any] | None = None
     timestamp: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 class ApprovalDecisionRequest(BaseModel):
