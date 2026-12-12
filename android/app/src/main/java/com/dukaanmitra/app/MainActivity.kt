@@ -75,8 +75,52 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            webView.loadUrl(BuildConfig.TARGET_URL)
+            val initialUrl = resolveDeepLinkUrl(intent) ?: BuildConfig.TARGET_URL
+            webView.loadUrl(initialUrl)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        resolveDeepLinkUrl(intent)?.let { deepLinkUrl ->
+            webView.loadUrl(deepLinkUrl)
+        }
+    }
+
+    private fun resolveDeepLinkUrl(intent: Intent?): String? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase() ?: ""
+
+        if (scheme == "dukaanmitra" && host == "shop") {
+            val path = uri.encodedPath?.trimStart('/').orEmpty()
+            val query = uri.encodedQuery?.let { "?$it" }.orEmpty()
+            return if (path.isNotEmpty()) {
+                "https://dukaanmitra.in/en/shop/$path$query"
+            } else {
+                BuildConfig.TARGET_URL
+            }
+        }
+
+        if ((scheme == "https" || scheme == "http") &&
+            (host == "dukaanmitra.in" || host == "www.dukaanmitra.in")
+        ) {
+            val path = uri.encodedPath.orEmpty()
+            val isStorefrontPath =
+                path.startsWith("/shop") ||
+                    path.startsWith("/en/shop") ||
+                    path.startsWith("/hi/shop") ||
+                    path.startsWith("/mr/shop")
+            if (isStorefrontPath) {
+                val normalizedPath = if (path.startsWith("/shop")) "/en$path" else path
+                val query = uri.encodedQuery?.let { "?$it" }.orEmpty()
+                return "https://dukaanmitra.in$normalizedPath$query"
+            }
+        }
+
+        return null
     }
 
     @SuppressLint("SetJavaScriptEnabled")

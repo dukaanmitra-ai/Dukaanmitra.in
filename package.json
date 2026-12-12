@@ -17,6 +17,7 @@
     "build": "npm --prefix apps/mitra-os-web install && npm --prefix apps/mitra-os-web run build",
     "build:all": "npm --prefix apps/core-engine run build && npm --prefix apps/mitra-os-web run build",
     "build:mitraos": "npm --prefix apps/mitra-os-web install && npm --prefix apps/mitra-os-web run build",
+    "build:desktop": "npm --prefix apps/mitra-os-web run tauri:build",
     "build:dukaanin": "npm --prefix apps/dukaan-in-next run build",
     "build:whatsapp": "npm --prefix apps/whatsapp-gateway run build",
     "start": "node apps/core-engine/dist/index.js",

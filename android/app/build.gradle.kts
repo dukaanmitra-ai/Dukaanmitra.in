@@ -19,7 +19,7 @@ android {
         versionCode = releaseVersionCode
         versionName = releaseVersionName
 
-        buildConfigField("String", "TARGET_URL", "\"https://dukaanmitra.in/\"")
+        buildConfigField("String", "TARGET_URL", "\"https://dukaanmitra.in/en/shop/\"")
     }
 
     signingConfigs {

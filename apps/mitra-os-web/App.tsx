@@ -48,6 +48,7 @@ import { KeywordsDirectory } from './components/KeywordsDirectory';
 import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
 import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
 import { LoginPage } from './components/LoginPage';
+import { isTauriDesktop } from './lib/desktopBridge';
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -195,11 +196,12 @@ export default function App() {
       </div>
     );
 
-    // Support both Firebase authenticated session and Instant Demo session
+    // Support Firebase authenticated session, Instant Demo session, and local Tauri desktop runtime
     const demoAuthStr = typeof window !== 'undefined' ? localStorage.getItem("dm_demo_auth") : null;
     const demoAuth = demoAuthStr ? JSON.parse(demoAuthStr) : null;
-    const isAuthed = !!user || !!(demoAuth && demoAuth.authenticated);
-    const activeRole = role?.role || demoAuth?.role;
+    const desktopMode = isTauriDesktop();
+    const isAuthed = !!user || !!(demoAuth && demoAuth.authenticated) || desktopMode;
+    const activeRole = role?.role || demoAuth?.role || (desktopMode ? 'merchant' : undefined);
 
     if (!isAuthed) {
       return <Navigate to="/login" replace />;
@@ -221,7 +223,7 @@ export default function App() {
       <Layout isAdmin={role?.role === 'superadmin'} user={user} onLogin={handleLogin}>
       <ScrollToTop />
         <Routes>
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={isTauriDesktop() ? <Navigate to="/dashboard" replace /> : <LandingPage />} />
           <Route path="/about" element={<About />} />
           <Route path="/features" element={<Features />} />
           <Route path="/whatsapp-ai" element={<FeaturePage />} />

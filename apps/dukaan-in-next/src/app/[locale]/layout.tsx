@@ -1,21 +1,13 @@
 import type {Metadata} from 'next';
 import '../globals.css';
 import { cn } from "@/lib/utils";
-import Header from '@/components/layout/header';
-import Footer from '@/components/layout/footer';
+import SiteShell from '@/components/layout/site-shell';
 import { Toaster } from "@/components/ui/toaster"
-import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
-import HoldVerificationGate from '@/components/security/hold-verification-gate';
-import dynamic from 'next/dynamic';
 import {NextIntlClientProvider} from 'next-intl';
 import {getMessages, getTranslations} from 'next-intl/server';
 import {routing} from '@/i18n/routing';
 import {notFound} from 'next/navigation';
-
-// Dynamically load heavy interactive components to improve initial page load speed
-const ChatAssistant = dynamic(() => import('@/components/chat/chat-assistant'), { ssr: false });
-const Mitraa = dynamic(() => import('@/components/robot'), { ssr: false });
 
 export async function generateMetadata({params: {locale}}: {params: {locale: string}}): Promise<Metadata> {
   const t = await getTranslations({locale, namespace: 'Metadata'});
@@ -144,7 +136,7 @@ export default async function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Inter:wght@400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Playfair+Display:wght@500;600;700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -158,16 +150,8 @@ export default async function RootLayout({
               enableSystem
               disableTransitionOnChange
           >
-              <FirebaseClientProvider>
-                  <HoldVerificationGate>
-                    <Header />
-                    <main className="flex-1">{children}</main>
-                    <Footer />
-                    <ChatAssistant />
-                    <Mitraa />
-                    <Toaster />
-                  </HoldVerificationGate>
-              </FirebaseClientProvider>
+              <SiteShell>{children}</SiteShell>
+              <Toaster />
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

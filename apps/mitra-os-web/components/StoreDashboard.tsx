@@ -18,7 +18,15 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  Printer,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
+import {
+  listOfflineBills,
+  syncOfflineBills,
+  triggerNativePrint,
+} from "../lib/desktopBridge";
 import {
   BarChart,
   Bar,
@@ -105,6 +113,41 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [hiddenAlerts, setHiddenAlerts] = useState<Set<string>>(new Set());
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== "undefined" ? navigator.onLine : true,
+  );
+  const [queuedOfflineCount, setQueuedOfflineCount] = useState(0);
+  const [isSyncingQueue, setIsSyncingQueue] = useState(false);
+
+  useEffect(() => {
+    const refreshQueue = async () => {
+      const bills = await listOfflineBills();
+      setQueuedOfflineCount(bills.length);
+    };
+
+    const handleOnline = async () => {
+      setIsOnline(true);
+      setIsSyncingQueue(true);
+      try {
+        const coreUrl =
+          import.meta.env.VITE_CORE_ENGINE_URL || "http://localhost:3000";
+        const result = await syncOfflineBills(coreUrl);
+        setQueuedOfflineCount(result.remaining);
+      } finally {
+        setIsSyncingQueue(false);
+      }
+    };
+
+    const handleOffline = () => setIsOnline(false);
+
+    refreshQueue();
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId) {
@@ -329,14 +372,53 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">{store?.name}</h1>
           <p className="text-gray-500">Aapka Digital Munim Dashboard</p>
         </div>
-        <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium">
-          <Clock size={18} />
-          <span>Live Updates</span>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {!isOnline || queuedOfflineCount > 0 ? (
+            <button
+              type="button"
+              onClick={async () => {
+                setIsSyncingQueue(true);
+                try {
+                  const coreUrl =
+                    import.meta.env.VITE_CORE_ENGINE_URL || "http://localhost:3000";
+                  const res = await syncOfflineBills(coreUrl);
+                  setQueuedOfflineCount(res.remaining);
+                } finally {
+                  setIsSyncingQueue(false);
+                }
+              }}
+              className="bg-amber-100 text-amber-800 px-3.5 py-2 rounded-full flex items-center gap-2 text-sm font-semibold hover:bg-amber-200 transition-colors"
+            >
+              {isSyncingQueue ? (
+                <RefreshCw size={16} className="animate-spin" />
+              ) : (
+                <WifiOff size={16} />
+              )}
+              <span>
+                {!isOnline
+                  ? `Offline Mode (${queuedOfflineCount} queued)`
+                  : `Sync ${queuedOfflineCount} Queued Bill${queuedOfflineCount === 1 ? "" : "s"}`}
+              </span>
+            </button>
+          ) : (
+            <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium">
+              <Clock size={18} />
+              <span>Live Updates</span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => triggerNativePrint()}
+            className="bg-slate-900 text-white px-4 py-2 rounded-full flex items-center gap-2 text-sm font-semibold hover:bg-slate-800 transition-colors"
+          >
+            <Printer size={16} />
+            <span>Print Bill</span>
+          </button>
         </div>
       </div>
 

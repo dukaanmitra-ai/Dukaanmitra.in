@@ -16,6 +16,6 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Match only internationalized pathnames
-  matcher: ['/', '/(hi|en|mr)/:path*'],
+  // Match internationalized pathnames and locale-less consumer storefront deep links
+  matcher: ['/', '/shop', '/shop/:path*', '/(hi|en|mr)/:path*'],
 };

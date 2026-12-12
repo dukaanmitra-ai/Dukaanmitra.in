@@ -2,6 +2,10 @@ import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
+import {
+  ConsumerStorefrontService,
+  StorefrontHttpError,
+} from '../../core/services/consumer-storefront.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
@@ -10,6 +14,22 @@ import {
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const storefront = new ConsumerStorefrontService(prisma);
+
+  const handleStorefrontError = (res: Response, error: unknown) => {
+    if (error instanceof StorefrontHttpError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        error: error.message,
+        ...(error.details ? { details: error.details } : {}),
+      });
+    }
+    console.error('Consumer storefront route error:', error);
+    return res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Internal server error',
+    });
+  };
 
   router.post('/sales', async (req: Request, res: Response) => {
     try {
@@ -166,6 +186,53 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       orderBy: { createdAt: 'desc' },
     });
     res.json({ success: true, docs });
+  });
+
+  // ─── Consumer Storefront & Khata (role-scoped, Zod-validated) ────────────
+
+  /** Public consumer catalog — strips merchant costPrice, margins, and inactive items. */
+  router.get('/consumer/stores/:storeId/catalog', async (req: Request, res: Response) => {
+    try {
+      const catalog = await storefront.getPublicCatalog(req.params.storeId);
+      res.json({ success: true, ...catalog });
+    } catch (error) {
+      handleStorefrontError(res, error);
+    }
+  });
+
+  /** Issue a store-scoped shopper session token after phone verification. */
+  router.post('/consumer/stores/:storeId/auth/session', async (req: Request, res: Response) => {
+    try {
+      const session = await storefront.createConsumerSession(req.params.storeId, req.body);
+      res.status(200).json({ success: true, ...session });
+    } catch (error) {
+      handleStorefrontError(res, error);
+    }
+  });
+
+  /** Create a verified consumer order — validates live stock, decrements inventory, records Sale & StockMovement. */
+  router.post('/consumer/stores/:storeId/orders', async (req: Request, res: Response) => {
+    try {
+      const order = await storefront.createConsumerOrder(req.params.storeId, req.body);
+      res.status(201).json({ success: true, order });
+    } catch (error) {
+      handleStorefrontError(res, error);
+    }
+  });
+
+  /** Read-only shopper Khata ledger — enforces 401 (unauthenticated) and 403 (cross-shop/phone mismatch). */
+  router.get('/consumer/stores/:storeId/khata', async (req: Request, res: Response) => {
+    try {
+      const requestedPhone = typeof req.query.phone === 'string' ? req.query.phone : undefined;
+      const khata = await storefront.getShopperKhata(
+        req.params.storeId,
+        req.headers.authorization,
+        requestedPhone
+      );
+      res.json({ success: true, ...khata });
+    } catch (error) {
+      handleStorefrontError(res, error);
+    }
   });
 
   router.get('/health', (req: Request, res: Response) => {

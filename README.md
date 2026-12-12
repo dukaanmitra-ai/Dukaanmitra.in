@@ -8,9 +8,9 @@
 ## 📌 What is DukaanMitra?
 
 DukaanMitra transforms any local Indian Kirana or retail shop into an AI-powered smart business:
-- **Mitra-OS Web (`apps/mitra-os-web`)**: High-converting landing page & merchant operating dashboard (POS, billing, inventory, Udhaar Khata, live WhatsApp QR pairing).
-- **DukaanMitra.in (`apps/dukaan-in-next`)**: Next.js customer e-commerce storefront with digital catalog, cart, and dynamic checkout.
-- **Event-Driven Core (`apps/core-engine`)**: TypeScript/Node.js backend with Prisma ORM, double-entry ledger, 10 MSME industry templates, and webhook pipelines.
+- **Mitra-OS Web & Desktop (`apps/mitra-os-web` + `apps/mitra-os-web/src-tauri`)**: Merchant operating dashboard (POS, billing, inventory, Udhaar Khata, live WhatsApp QR pairing) packaged as a compact Tauri v2 Windows `.exe` installer using system WebView2 with offline bill queue persistence and native print support.
+- **DukaanMitra.in (`apps/dukaan-in-next`)**: Next.js consumer storefront (`/[locale]/shop`, `/[locale]/shop/[shopId]`, `/[locale]/shop/[shopId]/khata`) with live inventory catalog, cart, UPI/Udhaar Khata checkout, and phone-authenticated read-only shopper Khata ledger.
+- **Event-Driven Core (`apps/core-engine`)**: TypeScript/Node.js backend with Prisma ORM, validated consumer storefront & Khata APIs, double-entry ledger, 10 MSME industry templates, and webhook pipelines.
 - **Retail Superintelligence (`apps/ai-services`)**: FastAPI Python backend featuring Whisper voice ordering (Hindi/Hinglish), OCR bill/parchi scanning, Mowglai 30-min hyperlocal delivery agent, and ONDC Beckn network integration.
 - **WhatsApp Commerce Gateway (`apps/whatsapp-gateway`)**: Powered by OpenWA & Baileys for 1-click QR code WhatsApp connection, automated conversational ordering, and payment collection.
 - **Enterprise Multi-Agent Swarm (`packages/enterprise-agents`)**: 20 specialized autonomous AI agents (Inventory, Finance, Legal, Marketing, Operations, etc.).
@@ -22,18 +22,19 @@ DukaanMitra transforms any local Indian Kirana or retail shop into an AI-powered
 ```
 DukaanMitra-OS/
 ├── apps/
-│   ├── mitra-os-web/              # [PORT 5173] React/Vite Merchant OS & Landing Site
-│   ├── dukaan-in-next/            # [PORT 3001] Next.js Storefront for dukaanmitra.in
-│   ├── core-engine/               # [PORT 3000] Node.js/Express Event & Ledger Engine
+│   ├── mitra-os-web/              # [PORT 5173] React/Vite Merchant OS + src-tauri/ Windows Desktop (.exe)
+│   ├── dukaan-in-next/            # [PORT 3001] Next.js Consumer Storefront (/[locale]/shop/[shopId] & /khata)
+│   ├── core-engine/               # [PORT 3000] Node.js/Express Event, Ledger & Consumer Storefront APIs
 │   ├── ai-services/               # [PORT 8000] FastAPI Voice, OCR & Superintelligence
 │   └── whatsapp-gateway/          # [PORT 3008] OpenWA WhatsApp Commerce Gateway
+├── android/                       # Android WebView shell targeting /en/shop/ with /shop/[shopId] & UPI deep links
 ├── packages/
 │   ├── enterprise-agents/         # 20 Specialized Autonomous Multi-Agents
 │   └── os-core/                   # Shared EventBus, SagaEngine, PolicyEngine
 ├── docs/                          # Architectural specs & blueprints
-├── scripts/                       # 1-Click Launchers, Deploy Validators & Tests
+├── scripts/                       # Local Dev Launchers, Deploy Validators & Tests
 ├── docker-compose.yml             # Full Stack Docker orchestration
-├── start.bat & start.ps1          # 1-Click Windows Desktop Launchers
+├── start.bat & start.ps1          # Local Development Service Launchers
 └── package.json                   # Root monorepo scripts
 ```
 
@@ -41,9 +42,15 @@ DukaanMitra-OS/
 
 ## 🚀 Quickstart (1-Click Run)
 
-### Option 1: Native Windows 1-Click Launchers
-- **PowerShell**: `.\start.ps1`
-- **Double click**: `start.bat`
+### Option 1: MitraOS Windows Desktop Installer (Tauri `.exe`)
+```bash
+# Build the compact Windows NSIS/MSI installer (reuses system WebView2, no bundled Chromium):
+npm run build:desktop
+
+# Run desktop app in development mode:
+npm --prefix apps/mitra-os-web run tauri:dev
+```
+For local multi-service backend development on Windows, `start.bat` / `.\start.ps1` launch the local backend services via `scripts/start-dev.js`.
 
 ### Option 2: Using npm
 ```bash
