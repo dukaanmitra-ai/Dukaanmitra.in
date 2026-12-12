@@ -1,5 +1,6 @@
 import React, { useState, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
+import { LeadCaptureModal } from "./LeadCaptureModal";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ChevronDown, Play } from "lucide-react";
@@ -18,6 +19,7 @@ const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+  const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
 
   const webPageSchema = {
     "@context": "https://schema.org",
@@ -644,18 +646,18 @@ const LandingPage: React.FC = () => {
                       </p>
                     </div>
                     {p.price === "Free Forever" ? (
-                      <a
-                        href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFreePlan(p.name)}
                         className="flex items-center justify-center w-full h-14 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-900 transition-colors italic tracking-tight font-black text-sm uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
                       >
                         CHOOSE THIS PLAN ➔
-                      </a>
+                      </button>
                     ) : (
                       <RazorpayCheckoutButton
                         amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                         planName={p.name}
+                        sourceRoute="/#pricing"
                         className={cn(
                           "w-full h-14 rounded-2xl transition-colors italic tracking-tight font-black text-sm uppercase",
                           p.name === "Growth + Supply"
@@ -737,6 +739,17 @@ const LandingPage: React.FC = () => {
             </div>
           </div>
         </section>
+
+        <LeadCaptureModal
+          isOpen={selectedFreePlan !== null}
+          onClose={() => setSelectedFreePlan(null)}
+          planName={selectedFreePlan || "Khata Basic"}
+          sourceRoute="/#pricing"
+          ctaAction="whatsapp_handoff"
+          title="Start Your Free Khata Trial"
+          subtitle="Share your WhatsApp number so our onboarding team can activate Khata Basic and connect you on WhatsApp."
+          submitLabel="Start Free Trial"
+        />
       </div>
     </HybridMovieWrapper>
   );

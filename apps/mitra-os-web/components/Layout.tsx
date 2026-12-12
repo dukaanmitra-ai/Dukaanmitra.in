@@ -9,6 +9,11 @@ import {
   Star,
   BookOpen,
   Menu,
+  Receipt,
+  Package,
+  Bell,
+  QrCode,
+  ExternalLink,
   X,
 } from "lucide-react";
 import { cn } from "../lib/utils";
@@ -80,46 +85,40 @@ const Layout: React.FC<LayoutProps> = ({
   // MERCHANT NAV
   const merchantNav: NavItem[] = [
     {
-      id: "dashboard",
-      label: "Dashboard",
-      icon: <LayoutDashboard size={20} />,
+      id: "overview",
+      label: "Overview",
+      icon: <LayoutDashboard size={18} />,
       path: "/dashboard",
     },
     {
+      id: "ledger",
+      label: "Sales & Udhaar",
+      icon: <Receipt size={18} />,
+      path: "/dashboard/ledger",
+    },
+    {
+      id: "inventory",
+      label: "Inventory",
+      icon: <Package size={18} />,
+      path: "/dashboard/inventory",
+    },
+    {
       id: "whatsapp",
-      label: "WhatsApp Munim",
-      icon: <MessageSquare size={20} />,
+      label: "Live Desk",
+      icon: <MessageSquare size={18} />,
       path: "/whatsapp",
     },
     {
-      id: "features",
-      label: "Features",
-      icon: <Star size={20} />,
-      path: "/features",
+      id: "alerts",
+      label: "Smart Alerts",
+      icon: <Bell size={18} />,
+      path: "/dashboard/alerts",
     },
     {
-      id: "services",
-      label: "Services",
-      icon: <Star size={20} />,
-      path: "/services",
-    },
-    {
-      id: "free-tools",
-      label: "Free Tools",
-      icon: <Star size={20} />,
-      path: "/free-tools",
-    },
-    {
-      id: "blog",
-      label: "Insights Hub",
-      icon: <BookOpen size={20} />,
-      path: "/blog",
-    },
-    {
-      id: "knowledge",
-      label: "AI Knowledge",
-      icon: <BookOpen size={20} />,
-      path: "/knowledge",
+      id: "marketing",
+      label: "Marketing & QR",
+      icon: <QrCode size={18} />,
+      path: "/dashboard/marketing",
     },
   ];
 
@@ -185,31 +184,41 @@ const Layout: React.FC<LayoutProps> = ({
     }
   };
 
+  const isNavItemActive = (itemPath: string) => {
+    if (itemPath === "/dashboard") {
+      return activePath === "/dashboard" || activePath === "/dashboard/" || activePath === "/demo";
+    }
+    return activePath === itemPath || activePath.startsWith(`${itemPath}/`);
+  };
+
+  const isMerchantOrOpsRoute =
+    activePath.startsWith("/admin") ||
+    activePath.startsWith("/dashboard") ||
+    activePath.startsWith("/whatsapp") ||
+    activePath.startsWith("/demo") ||
+    activePath.startsWith("/seo-dashboard") ||
+    activePath.startsWith("/bible") ||
+    activePath.startsWith("/engineering-bible");
+
   const isPublicRoute =
-    activePath === "/" ||
-    activePath === "/about" ||
-    activePath === "/features" ||
-    activePath === "/services" ||
-    activePath === "/how-it-works" ||
-    activePath === "/case-studies" ||
-    activePath === "/free-tools" ||
-    activePath === "/android-app" ||
-    activePath === "/templates" ||
-    activePath === "/pricing" ||
-    activePath === "/faq" ||
-    activePath === "/contact" ||
-    activePath === "/privacy" ||
-    activePath === "/terms" ||
-    activePath === "/knowledge" ||
-    activePath.startsWith("/blog") ||
-    (!activePath.startsWith("/admin") &&
-      !activePath.startsWith("/dashboard") &&
-      !activePath.startsWith("/whatsapp") &&
-      !activePath.startsWith("/demo") &&
-      !activePath.startsWith("/seo-dashboard") &&
-      !activePath.startsWith("/android-app") &&
-      !activePath.startsWith("/bible") &&
-      !activePath.startsWith("/engineering-bible"));
+    !isMerchantOrOpsRoute &&
+    (activePath === "/" ||
+      activePath === "/about" ||
+      activePath === "/features" ||
+      activePath === "/services" ||
+      activePath === "/how-it-works" ||
+      activePath === "/case-studies" ||
+      activePath === "/free-tools" ||
+      activePath === "/android-app" ||
+      activePath === "/templates" ||
+      activePath === "/pricing" ||
+      activePath === "/faq" ||
+      activePath === "/contact" ||
+      activePath === "/privacy" ||
+      activePath === "/terms" ||
+      activePath === "/knowledge" ||
+      activePath.startsWith("/blog") ||
+      true);
 
   if (isPublicRoute) {
     return (
@@ -626,8 +635,11 @@ const Layout: React.FC<LayoutProps> = ({
       <SkipLink />
 
       {/* Mobile Topbar */}
-      <header className="md:hidden bg-slate-900 text-white p-4 pt-[calc(1rem+env(safe-area-inset-top))] flex items-center justify-between sticky top-0 z-50 shadow-md">
-        <Link to="/" className="text-xl font-black italic tracking-tighter">
+      <header className="md:hidden bg-[#0F1222] text-white p-4 pt-[calc(1rem+env(safe-area-inset-top))] flex items-center justify-between sticky top-0 z-50 shadow-md">
+        <Link
+          to={isAdmin ? "/admin" : "/dashboard"}
+          className="text-xl font-black italic tracking-tighter"
+        >
           DukaanMitra
         </Link>
         <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
@@ -670,12 +682,12 @@ const Layout: React.FC<LayoutProps> = ({
                 <Link
                   key={item.id}
                   to={item.path}
-                  aria-current={activePath === item.path ? "page" : undefined}
+                  aria-current={isNavItemActive(item.path) ? "page" : undefined}
                   onClick={() => setMobileDrawerOpen(false)}
                   className={cn(
-                    "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 focus-visible:ring-2 focus-visible:ring-indigo-400",
-                    activePath === item.path
-                      ? "bg-indigo-600 text-white font-black"
+                    "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400",
+                    isNavItemActive(item.path)
+                      ? "bg-[#4F39F6] text-white font-black"
                       : "text-slate-400 hover:bg-white/5 hover:text-white font-bold",
                   )}
                 >
@@ -686,9 +698,9 @@ const Layout: React.FC<LayoutProps> = ({
                 </Link>
               ))}
             </nav>
-            <div className="p-4 mt-auto border-t border-white/10">
+            <div className="p-4 mt-auto border-t border-white/10 space-y-3">
               {hasActiveProfile && (
-                <div className="flex items-center gap-3 mb-4">
+                <div className="flex items-center gap-3 mb-2">
                   <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center font-black text-xs">
                     {displayName[0] || "M"}
                   </div>
@@ -697,10 +709,21 @@ const Layout: React.FC<LayoutProps> = ({
                   </div>
                 </div>
               )}
+              <div className="text-center">
+                <a
+                  href="/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
+                >
+                  <ExternalLink size={14} aria-hidden="true" />
+                  Public Website
+                </a>
+              </div>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full flex items-center gap-3 py-3 px-4 bg-rose-500/10 text-rose-400 rounded-xl font-bold text-xs uppercase tracking-widest focus-visible:ring-2 focus-visible:ring-rose-400"
+                className="w-full flex items-center justify-center gap-3 py-3 px-4 bg-white/5 hover:bg-rose-500/10 text-slate-300 hover:text-rose-400 rounded-xl font-bold text-xs uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
               >
                 <LogOut size={16} aria-hidden="true" /> End Session
               </button>
@@ -710,81 +733,95 @@ const Layout: React.FC<LayoutProps> = ({
       </header>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-72 bg-slate-900 text-white flex-col shrink-0 border-r border-white/5 sticky top-0 h-[100dvh]">
+      <aside className="hidden md:flex w-64 lg:w-72 bg-[#0F1222] text-white flex-col shrink-0 border-r border-white/5 sticky top-0 h-[100dvh]">
         <Link
-          to="/"
-          className="p-10 border-b border-white/10 cursor-pointer group"
+          to={isAdmin ? "/admin" : "/dashboard"}
+          className="px-6 pt-7 pb-6 border-b border-white/10 cursor-pointer group block"
         >
-          <div className="text-3xl font-black tracking-tighter italic text-white">
+          <div className="text-2xl lg:text-3xl font-black tracking-tight italic text-white">
             DukaanMitra
           </div>
-          <div className="mt-2 inline-flex items-center px-2 py-0.5 bg-indigo-500/20 text-indigo-400 rounded text-[8px] font-black uppercase tracking-[0.2em] border border-indigo-500/30">
+          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-[10px] font-bold uppercase tracking-widest border border-indigo-400/20">
             {isAdmin ? "🛡️ Infrastructure Ops" : "⚙️ Retail Merchant"}
           </div>
         </Link>
 
         <nav
           aria-label="Primary"
-          className="flex-1 p-6 space-y-3 overflow-y-auto no-scrollbar"
+          className="flex-1 px-4 pt-6 space-y-1.5 overflow-y-auto no-scrollbar"
         >
-          <div className="px-5 mb-4 mt-2 text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-dark italic flex items-center justify-between">
+          <div className="px-3 mb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-muted-on-dark italic flex items-center justify-between">
             <span>Core Navigation</span>
-            <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.5)]"></span>
+            <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
           </div>
 
-          {navItems.map((item) => (
-            <Link
-              key={item.id}
-              to={item.path}
-              aria-current={activePath === item.path ? "page" : undefined}
-              className={cn(
-                "w-full flex items-center gap-4 px-6 py-4 rounded-[1.5rem] transition-all duration-300 border-2 border-transparent group",
-                activePath === item.path
-                  ? isAdmin
-                    ? "bg-rose-600 text-white shadow-[6px_6px_0px_0px_rgba(157,23,77,1)] border-slate-900 -translate-x-1 -translate-y-1"
-                    : "bg-indigo-600 text-white shadow-[6px_6px_0px_0px_rgba(49,46,129,1)] border-slate-900 -translate-x-1 -translate-y-1"
-                  : "text-slate-400 hover:bg-white/5 hover:text-white",
-              )}
-            >
-              <div
+          {navItems.map((item) => {
+            const active = isNavItemActive(item.path);
+            return (
+              <Link
+                key={item.id}
+                to={item.path}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "p-2 rounded-xl transition-colors",
-                  activePath === item.path
-                    ? "bg-white/20"
-                    : "bg-white/5 group-hover:bg-white/10",
+                  "w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl transition-all duration-200 group",
+                  active
+                    ? isAdmin
+                      ? "bg-rose-600 text-white shadow-lg shadow-rose-900/40"
+                      : "bg-[#4F39F6] text-white shadow-[0_8px_20px_-4px_rgba(79,57,246,0.45)]"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white",
                 )}
               >
-                {item.icon}
-              </div>
-              <span className="font-black text-xs uppercase tracking-widest italic">
-                {item.label}
-              </span>
-            </Link>
-          ))}
+                <div
+                  className={cn(
+                    "w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors",
+                    active
+                      ? "bg-white/15 text-white"
+                      : "bg-white/5 text-slate-400 group-hover:bg-white/10 group-hover:text-white",
+                  )}
+                >
+                  {item.icon}
+                </div>
+                <span className="font-bold text-xs uppercase tracking-wider italic">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="p-6 border-t border-white/10 bg-black/20">
+        <div className="p-4 border-t border-white/10 space-y-3 bg-black/20">
           {hasActiveProfile && (
-            <div className="flex items-center gap-4 mb-6 px-4">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-white shadow-lg">
+            <div className="flex items-center gap-3 px-2 pb-1">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-black text-white text-sm shadow-lg shrink-0">
                 {displayName[0] || displayEmail[0] || "M"}
               </div>
               <div className="overflow-hidden">
-                <p className="text-xs font-black truncate">{displayName}</p>
+                <p className="text-xs font-bold truncate">{displayName}</p>
                 {displayEmail && (
-                  <p className="text-[10px] text-slate-500 truncate font-medium">
+                  <p className="text-[10px] text-slate-400 truncate font-medium">
                     {displayEmail}
                   </p>
                 )}
               </div>
             </div>
           )}
+          <div className="text-center">
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
+            >
+              <ExternalLink size={14} />
+              Public Website
+            </a>
+          </div>
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-3 py-4 bg-white/5 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 rounded-2xl transition-all font-black text-[10px] uppercase tracking-widest border border-transparent hover:border-rose-500/20"
+            className="w-full flex items-center justify-center gap-2.5 py-3 px-4 bg-[#181D33] hover:bg-[#1E243D] text-slate-300 hover:text-white rounded-xl transition-all font-bold text-xs uppercase tracking-widest border border-white/5"
           >
-            <LogOut size={16} aria-hidden="true" />
+            <LogOut size={16} className="text-slate-400" aria-hidden="true" />
             End Session
           </button>
         </div>
