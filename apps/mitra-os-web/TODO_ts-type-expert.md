@@ -1,7 +1,7 @@
 # TypeScript Type Expert Tasks
 
 ## Context
-- **Files affected**: `types.ts`, `services/geminiService.ts`, `services/storeService.ts`, `components/WhatsAppSimulation.tsx`.
+- **Files affected**: `types.ts`, `services/geminiService.ts`, `components/WhatsAppSimulation.tsx`.
 - **Current State**: The project uses TypeScript but has some loose types, out-of-sync interfaces (e.g., `Transaction` in `types.ts` vs what is actually saved in Firestore), and uses `any` in service functions.
 - **Goal**: Introduce discriminated unions, remove `any`, and align types with the actual data model to make illegal states unrepresentable.
 
@@ -9,11 +9,11 @@
 
 - [ ] **TS-PLAN-1.1 [Domain Model Types]**:
   - **Scope**: `types.ts` and Firestore data models.
-  - **Approach**: Define accurate interfaces for `StoreTransaction` and `StoreCustomer` that match the data written by `storeService.ts`.
+  - **Approach**: Define accurate interfaces for `StoreTransaction` and `StoreCustomer` that match the Firestore data model.
   - **Impact**: Ensures consistency between the frontend and the database schema.
 
 - [ ] **TS-PLAN-1.2 [Service Layer Types]**:
-  - **Scope**: `services/geminiService.ts` and `services/storeService.ts`.
+  - **Scope**: `services/geminiService.ts`.
   - **Approach**: Convert `ParsedTransaction` into a discriminated union to enforce required fields based on the transaction type. Remove `any[]` from `history`.
   - **Impact**: Prevents runtime errors where `customerName` might be missing for `udhaar` or `payment` transactions.
 
@@ -28,7 +28,7 @@
 
 - [ ] **TS-ITEM-1.1 [Accurate Firestore Types]**:
   - **Definition**: Create `StoreTransaction` and `StoreCustomer` in `types.ts`.
-  - **Rationale**: The existing `Transaction` type does not match the fields saved in `storeService.ts` (e.g., `transId`, `items`, `phone` are not used, while `customerId`, `type`, `description` are).
+  - **Rationale**: The existing `Transaction` type does not match the fields saved in Firestore (e.g., `transId`, `items`, `phone` are not used, while `customerId`, `type`, `description` are).
   - **Proposed Code Changes**:
     ```typescript
     // In types.ts

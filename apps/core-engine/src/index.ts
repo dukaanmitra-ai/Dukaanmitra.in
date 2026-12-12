@@ -148,7 +148,7 @@ const ondcHmac = createWebhookHmacMiddleware({
   prefix: 'sha256=',
 });
 const apiAuthMiddleware = createAuthMiddleware({
-  publicPaths: ['/health', '/info'],
+  publicPaths: ['/health', '/v1/health', '/info'],
 });
 
 app.use('/whatsapp', whatsappHmac, createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
