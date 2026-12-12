@@ -95,6 +95,7 @@ async function runTests() {
         Array.from(products.values()).filter(
           (p) => (!where?.storeId || p.storeId === where.storeId) && (where?.isActive === undefined || p.isActive === where.isActive)
         ),
+      findUnique: async ({ where }: any) => products.get(where.id) ?? null,
       findFirst: async ({ where }: any) => {
         const p = products.get(where.id);
         if (!p) return null;
@@ -175,9 +176,6 @@ async function runTests() {
     const templates = await sendRequest(port, 'GET', '/api/templates');
     assert.strictEqual(templates.status, 200, 'GET /api/templates should be public');
 
-    const munimHealth = await sendRequest(port, 'GET', '/whatsapp/munim/health');
-    assert.strictEqual(munimHealth.status, 200, 'GET /whatsapp/munim/health should be public');
-
     const ondcHealth = await sendRequest(port, 'GET', '/ondc/health');
     assert.strictEqual(ondcHealth.status, 200, 'GET /ondc/health should be public');
 
@@ -193,6 +191,7 @@ async function runTests() {
       ['GET', '/whatsapp/openwa/status'],
       ['POST', '/whatsapp/openwa/send', { phone: '919999999999', message: 'hi' }],
       ['POST', '/whatsapp/munim/parse', { message: 'Ramesh 500 udhaar' }],
+      ['GET', '/whatsapp/munim/health'],
       ['POST', '/ondc/catalog/store-a/sync', {}],
     ];
 
@@ -236,19 +235,19 @@ async function runTests() {
     });
     assert.strictEqual(massAssignStock.status, 400, 'PATCH with disallowed currentStock must return 400');
 
-    // 5. Cross-tenant product edit/archive returns 404 (scoped to authenticated store)
+    // 5. Cross-tenant product edit/archive returns 403 (scoped to authenticated store)
     const crossEdit = await sendRequest(port, 'PATCH', '/api/products/prod-b', {
       token: tokenStoreA,
       body: { name: 'Hijacked Butter' },
     });
-    assert.strictEqual(crossEdit.status, 404, 'PATCH on another store product must return 404');
+    assert.strictEqual(crossEdit.status, 403, 'PATCH on another store product must return 403');
     assert.strictEqual(products.get('prod-b').name, 'Amul Butter', 'Other store product must remain unchanged');
 
     const crossArchive = await sendRequest(port, 'POST', '/api/products/prod-b/archive', {
       token: tokenStoreA,
       body: {},
     });
-    assert.strictEqual(crossArchive.status, 404, 'POST archive on another store product must return 404');
+    assert.strictEqual(crossArchive.status, 403, 'POST archive on another store product must return 403');
     assert.strictEqual(products.get('prod-b').isActive, true, 'Other store product must remain active');
 
     // 6. Valid authorized requests succeed

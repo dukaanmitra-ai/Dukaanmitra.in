@@ -3,9 +3,10 @@ import express, { Request, Response, NextFunction } from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
-import crypto from "crypto";
 import compression from "compression";
+import crypto from "crypto";
 import { z } from "zod";
+import { verifyRazorpaySignature } from "./lib/verifyRazorpaySignature";
 
 export const PLAN_DETAILS: Record<"basic" | "pro", { amount: number; name: string }> = {
   basic: { amount: 1999, name: "Basic Plan" },
@@ -273,12 +274,12 @@ export function createApp(options: CreateAppOptions = {}) {
     try {
       const secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
       if (!secret) {
-        return res.status(500).json({ error: "Payment gateway secret is not configured" });
+        return res.status(500).json({ success: false, error: "Payment gateway secret is not configured" });
       }
 
       const parsed = verifyPaymentSchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ error: "Missing required fields" });
+        return res.status(400).json({ success: false, error: "Missing required fields" });
       }
 
       const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = parsed.data;
@@ -292,27 +293,31 @@ export function createApp(options: CreateAppOptions = {}) {
         });
       }
 
-      const generated_signature = crypto
-        .createHmac("sha256", secret)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest("hex");
+      const result = verifyRazorpaySignature(
+        {
+          razorpay_order_id,
+          razorpay_payment_id,
+          razorpay_signature: razorpay_signature.trim(),
+        },
+        secret
+      );
 
-      if (timingSafeHexEqual(generated_signature, razorpay_signature.trim())) {
-        orderRecord.verified = true;
-        orderRecord.paymentId = razorpay_payment_id;
-        return res.json({
-          success: true,
-          message: "Payment verified successfully",
-          order_id: razorpay_order_id,
-          plan: orderRecord.plan,
-          user_id: userId,
-        });
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
       }
 
-      return res.status(400).json({ success: false, error: "Invalid signature" });
+      orderRecord.verified = true;
+      orderRecord.paymentId = razorpay_payment_id;
+      return res.status(result.status).json({
+        success: true,
+        message: result.message,
+        order_id: razorpay_order_id,
+        plan: orderRecord.plan,
+        user_id: userId,
+      });
     } catch (error) {
       console.error("Razorpay verify-payment error:", error);
-      return res.status(500).json({ error: "Verification failed" });
+      return res.status(500).json({ success: false, error: "Verification failed" });
     }
   });
 
@@ -321,7 +326,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
 async function startServer() {
   const app = createApp();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

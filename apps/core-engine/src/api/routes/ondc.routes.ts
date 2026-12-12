@@ -5,8 +5,10 @@ import { OndcService } from '../../core/integration/ondc.service';
 import {
   AuthMiddlewareOptions,
   createAuthMiddleware,
-  createStoreAccessMiddleware,
+  requireMerchantAuth,
+  requireStoreOwnership,
 } from '../middleware/auth.middleware';
+import { verifyBecknSignature } from '../middleware/webhook.middleware';
 
 export function createOndcRoutes(
   prisma: PrismaClient,
@@ -15,13 +17,16 @@ export function createOndcRoutes(
 ): Router {
   const router = Router();
   const ondcService = new OndcService(prisma, eventRouter);
-  const requireAuth: RequestHandler = typeof authOptions === 'function'
+  const becknAuth = verifyBecknSignature();
+  const merchantAuth: RequestHandler = typeof authOptions === 'function'
     ? authOptions
-    : createAuthMiddleware(authOptions);
-  const verifyStoreParam = createStoreAccessMiddleware(prisma, { requireStoreId: true });
+    : authOptions
+      ? createAuthMiddleware(authOptions)
+      : requireMerchantAuth();
+  const storeOwnership = requireStoreOwnership(prisma, 'storeId');
 
   // 1. ONDC Protocol Discovery
-  router.post('/search', async (req: Request, res: Response) => {
+  router.post('/search', becknAuth, async (req: Request, res: Response) => {
     try {
       const response = await ondcService.handleSearch(req.body);
       res.status(200).json(response);
@@ -31,7 +36,7 @@ export function createOndcRoutes(
   });
 
   // 2. ONDC Selection & Quote
-  router.post('/select', (req: Request, res: Response) => {
+  router.post('/select', becknAuth, (req: Request, res: Response) => {
     try {
       const response = ondcService.handleSelect(req.body);
       res.status(200).json(response);
@@ -41,7 +46,7 @@ export function createOndcRoutes(
   });
 
   // 3. ONDC Order Initialization
-  router.post('/init', (req: Request, res: Response) => {
+  router.post('/init', becknAuth, (req: Request, res: Response) => {
     try {
       const response = ondcService.handleInit(req.body);
       res.status(200).json(response);
@@ -51,7 +56,7 @@ export function createOndcRoutes(
   });
 
   // 4. ONDC Order Confirmation
-  router.post('/confirm', async (req: Request, res: Response) => {
+  router.post('/confirm', becknAuth, async (req: Request, res: Response) => {
     try {
       const response = await ondcService.handleConfirm(req.body);
       res.status(200).json(response);
@@ -61,7 +66,7 @@ export function createOndcRoutes(
   });
 
   // 5. ONDC Order Status
-  router.post('/status', (req: Request, res: Response) => {
+  router.post('/status', becknAuth, (req: Request, res: Response) => {
     try {
       const { context, message } = req.body;
       const orderId = message?.order_id || 'ONDC-DEFAULT';
@@ -73,7 +78,7 @@ export function createOndcRoutes(
   });
 
   // 6. ONDC Order Cancellation
-  router.post('/cancel', (req: Request, res: Response) => {
+  router.post('/cancel', becknAuth, (req: Request, res: Response) => {
     try {
       const { context, message } = req.body;
       const orderId = message?.order_id || 'ONDC-DEFAULT';
@@ -86,7 +91,7 @@ export function createOndcRoutes(
   });
 
   // 7. Store Catalog Synchronization (Protected merchant endpoint)
-  router.post('/catalog/:storeId/sync', requireAuth, verifyStoreParam, async (req: Request, res: Response) => {
+  router.post('/catalog/:storeId/sync', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
     try {
       const syncResult = await ondcService.syncCatalog(req.params.storeId);
       res.status(200).json(syncResult);

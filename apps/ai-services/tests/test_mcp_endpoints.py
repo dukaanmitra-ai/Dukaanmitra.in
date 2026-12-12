@@ -5,7 +5,6 @@ Unit tests for DukaanMitra MCP (Model Context Protocol) & External AI Integratio
 import unittest
 import os
 import sys
-import json
 import sqlite3
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -16,7 +15,6 @@ sys.path.insert(0, AI_SERVICES_DIR)
 from fastapi.testclient import TestClient
 from app import app, init_db, DB_PATH
 import superintelligence
-from mcp_server import mcp_router, list_mcp_tools, call_mcp_tool, McpToolCallRequest
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
@@ -30,9 +28,13 @@ class TestMcpIntegration(unittest.TestCase):
         now_ts = datetime.now(timezone.utc).isoformat()
         exp_ts = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
         with sqlite3.connect(DB_PATH) as conn:
-            conn.execute("INSERT OR IGNORE INTO businesses VALUES(?,?,?,?,?)", (cls.biz_id, "MCP Test Store", "retail", "INR", now_ts))
+            conn.execute(
+                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES (?, ?, ?, ?, ?)",
+                (cls.biz_id, "MCP Test Store", "retail", "INR", now_ts),
+            )
             conn.execute("INSERT OR IGNORE INTO users VALUES(?,?,?,?,?)", (cls.user_id, cls.biz_id, "MCP Owner", "owner", now_ts))
             conn.execute("INSERT OR REPLACE INTO auth_tokens VALUES(?,?,?,?,?,?)", (cls.token, cls.user_id, cls.biz_id, "owner", exp_ts, now_ts))
+            conn.commit()
         cls.headers = {"Authorization": f"Bearer {cls.token}"}
 
     def test_01_ai_plugin_manifest(self):
