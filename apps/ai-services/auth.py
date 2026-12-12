@@ -304,12 +304,36 @@ async def require_billing_or_platform_admin(
     request: Request,
     authorization: Optional[str] = Header(default=None),
     x_billing_signature: Optional[str] = Header(default=None),
+    x_internal_signature: Optional[str] = Header(default=None),
+    x_internal_timestamp: Optional[str] = Header(default=None),
 ) -> AuthenticatedUser:
     """
     Restricts subscription upgrades to either:
-    1. A verified HMAC-SHA256 billing callback (`X-Billing-Signature: sha256=<hex>` using `BILLING_WEBHOOK_SECRET`), OR
-    2. A verified Bearer JWT with `platform_admin` role/scope.
+    1. A verified HMAC-SHA256 internal sync callback (`X-Internal-Timestamp` + `X-Internal-Signature` using `INTERNAL_SYNC_SECRET`), OR
+    2. A verified HMAC-SHA256 billing callback (`X-Billing-Signature: sha256=<hex>` using `BILLING_WEBHOOK_SECRET`), OR
+    3. A verified Bearer JWT with `platform_admin` role/scope.
     """
+    if x_internal_signature is not None or x_internal_timestamp is not None:
+        raw_body = (await request.body()).decode("utf-8", errors="replace")
+        internal_secret = os.getenv("INTERNAL_SYNC_SECRET", "")
+        valid_internal = False
+        if internal_secret and x_internal_timestamp and x_internal_signature:
+            try:
+                parsed_ts = int(x_internal_timestamp)
+                if abs(int(time.time()) - parsed_ts) <= 300:
+                    payload = f"{x_internal_timestamp}.{request.method.upper()}.{request.url.path}.{raw_body}".encode("utf-8")
+                    expected = hmac.new(internal_secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+                    valid_internal = hmac.compare_digest(expected, x_internal_signature)
+            except (TypeError, ValueError):
+                valid_internal = False
+        if not valid_internal:
+            raise _auth_401("Invalid internal sync signature")
+        return AuthenticatedUser(
+            user_id="internal_sync",
+            role="billing_callback",
+            scopes=("billing:upgrade", "internal:sync"),
+        )
+
     if x_billing_signature is not None:
         raw_body = await request.body()
         billing_secret = os.getenv("BILLING_WEBHOOK_SECRET", "")

@@ -14,11 +14,15 @@ Implements:
 """
 
 import asyncio
+import os
 import io
 import csv
 import json
 import uuid
 import re
+import hmac
+import hashlib
+import time
 import urllib.parse
 import sqlite3
 import httpx
@@ -67,13 +71,19 @@ def init_core_brain_db(db_path: str):
         -- Shop Subscriptions (Phase 4 Monetization)
         CREATE TABLE IF NOT EXISTS shop_subscriptions(
             business_id TEXT PRIMARY KEY,
-            plan_tier TEXT NOT NULL DEFAULT 'free', -- 'free', 'silver_299', 'gold_599'
+            plan_tier TEXT NOT NULL DEFAULT 'free', -- 'free', 'basic', 'pro', 'enterprise' (legacy: 'silver_299', 'gold_599')
             status TEXT NOT NULL DEFAULT 'active',
             monthly_fee REAL NOT NULL DEFAULT 0.0,
-            features_json TEXT NOT NULL DEFAULT '{}',
+            features_json TEXT NOT NULL DEFAULT '[]',
             expires_at TEXT NOT NULL,
             created_at TEXT NOT NULL,
             FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+
+        -- Subscription Sync Cache Metadata (TTL tracking without altering shop_subscriptions columns)
+        CREATE TABLE IF NOT EXISTS shop_subscription_sync_meta(
+            business_id TEXT PRIMARY KEY,
+            synced_at TEXT NOT NULL
         );
 
         -- Append-only Subscription Events Audit Log
@@ -860,6 +870,47 @@ TIER_PLANS = {
         "max_sales_per_month": 50,
         "features": ["manual_whatsapp_redirect", "basic_inventory", "basic_ledger"]
     },
+    "basic": {
+        "name": "Basic Plan",
+        "monthly_fee": 1999.0,
+        "max_sales_per_month": 10000,
+        "features": [
+            "magic_button_insights",
+            "csv_import",
+            "voice_bookkeeping",
+            "manual_whatsapp_redirect",
+            "basic_inventory",
+            "basic_ledger"
+        ]
+    },
+    "pro": {
+        "name": "Pro Plan",
+        "monthly_fee": 4999.0,
+        "max_sales_per_month": 999999,
+        "features": [
+            "magic_button_insights",
+            "csv_import",
+            "voice_bookkeeping",
+            "openwa_autopilot_marketing",
+            "supplier_mandi_analyzer",
+            "priority_support"
+        ]
+    },
+    "enterprise": {
+        "name": "Enterprise Plan",
+        "monthly_fee": 9999.0,
+        "max_sales_per_month": 9999999,
+        "features": [
+            "magic_button_insights",
+            "csv_import",
+            "voice_bookkeeping",
+            "openwa_autopilot_marketing",
+            "supplier_mandi_analyzer",
+            "priority_support",
+            "multi_store_analytics",
+            "dedicated_account_manager"
+        ]
+    },
     "silver_299": {
         "name": "DukaanMitra Silver Pro (₹299/mo)",
         "monthly_fee": 299.0,
@@ -874,36 +925,199 @@ TIER_PLANS = {
     }
 }
 
-def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
-    row = conn.execute("SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)).fetchone()
-    if not row:
-        now_ts = now_iso()
-        exp_ts = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
+INTERNAL_AUTH_MAX_SKEW_SECONDS = 300
+
+
+def _get_subscription_cache_ttl_seconds() -> int:
+    try:
+        return max(1, int(os.getenv("SUBSCRIPTION_CACHE_TTL_SECONDS", "300")))
+    except ValueError:
+        return 300
+
+
+def _sign_internal_request(secret: str, method: str, path: str, body: str = "", timestamp: Optional[str] = None) -> Dict[str, str]:
+    ts = timestamp if timestamp is not None else str(int(time.time()))
+    payload = f"{ts}.{method.upper()}.{path}.{body}".encode("utf-8")
+    sig = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+    return {"x-internal-timestamp": ts, "x-internal-signature": sig}
+
+
+def _verify_internal_request(headers: Any, method: str, path: str, body: str = "") -> bool:
+    secret = os.getenv("INTERNAL_SYNC_SECRET", "")
+    if not secret:
+        return False
+
+    timestamp = headers.get("x-internal-timestamp")
+    signature = headers.get("x-internal-signature")
+    if not timestamp or not signature:
+        return False
+
+    try:
+        parsed_ts = int(timestamp)
+    except (TypeError, ValueError):
+        return False
+
+    if abs(int(time.time()) - parsed_ts) > INTERNAL_AUTH_MAX_SKEW_SECONDS:
+        return False
+
+    expected = _sign_internal_request(secret, method, path, body, timestamp)["x-internal-signature"]
+    return hmac.compare_digest(expected, signature)
+
+
+def _is_cache_fresh(synced_at: Optional[str], ttl_seconds: int) -> bool:
+    if not synced_at:
+        return False
+    try:
+        parsed = datetime.fromisoformat(synced_at.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - parsed).total_seconds()
+        return 0 <= age <= ttl_seconds
+    except ValueError:
+        return False
+
+
+def _fetch_remote_subscription(business_id: str) -> Optional[Dict[str, Any]]:
+    base_url = os.getenv("SUBSCRIPTION_SYNC_BASE_URL", "").strip().rstrip("/")
+    secret = os.getenv("INTERNAL_SYNC_SECRET", "").strip()
+    if not base_url or not secret:
+        return None
+
+    path = f"/api/internal/subscriptions/{urllib.parse.quote(business_id, safe='')}"
+    url = f"{base_url}{path}"
+    signed_headers = _sign_internal_request(secret, "GET", path, "")
+
+    try:
+        res = httpx.get(url, headers=signed_headers, timeout=5.0)
+        if res.status_code == 404:
+            return {
+                "business_id": business_id,
+                "plan_tier": "free",
+                "status": "inactive",
+                "monthly_fee": 0.0,
+                "expires_at": now_iso(),
+                "plan_details": TIER_PLANS["free"],
+                "source": "firestore",
+            }
+        if res.status_code >= 400:
+            return None
+        data = res.json()
+        plan_tier = data.get("plan_tier") or "free"
+        if plan_tier not in TIER_PLANS:
+            plan_tier = "free"
+        tier_info = dict(TIER_PLANS[plan_tier])
+        if isinstance(data.get("features"), list):
+            tier_info["features"] = data["features"]
+        if isinstance(data.get("plan_name"), str) and data["plan_name"]:
+            tier_info["name"] = data["plan_name"]
+        if isinstance(data.get("max_sales_per_month"), (int, float)):
+            tier_info["max_sales_per_month"] = int(data["max_sales_per_month"])
+        monthly_fee = float(data.get("monthly_fee", tier_info["monthly_fee"]))
+        tier_info["monthly_fee"] = monthly_fee
+        return {
+            "business_id": business_id,
+            "plan_tier": plan_tier,
+            "status": data.get("status") or "active",
+            "monthly_fee": monthly_fee,
+            "expires_at": data.get("expires_at") or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+            "plan_details": tier_info,
+            "source": data.get("source") or "firestore",
+        }
+    except Exception:
+        return None
+
+
+def _upsert_subscription_cache(conn: sqlite3.Connection, sub: Dict[str, Any]) -> None:
+    now_ts = now_iso()
+    expires_at = sub.get("expires_at") or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    features = sub.get("plan_details", {}).get("features", TIER_PLANS["free"]["features"])
+    try:
         conn.execute(
             """
             INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
             VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(business_id) DO UPDATE SET
+                plan_tier=excluded.plan_tier,
+                status=excluded.status,
+                monthly_fee=excluded.monthly_fee,
+                features_json=excluded.features_json,
+                expires_at=excluded.expires_at
             """,
-            (business_id, "free", "active", 0.0, json.dumps(TIER_PLANS["free"]["features"]), exp_ts, now_ts)
+            (
+                sub["business_id"],
+                sub["plan_tier"],
+                sub["status"],
+                float(sub["monthly_fee"]),
+                json.dumps(features),
+                expires_at,
+                now_ts,
+            ),
         )
+        conn.execute(
+            """
+            INSERT INTO shop_subscription_sync_meta (business_id, synced_at)
+            VALUES(?,?)
+            ON CONFLICT(business_id) DO UPDATE SET synced_at=excluded.synced_at
+            """,
+            (sub["business_id"], now_ts),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        # Unknown business_id not yet present in local businesses table: return entitlement without crashing.
+        pass
+
+
+def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    ttl_seconds = _get_subscription_cache_ttl_seconds()
+    row = conn.execute("SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)).fetchone()
+
+    if row:
+        meta_row = conn.execute(
+            "SELECT synced_at FROM shop_subscription_sync_meta WHERE business_id=?",
+            (business_id,),
+        ).fetchone()
+        synced_at = meta_row["synced_at"] if meta_row else None
+        if _is_cache_fresh(synced_at, ttl_seconds):
+            tier_info = TIER_PLANS.get(row["plan_tier"], TIER_PLANS["free"])
+            return {
+                "business_id": business_id,
+                "plan_tier": row["plan_tier"],
+                "status": row["status"],
+                "monthly_fee": float(row["monthly_fee"]),
+                "expires_at": row["expires_at"],
+                "plan_details": tier_info,
+                "source": "cache",
+            }
+
+    remote = _fetch_remote_subscription(business_id)
+    if remote is not None:
+        _upsert_subscription_cache(conn, remote)
+        return remote
+
+    if row:
+        tier_info = TIER_PLANS.get(row["plan_tier"], TIER_PLANS["free"])
         return {
             "business_id": business_id,
-            "plan_tier": "free",
-            "status": "active",
-            "monthly_fee": 0.0,
-            "expires_at": exp_ts,
-            "plan_details": TIER_PLANS["free"]
+            "plan_tier": row["plan_tier"],
+            "status": row["status"],
+            "monthly_fee": float(row["monthly_fee"]),
+            "expires_at": row["expires_at"],
+            "plan_details": tier_info,
+            "source": "cache_stale",
         }
-    
-    tier_info = TIER_PLANS.get(row["plan_tier"], TIER_PLANS["free"])
-    return {
+
+    # Missing or unpaid shops default strictly to free (never auto-enrolled in gold_599).
+    default_sub = {
         "business_id": business_id,
-        "plan_tier": row["plan_tier"],
-        "status": row["status"],
-        "monthly_fee": row["monthly_fee"],
-        "expires_at": row["expires_at"],
-        "plan_details": tier_info
+        "plan_tier": "free",
+        "status": "active",
+        "monthly_fee": 0.0,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(days=365)).isoformat(),
+        "plan_details": TIER_PLANS["free"],
+        "source": "default_free",
     }
+    _upsert_subscription_cache(conn, default_sub)
+    return default_sub
 
 
 def record_subscription_upgrade(
@@ -1045,7 +1259,10 @@ class AutopilotRequest(BaseModel):
     customer_phone: Optional[str] = None
 
 class SubscriptionUpgrade(BaseModel):
-    target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
+    target_tier: str = Field(..., pattern="^(free|basic|pro|enterprise|silver_299|gold_599)$")
+    status: str = "active"
+    monthly_fee: Optional[float] = None
+    expires_at: Optional[str] = None
     payment_reference: Optional[str] = None
     actor_id: Optional[str] = None
     verified: bool = True
@@ -1286,23 +1503,60 @@ def get_subscription(
 
 
 @router.post("/subscription/{business_id}/upgrade")
-def upgrade_subscription(
+async def upgrade_subscription(
     business_id: str,
-    body: SubscriptionUpgrade,
+    request: Request,
     conn: sqlite3.Connection = Depends(get_db_conn),
     _auth: AuthenticatedUser = Depends(require_billing_or_platform_admin),
 ):
-    """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599) with audit trail & ledger linkage."""
-    result = record_subscription_upgrade(
-        conn=conn,
-        business_id=business_id,
-        target_tier=body.target_tier,
-        payment_reference=body.payment_reference,
-        actor_id=_auth.user_id if isinstance(_auth, AuthenticatedUser) else body.actor_id,
-        verified=body.verified,
-    )
-    conn.commit()
-    return result
+    """
+    Phase 4: Signed internal subscription sync callback / verified billing or platform admin upgrade.
+    Rejects unverified direct client upgrades and directs callers to Razorpay checkout.
+    """
+    raw_bytes = await request.body()
+    raw_body = raw_bytes.decode("utf-8", errors="replace")
+
+    is_internal_signed = _verify_internal_request(request.headers, "POST", request.url.path, raw_body)
+    is_auth_dependency_verified = isinstance(_auth, AuthenticatedUser)
+
+    if not is_internal_signed and not is_auth_dependency_verified:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "direct_upgrade_disabled",
+                "message": "Unverified client upgrades are not permitted. Complete checkout via Razorpay.",
+                "checkout_endpoint": "/api/create-order",
+            },
+        )
+
+    try:
+        payload = json.loads(raw_body) if raw_body else {}
+        body = SubscriptionUpgrade(**payload)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid subscription sync payload: {exc}")
+
+    exp_ts = body.expires_at or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    plan_info = TIER_PLANS[body.target_tier]
+    monthly_fee = float(body.monthly_fee) if body.monthly_fee is not None else float(plan_info["monthly_fee"])
+
+    sub = {
+        "business_id": business_id,
+        "plan_tier": body.target_tier,
+        "status": body.status or "active",
+        "monthly_fee": monthly_fee,
+        "expires_at": exp_ts,
+        "plan_details": plan_info,
+    }
+    _upsert_subscription_cache(conn, sub)
+
+    return {
+        "status": "synced",
+        "business_id": business_id,
+        "new_tier": body.target_tier,
+        "plan_name": plan_info["name"],
+        "monthly_fee": monthly_fee,
+        "expires_at": exp_ts
+    }
 
 
 @router.post("/snapshots/run")

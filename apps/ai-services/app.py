@@ -421,8 +421,9 @@ async def upload(file: UploadFile = File(...), _current_user: AuthenticatedUser 
     extracted=await asyncio.to_thread(_save_and_extract_upload,data,ext,path)
     return {"filename":file.filename,"stored_name":name,"extracted_text":extracted,"note":"Extracted content is untrusted input; review before importing into live records."}
 
-def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
-    return verify_hmac_sha256_signature(raw, signature, WA_APP_SECRET)
+def verify_whatsapp_signature(raw: bytes, signature: Optional[str]) -> bool:
+    secret = os.getenv("WHATSAPP_APP_SECRET", "")
+    return verify_hmac_sha256_signature(raw, signature, secret)
 
 @app.get("/webhooks/whatsapp")
 def whatsapp_verify(request: Request):
@@ -430,7 +431,8 @@ def whatsapp_verify(request: Request):
     mode=request.query_params.get("hub.mode")
     token=request.query_params.get("hub.verify_token")
     challenge=request.query_params.get("hub.challenge")
-    if mode=="subscribe" and WA_VERIFY_TOKEN and hmac.compare_digest(token or "",WA_VERIFY_TOKEN):
+    verify_token=os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+    if mode=="subscribe" and verify_token and token and hmac.compare_digest(token,verify_token):
         return PlainTextResponse(challenge or "")
     raise HTTPException(403,"Webhook verification failed")
 

@@ -15,6 +15,8 @@ Verifies:
 """
 
 import asyncio
+import hashlib
+import hmac
 import inspect
 import json
 import os
@@ -307,44 +309,63 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         ).encode("utf-8")
 
         async def _run():
-            async with app_mod.lifespan(app_mod.app):
-                transport = httpx.ASGITransport(app=app_mod.app)
-                async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                    tasks = []
-                    for i in range(4):
-                        tasks.append(
-                            client.post(
-                                "/api/uploads",
-                                files={"file": (f"note_{i}.txt", f"Invoice #{i} total 250".encode(), "text/plain")},
-                                headers=self._auth_headers,
+            orig_secret = os.environ.get("WHATSAPP_APP_SECRET")
+            test_secret = "concurrency-test-wa-secret"
+            os.environ["WHATSAPP_APP_SECRET"] = test_secret
+            try:
+                async with app_mod.lifespan(app_mod.app):
+                    transport = httpx.ASGITransport(app=app_mod.app)
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                        tasks = []
+                        for i in range(4):
+                            tasks.append(
+                                client.post(
+                                    "/api/uploads",
+                                    files={"file": (f"note_{i}.txt", f"Invoice #{i} total 250".encode(), "text/plain")},
+                                    headers=self._auth_headers,
+                                )
                             )
-                        )
-                        tasks.append(
-                            client.post(
-                                f"/api/v1/core-brain/upload-csv/{biz_id}",
-                                files={"file": (f"sales_{i}.csv", csv_payload, "text/csv")},
-                                headers=self._auth_headers,
+                            tasks.append(
+                                client.post(
+                                    f"/api/v1/core-brain/upload-csv/{biz_id}",
+                                    files={"file": (f"sales_{i}.csv", csv_payload, "text/csv")},
+                                    headers=self._auth_headers,
+                                )
                             )
-                        )
-                        tasks.append(
-                            client.post(
-                                "/api/v1/whatsapp/webhook",
-                                json={"phone": f"+91987654321{i}", "message": "Aaj ki sales report batao"},
+                            wh_raw = json.dumps(
+                                {"phone": f"+91987654321{i}", "message": "Aaj ki sales report batao"}
+                            ).encode("utf-8")
+                            wh_sig = "sha256=" + hmac.new(
+                                test_secret.encode("utf-8"), wh_raw, hashlib.sha256
+                            ).hexdigest()
+                            tasks.append(
+                                client.post(
+                                    "/api/v1/whatsapp/webhook",
+                                    content=wh_raw,
+                                    headers={
+                                        "Content-Type": "application/json",
+                                        "X-Hub-Signature-256": wh_sig,
+                                    },
+                                )
                             )
-                        )
-                        tasks.append(client.get("/api/v1/mowglai/projects"))
+                            tasks.append(client.get("/api/v1/mowglai/projects"))
 
-                    responses = await asyncio.gather(*tasks)
-                    for resp in responses:
-                        self.assertEqual(
-                            resp.status_code,
-                            200,
-                            f"Concurrent request to {resp.request.url} failed ({resp.status_code}): {resp.text}",
-                        )
-                        if resp.request.url.path == "/api/uploads":
-                            stored = resp.json().get("stored_name")
-                            if stored:
-                                self._uploaded_files.append(os.path.join(app_mod.uploads_dir, stored))
+                        responses = await asyncio.gather(*tasks)
+                        for resp in responses:
+                            self.assertEqual(
+                                resp.status_code,
+                                200,
+                                f"Concurrent request to {resp.request.url} failed ({resp.status_code}): {resp.text}",
+                            )
+                            if resp.request.url.path == "/api/uploads":
+                                stored = resp.json().get("stored_name")
+                                if stored:
+                                    self._uploaded_files.append(os.path.join(app_mod.uploads_dir, stored))
+            finally:
+                if orig_secret is None:
+                    os.environ.pop("WHATSAPP_APP_SECRET", None)
+                else:
+                    os.environ["WHATSAPP_APP_SECRET"] = orig_secret
 
         asyncio.run(_run())
 
