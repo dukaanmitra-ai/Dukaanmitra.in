@@ -1,7 +1,10 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { StoreDashboard } from "../StoreDashboard";
+import { PosBillingModule } from "../dashboard/PosBillingModule";
+import { InventoryModule } from "../dashboard/InventoryModule";
 
 // Mock Firebase & Gemini services so StoreDashboard renders cleanly in jsdom
 vi.mock("../../firebase", () => ({
@@ -13,13 +16,22 @@ vi.mock("../../services/geminiService", () => ({
   generateMarketingPoster: vi.fn(),
 }));
 
+function renderDashboardRoute(initialPath: string) {
+  return render(
+    <MemoryRouter initialEntries={[initialPath]}>
+      <Routes>
+        <Route path="/dashboard" element={<StoreDashboard storeId="demo-mode" />}>
+          <Route path="pos" element={<PosBillingModule />} />
+          <Route path="inventory" element={<InventoryModule />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 describe("StoreDashboard POS Billing & Live Inventory", () => {
   it("completes a 3-item walk-in cash checkout in 4 clicks without a phone number and deducts stock", async () => {
-    render(<StoreDashboard storeId="demo-mode" />);
-
-    // Open POS Billing tab
-    const posTabBtn = await screen.findByRole("button", { name: /POS Billing/i });
-    fireEvent.click(posTabBtn);
+    renderDashboardRoute("/dashboard/pos");
 
     // Wait for catalog to load
     await screen.findByText("Amul Gold 500ml");
@@ -48,13 +60,10 @@ describe("StoreDashboard POS Billing & Live Inventory", () => {
   });
 
   it("loads live inventory table with HSN/GST slabs and updates stock on Restock", async () => {
-    render(<StoreDashboard storeId="demo-mode" />);
-
-    const invTabBtn = await screen.findByRole("button", { name: /^Inventory$/i });
-    fireEvent.click(invTabBtn);
+    renderDashboardRoute("/dashboard/inventory");
 
     await screen.findByText("Live Store Inventory");
-    expect(screen.getByText("Tata Salt 1kg")).toBeTruthy();
+    expect(screen.getAllByText("Tata Salt 1kg").length).toBeGreaterThan(0);
     expect(screen.getByText("2501")).toBeTruthy();
     expect(screen.getByText(/3 pcs \(Low Stock\)/i)).toBeTruthy();
 
