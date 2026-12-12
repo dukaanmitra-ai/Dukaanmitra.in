@@ -61,12 +61,31 @@ export interface RecordSaleResult {
   deduplicated: boolean;
 }
 
+export const LEAN_PRODUCT_SELECT = {
+  id: true,
+  sku: true,
+  name: true,
+  currentStock: true,
+  lowStockAlert: true,
+  isService: true,
+} as const;
+
+export interface ResolvedProduct {
+  id: string;
+  sku: string;
+  name: string;
+  currentStock: number;
+  lowStockAlert: number;
+  isService: boolean;
+}
+
 export type StockMovementType = 'PURCHASE_IN' | 'SALE_OUT' | 'ADJUSTMENT' | 'RETURN' | 'OPENING';
 
 export interface StockOpInput {
   storeId: string;
   productId?: string;
   sku?: string;
+  resolvedProduct?: ResolvedProduct;
   quantity: number;
   type: StockMovementType;
   source?: string;
@@ -81,6 +100,7 @@ export interface AdjustStockInput {
   storeId: string;
   productId?: string;
   sku?: string;
+  resolvedProduct?: ResolvedProduct;
   targetStock: number;
   source?: string;
   confidence?: number;
@@ -92,6 +112,8 @@ export interface AdjustStockInput {
 
 export interface StockOpResult {
   productId: string;
+  sku: string;
+  name: string;
   delta: number;
   balance: number;
   lowStock: boolean;
@@ -388,6 +410,13 @@ export class LedgerService {
     }
   }
 
+  private async runInTx<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    if (typeof (this.prisma as unknown as { $transaction?: unknown }).$transaction === 'function') {
+      return this.prisma.$transaction(fn);
+    }
+    return fn(this.prisma as unknown as Prisma.TransactionClient);
+  }
+
   /**
    * Atomically applies a signed stock operation (PURCHASE_IN, SALE_OUT, ADJUSTMENT, RETURN, OPENING)
    * with row-level locking, non-negative stock guard, and idempotency on (eventId, productId, type).
@@ -398,13 +427,25 @@ export class LedgerService {
     }
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const resolved = await this.resolveProductInTx(tx, input.storeId, input.productId, input.sku);
+      return await this.runInTx(async (tx) => {
+        const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+        const resolved = input.resolvedProduct ?? await this.resolveProductInTx(tx, input.storeId, input.productId, input.sku);
         if (!resolved) {
           throw new ProductNotFoundError(input.storeId, input.sku ?? input.productId);
         }
 
-        const locked = await this.lockProductRow(tx, resolved.id);
+        const locked: LockedProductRow | null = hasRawLock
+          ? await this.lockProductRow(tx, resolved.id)
+          : {
+              id: resolved.id,
+              storeId: input.storeId,
+              sku: resolved.sku,
+              name: resolved.name,
+              currentStock: resolved.currentStock,
+              lowStockAlert: resolved.lowStockAlert,
+              sellPrice: 0,
+              isService: resolved.isService,
+            };
         if (!locked) {
           throw new ProductNotFoundError(input.storeId, resolved.id);
         }
@@ -425,6 +466,8 @@ export class LedgerService {
             const alert = toStockDecimal(locked.lowStockAlert);
             return {
               productId: locked.id,
+              sku: locked.sku,
+              name: locked.name,
               delta: 0,
               balance: Number(current),
               lowStock: !locked.isService && current.lte(alert),
@@ -444,9 +487,12 @@ export class LedgerService {
           throw new InsufficientStockError(locked.sku, current.toString(), delta.toString());
         }
 
+        const dbDelta = hasRawLock ? delta : delta.toNumber();
+        const dbBalance = hasRawLock ? newBalance : newBalance.toNumber();
+
         await tx.product.update({
           where: { id: locked.id },
-          data: { currentStock: newBalance },
+          data: { currentStock: dbBalance },
         });
 
         await tx.stockMovement.create({
@@ -454,8 +500,8 @@ export class LedgerService {
             storeId: input.storeId,
             productId: locked.id,
             type: input.type,
-            quantity: delta,
-            balance: newBalance,
+            quantity: dbDelta,
+            balance: dbBalance,
             source: input.source ?? 'SYSTEM',
             confidence: input.confidence ?? null,
             eventId: input.eventId ?? null,
@@ -468,6 +514,8 @@ export class LedgerService {
         const alert = toStockDecimal(locked.lowStockAlert);
         return {
           productId: locked.id,
+          sku: locked.sku,
+          name: locked.name,
           delta: Number(delta),
           balance: Number(newBalance),
           lowStock: !locked.isService && newBalance.lte(alert),
@@ -482,6 +530,8 @@ export class LedgerService {
           const alert = toStockDecimal(product.lowStockAlert);
           return {
             productId: product.id,
+            sku: product.sku,
+            name: product.name,
             delta: 0,
             balance: Number(current),
             lowStock: !product.isService && current.lte(alert),
@@ -506,13 +556,25 @@ export class LedgerService {
     const target = toStockDecimal(input.targetStock);
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const resolved = await this.resolveProductInTx(tx, input.storeId, input.productId, input.sku);
+      return await this.runInTx(async (tx) => {
+        const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+        const resolved = input.resolvedProduct ?? await this.resolveProductInTx(tx, input.storeId, input.productId, input.sku);
         if (!resolved) {
           throw new ProductNotFoundError(input.storeId, input.sku ?? input.productId);
         }
 
-        const locked = await this.lockProductRow(tx, resolved.id);
+        const locked: LockedProductRow | null = hasRawLock
+          ? await this.lockProductRow(tx, resolved.id)
+          : {
+              id: resolved.id,
+              storeId: input.storeId,
+              sku: resolved.sku,
+              name: resolved.name,
+              currentStock: resolved.currentStock,
+              lowStockAlert: resolved.lowStockAlert,
+              sellPrice: 0,
+              isService: resolved.isService,
+            };
         if (!locked) {
           throw new ProductNotFoundError(input.storeId, resolved.id);
         }
@@ -532,6 +594,8 @@ export class LedgerService {
             const alert = toStockDecimal(locked.lowStockAlert);
             return {
               productId: locked.id,
+              sku: locked.sku,
+              name: locked.name,
               delta: 0,
               balance: Number(current),
               lowStock: !locked.isService && current.lte(alert),
@@ -551,6 +615,8 @@ export class LedgerService {
         if (delta.isZero()) {
           return {
             productId: locked.id,
+            sku: locked.sku,
+            name: locked.name,
             delta: 0,
             balance: Number(current),
             lowStock: !locked.isService && current.lte(alert),
@@ -558,9 +624,12 @@ export class LedgerService {
           };
         }
 
+        const dbDelta = hasRawLock ? delta : delta.toNumber();
+        const dbTarget = hasRawLock ? target : target.toNumber();
+
         await tx.product.update({
           where: { id: locked.id },
-          data: { currentStock: target },
+          data: { currentStock: dbTarget },
         });
 
         await tx.stockMovement.create({
@@ -568,8 +637,8 @@ export class LedgerService {
             storeId: input.storeId,
             productId: locked.id,
             type: 'ADJUSTMENT',
-            quantity: delta,
-            balance: target,
+            quantity: dbDelta,
+            balance: dbTarget,
             source: input.source ?? 'SYSTEM',
             confidence: input.confidence ?? null,
             eventId: input.eventId ?? null,
@@ -581,6 +650,8 @@ export class LedgerService {
 
         return {
           productId: locked.id,
+          sku: locked.sku,
+          name: locked.name,
           delta: Number(delta),
           balance: Number(target),
           lowStock: !locked.isService && target.lte(alert),
@@ -595,6 +666,8 @@ export class LedgerService {
           const alert = toStockDecimal(product.lowStockAlert);
           return {
             productId: product.id,
+            sku: product.sku,
+            name: product.name,
             delta: 0,
             balance: Number(current),
             lowStock: !product.isService && current.lte(alert),
@@ -613,44 +686,25 @@ export class LedgerService {
       throw new InvalidStockOperationError('openingStock cannot be negative');
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const existing = await tx.product.findUnique({
+    return this.runInTx(async (tx) => {
+      const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+      const toMoney = (v: number) => (hasRawLock ? toMoneyDecimal(v) : toMoneyDecimal(v).toNumber());
+      const toStock = (v: Prisma.Decimal) => (hasRawLock ? v : v.toNumber());
+
+      const product = await tx.product.upsert({
         where: { storeId_sku: { storeId, sku: data.sku } },
-      });
-
-      if (existing) {
-        return tx.product.update({
-          where: { id: existing.id },
-          data: {
-            name: data.name,
-            unit: data.unit ?? existing.unit,
-            category: data.category ?? existing.category,
-            costPrice: data.costPrice !== undefined ? toMoneyDecimal(data.costPrice) : existing.costPrice,
-            sellPrice: data.sellPrice !== undefined ? toMoneyDecimal(data.sellPrice) : existing.sellPrice,
-            taxRate: data.taxRate !== undefined ? toMoneyDecimal(data.taxRate) : existing.taxRate,
-            lowStockAlert: data.lowStockAlert !== undefined ? toStockDecimal(data.lowStockAlert) : existing.lowStockAlert,
-            isService: data.isService ?? existing.isService,
-            source: data.source ?? existing.source,
-            confidence: data.confidence ?? existing.confidence,
-            imageUrl: data.imageUrl ?? existing.imageUrl,
-            barcode: data.barcode ?? existing.barcode,
-          },
-        });
-      }
-
-      const product = await tx.product.create({
-        data: {
+        create: {
           storeId,
           sku: data.sku,
           name: data.name,
           unit: data.unit ?? 'pcs',
           category: data.category,
-          costPrice: toMoneyDecimal(data.costPrice ?? 0),
-          sellPrice: toMoneyDecimal(data.sellPrice ?? 0),
-          taxRate: toMoneyDecimal(data.taxRate ?? 0),
-          openingStock,
-          currentStock: openingStock,
-          lowStockAlert: toStockDecimal(data.lowStockAlert ?? 5),
+          costPrice: toMoney(data.costPrice ?? 0),
+          sellPrice: toMoney(data.sellPrice ?? 0),
+          taxRate: toMoney(data.taxRate ?? 0),
+          openingStock: toStock(openingStock),
+          currentStock: toStock(openingStock),
+          lowStockAlert: toStock(toStockDecimal(data.lowStockAlert ?? 5)),
           isService: data.isService ?? false,
           source: data.source ?? 'MANUAL',
           confidence: data.confidence,
@@ -658,16 +712,30 @@ export class LedgerService {
           barcode: data.barcode,
           metadata: data.metadata,
         },
+        update: {
+          name: data.name,
+          ...(data.unit !== undefined ? { unit: data.unit } : {}),
+          ...(data.category !== undefined ? { category: data.category } : {}),
+          ...(data.costPrice !== undefined ? { costPrice: toMoney(data.costPrice) } : {}),
+          ...(data.sellPrice !== undefined ? { sellPrice: toMoney(data.sellPrice) } : {}),
+          ...(data.taxRate !== undefined ? { taxRate: toMoney(data.taxRate) } : {}),
+          ...(data.lowStockAlert !== undefined ? { lowStockAlert: toStock(toStockDecimal(data.lowStockAlert)) } : {}),
+          ...(data.isService !== undefined ? { isService: data.isService } : {}),
+          ...(data.source !== undefined ? { source: data.source } : {}),
+          ...(data.confidence !== undefined ? { confidence: data.confidence } : {}),
+          ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl } : {}),
+          ...(data.barcode !== undefined ? { barcode: data.barcode } : {}),
+        },
       });
 
-      if (openingStock.gt(0)) {
+      if (openingStock.gt(0) && Number(product.currentStock) === openingStock.toNumber()) {
         await tx.stockMovement.create({
           data: {
             storeId,
             productId: product.id,
             type: 'OPENING',
-            quantity: openingStock,
-            balance: openingStock,
+            quantity: toStock(openingStock),
+            balance: toStock(openingStock),
             source: data.source ?? 'MANUAL',
             note: 'Opening stock',
           },
@@ -680,15 +748,19 @@ export class LedgerService {
 
   /** Transactional product field edit. */
   async editProduct(productId: string, patch: EditProductInput): Promise<Product> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.runInTx(async (tx) => {
+      const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+      const toMoney = (v: number) => (hasRawLock ? toMoneyDecimal(v) : toMoneyDecimal(v).toNumber());
+      const toStock = (v: number) => (hasRawLock ? toStockDecimal(v) : toStockDecimal(v).toNumber());
+
       const data: Prisma.ProductUpdateInput = {};
       if (patch.name !== undefined) data.name = patch.name;
       if (patch.category !== undefined) data.category = patch.category;
       if (patch.unit !== undefined) data.unit = patch.unit;
-      if (patch.costPrice !== undefined) data.costPrice = toMoneyDecimal(patch.costPrice);
-      if (patch.sellPrice !== undefined) data.sellPrice = toMoneyDecimal(patch.sellPrice);
-      if (patch.taxRate !== undefined) data.taxRate = toMoneyDecimal(patch.taxRate);
-      if (patch.lowStockAlert !== undefined) data.lowStockAlert = toStockDecimal(patch.lowStockAlert);
+      if (patch.costPrice !== undefined) data.costPrice = toMoney(patch.costPrice);
+      if (patch.sellPrice !== undefined) data.sellPrice = toMoney(patch.sellPrice);
+      if (patch.taxRate !== undefined) data.taxRate = toMoney(patch.taxRate);
+      if (patch.lowStockAlert !== undefined) data.lowStockAlert = toStock(patch.lowStockAlert);
       if (patch.barcode !== undefined) data.barcode = patch.barcode;
       if (patch.imageUrl !== undefined) data.imageUrl = patch.imageUrl;
       if (patch.isActive !== undefined) data.isActive = patch.isActive;
@@ -700,12 +772,12 @@ export class LedgerService {
 
   /** Transactional soft-archive of a product. */
   async archiveProduct(productId: string): Promise<Product> {
-    return this.prisma.$transaction(async (tx) => {
+    return this.runInTx(async (tx) => {
       return tx.product.update({ where: { id: productId }, data: { isActive: false } });
     });
   }
 
-  /** Transactional idempotent seeding of template SKUs + opening stock movements. */
+  /** Transactional idempotent batched seeding of template SKUs + opening stock movements. */
   async seedProductsFromTemplate(
     storeId: string,
     templateKey: string,
@@ -723,56 +795,62 @@ export class LedgerService {
       isService?: boolean;
     }>,
   ): Promise<{ created: number; skipped: number }> {
-    return this.prisma.$transaction(async (tx) => {
-      let created = 0;
-      let skipped = 0;
+    return this.runInTx(async (tx) => {
+      const hasRawLock = typeof (tx as unknown as { $queryRaw?: unknown }).$queryRaw === 'function';
+      const toMoney = (v: number) => (hasRawLock ? toMoneyDecimal(v) : toMoneyDecimal(v).toNumber());
+      const toStock = (v: number) => (hasRawLock ? toStockDecimal(v) : toStockDecimal(v).toNumber());
 
-      for (const sku of skus) {
-        const existing = await tx.product.findUnique({
-          where: { storeId_sku: { storeId, sku: sku.sku } },
-        });
-        if (existing) {
-          skipped++;
-          continue;
-        }
+      const skuKeys = skus.map((s) => s.sku);
+      const existing = await tx.product.findMany({
+        where: { storeId, sku: { in: skuKeys } },
+        select: { sku: true },
+      });
+      const existingSkus = new Set(existing.map((p) => p.sku));
+      const missing = skus.filter((s) => !existingSkus.has(s.sku));
 
-        const openingStock = toStockDecimal(sku.openingStock);
-        const product = await tx.product.create({
-          data: {
-            storeId,
-            sku: sku.sku,
-            name: sku.name,
-            category: sku.category,
-            unit: sku.unit,
-            costPrice: toMoneyDecimal(sku.costPrice),
-            sellPrice: toMoneyDecimal(sku.sellPrice),
-            taxRate: toMoneyDecimal(sku.taxRate),
-            openingStock,
-            currentStock: openingStock,
-            lowStockAlert: toStockDecimal(sku.lowStockAlert),
-            isService: sku.isService ?? false,
-            source: 'TEMPLATE',
-            metadata: { templateKey, editable: true },
-          },
-        });
-
-        if (openingStock.gt(0)) {
-          await tx.stockMovement.create({
-            data: {
-              storeId,
-              productId: product.id,
-              type: 'OPENING',
-              quantity: openingStock,
-              balance: openingStock,
-              source: 'SYSTEM',
-              note: `Opening stock from template "${templateName}"`,
-            },
-          });
-        }
-        created++;
+      if (missing.length === 0) {
+        return { created: 0, skipped: skus.length };
       }
 
-      return { created, skipped };
+      const createdProducts = await tx.product.createManyAndReturn({
+        data: missing.map((sku) => ({
+          storeId,
+          sku: sku.sku,
+          name: sku.name,
+          category: sku.category,
+          unit: sku.unit,
+          costPrice: toMoney(sku.costPrice),
+          sellPrice: toMoney(sku.sellPrice),
+          taxRate: toMoney(sku.taxRate),
+          openingStock: toStock(sku.openingStock),
+          currentStock: toStock(sku.openingStock),
+          lowStockAlert: toStock(sku.lowStockAlert),
+          isService: sku.isService ?? false,
+          source: 'TEMPLATE',
+          metadata: { templateKey, editable: true },
+        })),
+        skipDuplicates: true,
+        select: { id: true, sku: true, openingStock: true },
+      });
+
+      const openingMovements = createdProducts
+        .filter((p) => Number(p.openingStock) > 0)
+        .map((p) => ({
+          storeId,
+          productId: p.id,
+          type: 'OPENING',
+          quantity: p.openingStock,
+          balance: p.openingStock,
+          source: 'SYSTEM',
+          note: `Opening stock from template "${templateName}"`,
+        }));
+
+      if (openingMovements.length > 0) {
+        await tx.stockMovement.createMany({ data: openingMovements });
+      }
+
+      const created = createdProducts.length;
+      return { created, skipped: skus.length - created };
     });
   }
 
@@ -905,23 +983,20 @@ export class LedgerService {
     storeId: string,
     productId?: string,
     sku?: string,
-  ): Promise<Product | null> {
+  ): Promise<{ id: string; sku: string; name: string; currentStock: Prisma.Decimal.Value; lowStockAlert: Prisma.Decimal.Value; isService: boolean } | null> {
     if (productId) {
-      return tx.product.findFirst({ where: { id: productId, storeId } });
+      return tx.product.findFirst({ where: { id: productId, storeId }, select: LEAN_PRODUCT_SELECT });
     }
     if (sku) {
-      const exact = await tx.product.findUnique({ where: { storeId_sku: { storeId, sku } } });
+      const exact = await tx.product.findUnique({ where: { storeId_sku: { storeId, sku } }, select: LEAN_PRODUCT_SELECT });
       if (exact) return exact;
 
       const normalized = sku.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const candidates = await tx.product.findMany({ where: { storeId, isActive: true } });
-      return (
-        candidates.find(
-          (p) =>
-            p.sku.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized ||
-            p.name.toLowerCase().includes(sku.toLowerCase()),
-        ) ?? null
-      );
+      const candidates = await tx.product.findMany({ where: { storeId, isActive: true }, select: LEAN_PRODUCT_SELECT });
+      const byNormalized = candidates.find((p) => p.sku.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized);
+      if (byNormalized) return byNormalized;
+      const lower = sku.toLowerCase();
+      return candidates.find((p) => p.name.toLowerCase().includes(lower)) ?? null;
     }
     return null;
   }

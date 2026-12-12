@@ -5,7 +5,12 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  merge_group:
+    types: [ checks_requested ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test-and-verify:
@@ -118,3 +123,31 @@ jobs:
       - name: Build Unified Production Container
         run: |
           docker build -t dukaanmitra-os:latest .
+
+  dukaan-in-next-build:
+    name: Build Verification (apps/dukaan-in-next)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: apps/dukaan-in-next/package-lock.json
+
+      - name: Install Dukaan.in Next.js Dependencies
+        run: npm --prefix apps/dukaan-in-next ci
+
+      - name: Build Dukaan.in Next.js App
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder-api-key
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-placeholder.appspot.com
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+          NEXT_PUBLIC_FIREBASE_APP_ID: "1:000000000000:web:0000000000000000000000"
+        run: npm --prefix apps/dukaan-in-next run build

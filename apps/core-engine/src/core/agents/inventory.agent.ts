@@ -110,7 +110,7 @@ export class InventoryAgent {
           refId: event.id,
         });
         if (!res.deduplicated && res.delta !== 0) {
-          await this.emitStockMoved(res, { ...p, storeId: p.storeId }, 'ADJUSTMENT', event);
+          await this.emitStockMoved(res, { ...p, storeId: p.storeId, sku: res.sku, name: res.name }, 'ADJUSTMENT', event);
         }
         break;
       }
@@ -119,8 +119,8 @@ export class InventoryAgent {
         if (!product) throw new Error('Product not found for price edit');
         await this.inventory.editProduct(product.id, { sellPrice: p.price });
         await this.emitStockMoved(
-          { productId: product.id, delta: 0, balance: Number(product.currentStock), lowStock: false },
-          { ...p, storeId: p.storeId, sku: product.sku }, 'PRICE_EDIT', event,
+          { productId: product.id, sku: product.sku, name: product.name, delta: 0, balance: Number(product.currentStock), lowStock: false },
+          { ...p, storeId: p.storeId, sku: product.sku, name: product.name }, 'PRICE_EDIT', event,
         );
         break;
       }
@@ -163,27 +163,38 @@ export class InventoryAgent {
     const storeId = p.storeId ?? await this.storeIdForPhone(p.phone);
     if (!storeId || !p.lineItems?.length) return;
 
+    const catalog = await this.inventory.loadActiveCatalog(storeId);
+
     for (const line of p.lineItems) {
-      const product = await this.inventory.resolveProduct(storeId, undefined, line.name);
+      const product = catalog.match(line.name);
       if (product) {
         const res = await this.inventory.applyStockOp({
-          storeId, productId: product.id,
+          storeId, productId: product.id, resolvedProduct: product,
           quantity: Math.abs(line.quantity ?? 1), type: 'PURCHASE_IN',
           source: 'OCR', confidence: line.confidence ?? p.confidence,
           eventId: event.id, refType: 'MEDIA', refId: p.assetId,
         });
+        catalog.updateStock(product.id, res.balance);
         if (!res.deduplicated) {
           await this.emitStockMoved(res, { ...p, storeId, sku: product.sku, name: product.name }, 'PURCHASE_IN', event);
         }
       } else {
         // Unknown item on invoice → create it (editable later), flagged low-confidence
-        await this.inventory.createProduct(storeId, {
+        const created = await this.inventory.createProduct(storeId, {
           sku: line.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32),
           name: line.name,
           sellPrice: line.unitPrice ?? 0,
           openingStock: line.quantity ?? 0,
           source: 'OCR',
           confidence: line.confidence ?? p.confidence,
+        });
+        catalog.add({
+          id: created.id,
+          sku: created.sku,
+          name: created.name,
+          currentStock: Number(created.currentStock),
+          lowStockAlert: Number(created.lowStockAlert),
+          isService: created.isService,
         });
       }
     }
@@ -200,49 +211,67 @@ export class InventoryAgent {
     const storeId = p.storeId ?? await this.storeIdForPhone(p.phone);
     if (!storeId) return;
 
-    for (const det of p.detections ?? []) {
-      // Persist annotation for every detection (audit + training data)
-      await this.prisma.annotation.create({
-        data: {
-          storeId,
-          assetId: p.assetId,
-          target: 'MEDIA',
-          label: det.label,
-          box: det.box as never,
-          createdBy: 'AI',
-          confidence: det.confidence,
-        },
-      });
+    const detections = p.detections ?? [];
+    if (detections.length === 0) return;
 
-      if (det.matchedSku && (det.count ?? 1) > 0) {
-        const product = await this.inventory.resolveProduct(storeId, undefined, det.matchedSku);
-        if (product) {
-          const res = await this.inventory.adjustStock({
-            storeId,
-            productId: product.id,
-            targetStock: det.count!,
-            source: 'PHOTO',
-            confidence: det.confidence,
-            eventId: event.id,
-            refType: 'MEDIA',
-            refId: p.assetId,
-            note: `Shelf count via photo (${p.scene ?? 'unknown scene'})`,
-          });
-          if (!res.deduplicated && res.delta !== 0) {
-            await this.emitStockMoved(res, { ...p, storeId, sku: product.sku, name: product.name }, 'ADJUSTMENT', event);
-          }
+    // Persist annotations for all detections in one batch (audit + training data)
+    await this.prisma.annotation.createMany({
+      data: detections.map((det) => ({
+        storeId,
+        assetId: p.assetId,
+        target: 'MEDIA',
+        label: det.label,
+        box: det.box as never,
+        createdBy: 'AI',
+        confidence: det.confidence,
+      })),
+    });
+
+    const adjustable = detections.filter((det) => det.matchedSku && (det.count ?? 1) > 0);
+    if (adjustable.length === 0) return;
+
+    const catalog = await this.inventory.loadActiveCatalog(storeId);
+
+    for (const det of adjustable) {
+      const product = catalog.match(det.matchedSku!);
+      if (product) {
+        const res = await this.inventory.adjustStock({
+          storeId,
+          productId: product.id,
+          resolvedProduct: product,
+          targetStock: det.count!,
+          source: 'PHOTO',
+          confidence: det.confidence,
+          eventId: event.id,
+          refType: 'MEDIA',
+          refId: p.assetId,
+          note: `Shelf count via photo (${p.scene ?? 'unknown scene'})`,
+        });
+        catalog.updateStock(product.id, res.balance);
+        if (!res.deduplicated && res.delta !== 0) {
+          await this.emitStockMoved(res, { ...p, storeId, sku: product.sku, name: product.name }, 'ADJUSTMENT', event);
         }
       }
     }
   }
 
   private async emitStockMoved(
-    res: { productId: string; delta?: number; balance: number; lowStock: boolean },
+    res: { productId: string; sku?: string; name?: string; delta?: number; balance: number; lowStock: boolean },
     p: { storeId: string; productId?: string; sku?: string; name?: string },
     movementType: string,
     event: BaseEvent,
   ): Promise<void> {
-    const product = await this.prisma.product.findUnique({ where: { id: res.productId } });
+    let sku = res.sku ?? p.sku;
+    let name = res.name ?? p.name;
+
+    if (sku === undefined || name === undefined) {
+      const product = await this.prisma.product.findUnique({
+        where: { id: res.productId },
+        select: { sku: true, name: true },
+      });
+      sku = sku ?? product?.sku;
+      name = name ?? product?.name;
+    }
 
     await this.eventRouter.route({
       type: EventType.STOCK_MOVED,
@@ -250,8 +279,8 @@ export class InventoryAgent {
       payload: {
         storeId: p.storeId,
         productId: res.productId,
-        sku: product?.sku ?? p.sku ?? '',
-        name: product?.name ?? p.name ?? '',
+        sku: sku ?? '',
+        name: name ?? '',
         movementType,
         delta: res.delta ?? 0,
         balance: res.balance,

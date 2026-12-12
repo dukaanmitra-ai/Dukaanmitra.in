@@ -11,7 +11,7 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev",
     "test:ledger": "tsx test/ledger.test.ts",
-    "test": "tsx test/smoke.ts && tsx test/pipeline.test.ts && tsx test/ondc-munim.test.ts && tsx test/ledger.test.ts"
+    "test": "tsx test/smoke.ts && tsx test/pipeline.test.ts && tsx test/ondc-munim.test.ts && tsx test/auth-webhook.test.ts && tsx test/inventory-waterfall.test.ts && tsx test/ledger.test.ts"
   },
   "keywords": [
     "retail",
