@@ -1,15 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Helmet } from "react-helmet-async";
-import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { LeadCaptureModal } from "./LeadCaptureModal";
 import { DEFAULT_OG_IMAGE_URL } from "../lib/brandLinks";
 
 const Pricing: React.FC = () => {
-  const { trackEvent } = useAnalyticsEvent();
-
-  const handleFreeGetStarted = () => {
-    trackEvent("whatsapp_contact", { plan: "Khata Basic", source: "pricing_page" });
-  };
+  const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
 
   return (
     <div className="max-w-6xl mx-auto py-12 px-6">
@@ -105,25 +101,35 @@ const Pricing: React.FC = () => {
               ))}
             </ul>
             {p.price === "Free Forever" ? (
-              <a
-                href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleFreeGetStarted}
+              <button
+                type="button"
+                onClick={() => setSelectedFreePlan(p.name)}
                 className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               >
                 Get Started
-              </a>
+              </button>
             ) : (
               <RazorpayCheckoutButton
                 amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                 planName={p.name}
+                sourceRoute="/pricing"
                 className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               />
             )}
           </div>
         ))}
       </div>
+
+      <LeadCaptureModal
+        isOpen={selectedFreePlan !== null}
+        onClose={() => setSelectedFreePlan(null)}
+        planName={selectedFreePlan || "Khata Basic"}
+        sourceRoute="/pricing"
+        ctaAction="whatsapp_handoff"
+        title="Start Your Free Khata Trial"
+        subtitle="Share your WhatsApp number so our onboarding team can activate Khata Basic and connect you on WhatsApp."
+        submitLabel="Start Free Trial"
+      />
     </div>
   );
 };
