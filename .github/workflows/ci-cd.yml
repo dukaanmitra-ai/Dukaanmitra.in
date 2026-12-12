@@ -38,6 +38,7 @@ jobs:
       - name: Install Core Engine & Workspace Dependencies
         run: |
           npm --prefix apps/core-engine ci
+          npm --prefix apps/core-engine run prisma:generate
 
       - name: Install Python AI Dependencies
         run: |
