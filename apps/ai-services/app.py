@@ -1,5 +1,7 @@
-import os, json, re, uuid, hmac
+import asyncio, os, json, uuid, hmac
+from contextlib import asynccontextmanager
 from typing import Optional
+import httpx
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -15,7 +17,13 @@ WA_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
 WA_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
-app = FastAPI(title="DukaanMitra Universal Business AI", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with httpx.AsyncClient() as client:
+        app.state.http_client = client
+        yield
+
+app = FastAPI(title="DukaanMitra Universal Business AI", version="0.1.0", lifespan=lifespan)
 
 # Mount DukaanMitra AI Engineering Sandbox Router
 try:
@@ -199,7 +207,7 @@ def list_products(business_id: str, q: str = ""):
 def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
     with db() as c:
         get_business(c,business_id)
-        role=require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
         pid=str(uuid.uuid4()); ts=now()
         c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -272,19 +280,17 @@ def find_product(c,bid,query):
 
 def interpret_command(c,bid,command,actor_id):
     """Deterministic starter agent. Replace/augment with a model provider behind this interface."""
+    from hinglish_parser import parse_hinglish_command
+
     text=command.strip()
-    low=text.lower()
-    if any(x in low for x in ["low stock","stock low","khatam","kam stock","reorder"]):
+    parsed=parse_hinglish_command(text)
+    if parsed.intent=="low_stock_query":
         rows=c.execute("SELECT name,quantity,unit,reorder_level FROM products WHERE business_id=? AND quantity<=reorder_level ORDER BY quantity",(bid,)).fetchall()
         if not rows: return {"reply":"Abhi kisi item ka stock reorder level se neeche nahi hai.","type":"answer"}
         items=", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
         return {"reply":"Low-stock items: "+items,"type":"answer"}
-    m=re.search(r"(?:add|increase|jodo|badhao|bhar do)\s+([\\w .-]+?)\s+(?:by|se|ka)\s+(-?\\d+(?:\\.\\d+)?)",low)
-    if not m:
-        # natural Hinglish variants like "Maggi stock 5 badhao"
-        m=re.search(r"([\\w .-]+?)\\s+(?:stock\\s+)?(\\d+(?:\\.\\d+)?)\\s+(?:add|badhao|jodo)",low)
-    if m:
-        pname=m.group(1).strip(); delta=float(m.group(2))
+    if parsed.intent=="stock_update" and parsed.product_name and parsed.delta is not None:
+        pname=parsed.product_name; delta=float(parsed.delta)
         p=find_product(c,bid,pname)
         if not p:
             return {"reply":f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.',"type":"clarification"}
@@ -292,7 +298,7 @@ def interpret_command(c,bid,command,actor_id):
         aid=str(uuid.uuid4())
         c.execute("INSERT INTO pending_actions VALUES(?,?,?,?,?,?,?)",(aid,bid,actor_id,"stock_change",json.dumps(action),"pending",now()))
         return {"reply":f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?',"type":"confirmation_required","pending_action_id":aid}
-    if any(x in low for x in ["how many","kitna stock","stock of","stock mein","stock hai"]):
+    if parsed.intent=="stock_query":
         p=find_product(c,bid,text)
         if p: return {"reply":f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.',"type":"answer"}
     return {"reply":"Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.","type":"help"}
@@ -336,6 +342,28 @@ def audit_history(business_id: str, limit: int = 100):
         rows=c.execute("SELECT * FROM audit_log WHERE business_id=? ORDER BY created_at DESC LIMIT ?",(business_id,min(max(limit,1),500))).fetchall()
         return [{**dict(r),"details":json.loads(r["details_json"])} for r in rows]
 
+def _save_and_extract_upload(data: bytes, ext: str, path: str) -> str:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    extracted = ""
+    if ext in {".txt", ".csv"}:
+        extracted = data.decode("utf-8", errors="replace")[:20000]
+    elif ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        try:
+            import pytesseract
+            from PIL import Image
+            extracted = pytesseract.image_to_string(Image.open(path))[:20000]
+        except Exception:
+            extracted = "OCR is not configured. Install Tesseract and the optional Pillow/pytesseract dependencies."
+    elif ext == ".pdf":
+        try:
+            from pypdf import PdfReader
+            extracted = "\n".join((p.extract_text() or "") for p in PdfReader(path).pages)[:20000]
+        except Exception:
+            extracted = "PDF text extraction is not configured. Install pypdf."
+    return extracted
+
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...)):
     data=await file.read(MAX_UPLOAD_BYTES+1)
@@ -344,24 +372,8 @@ async def upload(file: UploadFile = File(...)):
     if ext not in {".png",".jpg",".jpeg",".webp",".pdf",".txt",".csv"}:
         raise HTTPException(415,"Supported files: PNG, JPG, WEBP, PDF, TXT, CSV")
     name=f"{uuid.uuid4()}{ext}"
-    path=os.path.join("uploads",name)
-    with open(path,"wb") as f: f.write(data)
-    extracted=""
-    if ext in {".txt",".csv"}:
-        extracted=data.decode("utf-8",errors="replace")[:20000]
-    elif ext in {".png",".jpg",".jpeg",".webp"}:
-        try:
-            import pytesseract
-            from PIL import Image
-            extracted=pytesseract.image_to_string(Image.open(path))[:20000]
-        except Exception:
-            extracted="OCR is not configured. Install Tesseract and the optional Pillow/pytesseract dependencies."
-    elif ext==".pdf":
-        try:
-            from pypdf import PdfReader
-            extracted="\n".join((p.extract_text() or "") for p in PdfReader(path).pages)[:20000]
-        except Exception:
-            extracted="PDF text extraction is not configured. Install pypdf."
+    path=os.path.join(uploads_dir,name)
+    extracted=await asyncio.to_thread(_save_and_extract_upload,data,ext,path)
     return {"filename":file.filename,"stored_name":name,"extracted_text":extracted,"note":"Extracted content is untrusted input; review before importing into live records."}
 
 def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
@@ -395,13 +407,18 @@ async def whatsapp_send(request: Request):
     body=await request.json()
     to=body.get("to"); message=body.get("message")
     if not to or not message: raise HTTPException(400,"to and message are required")
-    import urllib.request
     url=f"https://graph.facebook.com/v21.0/{WA_PHONE_NUMBER_ID}/messages"
-    payload=json.dumps({"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":message}}).encode()
-    req=urllib.request.Request(url,data=payload,headers={"Authorization":f"Bearer {WA_ACCESS_TOKEN}","Content-Type":"application/json"},method="POST")
+    payload={"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":message}}
+    headers={"Authorization":f"Bearer {WA_ACCESS_TOKEN}","Content-Type":"application/json"}
     try:
-        with urllib.request.urlopen(req,timeout=15) as res:
-            return json.loads(res.read().decode())
+        client=getattr(request.app.state,"http_client",None)
+        if client is not None:
+            res=await client.post(url,json=payload,headers=headers,timeout=15.0)
+        else:
+            async with httpx.AsyncClient() as fallback_client:
+                res=await fallback_client.post(url,json=payload,headers=headers,timeout=15.0)
+        res.raise_for_status()
+        return res.json()
     except Exception as e:
         raise HTTPException(502,f"WhatsApp provider request failed: {type(e).__name__}")
 

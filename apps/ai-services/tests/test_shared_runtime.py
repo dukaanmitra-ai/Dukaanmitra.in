@@ -41,14 +41,27 @@ class TestSharedRuntime(unittest.TestCase):
                 self.assertIs(conn.row_factory, sqlite3.Row)
                 fk = conn.execute("PRAGMA foreign_keys").fetchone()[0]
                 self.assertEqual(fk, 1)
+                journal_mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+                self.assertEqual(journal_mode.lower(), "wal")
+                busy_timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+                self.assertEqual(busy_timeout, 5000)
             finally:
                 conn.close()
 
-            conn_plain = shared_runtime.open_db(db_file, row_factory=False, foreign_keys=False)
+            conn_plain = shared_runtime.open_db(
+                db_file,
+                row_factory=False,
+                foreign_keys=False,
+                wal=False,
+                busy_timeout_ms=1234,
+                check_same_thread=False,
+            )
             try:
                 self.assertIsNone(conn_plain.row_factory)
                 fk = conn_plain.execute("PRAGMA foreign_keys").fetchone()[0]
                 self.assertEqual(fk, 0)
+                busy_timeout = conn_plain.execute("PRAGMA busy_timeout").fetchone()[0]
+                self.assertEqual(busy_timeout, 1234)
             finally:
                 conn_plain.close()
 

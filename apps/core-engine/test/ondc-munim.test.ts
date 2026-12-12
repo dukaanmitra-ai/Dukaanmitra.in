@@ -1,6 +1,10 @@
 import assert from 'assert';
-import { WhatsAppMunimService } from '../src/core/agents/whatsapp-munim.agent';
+import { WhatsAppMunimService, WhatsAppMunimAgent } from '../src/core/agents/whatsapp-munim.agent';
 import { BillParserAgent } from '../src/core/agents/bill-parser.agent';
+import { CustomerIntelligenceAgent } from '../src/core/agents/customer-intelligence.agent';
+import { EventRouter } from '../src/core/events/event-router';
+import { EventStore } from '../src/core/events/event-store';
+import { EventType, EventSource } from '../src/core/events/types';
 import { OndcService } from '../src/core/integration/ondc.service';
 
 async function runTestSuite() {
@@ -247,6 +251,278 @@ async function runTestSuite() {
   const syncRes = await ondcService.syncCatalog('store_kirana_01');
   assert.strictEqual(syncRes.success, true);
   console.log(`   ✓ ONDC Catalog synchronization verified (${syncRes.itemCount} SKUs synced to BPP registry).`);
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 5. WhatsAppMunimAgent Intent & Confirmation Forwarding (including JAMA_ENTRY)
+  // ─────────────────────────────────────────────────────────────────────────────
+  console.log('\n5️⃣ Testing WhatsAppMunimAgent Intent Forwarding (UDHAAR, JAMA, INSTANT_SALE)...');
+  const munimRoutedEvents: any[] = [];
+  const munimAgent = new WhatsAppMunimAgent(null as any, {
+    route: async (evt: any) => { munimRoutedEvents.push(evt); },
+  } as any);
+
+  await munimAgent.processIncomingMessage('+919876500001', 'Sunil 1500 udhaar', 'msg_u1');
+  await munimAgent.processIncomingMessage('+919876500001', 'Sunil ne 400 jama kiya cash', 'msg_j1');
+  assert.strictEqual(munimRoutedEvents.length, 2, 'WhatsAppMunimAgent must emit BILL_PARSED for both UDHAAR_ENTRY and JAMA_ENTRY');
+  assert.strictEqual(munimRoutedEvents[0].payload.intent, 'UDHAAR_ENTRY');
+  assert.strictEqual(munimRoutedEvents[0].payload.requiresConfirmation, true);
+  assert.strictEqual(munimRoutedEvents[1].payload.intent, 'JAMA_ENTRY');
+  console.log('   ✓ WhatsAppMunimAgent forwards intent & requiresConfirmation for UDHAAR_ENTRY and JAMA_ENTRY');
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 6. Maker-Checker Gating, HAAN/NAHI Replies & Intent-Aware Khata Ledger
+  // ─────────────────────────────────────────────────────────────────────────────
+  console.log('\n6️⃣ Testing Maker-Checker Confirmation & Intent-Aware Khata Ledger...');
+
+  const createInMemoryPrisma = () => {
+    const customersByPhone = new Map<string, any>();
+    const customersById = new Map<string, any>();
+    const sales: any[] = [];
+    let custSeq = 1;
+    let saleSeq = 1;
+
+    const prisma: any = {
+      _sales: sales,
+      _customersByPhone: customersByPhone,
+      customer: {
+        findUnique: async ({ where }: any) => {
+          if (where.phone) return customersByPhone.get(where.phone) ?? null;
+          if (where.id) return customersById.get(where.id) ?? null;
+          return null;
+        },
+        create: async ({ data }: any) => {
+          const row = {
+            id: `cust_${custSeq++}`,
+            totalSales: 0,
+            totalOrders: 0,
+            averageOrderValue: 0,
+            preferredMode: null,
+            lastOrderAt: null,
+            metadata: null,
+            ...data,
+          };
+          customersByPhone.set(row.phone, row);
+          customersById.set(row.id, row);
+          return row;
+        },
+        update: async ({ where, data }: any) => {
+          const existing = where.id ? customersById.get(where.id) : customersByPhone.get(where.phone);
+          if (!existing) throw new Error('Customer not found');
+          const updated = { ...existing };
+          for (const [k, v] of Object.entries(data)) {
+            if (v && typeof v === 'object' && 'increment' in (v as any)) {
+              updated[k] = Number(updated[k] || 0) + Number((v as any).increment);
+            } else {
+              updated[k] = v;
+            }
+          }
+          customersByPhone.set(updated.phone, updated);
+          customersById.set(updated.id, updated);
+          return updated;
+        },
+      },
+      sale: {
+        create: async ({ data }: any) => {
+          const row = { id: `sale_${saleSeq++}`, ...data };
+          sales.push(row);
+          return row;
+        },
+        findFirst: async ({ where }: any) => {
+          const conditions = where?.OR || [where];
+          return sales.find((s) =>
+            conditions.some((cond: any) => {
+              if (cond.eventId && s.eventId === cond.eventId) return true;
+              if (cond.metadata?.path && cond.metadata?.equals !== undefined) {
+                const key = cond.metadata.path[0];
+                return s.metadata?.[key] === cond.metadata.equals;
+              }
+              return false;
+            })
+          ) ?? null;
+        },
+      },
+    };
+    return prisma;
+  };
+
+  const khataPrisma = createInMemoryPrisma();
+  const outboundMessages: any[] = [];
+  const customerUpdatedEvents: any[] = [];
+  const khataRouter = new EventRouter(new EventStore(undefined, { allowMemory: true }), 'memory');
+  const khataBillParser = new BillParserAgent(khataPrisma, khataRouter);
+  const khataCustomerAgent = new CustomerIntelligenceAgent(khataPrisma, khataRouter);
+
+  khataRouter.getQueue('bill_parser')?.process(async (job) => { await khataBillParser.process(job); });
+  khataRouter.getQueue('customer_intelligence')?.process(async (job) => { await khataCustomerAgent.process(job); });
+  khataRouter.getQueue('whatsapp_sender')?.process(async (job) => { outboundMessages.push(job.data); });
+  khataRouter.getQueue('reply_generator')?.process(async (job) => { customerUpdatedEvents.push(job.data); });
+
+  const flushQueues = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+
+  const merchantPhone = '+919876543211';
+
+  // Step 6A: First high-value UDHAAR_ENTRY (₹1200) must be held, NOT written to Sale
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: 'Sunil 1200 udhaar', message_id: 'wamid_u1' },
+  });
+  await flushQueues();
+
+  assert.strictEqual(khataPrisma._sales.length, 0, 'Unconfirmed high-value UDHAAR must not create a Sale row');
+  assert.strictEqual(outboundMessages.length, 1, 'Confirmation slip must be routed via OUTBOUND_MESSAGE_READY');
+  assert(outboundMessages[0].payload.message.includes('PUSHTI KIJIYE'), 'Outbound message must contain confirmation slip');
+  const firstProposalId = outboundMessages[0].metadata.proposalId;
+  assert(firstProposalId, 'Confirmation metadata must carry proposalId');
+
+  // Step 6B: Second high-value UDHAAR_ENTRY (₹800) while first is pending — both keyed by proposalId
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: 'Sunil 800 udhaar', message_id: 'wamid_u2' },
+  });
+  await flushQueues();
+
+  assert.strictEqual(khataPrisma._sales.length, 0, 'Second unconfirmed UDHAAR must also be held');
+  assert.strictEqual(outboundMessages.length, 2);
+  const secondProposalId = outboundMessages[1].metadata.proposalId;
+  assert.notStrictEqual(firstProposalId, secondProposalId, 'Distinct proposals must have distinct proposalIds');
+
+  // Step 6C: Reply "2" (cancel latest proposal = ₹800)
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: '2', message_id: 'wamid_cancel' },
+  });
+  await flushQueues();
+
+  assert.strictEqual(khataPrisma._sales.length, 0, 'Cancelling with "2" must not create a Sale row');
+  assert.strictEqual(outboundMessages.length, 3, 'Cancellation notice must be sent');
+  assert(outboundMessages[2].payload.message.includes('cancel'), 'Cancellation notice must confirm cancellation');
+
+  // Step 6D: Reply "HAAN" (approves remaining first proposal = ₹1200)
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: 'HAAN', message_id: 'wamid_approve' },
+  });
+  await flushQueues();
+
+  assert.strictEqual(khataPrisma._sales.length, 1, 'Approving with HAAN must create credit ledger Sale row');
+  assert.strictEqual(khataPrisma._sales[0].amount, 1200);
+  const custAfterUdhaar = await khataPrisma.customer.findUnique({ where: { phone: merchantPhone } });
+  assert.strictEqual(custAfterUdhaar.metadata.creditBalance, 1200, 'UDHAAR_ENTRY must increment creditBalance');
+  assert.strictEqual(custAfterUdhaar.totalSales, 0, 'UDHAAR_ENTRY must not inflate totalSales');
+  assert.strictEqual(custAfterUdhaar.totalOrders, 0, 'UDHAAR_ENTRY must not inflate totalOrders');
+
+  // Step 6E: JAMA_ENTRY partial settlement (₹500) -> creditBalance becomes ₹700
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: 'Sunil ne 500 jama kiya cash', message_id: 'wamid_j1' },
+  });
+  await flushQueues();
+
+  const custAfterPartialJama = await khataPrisma.customer.findUnique({ where: { phone: merchantPhone } });
+  assert.strictEqual(custAfterPartialJama.metadata.creditBalance, 700, 'JAMA_ENTRY must decrement creditBalance');
+  assert.strictEqual(custAfterPartialJama.totalSales, 0, 'JAMA_ENTRY must not inflate totalSales');
+
+  // Step 6F: JAMA_ENTRY overpayment (₹1000 > ₹700) -> clamps creditBalance at 0, records full settlement in metadata
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: 'Sunil ne 1000 jama kiya upi', message_id: 'wamid_j2' },
+  });
+  await flushQueues();
+
+  const custAfterOverJama = await khataPrisma.customer.findUnique({ where: { phone: merchantPhone } });
+  assert.strictEqual(custAfterOverJama.metadata.creditBalance, 0, 'Overpayment JAMA_ENTRY must clamp creditBalance at 0');
+  const lastJamaSale = khataPrisma._sales[khataPrisma._sales.length - 1];
+  assert.strictEqual(lastJamaSale.metadata.settlementAmount, 1000, 'Full settlement amount must be recorded in Sale.metadata');
+  assert.strictEqual(lastJamaSale.metadata.overpayment, 300, 'Overpayment delta must be recorded in Sale.metadata');
+
+  // Step 6G: INSTANT_SALE continues to increment totalSales & totalOrders and emit CUSTOMER_UPDATED
+  const prevCustomerUpdates = customerUpdatedEvents.length;
+  await khataRouter.route({
+    type: EventType.WHATSAPP_MESSAGE_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: { phone: merchantPhone, message: 'PhonePe se 350 online mila', message_id: 'wamid_sale1' },
+  });
+  await flushQueues();
+
+  const custAfterSale = await khataPrisma.customer.findUnique({ where: { phone: merchantPhone } });
+  assert.strictEqual(custAfterSale.totalSales, 350, 'INSTANT_SALE must increment totalSales');
+  assert.strictEqual(custAfterSale.totalOrders, 1, 'INSTANT_SALE must increment totalOrders');
+  assert(customerUpdatedEvents.length > prevCustomerUpdates, 'INSTANT_SALE must emit CUSTOMER_UPDATED');
+  await khataRouter.close();
+  console.log('   ✓ Maker-checker hold, multi-proposal HAAN/NAHI replies, UDHAAR/JAMA 0-clamping, and INSTANT_SALE verified');
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 7. Single-Write Idempotent ONDC handleConfirm with Attached EventRouter
+  // ─────────────────────────────────────────────────────────────────────────────
+  console.log('\n7️⃣ Testing Single-Write Idempotent ONDC handleConfirm with Attached EventRouter...');
+  const ondcPrisma = createInMemoryPrisma();
+  const ondcRouter = new EventRouter(new EventStore(undefined, { allowMemory: true }), 'memory');
+  const ondcCustomerAgent = new CustomerIntelligenceAgent(ondcPrisma, ondcRouter);
+  const capturedSaleAddEvents: any[] = [];
+
+  ondcRouter.getQueue('customer_intelligence')?.process(async (job) => {
+    capturedSaleAddEvents.push(job.data);
+    await ondcCustomerAgent.process(job);
+  });
+
+  const ondcWithRouter = new OndcService(ondcPrisma, ondcRouter);
+  const ondcConfirmPayload = {
+    context: { ...baseContext, action: 'confirm' as const },
+    message: {
+      order: {
+        id: 'ONDC-ORD-IDEMPOTENT-001',
+        provider: { id: 'dm_kirana_central_01' },
+        items: [{ id: 'sku_atta_5kg', quantity: { count: 1 } }],
+        billing: {
+          name: 'Rahul Sharma',
+          phone: '+919811122299',
+          address: { city: 'New Delhi', area_code: '110001' },
+        },
+        fulfillments: [
+          { id: 'ful_1', type: 'Delivery', end: { location: { gps: '28.6139,77.2090' }, contact: { phone: '+919811122299' } } },
+        ],
+        payment: {
+          type: 'ON-ORDER' as const,
+          status: 'PAID' as const,
+          params: { transaction_id: 'upi_tx_998877', amount: '276.75', currency: 'INR' },
+        },
+      },
+    },
+  };
+
+  await ondcWithRouter.handleConfirm(ondcConfirmPayload);
+  await flushQueues();
+
+  assert.strictEqual(ondcPrisma._sales.length, 1, 'ONDC handleConfirm with EventRouter must write exactly ONE Sale row');
+  assert.strictEqual(ondcPrisma._sales[0].source, 'ONDC');
+  assert.strictEqual(ondcPrisma._sales[0].metadata.ondc_order_id, 'ONDC-ORD-IDEMPOTENT-001');
+  const ondcBuyer = await ondcPrisma.customer.findUnique({ where: { phone: '+919811122299' } });
+  assert.strictEqual(ondcBuyer.totalOrders, 1, 'ONDC customer totalOrders must be incremented once');
+  const recordedAmount = ondcBuyer.totalSales;
+
+  // Replay 1: Duplicate handleConfirm with same order.id
+  await ondcWithRouter.handleConfirm(ondcConfirmPayload);
+  await flushQueues();
+
+  // Replay 2: Exact same SALE_ADD event re-processed by CustomerIntelligenceAgent
+  await ondcCustomerAgent.process({ id: 'replay_job', data: capturedSaleAddEvents[0] } as any);
+
+  assert.strictEqual(ondcPrisma._sales.length, 1, 'Replayed ONDC confirm / SALE_ADD must not insert duplicate Sale rows');
+  const ondcBuyerAfterReplay = await ondcPrisma.customer.findUnique({ where: { phone: '+919811122299' } });
+  assert.strictEqual(ondcBuyerAfterReplay.totalOrders, 1, 'Replays must not double-count totalOrders');
+  assert.strictEqual(ondcBuyerAfterReplay.totalSales, recordedAmount, 'Replays must not double-count totalSales');
+  await ondcRouter.close();
+  console.log('   ✓ ONDC handleConfirm with EventRouter writes once and is idempotent on retries/replays');
 
   console.log('\n🎉 ALL ONDC INTEGRATION & WHATSAPP MUNIM BILLING TESTS PASSED 100% SUCCESSFULLY!\n');
 }

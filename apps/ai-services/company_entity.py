@@ -2,9 +2,9 @@
 DukaanMitra AI Technologies Private Limited
 Corporate Entity, Cap Table, Multi-Branch Franchise & Statutory Compliance Module
 """
-import sqlite3, uuid, json, re
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
+import sqlite3, uuid
+from typing import Dict, Any, Optional
+from pydantic import BaseModel
 from shared_runtime import open_db, utc_now
 
 def init_company_db(db_path: str):
@@ -178,7 +178,6 @@ class CompanyService:
         return {"branch_id": bid, "branch_name": branch_name, "status": "active"}
 
 def register_company_routes(app, db_path: str):
-    from fastapi import HTTPException
 
     @app.post("/api/v1/company/profile")
     def api_create_or_update_company(req: CompanyProfileRequest):

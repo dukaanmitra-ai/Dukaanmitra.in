@@ -10,10 +10,22 @@ DEFAULT_DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitr
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def open_db(db_path: Optional[str] = None, *, row_factory: bool = True, foreign_keys: bool = True) -> sqlite3.Connection:
-    conn = sqlite3.connect(db_path or DEFAULT_DB_PATH)
+def open_db(
+    db_path: Optional[str] = None,
+    *,
+    row_factory: bool = True,
+    foreign_keys: bool = True,
+    check_same_thread: bool = True,
+    wal: bool = True,
+    busy_timeout_ms: Optional[int] = 5000,
+) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path or DEFAULT_DB_PATH, check_same_thread=check_same_thread)
     if row_factory:
         conn.row_factory = sqlite3.Row
+    if wal:
+        conn.execute("PRAGMA journal_mode=WAL")
+    if busy_timeout_ms is not None:
+        conn.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
     if foreign_keys:
         conn.execute("PRAGMA foreign_keys=ON")
     return conn
