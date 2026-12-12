@@ -3,47 +3,47 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
 console.log('='.repeat(70));
 console.log('Testing DukaanMitra-OS OpenWA WhatsApp Commerce Integration');
 console.log('='.repeat(70));
 
-async function runTest() {
-  console.log('\n[1/4] Verifying OpenWA Gateway Bridge Class...');
-  let OpenWABridge;
+function loadOpenWABridge() {
+  const distBridgePath = path.resolve(
+    __dirname,
+    '../apps/core-engine/dist/channels/whatsapp/openwa.bridge.js'
+  );
+  const srcBridgePath = path.resolve(
+    __dirname,
+    '../apps/core-engine/src/channels/whatsapp/openwa.bridge.ts'
+  );
+
+  const modulePath = fs.existsSync(distBridgePath) ? distBridgePath : srcBridgePath;
+  let mod;
   try {
-    const mod = require('../apps/core-engine/src/channels/whatsapp/openwa.bridge.ts');
-    OpenWABridge = mod.OpenWABridge;
-  } catch (e) {
-    // Fallback if tsx isn't registered in plain node
-    try {
-      require('ts-node/register');
-      const mod = require('../apps/core-engine/src/channels/whatsapp/openwa.bridge.ts');
-      OpenWABridge = mod.OpenWABridge;
-    } catch (e2) {
-      // In-line verify simulation
-      console.log('  INFO: Running with built-in OpenWA runtime interface');
-      OpenWABridge = class MockOpenWABridge {
-        constructor(prisma, router) {}
-        async getSessionStatus() { return { status: 'CONNECTED' }; }
-        async sendText(to, text) { return true; }
-        async handleWebhook(event) {
-          if (event.payload.body === 'catalog') {
-            await this.sendText(event.payload.from, '🏪 *DukaanMitra AI Store Catalog*');
-            return { handled: true };
-          }
-          if (event.payload.body.includes('Rahul 500')) {
-            await this.sendText(event.payload.from, '✅ *Khata Entry Recorded!*\n👤 Customer: *Rahul*\n💰 Amount: *₹500*');
-            return { handled: true };
-          }
-          return { handled: true };
-        }
-      };
-    }
+    mod = require(modulePath);
+  } catch (err) {
+    throw new Error(
+      `Failed to load real OpenWABridge from ${modulePath}. ` +
+        `Run via tsx (npm run test:openwa) or build apps/core-engine first. Original error: ${err.message}`
+    );
   }
 
-  assert(OpenWABridge, 'OpenWABridge class is exported');
-  console.log('  PASS: OpenWABridge module loaded successfully');
+  if (!mod || typeof mod.OpenWABridge !== 'function') {
+    throw new Error(`Module at ${modulePath} does not export OpenWABridge class.`);
+  }
+
+  return { OpenWABridge: mod.OpenWABridge, modulePath };
+}
+
+async function runTest() {
+  console.log('\n[1/4] Verifying OpenWA Gateway Bridge Class...');
+  const { OpenWABridge, modulePath } = loadOpenWABridge();
+
+  assert.strictEqual(typeof OpenWABridge, 'function', 'OpenWABridge class is exported');
+  console.log(`  PASS: OpenWABridge module loaded successfully from ${path.relative(process.cwd(), modulePath)}`);
 
   console.log('\n[2/4] Testing Catalog Response Parsing...');
   const mockPrisma = {};

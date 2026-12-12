@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node dist/gateway.js",
     "dev": "tsx src/gateway.ts",
-    "build": "tsc"
+    "build": "tsc",
+    "lint": "tsc --noEmit"
   },
   "dependencies": {
     "express": "^4.19.2",

@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  test-and-verify:
-    name: Monorepo Test & Verification Suite
+  core-engine:
+    name: Core Engine (Build, Unit & OpenWA Integration)
     runs-on: ubuntu-latest
 
     steps:
@@ -19,41 +19,129 @@ jobs:
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: 'npm'
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: apps/core-engine/package-lock.json
+
+      - name: Install Core Engine Dependencies
+        run: npm --prefix apps/core-engine ci
+
+      - name: Build TypeScript Core Engine
+        run: npm --prefix apps/core-engine run build
+
+      - name: Run Core Engine Test Suite
+        working-directory: apps/core-engine
+        run: npm test
+
+      - name: Run OpenWA Real Bridge Integration Check
+        run: npm run test:openwa
+
+  ai-services:
+    name: Python AI Services (Pinned Lockfile & Pytest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-          cache: 'pip'
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: apps/ai-services/requirements-lock.txt
 
-      - name: Install Core Engine & Workspace Dependencies
-        run: |
-          npm ci
-          npm --prefix apps/core-engine ci
-
-      - name: Install Python AI Dependencies
+      - name: Install Pinned Python Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r apps/ai-services/requirements.txt
+          pip install -r apps/ai-services/requirements-lock.txt
 
-      - name: Build TypeScript Core Engine
-        run: |
-          npm --prefix apps/core-engine run build
+      - name: Run Python AI Services Test Suite
+        run: pytest -c apps/ai-services/pytest.ini
 
-      - name: Run Unified Test Matrix (TypeScript & Python)
-        run: |
-          npm test
+  mitra-os-web:
+    name: Mitra-OS Web (Vitest & Build)
+    uses: ./.github/workflows/verify-mitra-os-web.yml
+
+  dukaan-in-next:
+    name: Dukaan.in Next.js (Lint & Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: apps/dukaan-in-next/package-lock.json
+
+      - name: Install Next.js Dependencies
+        run: npm --prefix apps/dukaan-in-next ci
+
+      - name: Lint Dukaan.in Next.js App
+        run: npm --prefix apps/dukaan-in-next run lint
+
+      - name: Build Dukaan.in Next.js App
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder-api-key
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder-project
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-placeholder.appspot.com
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "1234567890"
+          NEXT_PUBLIC_FIREBASE_APP_ID: 1:1234567890:web:placeholder
+        run: npm --prefix apps/dukaan-in-next run build
+
+  whatsapp-gateway:
+    name: WhatsApp Gateway (Lint & Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: apps/whatsapp-gateway/package-lock.json
+
+      - name: Install WhatsApp Gateway Dependencies
+        run: npm --prefix apps/whatsapp-gateway ci
+
+      - name: Typecheck WhatsApp Gateway
+        run: npm --prefix apps/whatsapp-gateway run lint
+
+      - name: Build WhatsApp Gateway
+        run: npm --prefix apps/whatsapp-gateway run build
+
+  deployment-validation:
+    name: Deployment & Domain Routing Validators
+    runs-on: ubuntu-latest
+    needs: [core-engine, ai-services, mitra-os-web, dukaan-in-next, whatsapp-gateway]
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: Validate Deployment Configurations
-        run: |
-          node scripts/validate-deployments.js
+        run: node scripts/validate-deployments.js
+
+      - name: Validate Domain Routing Configurations
+        run: node scripts/validate-domain-routing.js
 
   docker-composition-check:
     name: Docker & Multi-Service Composition Check
     runs-on: ubuntu-latest
-    needs: test-and-verify
+    needs: [core-engine, ai-services, mitra-os-web, dukaan-in-next, whatsapp-gateway, deployment-validation]
 
     steps:
       - name: Checkout Code
