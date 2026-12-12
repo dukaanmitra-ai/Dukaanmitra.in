@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { AlertCircle, ArrowLeft, CheckCircle2, RefreshCw } from "lucide-react";
 import {
@@ -14,6 +14,8 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth } from "../firebase";
+import { useAuthSession } from "../contexts/AuthSessionContext";
+import { clearDemoSession } from "../lib/demoSessionStorage";
 import {
   clearRecaptchaVerifier,
   createInvisibleRecaptcha,
@@ -26,18 +28,15 @@ import {
   toE164IndianPhone,
 } from "../lib/phoneAuth";
 
-interface LoginPageProps {
-  onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
-}
-
 type AuthTab = "mobile" | "email";
 type EmailSubMode = "signin" | "signup" | "forgot";
 
 const RECAPTCHA_CONTAINER_ID = "login-page-recaptcha-container";
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { startDemoSession } = useAuthSession();
 
   const searchParams = new URLSearchParams(location.search);
   const queryMode = searchParams.get("mode");
@@ -102,41 +101,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     };
   }, []);
 
-  const clearDemoSession = () => {
-    try {
-      localStorage.removeItem("dm_demo_auth");
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
-    localStorage.setItem(
-      "dm_demo_auth",
-      JSON.stringify({
-        authenticated: true,
-        role: roleType,
-        storeId: "sharma-kirana-demo",
-        user: {
-          displayName:
-            roleType === "merchant"
-              ? "Sharma Ji (Kirana Store)"
-              : "DukaanMitra Lead Engineer",
-          email:
-            roleType === "merchant"
-              ? "sharma.kirana@dukaanmitra.in"
-              : "admin@dukaanmitra.in",
-          uid:
-            roleType === "merchant" ? "usr_demo_merchant_1" : "usr_demo_admin_1",
-        },
-      }),
-    );
-
-    if (onLoginSuccess) {
-      onLoginSuccess(roleType, "sharma-kirana-demo");
-    }
-
-    navigate(roleType === "superadmin" ? "/bible" : "/dashboard");
+  const handleLaunchMerchantDemo = () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    startDemoSession();
+    navigate("/dashboard");
   };
 
   const handleSendOtp = async (e?: React.FormEvent) => {
@@ -173,7 +142,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       setSuccessMsg(
         `6-digit OTP sent to ${formatIndianPhoneDisplay(cleanPhone)}.`,
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       clearRecaptchaVerifier(recaptchaRef.current);
       recaptchaRef.current = null;
       setErrorMsg(getFirebaseAuthErrorMessage(err));
@@ -203,7 +172,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       clearDemoSession();
       await confirmationResult.confirm(cleanOtp);
       navigate("/dashboard");
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -228,7 +197,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         setSuccessMsg(
           "Password reset link sent! Check your inbox and spam folder.",
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
         setErrorMsg(getFirebaseAuthErrorMessage(err));
       } finally {
         setLoading(false);
@@ -265,7 +234,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         savePendingOnboarding({ name: fullName.trim() });
       }
       navigate("/dashboard");
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -282,7 +251,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       provider.setCustomParameters({ prompt: "select_account" });
       await signInWithPopup(auth, provider);
       navigate("/dashboard");
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMsg(getFirebaseAuthErrorMessage(err));
     } finally {
       setLoading(false);
@@ -311,7 +280,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         />
       </Helmet>
 
-      {/* Invisible reCAPTCHA anchor for Firebase Phone Auth */}
+      {/* Invisible reCAPTCHA anchor for Phone Auth */}
       <div id={RECAPTCHA_CONTAINER_ID} />
 
       <div className="w-full max-w-md space-y-5">
@@ -716,6 +685,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           {/* Continue with Google button */}
           <button
             type="button"
+            id="google-signin-btn"
             onClick={handleGoogleLogin}
             disabled={loading}
             className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.99] disabled:opacity-60 text-slate-900 text-sm font-bold flex items-center justify-center gap-2.5 shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1326]"
@@ -748,7 +718,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             Want to explore first?{" "}
             <button
               type="button"
-              onClick={() => handleInstantDemoLogin("merchant")}
+              id="launch-demo-btn"
+              onClick={handleLaunchMerchantDemo}
               className="text-indigo-400 hover:text-indigo-300 font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded"
             >
               Try Demo Store
@@ -756,6 +727,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </p>
         </div>
       </div>
+
+      {/* Compact Footer Links */}
+      <footer className="mt-8 pt-4 text-center">
+        <nav
+          aria-label="Portal Footer Links"
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400"
+        >
+          <Link to="/pricing" className="hover:text-white transition-colors">
+            Plans (₹0 / ₹299 / ₹599)
+          </Link>
+          <span aria-hidden="true" className="text-slate-700">
+            •
+          </span>
+          <Link to="/terms" className="hover:text-white transition-colors">
+            Terms of Service
+          </Link>
+          <span aria-hidden="true" className="text-slate-700">
+            •
+          </span>
+          <Link to="/privacy" className="hover:text-white transition-colors">
+            Privacy Policy
+          </Link>
+        </nav>
+      </footer>
     </div>
   );
 };

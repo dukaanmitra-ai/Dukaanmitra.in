@@ -60,6 +60,7 @@ vi.mock("firebase/firestore", () => ({
 import { LoginPage } from "../../components/LoginPage";
 import { ShopSetupWizard } from "../../components/ShopSetupWizard";
 import LandingPage from "../../components/LandingPage";
+import { AuthSessionProvider } from "../../contexts/AuthSessionContext";
 
 function LocationDisplay() {
   const location = useLocation();
@@ -111,12 +112,14 @@ describe("Unified Phone OTP Authentication & Guided Shop Setup", () => {
 
     render(
       <HelmetProvider>
-        <MemoryRouter initialEntries={["/login?mode=signup&phone=9829012345&shopName=Krishna%20Store"]}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/dashboard" element={<div>Dashboard Reached</div>} />
-          </Routes>
-        </MemoryRouter>
+        <AuthSessionProvider>
+          <MemoryRouter initialEntries={["/login?mode=signup&phone=9829012345&shopName=Krishna%20Store"]}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/dashboard" element={<div>Dashboard Reached</div>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthSessionProvider>
       </HelmetProvider>,
     );
 
@@ -145,9 +148,11 @@ describe("Unified Phone OTP Authentication & Guided Shop Setup", () => {
 
     render(
       <HelmetProvider>
-        <MemoryRouter initialEntries={["/login"]}>
-          <LoginPage />
-        </MemoryRouter>
+        <AuthSessionProvider>
+          <MemoryRouter initialEntries={["/login"]}>
+            <LoginPage />
+          </MemoryRouter>
+        </AuthSessionProvider>
       </HelmetProvider>,
     );
 
