@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "DukaanMitra-OS: Universal Business Management & Multi-Modal AI Operating System for MSMEs",
   "scripts": {
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.execSync('lefthook install',{stdio:'inherit'})\"",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
@@ -21,7 +22,7 @@
     "build:whatsapp": "npm --prefix apps/whatsapp-gateway run build",
     "build:stitch": "node scripts/optimize-stitch-fonts.js",
     "start": "node apps/core-engine/dist/index.js",
-    "test": "npm --prefix apps/core-engine test && npm --prefix apps/core-engine exec -- tsx scripts/test-openwa-integration.ts && node scripts/validate-deployments.js && node scripts/validate-domain-routing.js && node scripts/validate-n8n-contracts.js && node scripts/optimize-stitch-fonts.js --check && node scripts/test-stitch-fonts.js",
+    "test": "npm --prefix apps/core-engine test && npm --prefix apps/core-engine exec -- tsx scripts/test-openwa-integration.ts && node scripts/validate-deployments.js && node scripts/validate-domain-routing.js && node scripts/validate-n8n-contracts.js && node scripts/optimize-stitch-fonts.js --check && node scripts/test-stitch-fonts.js && node scripts/validate-brand-and-pricing.js",
     "test:n8n": "node scripts/validate-n8n-contracts.js",
     "test:openwa": "npm --prefix apps/core-engine exec -- tsx scripts/test-openwa-integration.ts",
     "test:core": "npm --prefix apps/core-engine test",
@@ -30,6 +31,7 @@
     "test:stitch-fonts": "node scripts/test-stitch-fonts.js",
     "validate:deploy": "node scripts/validate-deployments.js",
     "validate:domain": "node scripts/validate-domain-routing.js",
+    "validate:brand": "node scripts/validate-brand-and-pricing.js",
     "validate:stitch-fonts": "node scripts/optimize-stitch-fonts.js --check",
     "test:mowglai": "python apps/ai-services/tests/test_mowglai_delivery_agent.py"
   },
@@ -61,5 +63,10 @@
     "apps/whatsapp-gateway",
     "packages/*",
     "sdks/*"
-  ]
+  ],
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "lefthook": "^2.3.2"
+  }
 }

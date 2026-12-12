@@ -7,6 +7,7 @@ services:
     plan: starter
     region: singapore
     branch: main
+    autoDeploy: false
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
@@ -26,4 +27,3 @@ services:
 
   # Frontend web hosting for dukaanmitra.in (apps/mitra-os-web) is consolidated
   # exclusively on Vercel Edge via root vercel.json.
-
