@@ -81,12 +81,12 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                 {invoice.storeName}
               </p>
               {invoice.storeGstin && (
-                <p className="text-[10px]">GSTIN: {invoice.storeGstin}</p>
+                <p className="text-[11px]">GSTIN: {invoice.storeGstin}</p>
               )}
-              <p className="text-[10px] font-semibold mt-0.5">TAX INVOICE (80mm)</p>
+              <p className="text-[11px] font-semibold mt-0.5">TAX INVOICE (80mm)</p>
             </div>
 
-            <div className="space-y-0.5 border-b border-dashed border-slate-400 pb-2 mb-2 text-[10px]">
+            <div className="space-y-0.5 border-b border-dashed border-slate-400 pb-2 mb-2 text-[11px]">
               <div className="flex justify-between">
                 <span>Inv No:</span>
                 <span className="font-bold">{invoice.invoiceNumber}</span>
@@ -117,7 +117,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
             {/* Items */}
             <div className="border-b border-dashed border-slate-400 pb-2 mb-2">
-              <div className="flex justify-between font-bold border-b border-slate-300 pb-1 mb-1 text-[10px]">
+              <div className="flex justify-between font-bold border-b border-slate-300 pb-1 mb-1 text-[11px]">
                 <span className="w-[46%]">Item / HSN</span>
                 <span className="w-[14%] text-right">Qty</span>
                 <span className="w-[18%] text-right">Rate</span>
@@ -138,7 +138,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                         ₹{item.lineTotal.toFixed(2)}
                       </span>
                     </div>
-                    <div className="text-[9px] text-slate-600">
+                    <div className="text-[11px] text-slate-600">
                       HSN {item.hsn} • GST {item.taxRate}% (Taxable ₹
                       {item.taxableValue.toFixed(2)})
                     </div>
@@ -148,7 +148,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             </div>
 
             {/* GST Totals */}
-            <div className="space-y-1 border-b border-dashed border-slate-400 pb-2 mb-2 text-[10px]">
+            <div className="space-y-1 border-b border-dashed border-slate-400 pb-2 mb-2 text-[11px]">
               <div className="flex justify-between">
                 <span>Taxable Value</span>
                 <span>₹{invoice.gst.subtotal.toFixed(2)}</span>
@@ -176,7 +176,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               </div>
             </div>
 
-            <div className="text-center text-[9px] text-slate-600 space-y-0.5">
+            <div className="text-center text-[11px] text-slate-600 space-y-0.5">
               <p className="font-semibold text-slate-800">
                 Thank you for shopping with us!
               </p>

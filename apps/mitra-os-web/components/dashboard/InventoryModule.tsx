@@ -174,7 +174,7 @@ export const InventoryModule: React.FC = () => {
           <div className="sm:col-span-4">
             <label
               htmlFor="inv-item-name"
-              className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1"
             >
               Item Name *
             </label>
@@ -194,7 +194,7 @@ export const InventoryModule: React.FC = () => {
           <div className="sm:col-span-2">
             <label
               htmlFor="inv-qty"
-              className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1"
             >
               Quantity *
             </label>
@@ -215,7 +215,7 @@ export const InventoryModule: React.FC = () => {
           <div className="sm:col-span-2">
             <label
               htmlFor="inv-unit"
-              className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1"
             >
               Unit
             </label>
@@ -236,7 +236,7 @@ export const InventoryModule: React.FC = () => {
           <div className="sm:col-span-2">
             <label
               htmlFor="inv-price"
-              className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1"
+              className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1"
             >
               Price (₹)
             </label>
@@ -463,13 +463,13 @@ export const InventoryModule: React.FC = () => {
                       <p className="text-sm font-black text-slate-800">
                         {res.item}
                       </p>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-tight">
                         {res.status}
                       </p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-[10px] font-black text-indigo-600">
+                    <p className="text-xs font-black text-indigo-600">
                       {(res.confidence * 100).toFixed(0)}% AI CONF
                     </p>
                     <Button
@@ -477,7 +477,7 @@ export const InventoryModule: React.FC = () => {
                       size="sm"
                       variant="outline"
                       onClick={() => handleRestockScanned(res.item)}
-                      className="h-7 px-2.5 text-[9px] mt-1 italic"
+                      className="h-7 px-2.5 text-xs mt-1 italic"
                     >
                       RESTOCK ➔
                     </Button>
@@ -500,7 +500,7 @@ export const InventoryModule: React.FC = () => {
             <div className="flex items-center gap-4">
               <div className="text-2xl">⚡</div>
               <div>
-                <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400 italic leading-none mb-1">
+                <p className="text-xs font-black uppercase tracking-widest text-emerald-400 italic leading-none mb-1">
                   Stock Optimization Path
                 </p>
                 <p className="text-xs font-bold text-indigo-50 leading-tight">

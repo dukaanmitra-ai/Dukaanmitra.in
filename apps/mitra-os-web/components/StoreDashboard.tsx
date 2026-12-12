@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { Link, Outlet, useInRouterContext, useLocation } from "react-router-dom";
+import {
+  Link,
+  Outlet,
+  useInRouterContext,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -11,7 +18,7 @@ import {
   DocumentSnapshot,
   QuerySnapshot,
 } from "firebase/firestore";
-import { BadgeCheck, Clock, Receipt } from "lucide-react";
+import { BadgeCheck, Clock, Receipt, Users } from "lucide-react";
 import { generateAlertAction } from "../services/geminiService";
 import { logTransaction } from "../services/storeService";
 import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
@@ -36,6 +43,7 @@ import {
   StoreDashboardContext,
   StoreData,
   AlertModalTarget,
+  StaffRole,
 } from "./dashboard/StoreDashboardContext";
 import { ReminderModal } from "./dashboard/ReminderModal";
 
@@ -161,11 +169,29 @@ const RouterAwareBasePath: React.FC<{
   return <>{children(basePath)}</>;
 };
 
+const LegacyTabRedirect: React.FC<{
+  basePath: string;
+  allowTeamBilling: boolean;
+}> = ({ basePath, allowTeamBilling }) => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const tab = searchParams.get("tab");
+    if (tab === "team-billing" && allowTeamBilling) {
+      navigate(`${basePath}/team-billing`, { replace: true });
+    }
+  }, [searchParams, allowTeamBilling, basePath, navigate]);
+
+  return null;
+};
+
 const StoreDashboardShell: React.FC<{
   storeId: string;
+  staffRole: StaffRole;
   basePath: string;
   inRouter: boolean;
-}> = ({ storeId, basePath, inRouter }) => {
+}> = ({ storeId, staffRole, basePath, inRouter }) => {
   const isDemoMode =
     storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
   const { toast, dismissToast } = useToast();
@@ -605,6 +631,7 @@ const StoreDashboardShell: React.FC<{
   const contextValue = useMemo(
     () => ({
       storeId,
+      staffRole,
       isDemoMode,
       basePath,
       store,
@@ -630,6 +657,7 @@ const StoreDashboardShell: React.FC<{
     }),
     [
       storeId,
+      staffRole,
       isDemoMode,
       basePath,
       store,
@@ -688,6 +716,12 @@ const StoreDashboardShell: React.FC<{
   return (
     <StoreDashboardContext.Provider value={contextValue}>
       <div className="px-6 py-7 lg:px-10 space-y-6 max-w-6xl mx-auto">
+        {inRouter && (
+          <LegacyTabRedirect
+            basePath={basePath}
+            allowTeamBilling={staffRole === "OWNER"}
+          />
+        )}
         {syncError && (
           <ErrorBanner
             title="Unable to sync live store data"
@@ -718,6 +752,15 @@ const StoreDashboardShell: React.FC<{
               >
                 <Receipt size={14} />
                 <span>POS Billing</span>
+              </Link>
+            )}
+            {inRouter && staffRole === "OWNER" && (
+              <Link
+                to={`${basePath}/team-billing`}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 text-xs font-bold transition-colors shadow-sm"
+              >
+                <Users size={15} />
+                <span>Team &amp; Billing</span>
               </Link>
             )}
             <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-indigo-50/70 border border-slate-200 text-slate-800 text-xs font-semibold tabular-nums">
@@ -763,7 +806,10 @@ const StoreDashboardShell: React.FC<{
   );
 };
 
-export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+export const StoreDashboard: React.FC<{
+  storeId: string;
+  staffRole?: StaffRole;
+}> = ({ storeId, staffRole = "OWNER" }) => {
   const inRouter = useInRouterContext();
 
   if (inRouter) {
@@ -772,6 +818,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         {(basePath) => (
           <StoreDashboardShell
             storeId={storeId}
+            staffRole={staffRole}
             basePath={basePath}
             inRouter={true}
           />
@@ -783,6 +830,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   return (
     <StoreDashboardShell
       storeId={storeId}
+      staffRole={staffRole}
       basePath="/dashboard"
       inRouter={false}
     />

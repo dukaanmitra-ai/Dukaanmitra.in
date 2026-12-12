@@ -25,8 +25,11 @@ export interface AlertModalTarget {
   customNudge?: string;
 }
 
+export type StaffRole = "OWNER" | "MANAGER" | "CASHIER" | "VIEWER";
+
 export interface StoreDashboardContextValue {
   storeId: string;
+  staffRole: StaffRole;
   isDemoMode: boolean;
   basePath: string;
   store: StoreData | null;

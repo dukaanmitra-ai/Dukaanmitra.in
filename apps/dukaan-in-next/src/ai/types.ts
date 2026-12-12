@@ -48,4 +48,16 @@ export interface AgentConfig {
   costCapUsd?: number;
   /** Optional identifier for logging */
   agentId?: string;
+  /** Tenant shop ID for scoped episodic memory and approval feedback */
+  shopId?: string;
+  /** User ID for scoped ai_history persistence */
+  userId?: string;
+  /** Shared MemoryManager instance */
+  memory?: any;
+  /** Hard cap on chained re-prompts per run */
+  maxChainedReprompts?: number;
+  /** Previously rejected proposal/action fingerprints that must not be repeated */
+  rejectedFingerprints?: string[];
+  /** Optional custom LLM invoker for deterministic unit testing */
+  llmInvoker?: (context: string[], mode: "thought" | "action") => Promise<{ data: any; cost: number }>;
 }
