@@ -210,11 +210,44 @@ model BusinessTemplate {
   @@index([key])
 }
 
+enum UserRole {
+  SUPER_ADMIN
+  SALES_REP
+  DELIVERY_LEAD
+  FINANCE
+  CLIENT
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+model User {
+  id          String     @id @default(cuid())
+  firebaseUid String     @unique
+  email       String     @unique
+  displayName String?
+  role        UserRole   @default(CLIENT)
+  status      UserStatus @default(ACTIVE)
+  storeId     String?
+  store       Store?     @relation("StoreUsers", fields: [storeId], references: [id])
+  ownedStores Store[]    @relation("StoreOwner")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([role])
+  @@index([status])
+  @@index([storeId])
+}
+
 model Store {
   id          String            @id @default(cuid())
   name        String
   phone       String            @unique // owner/merchant WhatsApp or app number
   ownerId     String?
+  owner       User?             @relation("StoreOwner", fields: [ownerId], references: [id])
   templateId  String?
   template    BusinessTemplate? @relation(fields: [templateId], references: [id])
   type        String            @default("retail") // retail | services | hybrid
@@ -226,6 +259,7 @@ model Store {
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
+  users          User[]          @relation("StoreUsers")
   products       Product[]
   stockMovements StockMovement[]
   mediaAssets    MediaAsset[]
@@ -236,6 +270,7 @@ model Store {
   subscription   Subscription?
   usageCounters  UsageCounter[]
 
+  @@index([ownerId])
   @@index([templateId])
   @@index([type])
 }

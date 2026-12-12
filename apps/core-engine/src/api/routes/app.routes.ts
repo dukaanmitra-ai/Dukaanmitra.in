@@ -13,17 +13,17 @@ import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
 import {
+  createAuthMiddleware,
+  requireRoles,
+  requireStoreAccess,
+  type TokenVerifier,
+} from '../middleware/auth.middleware';
+import {
   AuthenticatedRequest,
   createActorMiddleware,
   requireRole,
   stripSensitiveProductFields,
 } from '../middleware/rbac.middleware';
-import {
-  requireMerchantAuth,
-  requireStoreOwnership,
-  requireBodyStoreOwnership,
-  verifyStoreOwnership,
-} from '../middleware/auth.middleware';
 
 const AnnotationCreateSchema = z.object({
   assetId: z.string().min(1).optional(),
@@ -34,24 +34,32 @@ const AnnotationCreateSchema = z.object({
   targetId: z.string().min(1).optional(),
 });
 
-export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
+export interface AppRoutesOptions {
+  verifyToken?: TokenVerifier;
+}
+
+export function createAppRoutes(
+  eventRouter: EventRouter,
+  prisma: PrismaClient,
+  options: AppRoutesOptions = {}
+): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const requireAuth = createAuthMiddleware({ verifyToken: options.verifyToken });
   const quotaService = new QuotaService(prisma);
   const staffService = new StaffService(prisma, eventRouter);
   const subscriptionService = new SubscriptionService(prisma);
-  const merchantAuth = requireMerchantAuth();
-  const storeOwnership = requireStoreOwnership(prisma, 'storeId');
 
-  // Attach verified RBAC/merchant actor context on all API routes
-  router.use(createActorMiddleware(prisma));
-
-  const merchantOrStaffAuth = (req: AuthenticatedRequest, res: Response, next: any) => {
-    if (req.merchant) {
-      return next();
-    }
-    return merchantAuth(req, res, next);
+  const resolveProductStoreId = async (req: Request): Promise<string | null> => {
+    const product = await prisma.product.findUnique({
+      where: { id: req.params.id },
+      select: { storeId: true },
+    });
+    return product?.storeId ?? null;
   };
+
+  // Attach verified RBAC/staff actor context on all API routes
+  router.use(createActorMiddleware(prisma));
 
   // ─── Public health & template catalog reads ───────────────────────────────
 
@@ -70,12 +78,13 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ success: true, template });
   });
 
-  // ─── Authenticated merchant routes ────────────────────────────────────────
+  // ─── Authenticated merchant & RBAC routes ─────────────────────────────────
 
   router.post(
     '/sales',
-    merchantOrStaffAuth,
-    requireBodyStoreOwnership(prisma, { required: false }),
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.body?.storeId ?? req.auth?.shopId),
     requireRole('OWNER', 'MANAGER', 'CASHIER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -84,12 +93,17 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
           source: EventSource.APP,
           payload: {
             ...req.body,
-            storeId: req.body?.storeId ?? req.merchant?.storeId ?? req.actor?.storeId,
+            storeId: req.body?.storeId ?? req.auth?.shopId ?? req.merchant?.storeId ?? req.actor?.storeId,
           },
         });
 
         const storeId = eventData.payload.storeId || req.actor?.storeId;
-        if (storeId) {
+        if (
+          storeId &&
+          typeof (prisma as any).$transaction === 'function' &&
+          (prisma as any).subscription &&
+          (prisma as any).usageCounter
+        ) {
           const quota = await quotaService.consumeMonthlyEntry(storeId);
           if (!quota.allowed) {
             return res.status(402).json({
@@ -121,26 +135,32 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   // ─── Onboarding (UPI-simple) ───────────────────────────────────────────────
 
   /** Start onboarding — phone verified like UPI login; optional template pick. */
-  router.post('/onboard', merchantOrStaffAuth, async (req: Request, res: Response) => {
-    try {
-      const event = OnboardStartSchema.parse({
-        type: EventType.ONBOARD_START,
-        source: EventSource.APP,
-        payload: req.body,
-      });
-      await eventRouter.route(event);
-      res.status(202).json({ success: true, message: 'Onboarding started' });
-    } catch (error) {
-      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+  router.post(
+    '/onboard',
+    requireAuth,
+    requireRoles('super_admin', 'sales_rep', 'client'),
+    async (req: Request, res: Response) => {
+      try {
+        const event = OnboardStartSchema.parse({
+          type: EventType.ONBOARD_START,
+          source: EventSource.APP,
+          payload: req.body,
+        });
+        await eventRouter.route(event);
+        res.status(202).json({ success: true, message: 'Onboarding started' });
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
-  });
+  );
 
   // ─── Inventory: pre-generated + fully editable via API or any AI channel ──
 
   router.get(
     '/stores/:storeId/inventory',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER', 'MANAGER', 'CASHIER', 'VIEWER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -156,8 +176,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.get(
     '/stores/:storeId/low-stock',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER', 'MANAGER', 'CASHIER', 'VIEWER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -174,8 +195,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Profit & margin analytics — blocked for CASHIER and VIEWER (HTTP 403). */
   router.get(
     '/stores/:storeId/analytics/margins',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'finance', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -214,8 +236,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Emit a structured inventory intent (ADD/EDIT/STOCK_IN/STOCK_OUT/...). */
   router.post(
     '/inventory/intent',
-    merchantOrStaffAuth,
-    requireBodyStoreOwnership(prisma, { required: true }),
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.body?.storeId),
     requireRole('OWNER', 'MANAGER', 'CASHIER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -235,7 +258,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Direct product edit (app UI) with strict allowlist, store ownership & RBAC check. */
   router.patch(
     '/products/:id',
-    merchantOrStaffAuth,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess(resolveProductStoreId),
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -245,11 +270,6 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
         });
         if (!existing) {
           return res.status(404).json({ success: false, error: 'Product not found' });
-        }
-
-        const ownsStore = await verifyStoreOwnership(req.merchant, existing.storeId, prisma);
-        if (!ownsStore) {
-          return res.status(403).json({ success: false, error: 'Forbidden: product does not belong to caller store' });
         }
 
         const parsedPatch = StrictProductEditSchema.safeParse(req.body);
@@ -271,7 +291,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/products/:id/archive',
-    merchantOrStaffAuth,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess(resolveProductStoreId),
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -281,11 +303,6 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
         });
         if (!existing) {
           return res.status(404).json({ success: false, error: 'Product not found' });
-        }
-
-        const ownsStore = await verifyStoreOwnership(req.merchant, existing.storeId, prisma);
-        if (!ownsStore) {
-          return res.status(403).json({ success: false, error: 'Forbidden: product does not belong to caller store' });
         }
 
         await inventory.archiveProduct(req.params.id);
@@ -299,8 +316,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Re-seed / extend catalog from a template (idempotent per SKU). */
   router.post(
     '/stores/:storeId/seed',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'sales_rep', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -320,8 +338,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.get(
     '/stores/:storeId/staff',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -335,8 +354,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/stores/:storeId/staff/invite',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -368,8 +388,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.patch(
     '/stores/:storeId/staff/:staffId/role',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -390,8 +411,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.delete(
     '/stores/:storeId/staff/:staffId',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -408,8 +430,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/stores/:storeId/staff/:staffId/revoke',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -432,8 +455,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.get(
     '/stores/:storeId/subscription',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'finance', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -447,8 +471,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/stores/:storeId/subscription/checkout',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -466,8 +491,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/stores/:storeId/subscription/verify',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -487,8 +513,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/stores/:storeId/subscription/cancel',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -505,8 +532,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.get(
     '/stores/:storeId/ledger/export',
-    merchantOrStaffAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'finance', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
@@ -545,8 +573,9 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Idempotent batch catalog import (CSV / Excel parsed client-side into JSON batches). */
   router.post(
     '/stores/:storeId/inventory/bulk-import',
-    merchantAuth,
-    storeOwnership,
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
     async (req: Request, res: Response) => {
     try {
       const parsed = BulkImportRequestSchema.parse(req.body);
@@ -567,15 +596,16 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** App uploads a photo/voice note -> MEDIA_RECEIVED -> OCR/Vision/Voice agents. */
   router.post(
     '/media',
-    merchantAuth,
-    requireBodyStoreOwnership(prisma, { required: false }),
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.body?.storeId ?? req.auth?.shopId),
     async (req: Request, res: Response) => {
       try {
         const { storeId, kind, url, mimeType } = req.body;
         await eventRouter.route({
           type: EventType.MEDIA_RECEIVED,
           source: EventSource.APP,
-          payload: { storeId: storeId ?? req.merchant?.storeId, kind, url, mimeType },
+          payload: { storeId: storeId ?? req.auth?.shopId, kind, url, mimeType },
         });
         res.status(202).json({ success: true, message: 'Media queued for processing' });
       } catch (error) {
@@ -585,33 +615,40 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   );
 
   /** Merchant annotation on a media asset (label a box in a shelf photo etc.). */
-  router.post('/stores/:storeId/annotations', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
-    try {
-      const parsed = AnnotationCreateSchema.parse(req.body);
-      const annotation = await prisma.annotation.create({
-        data: {
-          storeId: req.params.storeId,
-          assetId: parsed.assetId,
-          target: parsed.target,
-          targetId: parsed.targetId,
-          label: parsed.label,
-          box: parsed.box as any,
-          note: parsed.note,
-          createdBy: 'MERCHANT' as never,
-        },
-      });
-      res.status(201).json({ success: true, annotation });
-    } catch (error) {
-      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+  router.post(
+    '/stores/:storeId/annotations',
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
+    async (req: Request, res: Response) => {
+      try {
+        const parsed = AnnotationCreateSchema.parse(req.body);
+        const annotation = await prisma.annotation.create({
+          data: {
+            storeId: req.params.storeId,
+            assetId: parsed.assetId,
+            target: parsed.target,
+            targetId: parsed.targetId,
+            label: parsed.label,
+            box: parsed.box as any,
+            note: parsed.note,
+            createdBy: 'MERCHANT' as never,
+          },
+        });
+        res.status(201).json({ success: true, annotation });
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
-  });
+  );
 
   // ─── Store knowledge base ─────────────────────────────────────────────────
 
   router.post(
     '/knowledge',
-    merchantAuth,
-    requireBodyStoreOwnership(prisma, { required: true }),
+    requireAuth,
+    requireRoles('super_admin', 'client'),
+    requireStoreAccess((req) => req.body?.storeId),
     async (req: Request, res: Response) => {
       try {
         const event = KnowledgeCapturedSchema.parse({
@@ -627,17 +664,23 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   );
 
-  router.get('/stores/:storeId/knowledge', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
-    try {
-      const docs = await prisma.knowledgeDoc.findMany({
-        where: { storeId: req.params.storeId },
-        orderBy: { createdAt: 'desc' },
-      });
-      res.json({ success: true, docs });
-    } catch (error) {
-      res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+  router.get(
+    '/stores/:storeId/knowledge',
+    requireAuth,
+    requireRoles('super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'),
+    requireStoreAccess((req) => req.params.storeId),
+    async (req: Request, res: Response) => {
+      try {
+        const docs = await prisma.knowledgeDoc.findMany({
+          where: { storeId: req.params.storeId },
+          orderBy: { createdAt: 'desc' },
+        });
+        res.json({ success: true, docs });
+      } catch (error) {
+        res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
     }
-  });
+  );
 
   router.get('/v1/health', async (_req: Request, res: Response) => {
     const aiPort = process.env.AI_BRAIN_PORT || '8000';

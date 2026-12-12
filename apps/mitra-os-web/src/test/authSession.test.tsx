@@ -174,7 +174,7 @@ describe("Unified Merchant Login & Session Provider", () => {
       screen.getByRole("heading", { name: /DukaanMitra Merchant Portal/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
+      screen.getByRole("button", { name: /Explore Read-Only Store Demo/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Sign In to Store/i })
@@ -202,40 +202,31 @@ describe("Unified Merchant Login & Session Provider", () => {
     expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
 
-  it("restores demo merchant session immediately when reloading /whatsapp", async () => {
+  it("clears stale dm_demo_auth and redirects to /login when reloading /whatsapp without Firebase auth", async () => {
     writeDemoSession();
 
     renderApp(["/whatsapp"]);
 
-    expect(await screen.findByTestId("whatsapp-sim")).toHaveTextContent(
-      `WhatsApp Simulator: ${DEMO_STORE_ID}`
-    );
     expect(
-      screen.queryByText(/Synchronizing Data/i)
-    ).not.toBeInTheDocument();
+      await screen.findByRole("heading", {
+        name: /DukaanMitra Merchant Portal/i,
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("whatsapp-sim")).not.toBeInTheDocument();
+    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
 
-  it("launches merchant demo from /login, logs out completely on End Session, and blocks /dashboard afterward", async () => {
+  it("opens isolated read-only /demo from /login without writing dm_demo_auth to localStorage", async () => {
     renderApp(["/login"]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
+      screen.getByRole("button", { name: /Explore Read-Only Store Demo/i })
     );
 
     expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
-      `Store Dashboard: ${DEMO_STORE_ID}`
+      "Store Dashboard: demo-mode"
     );
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).not.toBeNull();
-
-    const endSessionButtons = screen.getAllByRole("button", {
-      name: /End Session/i,
-    });
-    fireEvent.click(endSessionButtons[0]);
-
-    await waitFor(() => {
-      expect(mockSignOut).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
-    });
+    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
 
   it("blocks demo sessions from adminOnly routes even with tampered localStorage", async () => {
@@ -259,13 +250,18 @@ describe("Unified Merchant Login & Session Provider", () => {
     expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
 
-  it("redirects valid merchant demo sessions away from adminOnly routes to /dashboard", async () => {
+  it("blocks stale dm_demo_auth sessions from protected admin routes and redirects to /login", async () => {
     writeDemoSession();
 
     renderApp(["/bible"]);
 
-    expect(await screen.findByTestId("store-dashboard")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        name: /DukaanMitra Merchant Portal/i,
+      })
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("engineering-bible")).not.toBeInTheDocument();
+    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
 });
 

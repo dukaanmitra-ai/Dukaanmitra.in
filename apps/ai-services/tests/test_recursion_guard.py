@@ -197,7 +197,7 @@ class TestRecursionGuardParityAndRuntimes(unittest.TestCase):
         user_id = f"usr_rg_{uuid.uuid4().hex[:8]}"
         now_ts = utc_now()
         conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_id, "Guard Test Shop", "retail", "INR", now_ts))
-        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_id, biz_id, "Owner Guard", "owner", now_ts))
+        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_id, biz_id, "Owner Guard", "client", now_ts))
         conn.commit()
         conn.close()
 

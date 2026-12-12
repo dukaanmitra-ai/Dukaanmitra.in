@@ -234,9 +234,12 @@ export type View =
   | 'admin_dashboard'
   | 'whatsapp_sim';
 
+import type { CanonicalRole, AccountStatus } from '@dukaanmitra/rbac';
+
 export interface UserRole {
   uid: string;
-  role: 'merchant' | 'superadmin';
+  role: CanonicalRole;
+  status: AccountStatus;
   storeId?: string;
 }
 

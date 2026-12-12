@@ -135,6 +135,14 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         self.tokens = {}
         exp_future = (datetime.now(timezone.utc) + timedelta(hours=4)).isoformat()
 
+        canonical_user_role = {
+            "owner": "client",
+            "merchant": "client",
+            "finance": "finance",
+            "ops": "delivery_lead",
+            "growth": "sales_rep",
+            "super_admin": "super_admin",
+        }
         for role in ("owner", "merchant", "finance", "ops", "growth", "super_admin"):
             uid = f"user_{role}_{uuid.uuid4().hex[:6]}"
             tok = f"tok_{role}_{uuid.uuid4().hex}"
@@ -142,7 +150,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
             self.tokens[role] = tok
             self.conn.execute(
                 "INSERT INTO users VALUES(?,?,?,?,?)",
-                (uid, self.biz_a, f"{role.title()} User", role, now_ts),
+                (uid, self.biz_a, f"{role.title()} User", canonical_user_role[role], now_ts),
             )
             self.conn.execute(
                 "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
@@ -153,7 +161,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         self.token_b = f"tok_b_{uuid.uuid4().hex}"
         self.conn.execute(
             "INSERT INTO users VALUES(?,?,?,?,?)",
-            (self.user_b, self.biz_b, "Verma Owner", "owner", now_ts),
+            (self.user_b, self.biz_b, "Verma Owner", "client", now_ts),
         )
         self.conn.execute(
             "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",

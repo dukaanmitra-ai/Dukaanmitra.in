@@ -96,9 +96,9 @@ class TestSharedRuntime(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             shared_runtime.ensure_role_allowed("viewer", {"owner"}, lambda: RuntimeError("nope"))
 
-        app.require_role("owner", {"owner"})
+        app.require_role("client", {"client"})
         with self.assertRaises(HTTPException) as ctx:
-            app.require_role("viewer", {"owner"})
+            app.require_role("finance", {"client"})
         self.assertEqual(ctx.exception.status_code, 403)
 
         auth_ctx = superintelligence.AuthContext("u1", "b1", "staff")

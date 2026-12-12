@@ -21,9 +21,11 @@ type SectionKey =
   | "docs" 
   | "gates";
 
+import type { CanonicalRole } from '@dukaanmitra/rbac';
+
 interface EngineeringBibleProps {
   user: any;
-  role?: 'superadmin' | 'merchant' | null;
+  role?: CanonicalRole | null;
   onLogin?: () => void;
 }
 
@@ -60,10 +62,10 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
     const level = getAccessLevel(key);
     if (level === "public") return true;
     if (level === "developer") {
-      return (user !== null) || (role === "merchant" || role === "superadmin");
+      return (user !== null) || Boolean(role);
     }
     if (level === "internal") {
-      return (role === "superadmin");
+      return role === "super_admin";
     }
     return false;
   };
@@ -72,10 +74,10 @@ export const DukaanMitraEngineeringBible: React.FC<EngineeringBibleProps> = ({ u
     const level = getAccessLevel(key);
     if (level === "public") return true;
     if (level === "developer") {
-      return (user !== null) || (role === "merchant" || role === "superadmin") || devBypassed;
+      return (user !== null) || Boolean(role) || devBypassed;
     }
     if (level === "internal") {
-      return (role === "superadmin") || internalBypassed;
+      return (role === "super_admin") || internalBypassed;
     }
     return false;
   };

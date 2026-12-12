@@ -38,9 +38,9 @@ class TestVerticalSlice(unittest.TestCase):
         self.owner_a_id = f"owner_a_{uuid.uuid4().hex[:6]}"
         self.staff_a_id = f"staff_a_{uuid.uuid4().hex[:6]}"
         self.owner_b_id = f"owner_b_{uuid.uuid4().hex[:6]}"
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a_id, self.biz_a_id, "Owner A", "owner", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a_id, self.biz_a_id, "Staff A", "staff", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b_id, self.biz_b_id, "Owner B", "owner", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a_id, self.biz_a_id, "Owner A", "client", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a_id, self.biz_a_id, "Staff A", "client", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b_id, self.biz_b_id, "Owner B", "client", now_ts))
         self.owner_a_ctx = AuthContext(user_id=self.owner_a_id, business_id=self.biz_a_id, role="owner")
         self.staff_a_ctx = AuthContext(user_id=self.staff_a_id, business_id=self.biz_a_id, role="staff")
         self.owner_b_ctx = AuthContext(user_id=self.owner_b_id, business_id=self.biz_b_id, role="owner")

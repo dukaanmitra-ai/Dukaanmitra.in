@@ -8,14 +8,16 @@ import React, {
 } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
+import {
+  normalizeRole,
+  type AccountStatus,
+} from "@dukaanmitra/rbac";
 import { auth, db } from "../firebase";
 import { UserRole } from "../types";
 import {
   clearDemoSession,
   DemoSession,
   DEMO_AUTH_STORAGE_KEY,
-  readDemoSession,
-  writeDemoSession,
 } from "../lib/demoSessionStorage";
 
 export interface AuthSessionContextValue {
@@ -26,7 +28,7 @@ export interface AuthSessionContextValue {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isDemo: boolean;
-  startDemoSession: () => DemoSession;
+  startDemoSession: () => DemoSession | null;
   syncDemoSession: () => DemoSession | null;
   logout: () => Promise<void>;
 }
@@ -40,51 +42,87 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [user, setUser] = useState<User | null>(null);
   const [firebaseRole, setFirebaseRole] = useState<UserRole | null>(null);
-  const [demoSession, setDemoSession] = useState<DemoSession | null>(() =>
-    readDemoSession()
-  );
   const [loading, setLoading] = useState<boolean>(true);
 
   const syncDemoSession = useCallback((): DemoSession | null => {
-    const validated = readDemoSession();
-    setDemoSession((prev) => {
-      if (!validated && !prev) return prev;
-      if (
-        validated &&
-        prev &&
-        validated.storeId === prev.storeId &&
-        validated.user.uid === prev.user.uid
-      ) {
-        return prev;
-      }
-      return validated;
-    });
-    return validated;
+    clearDemoSession();
+    return null;
   }, []);
 
   useEffect(() => {
+    // Clear any legacy spoofable localStorage demo auth token on startup
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem(DEMO_AUTH_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage access errors in restricted contexts
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
-          // Read unified `users/{uid}` profile only; legacy `stores`, `merchants`, and `admins` writes are retired.
-          const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
-          if (userDoc.exists()) {
-            const profile = userDoc.data();
-            if (profile.role === "super_admin" || profile.role === "superadmin") {
-              setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
+          // 1. Primary source of truth: verified Firebase ID token custom claims
+          const tokenResult =
+            typeof firebaseUser.getIdTokenResult === "function"
+              ? await firebaseUser.getIdTokenResult()
+              : { claims: {} as Record<string, unknown> };
+          const claims = tokenResult.claims || {};
+          const claimRole = normalizeRole(claims.role);
+          const claimStatus =
+            claims.status === "active" ||
+            claims.status === "pending" ||
+            claims.status === "suspended"
+              ? (claims.status as AccountStatus)
+              : undefined;
+          const claimShopId =
+            typeof claims.shopId === "string" && claims.shopId.trim().length > 0
+              ? claims.shopId.trim()
+              : undefined;
+
+          if (claimRole) {
+            if (claimStatus && claimStatus !== "active") {
+              setFirebaseRole(null);
             } else {
               setFirebaseRole({
                 uid: firebaseUser.uid,
-                role: "merchant",
-                storeId: profile.shopId as string | undefined,
+                role: claimRole,
+                status: claimStatus ?? "active",
+                storeId: claimShopId,
               });
             }
           } else {
-            setFirebaseRole({
-              uid: firebaseUser.uid,
-              role: "merchant",
-            });
+            // 2. Rollout compatibility fallback for unified `users/{uid}` records only;
+            //    legacy `stores`, `merchants`, and `admins` collections are retired.
+            const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
+            if (userDoc.exists()) {
+              const userData = userDoc.data();
+              const migratedRole = normalizeRole(userData.role, {
+                allowLegacy: true,
+              });
+              const userStatus =
+                userData.status === "active" ||
+                userData.status === "pending" ||
+                userData.status === "suspended"
+                  ? (userData.status as AccountStatus)
+                  : "active";
+              if (migratedRole && userStatus === "active") {
+                setFirebaseRole({
+                  uid: firebaseUser.uid,
+                  role: migratedRole,
+                  status: userStatus,
+                  storeId:
+                    typeof userData.shopId === "string"
+                      ? userData.shopId
+                      : undefined,
+                });
+              } else {
+                setFirebaseRole(null);
+              }
+            } else {
+              setFirebaseRole(null);
+            }
           }
         } catch (error) {
           console.error("Unified auth init error:", error);
@@ -92,8 +130,6 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       } else {
         setFirebaseRole(null);
-        // Re-hydrate validated demo session if present so demo reloads never stall
-        setDemoSession(readDemoSession());
       }
       setLoading(false);
     });
@@ -101,21 +137,9 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => unsubscribe();
   }, []);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === DEMO_AUTH_STORAGE_KEY) {
-        syncDemoSession();
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [syncDemoSession]);
-
-  const startDemoSession = useCallback((): DemoSession => {
-    const session = writeDemoSession();
-    setDemoSession(session);
-    return session;
+  const startDemoSession = useCallback((): DemoSession | null => {
+    clearDemoSession();
+    return null;
   }, []);
 
   const logout = useCallback(async (): Promise<void> => {
@@ -125,35 +149,22 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error("Firebase signOut failed:", error);
     } finally {
       clearDemoSession();
-      setDemoSession(null);
       setFirebaseRole(null);
       setUser(null);
     }
   }, []);
 
-  const role: UserRole | null = useMemo(() => {
-    if (user) {
-      return firebaseRole;
-    }
-    if (demoSession) {
-      return {
-        uid: demoSession.user.uid,
-        role: "merchant",
-        storeId: demoSession.storeId,
-      };
-    }
-    return null;
-  }, [user, firebaseRole, demoSession]);
-
-  // Superadmin access requires an authenticated Firebase user with verified admins/{uid} doc
-  const isAdmin = Boolean(user && firebaseRole?.role === "superadmin");
-  const isDemo = Boolean(!user && demoSession);
-  const isAuthenticated = Boolean(user || demoSession);
+  const role: UserRole | null = user ? firebaseRole : null;
+  const isAdmin = Boolean(
+    user && role?.role === "super_admin" && role?.status === "active"
+  );
+  const isDemo = false;
+  const isAuthenticated = Boolean(user && role && role.status === "active");
 
   const value = useMemo<AuthSessionContextValue>(
     () => ({
       user,
-      demoSession,
+      demoSession: null,
       role,
       loading,
       isAuthenticated,
@@ -165,7 +176,6 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     }),
     [
       user,
-      demoSession,
       role,
       loading,
       isAuthenticated,

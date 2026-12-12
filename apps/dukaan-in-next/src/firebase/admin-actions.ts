@@ -1,6 +1,7 @@
 
 'use client';
 
+import { getAuth } from 'firebase/auth';
 import { doc, updateDoc, Firestore, serverTimestamp, collection, addDoc } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import { type UserProfile, type Shop } from '@/docs/backend-types';
@@ -67,64 +68,71 @@ const logAudit = (firestore: Firestore, details: {
     });
 };
 
+async function callAdminUsersEndpoint(payload: {
+  targetUid: string;
+  role?: UserProfile['role'];
+  status?: UserProfile['status'];
+  shopId?: string | null;
+}) {
+  const currentUser = getAuth().currentUser;
+  if (!currentUser) {
+    throw new Error('Authentication required to perform admin user mutations.');
+  }
+  const idToken = await currentUser.getIdToken();
+  const response = await fetch('/api/admin/users', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(payload),
+  });
 
-/**
- * Updates a user's role in Firestore.
- * This action is protected by security rules and should only succeed if the caller is a super_admin.
- * Throws an error on failure and emits a contextual permission error.
- */
-export const updateUserRole = async (firestore: Firestore, actor: { id: string, role: UserProfile['role'] }, targetUid: string, role: UserProfile['role']) => {
-  const userRef = doc(firestore, 'users', targetUid);
-  const data = { role };
-  try {
-    await updateDoc(userRef, data);
-    logAudit(firestore, {
-        actorId: actor.id,
-        actorRole: actor.role,
-        action: 'user:update:role',
-        target: { type: 'user', id: targetUid },
-        changes: { role },
-    });
-  } catch (serverError: any) {
-    if (serverError.code === 'permission-denied') {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 403) {
       const permissionError = new FirestorePermissionError({
-        path: userRef.path,
+        path: `users/${payload.targetUid}`,
         operation: 'update',
-        requestResourceData: data,
+        requestResourceData: payload,
       });
       errorEmitter.emit('permission-error', permissionError);
     }
-    throw serverError;
+    throw new Error(data.error || `Admin update failed with status ${response.status}`);
   }
+  return data;
+}
+
+
+/**
+ * Updates a user's canonical role via the server-verified admin endpoint.
+ * Sets signed Firebase custom claims, updates Firestore, and writes an immutable audit log atomically.
+ */
+export const updateUserRole = async (
+  _firestore: Firestore,
+  _actor: { id: string, role: UserProfile['role'] },
+  targetUid: string,
+  role: UserProfile['role'],
+  shopId?: string | null
+) => {
+  return callAdminUsersEndpoint({
+    targetUid,
+    role,
+    ...(shopId !== undefined ? { shopId } : {}),
+  });
 };
 
 /**
- * Updates a user's status in Firestore.
- * This action is protected by security rules and should only succeed if the caller is a super_admin.
+ * Updates a user's account status via the server-verified admin endpoint.
+ * Refreshes signed Firebase custom claims, updates Firestore, and writes an immutable audit log atomically.
  */
-export const updateUserStatus = async (firestore: Firestore, actor: { id: string, role: UserProfile['role'] }, targetUid: string, status: UserProfile['status']) => {
-  const userRef = doc(firestore, 'users', targetUid);
-  const data = { status };
-  try {
-    await updateDoc(userRef, data);
-    logAudit(firestore, {
-        actorId: actor.id,
-        actorRole: actor.role,
-        action: 'user:update:status',
-        target: { type: 'user', id: targetUid },
-        changes: { status },
-    });
-  } catch (serverError: any) {
-    if (serverError.code === 'permission-denied') {
-      const permissionError = new FirestorePermissionError({
-        path: userRef.path,
-        operation: 'update',
-        requestResourceData: data,
-      });
-      errorEmitter.emit('permission-error', permissionError);
-    }
-    throw serverError;
-  }
+export const updateUserStatus = async (
+  _firestore: Firestore,
+  _actor: { id: string, role: UserProfile['role'] },
+  targetUid: string,
+  status: UserProfile['status']
+) => {
+  return callAdminUsersEndpoint({ targetUid, status });
 };
 
 

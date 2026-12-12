@@ -1,5 +1,6 @@
 node_modules/
 dist/
+!packages/rbac/dist/
 build/
 .venv/
 __pycache__/

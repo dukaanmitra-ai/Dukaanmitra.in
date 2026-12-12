@@ -13,13 +13,25 @@ class ResizeObserverMock {
 }
 globalThis.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 
-// Mock firebase auth so onAuthStateChanged resolves immediately without network
+// Mock firebase auth with a verified active client session (dm_demo_auth is no longer trusted)
 vi.mock("firebase/auth", async () => {
   const actual = await vi.importActual<typeof import("firebase/auth")>("firebase/auth");
+  const verifiedClientUser = {
+    uid: "usr_demo_merchant_1",
+    displayName: "Sharma Ji (Kirana Store)",
+    email: "sharma.kirana@dukaanmitra.in",
+    getIdTokenResult: async () => ({
+      claims: {
+        role: "client",
+        status: "active",
+        shopId: "sharma-kirana-demo",
+      },
+    }),
+  };
   return {
     ...actual,
-    onAuthStateChanged: (_auth: unknown, cb: (user: null) => void) => {
-      cb(null);
+    onAuthStateChanged: (_auth: unknown, cb: (user: typeof verifiedClientUser) => void) => {
+      cb(verifiedClientUser);
       return () => {};
     },
     signOut: vi.fn().mockResolvedValue(undefined),
@@ -27,19 +39,7 @@ vi.mock("firebase/auth", async () => {
 });
 
 function seedDemoAuth() {
-  localStorage.setItem(
-    "dm_demo_auth",
-    JSON.stringify({
-      authenticated: true,
-      role: "merchant",
-      storeId: "sharma-kirana-demo",
-      user: {
-        displayName: "Sharma Ji (Kirana Store)",
-        email: "sharma.kirana@dukaanmitra.in",
-        uid: "usr_demo_merchant_1",
-      },
-    }),
-  );
+  // No-op: authenticated merchant session is provided via verified Firebase claims mock above.
 }
 
 function renderAt(initialRoute: string) {

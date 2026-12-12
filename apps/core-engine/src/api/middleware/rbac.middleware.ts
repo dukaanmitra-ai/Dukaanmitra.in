@@ -134,6 +134,16 @@ export function createActorMiddleware(prisma?: PrismaClient) {
         return next();
       }
 
+      // Only handle 2-part HMAC staff tokens here; other tokens (e.g. Firebase ID tokens or custom test tokens)
+      // are verified downstream by createAuthMiddleware.
+      if (staffToken.split('.').length !== 2) {
+        req.actor = {
+          role: 'OWNER',
+          authenticated: false,
+        };
+        return next();
+      }
+
       const verified = verifyStaffToken(staffToken);
       if (!verified) {
         return res.status(401).json({
@@ -168,6 +178,12 @@ export function createActorMiddleware(prisma?: PrismaClient) {
               role: member.role,
               claims: { ...verified },
             };
+            req.auth = {
+              uid: member.id,
+              role: 'client',
+              status: 'active',
+              shopId: member.storeId,
+            };
             return next();
           }
         } catch {
@@ -188,6 +204,12 @@ export function createActorMiddleware(prisma?: PrismaClient) {
         phone: verified.phone,
         role: verified.role,
         claims: { ...verified },
+      };
+      req.auth = {
+        uid: verified.staffId || verified.storeId,
+        role: 'client',
+        status: 'active',
+        shopId: verified.storeId,
       };
       return next();
     }

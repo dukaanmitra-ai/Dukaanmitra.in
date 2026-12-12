@@ -38,6 +38,7 @@ if AI_SERVICES_DIR not in sys.path:
 import app as app_mod
 import core_brain
 import dukaanmitra_platform
+import rbac
 
 
 class TestAsyncConcurrencyAndRegression(unittest.TestCase):
@@ -51,6 +52,14 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         app_mod.init_db()
         core_brain.init_core_brain_db(self.test_db)
         dukaanmitra_platform.init_platform_db(self.test_db)
+        self.auth_token = rbac.create_signed_token(
+            uid="usr_conc_admin",
+            role="super_admin",
+            status="active",
+            shop_id=None,
+            secret=app_mod.APP_SECRET,
+        )
+        self.auth_headers = {"Authorization": f"Bearer {self.auth_token}"}
         self._uploaded_files = []
 
     def tearDown(self):
@@ -120,7 +129,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 app_mod.app.state.http_client = mock_client
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
-                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=self.auth_headers) as client:
                         # Warm up
                         warm = await client.get("/api/health")
                         self.assertEqual(warm.status_code, 200)
@@ -164,7 +173,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 app_mod.app.state.http_client = mock_client
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
-                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=self.auth_headers) as client:
                         res = await client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Test"})
                         self.assertEqual(res.status_code, 502)
                         self.assertIn("WhatsApp provider request failed: HTTPStatusError", res.json()["detail"])
@@ -278,7 +287,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
             try:
                 async with app_mod.lifespan(app_mod.app):
                     transport = httpx.ASGITransport(app=app_mod.app)
-                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test", headers=self.auth_headers) as client:
                         tasks = []
                         for i in range(4):
                             tasks.append(

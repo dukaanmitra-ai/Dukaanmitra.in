@@ -128,11 +128,11 @@ class TestMcpIntegration(unittest.TestCase):
         self.viewer_a = f"viewer_a_{uuid.uuid4().hex[:6]}"
         self.owner_b = f"owner_b_{uuid.uuid4().hex[:6]}"
 
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a, self.biz_a, "Owner A", "owner", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.manager_a, self.biz_a, "Manager A", "manager", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a, self.biz_a, "Staff A", "staff", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.viewer_a, self.biz_a, "Viewer A", "viewer", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b, self.biz_b, "Owner B", "owner", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a, self.biz_a, "Owner A", "client", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.manager_a, self.biz_a, "Manager A", "client", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a, self.biz_a, "Staff A", "client", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.viewer_a, self.biz_a, "Viewer A", "client", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b, self.biz_b, "Owner B", "client", ts))
 
         self.tok_owner_a = f"tok_owner_a_{uuid.uuid4().hex}"
         self.tok_manager_a = f"tok_mgr_a_{uuid.uuid4().hex}"

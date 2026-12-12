@@ -1,17 +1,21 @@
-
 import React, { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
+import {
+  CANONICAL_ROLES,
+  hasAnyRole,
+  type CanonicalRole,
+} from '@dukaanmitra/rbac';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
 import { OfflineSyncProvider } from './hooks/useOfflineSync';
 import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
-import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
+import { DEMO_STORE_ID } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
 import { initAnalytics, trackPageView } from './lib/analytics';
 
@@ -99,14 +103,14 @@ function CityRedirect() {
   return <NotFound />;
 }
 
-function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
-  const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
-
-  useEffect(() => {
-    if (!user) {
-      syncDemoSession();
-    }
-  }, [user, syncDemoSession]);
+function ProtectedRoute({
+  children,
+  allowedRoles = CANONICAL_ROLES,
+}: {
+  children: React.ReactNode;
+  allowedRoles?: readonly CanonicalRole[];
+}) {
+  const { user, role, loading } = useAuthSession();
 
   if (loading) {
     return (
@@ -123,16 +127,12 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
     );
   }
 
-  // Re-validate demo storage safely (clears corrupted or tampered entries automatically)
-  const validDemoSession = user ? null : readDemoSession();
-  const isAuthed = Boolean(user || validDemoSession);
-
-  if (!isAuthed) {
+  // Fail closed: require verified Firebase Auth session + active canonical role
+  if (!user || !role || role.status !== 'active') {
     return <Navigate to="/login" replace />;
   }
 
-  // Admin routes strictly require a Firebase-authenticated user verified via unified users/{uid}
-  if (adminOnly && !isAdmin) {
+  if (!hasAnyRole(role.role, allowedRoles)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -195,12 +195,12 @@ function AppContent() {
           <Route path="/security" element={<StaticPage />} />
           <Route path="/support" element={<StaticPage />} />
           <Route path="/bible" element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute allowedRoles={['super_admin']}>
               <DukaanMitraEngineeringBible user={user} role={role?.role} onLogin={handleLogin} />
             </ProtectedRoute>
           } />
           <Route path="/engineering-bible" element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute allowedRoles={['super_admin']}>
               <DukaanMitraEngineeringBible user={user} role={role?.role} onLogin={handleLogin} />
             </ProtectedRoute>
           } />
@@ -222,7 +222,7 @@ function AppContent() {
           <Route path="/knowledge" element={<RetailAiWiki />} />
           <Route path="/coverage" element={<Coverage />} />
           <Route path="/seo-dashboard" element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute allowedRoles={['super_admin', 'sales_rep']}>
               <SeoDashboard />
             </ProtectedRoute>
           } />
@@ -299,7 +299,7 @@ function AppContent() {
 
           {/* Admin Routes */}
           <Route path="/admin" element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute allowedRoles={['super_admin']}>
               <AdminDashboard />
             </ProtectedRoute>
           } />

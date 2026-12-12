@@ -10,7 +10,6 @@ import {
   User,
 } from "firebase/auth";
 import { auth } from "../firebase";
-import { useAuthSession } from "../contexts/AuthSessionContext";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
 function getFirebaseErrorCode(error: unknown): string {
@@ -33,7 +32,7 @@ function getMerchantFriendlyAuthError(
       : "";
 
   if (code === "auth/popup-closed-by-user") {
-    return "Google sign-in was cancelled. Please try again or launch the live Kirana demo.";
+    return "Google sign-in was cancelled. Please try again or explore the read-only Kirana demo.";
   }
 
   if (
@@ -41,7 +40,7 @@ function getMerchantFriendlyAuthError(
     code === "auth/unauthorized-domain" ||
     code === "auth/operation-not-allowed"
   ) {
-    return "Google sign-in is currently unavailable in this browser. Please sign in with your email and password or launch the live Kirana demo.";
+    return "Google sign-in is currently unavailable in this browser. Please sign in with your email and password or explore the read-only Kirana demo.";
   }
 
   if (
@@ -50,11 +49,11 @@ function getMerchantFriendlyAuthError(
     code === "auth/user-not-found" ||
     code === "auth/invalid-email"
   ) {
-    return "We couldn't match that email and password. Please double-check your details or try the live Kirana demo.";
+    return "We couldn't match that email and password. Please double-check your details or try the read-only Kirana demo.";
   }
 
   if (code === "auth/too-many-requests") {
-    return "Too many sign-in attempts. Please wait a few minutes before trying again, or explore the live Kirana demo.";
+    return "Too many sign-in attempts. Please wait a few minutes before trying again, or explore the read-only Kirana demo.";
   }
 
   if (code === "auth/network-request-failed") {
@@ -62,16 +61,15 @@ function getMerchantFriendlyAuthError(
   }
 
   if (method === "google") {
-    return "We couldn't complete Google sign-in right now. Please try again or launch the live Kirana demo.";
+    return "We couldn't complete Google sign-in right now. Please try again or explore the read-only Kirana demo.";
   }
 
-  return "We couldn't sign you in right now. Please check your email and password or try the live Kirana demo.";
+  return "We couldn't sign you in right now. Please check your email and password or try the read-only Kirana demo.";
 }
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { trackEvent } = useAnalyticsEvent();
-  const { startDemoSession } = useAuthSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -80,12 +78,11 @@ export const LoginPage: React.FC = () => {
   const [unverifiedUser, setUnverifiedUser] = useState<User | null>(null);
   const [resendingVerification, setResendingVerification] = useState(false);
 
-  const handleLaunchMerchantDemo = () => {
+  const handleOpenReadOnlyDemo = () => {
     setErrorMsg(null);
     setVerificationNotice(null);
-    trackEvent("demo_login", { role: "merchant", source: "login_page" });
-    startDemoSession();
-    navigate("/dashboard");
+    trackEvent("demo_login", { role: "client", source: "login_page" });
+    navigate("/demo");
   };
 
   const handleGoogleLogin = async () => {
@@ -174,7 +171,7 @@ export const LoginPage: React.FC = () => {
       </Helmet>
 
       <div className="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* Left Column: Portal Intro & Live Kirana Demo */}
+        {/* Left Column: Portal Intro & Read-Only Kirana Demo */}
         <section
           className="lg:col-span-6 flex flex-col items-start text-left"
           aria-labelledby="merchant-portal-heading"
@@ -221,10 +218,10 @@ export const LoginPage: React.FC = () => {
             <button
               type="button"
               id="launch-demo-btn"
-              onClick={handleLaunchMerchantDemo}
+              onClick={handleOpenReadOnlyDemo}
               className="w-full bg-[#5235F5] hover:bg-[#4629EB] text-white text-sm font-bold py-3.5 px-5 rounded-xl shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
             >
-              <span>Launch Demo Merchant Dashboard</span>
+              <span>Explore Read-Only Store Demo</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>

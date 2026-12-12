@@ -70,7 +70,7 @@ jobs:
 
               for file in "${changed_files[@]}"; do
                 case "$file" in
-                  package.json|package-lock.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
+                  package.json|package-lock.json|Dockerfile|docker-compose.yml|scripts/*|packages/rbac/*|.github/workflows/ci-cd.yml)
                     run_all=true
                     ;;
                   apps/core-engine/*|apps/stitch-site/*)

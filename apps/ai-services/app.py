@@ -6,7 +6,15 @@ from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from shared_runtime import DEFAULT_DB_PATH, ensure_role_allowed, open_db, utc_now as now, verify_hmac_sha256_signature
+from rbac import (
+    AuthError,
+    CANONICAL_ROLES,
+    VerifiedClaims,
+    is_authorized_role,
+    normalize_role,
+    verify_bearer_token,
+)
+from shared_runtime import DEFAULT_DB_PATH, open_db, utc_now as now, verify_hmac_sha256_signature
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = DEFAULT_DB_PATH
@@ -40,6 +48,37 @@ if os.path.isdir(static_dir):
 def db():
     return open_db(DB_PATH)
 
+def _migrate_legacy_users_table(c):
+    row = c.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+    ).fetchone()
+    if not row or not row["sql"]:
+        return
+    table_sql = row["sql"]
+    if "'owner'" not in table_sql and "'manager'" not in table_sql and "'staff'" not in table_sql:
+        return
+    existing = c.execute(
+        "SELECT id, business_id, display_name, role, created_at FROM users"
+    ).fetchall()
+    migrated = []
+    for r in existing:
+        canonical = normalize_role(r["role"], allow_legacy=True) or "client"
+        migrated.append((r["id"], r["business_id"], r["display_name"], canonical, r["created_at"]))
+    c.execute("PRAGMA foreign_keys=OFF")
+    c.execute("DROP TABLE IF EXISTS users_new")
+    c.execute("""
+        CREATE TABLE users_new(
+          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client')),
+          created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
+        )
+    """)
+    if migrated:
+        c.executemany("INSERT INTO users_new VALUES(?,?,?,?,?)", migrated)
+    c.execute("DROP TABLE users")
+    c.execute("ALTER TABLE users_new RENAME TO users")
+    c.execute("PRAGMA foreign_keys=ON")
+
 def init_db():
     with db() as c:
         c.executescript("""
@@ -49,7 +88,7 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS users(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
-          role TEXT NOT NULL CHECK(role IN ('owner','manager','staff','viewer','merchant','finance','ops','growth','super_admin','sales_rep','delivery_lead','client')),
+          role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client')),
           created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
         CREATE TABLE IF NOT EXISTS products(
@@ -85,10 +124,11 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS channel_links(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, channel TEXT NOT NULL,
-          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff',
+          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'client',
           created_at TEXT NOT NULL, UNIQUE(channel, external_user_id)
         );
         """)
+        _migrate_legacy_users_table(c)
 
 init_db()
 
@@ -149,15 +189,47 @@ def get_business(c, business_id):
     if not row: raise HTTPException(404, "Business not found")
     return dict(row)
 
-def role_for(c, business_id, actor_id):
+def require_bearer_claims(authorization: Optional[str]) -> VerifiedClaims:
+    try:
+        return verify_bearer_token(authorization, secret=APP_SECRET)
+    except AuthError as err:
+        raise HTTPException(err.status_code, err.detail)
+
+def role_for(c, business_id, actor_id, claims: Optional[VerifiedClaims] = None):
+    if claims is not None:
+        if claims.role == "super_admin":
+            return "super_admin"
+        if claims.role == "client":
+            if claims.shop_id == business_id:
+                return "client"
+            r = c.execute(
+                "SELECT role FROM users WHERE id=? AND business_id=?",
+                (claims.uid, business_id),
+            ).fetchone()
+            if not r:
+                raise HTTPException(403, "Client is not authorized for this business")
+            canonical = normalize_role(r["role"], allow_legacy=False)
+            if not canonical:
+                raise HTTPException(403, "User has unrecognized role")
+            return canonical
+        return claims.role
+
     if not actor_id:
-        return "owner" if os.getenv("ALLOW_DEMO_OWNER", "true").lower() == "true" else "viewer"
-    r = c.execute("SELECT role FROM users WHERE id=? AND business_id=?", (actor_id,business_id)).fetchone()
-    if not r: raise HTTPException(403, "User is not a member of this business")
-    return r["role"]
+        if os.getenv("ALLOW_DEMO_OWNER", "false").lower() == "true":
+            return "client"
+        raise HTTPException(401, "Authentication required: missing identity or bearer token")
+    r = c.execute("SELECT role FROM users WHERE id=? AND business_id=?", (actor_id, business_id)).fetchone()
+    if not r:
+        raise HTTPException(403, "User is not a member of this business")
+    canonical = normalize_role(r["role"], allow_legacy=False)
+    if not canonical:
+        raise HTTPException(403, "User has unrecognized role")
+    return canonical
 
 def require_role(role, allowed):
-    ensure_role_allowed(role, allowed, lambda: HTTPException(403, f"Role '{role}' cannot perform this action"))
+    if not is_authorized_role(role, allowed):
+        raise HTTPException(403, f"Role '{role}' cannot perform this action")
+    return role
 
 def product_dict(r):
     d = dict(r); d["attributes"] = json.loads(d.pop("attributes_json") or "{}"); return d
@@ -185,13 +257,16 @@ def templates():
     return TEMPLATES
 
 @app.post("/api/businesses")
-def create_business(body: BusinessIn):
+def create_business(body: BusinessIn, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    require_role(claims.role, {"super_admin", "sales_rep", "client"})
     if body.kind not in TEMPLATES: raise HTTPException(400, "Unknown business template")
-    bid, uid = str(uuid.uuid4()), str(uuid.uuid4())
+    bid = str(uuid.uuid4())
+    uid = claims.uid
     with db() as c:
         c.execute("INSERT INTO businesses VALUES(?,?,?,?,?)",(bid,body.name,body.kind,"INR",now()))
-        c.execute("INSERT INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"owner",now()))
-        audit(c,bid,"business.created","business",bid,uid,{"kind":body.kind})
+        c.execute("INSERT OR REPLACE INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"client",now()))
+        audit(c,bid,"business.created","business",bid,uid,{"kind":body.kind,"actor_role":claims.role})
     return {"business_id":bid,"owner_id":uid,"name":body.name,"kind":body.kind,"template":TEMPLATES[body.kind]}
 
 @app.get("/api/businesses/{business_id}")
@@ -207,44 +282,50 @@ def list_products(business_id: str, q: str = ""):
         return [product_dict(r) for r in rows]
 
 @app.post("/api/businesses/{business_id}/products")
-def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
+def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    effective_actor = claims.uid
     with db() as c:
         get_business(c,business_id)
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(role_for(c,business_id,effective_actor,claims),{"super_admin","client"})
         pid=str(uuid.uuid4()); ts=now()
         c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                   (pid,business_id,body.name,body.sku,body.category,body.unit,body.quantity,body.reorder_level,body.cost_price,body.selling_price,body.batch,body.expiry_date,json.dumps(body.attributes),ts,ts))
         if body.quantity:
-            c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,pid,body.quantity,"opening stock",actor_id,ts))
-        audit(c,business_id,"product.created","product",pid,actor_id,body.model_dump())
+            c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,pid,body.quantity,"opening stock",effective_actor,ts))
+        audit(c,business_id,"product.created","product",pid,effective_actor,body.model_dump())
         return {"id":pid,"status":"created"}
 
 @app.patch("/api/businesses/{business_id}/products/{product_id}")
-def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: Optional[str] = None):
+def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    effective_actor = claims.uid
     with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(role_for(c,business_id,effective_actor,claims),{"super_admin","client"})
         old=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(product_id,business_id)).fetchone()
         if not old: raise HTTPException(404,"Product not found")
         if body.quantity != old["quantity"]:
             raise HTTPException(400,"Use the stock-movement endpoint to change quantity; this preserves the ledger.")
         c.execute("""UPDATE products SET name=?,sku=?,category=?,unit=?,reorder_level=?,cost_price=?,selling_price=?,batch=?,expiry_date=?,attributes_json=?,updated_at=? WHERE id=? AND business_id=?""",
             (body.name,body.sku,body.category,body.unit,body.reorder_level,body.cost_price,body.selling_price,body.batch,body.expiry_date,json.dumps(body.attributes),now(),product_id,business_id))
-        audit(c,business_id,"product.updated","product",product_id,actor_id,body.model_dump())
+        audit(c,business_id,"product.updated","product",product_id,effective_actor,body.model_dump())
         return {"status":"updated"}
 
 @app.post("/api/businesses/{business_id}/stock-movements")
-def stock_change(business_id: str, body: StockChange):
+def stock_change(business_id: str, body: StockChange, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    effective_actor = claims.uid
     with db() as c:
-        require_role(role_for(c,business_id,body.actor_id),{"owner","manager","staff"})
+        require_role(role_for(c,business_id,effective_actor,claims),{"super_admin","client"})
         p=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(body.product_id,business_id)).fetchone()
         if not p: raise HTTPException(404,"Product not found")
         newq=p["quantity"]+body.delta
         if newq < 0: raise HTTPException(400,"Stock cannot become negative")
         ts=now()
         c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,body.product_id))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,body.product_id,body.delta,body.reason,body.actor_id,ts))
-        audit(c,business_id,"stock.changed","product",body.product_id,body.actor_id,{"delta":body.delta,"reason":body.reason,"new_quantity":newq})
+        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,body.product_id,body.delta,body.reason,effective_actor,ts))
+        audit(c,business_id,"stock.changed","product",body.product_id,effective_actor,{"delta":body.delta,"reason":body.reason,"new_quantity":newq})
         return {"product_id":body.product_id,"quantity":newq,"delta":body.delta}
 
 @app.get("/api/businesses/{business_id}/summary")
@@ -257,12 +338,14 @@ def summary(business_id: str):
         return {"product_count":count,"total_units":qty,"low_stock":[product_dict(x) for x in low]}
 
 @app.post("/api/businesses/{business_id}/knowledge")
-def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: Optional[str] = None):
+def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    effective_actor = claims.uid
     with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager"})
+        require_role(role_for(c,business_id,effective_actor,claims),{"super_admin","client"})
         kid=str(uuid.uuid4()); ts=now()
         c.execute("INSERT INTO knowledge VALUES(?,?,?,?,?,?,?)",(kid,business_id,body.title,body.body,body.tags,ts,ts))
-        audit(c,business_id,"knowledge.created","knowledge",kid,actor_id,{"title":body.title})
+        audit(c,business_id,"knowledge.created","knowledge",kid,effective_actor,{"title":body.title})
         return {"id":kid,"status":"saved"}
 
 @app.get("/api/businesses/{business_id}/knowledge")
@@ -307,24 +390,28 @@ def interpret_command(c,bid,command,actor_id):
     return {"reply":"Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.","type":"help"}
 
 @app.post("/api/agent/command")
-def agent_command(body: CommandIn):
+def agent_command(body: CommandIn, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    effective_actor = claims.uid
     with db() as c:
         get_business(c,body.business_id)
-        role_for(c,body.business_id,body.actor_id)
-        result=interpret_command(c,body.business_id,body.command,body.actor_id)
-        audit(c,body.business_id,"agent.command","agent",None,body.actor_id,{"command":body.command,"result_type":result["type"]})
+        require_role(role_for(c,body.business_id,effective_actor,claims),{"super_admin","client"})
+        result=interpret_command(c,body.business_id,body.command,effective_actor)
+        audit(c,body.business_id,"agent.command","agent",None,effective_actor,{"command":body.command,"result_type":result["type"]})
         return result
 
 @app.post("/api/agent/actions/{action_id}/confirm")
-def confirm_action(action_id: str, body: ConfirmIn):
+def confirm_action(action_id: str, body: ConfirmIn, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    effective_actor = claims.uid
     with db() as c:
         a=c.execute("SELECT * FROM pending_actions WHERE id=?",(action_id,)).fetchone()
         if not a: raise HTTPException(404,"Pending action not found")
         if a["status"]!="pending": raise HTTPException(409,"Action is no longer pending")
-        require_role(role_for(c,a["business_id"],a["actor_id"]),{"owner","manager"})
+        require_role(role_for(c,a["business_id"],effective_actor,claims),{"super_admin","client"})
         if not body.approve:
             c.execute("UPDATE pending_actions SET status='rejected' WHERE id=?",(action_id,))
-            audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,a["actor_id"])
+            audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,effective_actor)
             return {"status":"rejected"}
         p=json.loads(a["payload_json"])
         prod=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(p["product_id"],a["business_id"])).fetchone()
@@ -333,9 +420,9 @@ def confirm_action(action_id: str, body: ConfirmIn):
         if newq<0: raise HTTPException(400,"Stock cannot become negative")
         ts=now()
         c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,p["product_id"]))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),a["business_id"],p["product_id"],p["delta"],p["reason"],a["actor_id"],ts))
+        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),a["business_id"],p["product_id"],p["delta"],p["reason"],effective_actor,ts))
         c.execute("UPDATE pending_actions SET status='approved' WHERE id=?",(action_id,))
-        audit(c,a["business_id"],"agent.action.approved","product",p["product_id"],a["actor_id"],{"delta":p["delta"],"new_quantity":newq})
+        audit(c,a["business_id"],"agent.action.approved","product",p["product_id"],effective_actor,{"delta":p["delta"],"new_quantity":newq})
         return {"status":"approved","quantity":newq}
 
 @app.get("/api/businesses/{business_id}/audit")
@@ -368,7 +455,9 @@ def _save_and_extract_upload(data: bytes, ext: str, path: str) -> str:
     return extracted
 
 @app.post("/api/uploads")
-async def upload(file: UploadFile = File(...)):
+async def upload(file: UploadFile = File(...), authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    require_role(claims.role, {"super_admin", "client"})
     data=await file.read(MAX_UPLOAD_BYTES+1)
     if len(data)>MAX_UPLOAD_BYTES: raise HTTPException(413,"File exceeds 8 MB limit")
     ext=os.path.splitext(file.filename or "")[1].lower()
@@ -405,7 +494,9 @@ async def whatsapp_receive(request: Request, x_hub_signature_256: Optional[str] 
     return JSONResponse({"received":True,"entries":len(payload.get("entry",[])),"routing":"not_configured","next_step":"Create channel_links mapping and configure outbound Cloud API."})
 
 @app.post("/api/whatsapp/send")
-async def whatsapp_send(request: Request):
+async def whatsapp_send(request: Request, authorization: Optional[str] = Header(default=None)):
+    claims = require_bearer_claims(authorization)
+    require_role(claims.role, {"super_admin", "client"})
     # Official Cloud API sender. Kept optional and disabled until credentials exist.
     if not (WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID):
         raise HTTPException(503,"WhatsApp Cloud API is not configured")
