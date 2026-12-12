@@ -3,20 +3,19 @@ DukaanMitra MCP Tool Gateway & Agent Interface
 Implements standard Model Context Protocol (MCP) typed tools with Zero Trust tenant scoping,
 policy checks, and maker-checker approval controls.
 """
-import json, sqlite3, os, uuid
+import json, sqlite3, uuid
 from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+from shared_runtime import DEFAULT_DB_PATH, SecurityPolicyException, open_db
 from superintelligence import (
     AuthContext,
-    SecurityPolicyException,
     verify_token,
     verify_shop_membership,
     require_role,
 )
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
+DB_PATH = DEFAULT_DB_PATH
 
 STATUTORY_READ_ONLY_TOOLS = {"get_compliance_deadlines"}
 CORE_BRAIN_TOOLS = {"get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"}
@@ -24,10 +23,7 @@ MUTATING_STAFF_ROLES = {"owner", "manager", "staff"}
 APPROVER_ROLES = {"owner", "manager"}
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    return open_db(DB_PATH)
 
 def verify_tenant_access(
     conn: sqlite3.Connection,

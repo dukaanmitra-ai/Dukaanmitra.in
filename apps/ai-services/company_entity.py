@@ -3,16 +3,13 @@ DukaanMitra AI Technologies Private Limited
 Corporate Entity, Cap Table, Multi-Branch Franchise & Statutory Compliance Module
 """
 import sqlite3, uuid
-from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from pydantic import BaseModel
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import open_db, utc_now
 
 def init_company_db(db_path: str):
     """Initializes corporate entity and governance tables."""
-    conn = sqlite3.connect(db_path)
+    conn = open_db(db_path)
     cur = conn.cursor()
     cur.executescript("""
     CREATE TABLE IF NOT EXISTS company_profiles (
@@ -189,12 +186,12 @@ def register_company_routes(app, db_path: str):
         req: CompanyProfileRequest,
         _auth: AuthenticatedUser = Depends(require_platform_admin),
     ):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return CompanyService.register_or_update_company(conn, req)
 
     @app.get("/api/v1/company/profile")
     def api_get_company(_auth: AuthenticatedUser = Depends(require_platform_admin)):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             res = CompanyService.get_company_profile(conn)
             if "error" in res:
                 # Auto-initialize default company profile
@@ -210,5 +207,5 @@ def register_company_routes(app, db_path: str):
         pincode: str,
         _auth: AuthenticatedUser = Depends(require_business_role({"owner", "manager"})),
     ):
-        with sqlite3.connect(db_path) as conn:
+        with open_db(db_path) as conn:
             return CompanyService.add_branch_outlet(conn, company_id, business_id, branch_name, city, pincode)
