@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test tests/execute-action.security.test.ts",
+    "test": "node --test tests/execute-action.security.test.ts && npm run test:ingest",
+    "test:ingest": "rm -rf .test-dist && tsc --module commonjs --moduleResolution node --esModuleInterop --target ES2020 --skipLibCheck --outDir .test-dist tests/supabase-ingest.test.ts && node --test .test-dist/tests/supabase-ingest.test.js && rm -rf .test-dist",
     "test:rules": "firebase emulators:exec --project dukaanmitra-rules-test --only firestore \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {

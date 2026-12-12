@@ -5,6 +5,7 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -167,8 +168,15 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nDispatcher = new N8nDispatcher(eventStore);
+const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nQueue) {
+  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+}
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma, onboardingAgent));
+app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 

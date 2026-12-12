@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 
@@ -86,18 +86,20 @@ describe("Unified Phone OTP Authentication & Guided Shop Setup", () => {
       </HelmetProvider>,
     );
 
-    // Fill quick-start form with valid values
-    fireEvent.change(screen.getByLabelText(/Full Name/i), {
+    // Fill quick-start form with valid values (scoped to #waitlist)
+    const waitlistSection = document.getElementById("waitlist")!;
+    const waitlist = within(waitlistSection);
+    fireEvent.change(waitlist.getByLabelText(/Full Name/i), {
       target: { value: "Ramesh Kumar" },
     });
-    fireEvent.change(screen.getByLabelText(/WhatsApp Number/i), {
+    fireEvent.change(waitlist.getByLabelText(/WhatsApp Number/i), {
       target: { value: "9829012345" },
     });
-    fireEvent.change(screen.getByLabelText(/Shop Name/i), {
+    fireEvent.change(waitlist.getByLabelText(/Shop Name/i), {
       target: { value: "Krishna Enterprises" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /START FREE SHOP SETUP/i }));
+    fireEvent.click(waitlist.getByRole("button", { name: /START FREE SHOP SETUP/i }));
 
     const loc = screen.getByTestId("location-display").textContent || "";
     expect(loc).toContain("/login?");
