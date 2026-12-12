@@ -20,21 +20,38 @@ export default function ContactPage() {
           <CardContent className="p-6">
             <Phone className="mx-auto mb-2 h-8 w-8 text-primary" />
             <h3 className="text-lg font-bold">Call Us</h3>
-            <p className="text-muted-foreground">+91 12345 67890</p>
+            <a
+              href="tel:+916393741171"
+              className="text-muted-foreground hover:text-primary transition-colors"
+            >
+              +91 63937 41171
+            </a>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-6">
             <MessageSquare className="mx-auto mb-2 h-8 w-8 text-primary" />
             <h3 className="text-lg font-bold">WhatsApp</h3>
-            <p className="text-muted-foreground">+91 12345 67890</p>
+            <a
+              href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-muted-foreground hover:text-primary transition-colors"
+            >
+              +91 63937 41171
+            </a>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-6">
             <Mail className="mx-auto mb-2 h-8 w-8 text-primary" />
             <h3 className="text-lg font-bold">Email</h3>
-            <p className="text-muted-foreground">support@dukaanmitra.ai</p>
+            <a
+              href="mailto:amitsharma99976@gmail.com"
+              className="text-muted-foreground hover:text-primary transition-colors"
+            >
+              amitsharma99976@gmail.com
+            </a>
           </CardContent>
         </Card>
       </div>
