@@ -217,10 +217,11 @@ async function runTests() {
       );
 
       process.env.QUEUE_MODE = 'memory';
-      assert.throws(() => new EventRouter(prodStore, 'memory'), /REDIS_URL is required when NODE_ENV=production/);
+      assert.throws(() => new EventRouter(prodStore, 'memory'), /InMemoryQueue is forbidden in production/);
 
       delete process.env.QUEUE_MODE;
-      assert.throws(() => new EventRouter(prodStore, ''), /REDIS_URL is required when NODE_ENV=production/);
+      delete process.env.DATABASE_URL;
+      assert.throws(() => new EventRouter(prodStore, ''), /EventRouter requires a valid DATABASE_URL or REDIS_URL/);
       console.log('   ✓ EventStore and EventRouter fail fast in production with zero memory fallback');
     } finally {
       process.env.NODE_ENV = savedEnv.NODE_ENV;

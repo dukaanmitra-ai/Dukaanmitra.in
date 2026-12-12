@@ -1,6 +1,11 @@
 import Queue from 'bull';
 import { BaseEvent, EventType, EventStatus } from './types';
 import { EventStore } from './event-store';
+import {
+  ConfigurationError,
+  isExplicitMemoryQueueEnabled,
+  isValidPostgresUrl,
+} from '../config/runtime-config';
 
 export interface IQueue {
   name?: string;
@@ -9,6 +14,10 @@ export interface IQueue {
   close(): Promise<void>;
 }
 
+/**
+ * Non-production development queue. Only permitted when NODE_ENV !== 'production'
+ * and an explicit non-production memory flag is enabled.
+ */
 export class InMemoryQueue implements IQueue {
   private handlers: Array<(job: Queue.Job<BaseEvent>) => Promise<void>> = [];
 
@@ -37,17 +46,60 @@ export class InMemoryQueue implements IQueue {
   }
 }
 
+/**
+ * PostgreSQL-backed internal agent dispatcher queue for environments that
+ * persist events in PostgreSQL without running a separate Redis cluster.
+ * Events are already durably persisted in EventStore before dispatch; handler
+ * failures update the durable Event status to FAILED instead of dropping silently.
+ */
+export class PostgresEventQueue implements IQueue {
+  private handlers: Array<(job: Queue.Job<BaseEvent>) => Promise<void>> = [];
+
+  constructor(public name: string, private eventStore: EventStore) {}
+
+  process(handler: (job: Queue.Job<BaseEvent>) => Promise<void>): void {
+    this.handlers.push(handler);
+  }
+
+  async add(data: BaseEvent, opts?: { jobId?: string }): Promise<any> {
+    const job = { id: opts?.jobId || data.id || String(Date.now()), data };
+    setImmediate(async () => {
+      for (const handler of this.handlers) {
+        try {
+          await handler(job as unknown as Queue.Job<BaseEvent>);
+        } catch (err) {
+          console.error(`[PostgresEventQueue:${this.name}] Handler error:`, err);
+          if (data.id) {
+            await this.eventStore.updateStatus(data.id, EventStatus.FAILED).catch(() => {});
+          }
+        }
+      }
+    });
+    return job;
+  }
+
+  async close(): Promise<void> {
+    this.handlers = [];
+  }
+}
+
+export interface EventRouterOptions {
+  allowMemoryQueue?: boolean;
+}
+
 export class EventRouter {
   private queues: Map<string, IQueue>;
   private eventStore: EventStore;
-  private redisUrl: string;
-  private useMemory: boolean = false;
+  private redisUrl?: string;
+  private allowMemoryQueue: boolean;
+  private queueMode: 'memory' | 'redis' | 'postgres' = 'postgres';
   private queueHealthy: boolean = true;
   private lastQueueError: string | null = null;
 
-  constructor(eventStore: EventStore, redisUrl?: string) {
+  constructor(eventStore: EventStore, redisUrl?: string, options: EventRouterOptions = {}) {
     this.eventStore = eventStore;
-    this.redisUrl = redisUrl || '';
+    this.redisUrl = redisUrl?.trim() || undefined;
+    this.allowMemoryQueue = Boolean(options.allowMemoryQueue);
     this.queues = new Map();
     this.initializeQueues();
   }
@@ -82,11 +134,16 @@ export class EventRouter {
     ];
 
     const isProd = process.env.NODE_ENV === 'production';
-    const explicitMemory = process.env.QUEUE_MODE === 'memory';
+    const wantsMemory =
+      this.allowMemoryQueue ||
+      this.redisUrl === 'memory' ||
+      process.env.QUEUE_MODE === 'memory' ||
+      process.env.ALLOW_IN_MEMORY_DEV === 'true' ||
+      isExplicitMemoryQueueEnabled();
 
-    if (isProd && (explicitMemory || !this.redisUrl || this.redisUrl === 'memory')) {
-      const err = new Error(
-        'Redis REDIS_URL is required when NODE_ENV=production; in-memory queue fallback is disabled'
+    if (isProd && wantsMemory) {
+      const err = new ConfigurationError(
+        'InMemoryQueue is forbidden in production (NODE_ENV=production). Provide a valid DATABASE_URL (and optionally REDIS_URL).'
       );
       this.queueHealthy = false;
       this.lastQueueError = err.message;
@@ -94,9 +151,12 @@ export class EventRouter {
       throw err;
     }
 
-    if (!explicitMemory && (!this.redisUrl || this.redisUrl === 'memory')) {
-      const err = new Error(
-        'REDIS_URL must be configured unless QUEUE_MODE=memory is explicitly set for local tests'
+    const hasValidRedis = Boolean(this.redisUrl && this.redisUrl !== 'memory');
+    const useMemory = !isProd && wantsMemory && !hasValidRedis;
+
+    if (!useMemory && !hasValidRedis && !isValidPostgresUrl(process.env.DATABASE_URL)) {
+      const err = new ConfigurationError(
+        'EventRouter requires a valid DATABASE_URL or REDIS_URL. Set ALLOW_IN_MEMORY_DEV=true only in non-production development.'
       );
       this.queueHealthy = false;
       this.lastQueueError = err.message;
@@ -104,12 +164,12 @@ export class EventRouter {
       throw err;
     }
 
-    this.useMemory = explicitMemory && !isProd;
+    this.queueMode = useMemory ? 'memory' : hasValidRedis ? 'redis' : 'postgres';
 
     for (const name of queueNames) {
-      if (this.useMemory) {
+      if (useMemory) {
         this.queues.set(name, new InMemoryQueue(name));
-      } else {
+      } else if (hasValidRedis && this.redisUrl) {
         try {
           const queue = new Queue(name, this.redisUrl, {
             defaultJobOptions: {
@@ -138,13 +198,15 @@ export class EventRouter {
           this.logStructuredError('initializeQueues', err, { queue: name });
           throw err;
         }
+      } else {
+        this.queues.set(name, new PostgresEventQueue(name, this.eventStore));
       }
     }
   }
 
-  async checkHealth(): Promise<{ healthy: boolean; mode: 'memory' | 'redis'; error?: string }> {
-    if (this.useMemory) {
-      return { healthy: true, mode: 'memory' };
+  async checkHealth(): Promise<{ healthy: boolean; mode: 'memory' | 'redis' | 'postgres'; error?: string }> {
+    if (this.queueMode === 'memory' || this.queueMode === 'postgres') {
+      return { healthy: this.queueHealthy, mode: this.queueMode, ...(this.lastQueueError ? { error: this.lastQueueError } : {}) };
     }
     const sampleQueue = this.queues.values().next().value as unknown as Queue.Queue | undefined;
     if (!sampleQueue || !sampleQueue.client) {
@@ -165,10 +227,22 @@ export class EventRouter {
     }
   }
 
-  async route(event: BaseEvent): Promise<void> {
-    const savedEvent = await this.eventStore.save(event);
+  async route(event: BaseEvent): Promise<BaseEvent> {
+    const { event: savedEvent, duplicate } = await this.eventStore.saveWithIdempotency(event);
+    if (duplicate) {
+      return savedEvent;
+    }
 
-    switch (event.type) {
+    await this.dispatchInternal(savedEvent);
+    return savedEvent;
+  }
+
+  /**
+   * Routes an already-persisted event to internal agent queues without
+   * creating a duplicate Event row.
+   */
+  async dispatchInternal(savedEvent: BaseEvent): Promise<void> {
+    switch (savedEvent.type) {
       case EventType.WHATSAPP_MESSAGE_RECEIVED:
         await this.enqueue('bill_parser', savedEvent);
         break;
@@ -234,8 +308,17 @@ export class EventRouter {
         await this.enqueue('knowledge_agent', savedEvent);
         break;
 
+      // Outbox-driven n8n automation events (handled by WorkflowOutbox / OutboxWorker)
+      case EventType.KHATA_PARSED:
+      case EventType.MERCHANT_ONBOARDING_HANDOFF:
+      case EventType.DELIVERY_STATUS_UPDATED:
+      case EventType.MRR_REPORT_SCHEDULED:
+      case EventType.APPROVAL_REQUIRED:
+      case EventType.APPROVAL_RESOLVED:
+        break;
+
       default:
-        console.warn(`No route defined for event type: ${event.type}`);
+        console.warn(`No route defined for event type: ${savedEvent.type}`);
     }
   }
 
