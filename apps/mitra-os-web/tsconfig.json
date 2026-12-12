@@ -33,6 +33,7 @@
     "constants.ts",
     "firebase.ts",
     "types.ts",
+    "vite-env.d.ts",
     "api",
     "components",
     "contexts",

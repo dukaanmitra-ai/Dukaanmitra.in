@@ -16,6 +16,26 @@
       ],
       "destination": "https://dukaanmitra.in/:path*",
       "statusCode": 301
+    },
+    {
+      "source": "/dashboard",
+      "destination": "https://dukaanmitra.in/en/dashboard",
+      "permanent": true
+    },
+    {
+      "source": "/demo",
+      "destination": "https://dukaanmitra.in/en/demo",
+      "permanent": true
+    },
+    {
+      "source": "/login",
+      "destination": "https://dukaanmitra.in/en/login",
+      "permanent": true
+    },
+    {
+      "source": "/pricing",
+      "destination": "https://dukaanmitra.in/en/pricing",
+      "permanent": true
     }
   ],
   "rewrites": [
