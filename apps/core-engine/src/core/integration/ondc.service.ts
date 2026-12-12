@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { EventType, EventSource } from '../events/types';
+import { LedgerService } from '../services/ledger.service';
 
 export interface BecknContext {
   domain: string; // e.g. "nic2004:52110" for grocery / retail
@@ -93,11 +94,15 @@ export interface OndcConfirmRequest {
 export class OndcService {
   private readonly bppId = 'bpp.dukaanmitra.in';
   private readonly bppUri = 'https://api.dukaanmitra.in/ondc';
+  private readonly ledgerService: LedgerService;
 
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly eventRouter?: EventRouter
-  ) {}
+    private readonly eventRouter?: EventRouter,
+    ledgerService?: LedgerService
+  ) {
+    this.ledgerService = ledgerService ?? new LedgerService(prisma);
+  }
 
   /**
    * ONDC Discovery Flow: `search` -> returns `on_search` with compliant Beckn catalog.
@@ -315,69 +320,67 @@ export class OndcService {
       },
     });
 
-    const orderId = req.message.order.id || `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderId = req.message.order.id || `ONDC-ORD-${req.context.transaction_id || Date.now()}`;
     const grandTotal = parseFloat(initRes.message.order.quote.price.value);
     const buyerPhone = req.message.order.billing.phone || '+919999988888';
     const buyerName = req.message.order.billing.name || 'ONDC Buyer';
     const paymentMode = req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH';
 
-    // Delegate persistence to EventRouter -> CustomerIntelligenceAgent when attached;
-    // fall back to direct Prisma write only when eventRouter is omitted.
-    try {
-      if (this.eventRouter) {
-        await this.eventRouter.route({
-          type: EventType.SALE_ADD,
-          source: EventSource.APP,
-          payload: {
-            amount: grandTotal,
-            mode: paymentMode,
-            phone: buyerPhone,
-            buyerName,
-            source: 'ONDC',
-            orderId,
-            transactionId: req.context.transaction_id,
-            items: req.message.order.items,
-          },
-        });
-      } else {
-        let customer = await this.prisma.customer.findUnique({ where: { phone: buyerPhone } });
-        if (!customer) {
-          customer = await this.prisma.customer.create({
-            data: {
-              phone: buyerPhone,
-              name: buyerName,
-              totalSales: grandTotal,
-              totalOrders: 1,
-              preferredMode: paymentMode,
-            },
-          });
-        } else {
-          await this.prisma.customer.update({
-            where: { id: customer.id },
-            data: {
-              totalSales: customer.totalSales + grandTotal,
-              totalOrders: customer.totalOrders + 1,
-            },
-          });
-        }
-
-        await this.prisma.sale.create({
-          data: {
-            customerId: customer.id,
-            amount: grandTotal,
-            mode: paymentMode,
-            source: 'ONDC',
-            confidence: 1.0,
-            metadata: {
-              ondc_order_id: orderId,
-              transaction_id: req.context.transaction_id,
-              items: req.message.order.items,
-            },
-          },
-        });
+    const quoteItems: Array<{ item?: { id: string; quantity?: { count?: number } }; price?: { value?: string } }> =
+      initRes.message.order.quote.breakup || [];
+    const priceBySku = new Map<string, number>();
+    for (const entry of quoteItems) {
+      if (entry.item?.id && entry.price?.value) {
+        const count = entry.item.quantity?.count || 1;
+        priceBySku.set(entry.item.id, parseFloat(entry.price.value) / count);
       }
-    } catch (dbErr) {
-      console.warn('Prisma recording fallback (non-fatal for mock test):', dbErr);
+    }
+
+    const ledgerItems = (req.message.order.items || []).map((item) => ({
+      sku: item.id,
+      quantity: item.quantity.count || 1,
+      unitPrice: priceBySku.get(item.id),
+    }));
+
+    // Record sale, customer totals, sale items, and stock deductions atomically.
+    // Persistence failures propagate so confirm does NOT falsely return Accepted.
+    const result = await this.ledgerService.recordSale({
+      amount: grandTotal,
+      mode: paymentMode,
+      source: 'ONDC',
+      confidence: 1.0,
+      phone: buyerPhone,
+      customerName: buyerName,
+      storeId: req.message.order.provider?.id,
+      externalOrderId: orderId,
+      resolveOptionalStore: true,
+      items: ledgerItems,
+      metadata: {
+        ondc_order_id: orderId,
+        transaction_id: req.context.transaction_id,
+        items: req.message.order.items,
+      },
+    });
+
+    // Emit post-commit notification event (never EventType.SALE_ADD to avoid double-counting).
+    if (this.eventRouter && !result.deduplicated && result.customer) {
+      await this.eventRouter.route({
+        type: EventType.CUSTOMER_UPDATED,
+        source: EventSource.SYSTEM,
+        payload: {
+          customerId: result.customer.id,
+          phone: result.customer.phone,
+          totalSales: Number(result.customer.totalSales),
+          totalOrders: result.customer.totalOrders,
+          lastOrderAt: result.customer.lastOrderAt || new Date(),
+        },
+        metadata: {
+          saleId: result.sale.id,
+          ondcOrderId: orderId,
+          transactionId: req.context.transaction_id,
+          source: 'ONDC',
+        },
+      });
     }
 
     return {

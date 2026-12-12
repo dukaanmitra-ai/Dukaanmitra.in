@@ -116,16 +116,18 @@ async function runTestSuite() {
   // 4. ONDC Beckn Protocol v1.2 Implementation Suite
   // ─────────────────────────────────────────────────────────────────────────────
   console.log('\n4️⃣ Testing ONDC Protocol v1.2 Full Lifecycle (Search -> Select -> Init -> Confirm -> Status -> Cancel)...');
-  const mockPrisma = {
+  const mockPrisma: any = {
     customer: {
       findUnique: async () => null,
-      create: async (args: any) => ({ id: 'cust_ondc_test', ...args.data }),
-      update: async (args: any) => ({ id: 'cust_ondc_test', ...args.data }),
+      create: async (args: any) => ({ id: 'cust_ondc_test', totalSales: 0, totalOrders: 0, ...args.data }),
+      update: async (args: any) => ({ id: 'cust_ondc_test', phone: '+919811122233', ...args.data }),
     },
     sale: {
+      findUnique: async () => null,
       create: async (args: any) => ({ id: 'sale_ondc_test', ...args.data }),
     },
-  } as any;
+  };
+  mockPrisma.$transaction = async (fn: any) => fn(mockPrisma);
 
   const ondcService = new OndcService(mockPrisma);
 
@@ -510,12 +512,31 @@ async function runTestSuite() {
   assert.strictEqual(ondcBuyer.totalOrders, 1, 'ONDC customer totalOrders must be incremented once');
   const recordedAmount = ondcBuyer.totalSales;
 
+  assert.strictEqual(capturedSaleAddEvents.length, 0, 'ONDC handleConfirm must persist synchronously via LedgerService without emitting SALE_ADD');
+
   // Replay 1: Duplicate handleConfirm with same order.id
   await ondcWithRouter.handleConfirm(ondcConfirmPayload);
   await flushQueues();
 
-  // Replay 2: Exact same SALE_ADD event re-processed by CustomerIntelligenceAgent
-  await ondcCustomerAgent.process({ id: 'replay_job', data: capturedSaleAddEvents[0] } as any);
+  // Replay 2: Duplicate SALE_ADD event for the same ONDC orderId processed by CustomerIntelligenceAgent
+  await ondcCustomerAgent.process({
+    id: 'replay_job',
+    data: {
+      id: 'evt_ondc_replay_sale_add',
+      type: EventType.SALE_ADD,
+      source: EventSource.APP,
+      payload: {
+        amount: recordedAmount,
+        mode: 'UPI',
+        phone: '+919811122299',
+        buyerName: 'Rahul Sharma',
+        source: 'ONDC',
+        orderId: 'ONDC-ORD-IDEMPOTENT-001',
+        transactionId: baseContext.transaction_id,
+        items: ondcConfirmPayload.message.order.items,
+      },
+    },
+  } as any);
 
   assert.strictEqual(ondcPrisma._sales.length, 1, 'Replayed ONDC confirm / SALE_ADD must not insert duplicate Sale rows');
   const ondcBuyerAfterReplay = await ondcPrisma.customer.findUnique({ where: { phone: '+919811122299' } });

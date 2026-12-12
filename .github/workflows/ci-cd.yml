@@ -171,6 +171,54 @@ jobs:
       - name: Run Core Engine Tests & Root Validation Scripts
         run: npm test
 
+  prisma-migration-check:
+    name: Core Engine Prisma Migration & Drift Check
+    needs: detect-changes
+    if: needs.detect-changes.outputs.core_engine == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dukaanmitra_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Core Engine Dependencies
+        run: npm ci --workspace=apps/core-engine --ignore-scripts
+
+      - name: Validate Schema, Deploy Migrations, Check Drift & Run Ledger Tests
+        working-directory: apps/core-engine
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dukaanmitra_ci
+        run: |
+          npx prisma validate
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma migrate diff \
+            --from-url "$DATABASE_URL" \
+            --to-schema-datamodel prisma/schema.prisma \
+            --exit-code
+          npm run build
+          npm test
+
   mitra-os-web:
     name: Mitra OS Web (Lint, Build & Vitest)
     needs: detect-changes
@@ -406,6 +454,7 @@ jobs:
     needs:
       - detect-changes
       - core-engine
+      - prisma-migration-check
       - mitra-os-web
       - dukaan-in-next
       - whatsapp-gateway
@@ -421,6 +470,7 @@ jobs:
         env:
           DETECT_CHANGES: ${{ needs.detect-changes.result }}
           CORE_ENGINE: ${{ needs.core-engine.result }}
+          PRISMA_MIGRATION_CHECK: ${{ needs.prisma-migration-check.result }}
           MITRA_OS_WEB: ${{ needs.mitra-os-web.result }}
           DUKAAN_IN_NEXT: ${{ needs.dukaan-in-next.result }}
           WHATSAPP_GATEWAY: ${{ needs.whatsapp-gateway.result }}
@@ -434,6 +484,7 @@ jobs:
 
           echo "detect-changes:           ${DETECT_CHANGES}"
           echo "core-engine:              ${CORE_ENGINE}"
+          echo "prisma-migration-check:   ${PRISMA_MIGRATION_CHECK}"
           echo "mitra-os-web:             ${MITRA_OS_WEB}"
           echo "dukaan-in-next:           ${DUKAAN_IN_NEXT}"
           echo "whatsapp-gateway:         ${WHATSAPP_GATEWAY}"
@@ -450,6 +501,7 @@ jobs:
 
           for result in \
             "$CORE_ENGINE" \
+            "$PRISMA_MIGRATION_CHECK" \
             "$MITRA_OS_WEB" \
             "$DUKAAN_IN_NEXT" \
             "$WHATSAPP_GATEWAY" \

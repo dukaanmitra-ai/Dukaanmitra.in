@@ -2,16 +2,16 @@ import { Job } from 'bull';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { BaseEvent, EventType, EventSource } from '../events/types';
+import { LedgerService, SaleLedgerIntent } from '../services/ledger.service';
 import { WhatsAppMunimService } from './whatsapp-munim.agent';
-import { PendingProposal } from './bill-parser.agent';
 
 export class CustomerIntelligenceAgent {
-  private prisma: PrismaClient;
+  private ledgerService: LedgerService;
   private eventRouter: EventRouter;
   private munimService: WhatsAppMunimService;
 
-  constructor(prisma: PrismaClient, eventRouter: EventRouter) {
-    this.prisma = prisma;
+  constructor(prisma: PrismaClient, eventRouter: EventRouter, ledgerService?: LedgerService) {
+    this.ledgerService = ledgerService ?? new LedgerService(prisma);
     this.eventRouter = eventRouter;
     this.munimService = new WhatsAppMunimService();
   }
@@ -32,32 +32,15 @@ export class CustomerIntelligenceAgent {
       mode,
       confidence,
       phone,
+      storeId,
+      items,
       intent,
       customerName,
       requiresConfirmation,
       originalMessageId,
     } = event.payload;
 
-    let customer = await this.prisma.customer.findUnique({
-      where: { phone },
-    });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          phone,
-          ...(customerName ? { name: customerName } : {}),
-          totalSales: 0,
-          totalOrders: 0,
-        },
-      });
-    }
-
-    const existingMetadata = (customer.metadata && typeof customer.metadata === 'object'
-      ? { ...(customer.metadata as Record<string, any>) }
-      : {}) as Record<string, any>;
-
-    const resolvedIntent: 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE' =
+    const resolvedIntent: SaleLedgerIntent =
       intent === 'UDHAAR_ENTRY' || intent === 'JAMA_ENTRY' || intent === 'INSTANT_SALE'
         ? intent
         : mode === 'UDHAAR'
@@ -65,35 +48,17 @@ export class CustomerIntelligenceAgent {
           : 'INSTANT_SALE';
 
     // Maker-checker gate: hold high-value/unconfirmed entries as pending proposals
-    if (requiresConfirmation === true) {
-      const proposalId = `prop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const pendingProposals: Record<string, PendingProposal> =
-        existingMetadata.pendingProposals && typeof existingMetadata.pendingProposals === 'object'
-          ? { ...existingMetadata.pendingProposals }
-          : {};
-
-      pendingProposals[proposalId] = {
-        proposalId,
+    if (requiresConfirmation === true && phone) {
+      const { customer, proposalId } = await this.ledgerService.holdPendingProposal({
+        phone,
+        customerName,
         amount,
         mode,
         intent: resolvedIntent,
-        customerName: customerName || customer.name || undefined,
         confidence,
         source: event.source || EventSource.WHATSAPP,
         originalMessageId,
         parentEventId: event.id,
-        createdAt: new Date().toISOString(),
-      };
-
-      await this.prisma.customer.update({
-        where: { id: customer.id },
-        data: {
-          metadata: {
-            ...existingMetadata,
-            pendingProposals,
-            latestProposalId: proposalId,
-          } as any,
-        },
       });
 
       const confirmationSlip = this.munimService.generateConfirmationSlip(proposalId, {
@@ -123,166 +88,40 @@ export class CustomerIntelligenceAgent {
       return;
     }
 
-    const saleSource = event.source || EventSource.WHATSAPP;
+    const result = await this.ledgerService.recordSale({
+      amount,
+      mode: resolvedIntent === 'UDHAAR_ENTRY' ? mode || 'UDHAAR' : mode,
+      source: event.source || EventSource.WHATSAPP,
+      confidence,
+      phone,
+      customerName,
+      storeId,
+      items,
+      eventId: event.id,
+      intent: resolvedIntent,
+      originalMessageId,
+    });
 
-    if (resolvedIntent === 'UDHAAR_ENTRY') {
-      const previousCreditBalance = Number(existingMetadata.creditBalance || 0);
-      const nextCreditBalance = previousCreditBalance + amount;
-
-      const sale = await this.prisma.sale.create({
-        data: {
-          customerId: customer.id,
-          amount,
-          mode: mode || 'UDHAAR',
-          source: saleSource,
-          confidence,
-          eventId: event.id,
-          metadata: {
-            ledgerType: 'UDHAAR_ENTRY',
-            intent: 'UDHAAR_ENTRY',
-            customerName: customerName || customer.name || undefined,
-            previousCreditBalance,
-            creditBalance: nextCreditBalance,
-            originalMessageId,
-          },
-        },
-      });
-
-      const updatedCustomer = await this.prisma.customer.update({
-        where: { id: customer.id },
-        data: {
-          ...(customerName && !customer.name ? { name: customerName } : {}),
-          lastOrderAt: new Date(),
-          metadata: {
-            ...existingMetadata,
-            creditBalance: nextCreditBalance,
-          } as any,
-        },
-      });
-
-      await this.eventRouter.route({
-        type: EventType.CUSTOMER_UPDATED,
-        source: EventSource.SYSTEM,
-        payload: {
-          customerId: updatedCustomer.id,
-          phone: updatedCustomer.phone,
-          totalSales: updatedCustomer.totalSales,
-          totalOrders: updatedCustomer.totalOrders,
-          lastOrderAt: updatedCustomer.lastOrderAt || new Date(),
-        },
-        metadata: {
-          parentEventId: event.id,
-          saleId: sale.id,
-          intent: 'UDHAAR_ENTRY',
-          creditBalance: nextCreditBalance,
-        },
-      });
+    if (result.deduplicated || !result.customer) {
       return;
     }
-
-    if (resolvedIntent === 'JAMA_ENTRY') {
-      const previousCreditBalance = Number(existingMetadata.creditBalance || 0);
-      const nextCreditBalance = Math.max(0, previousCreditBalance - amount);
-      const overpayment = Math.max(0, amount - previousCreditBalance);
-
-      const sale = await this.prisma.sale.create({
-        data: {
-          customerId: customer.id,
-          amount,
-          mode,
-          source: saleSource,
-          confidence,
-          eventId: event.id,
-          metadata: {
-            ledgerType: 'JAMA_ENTRY',
-            intent: 'JAMA_ENTRY',
-            customerName: customerName || customer.name || undefined,
-            settlementAmount: amount,
-            previousCreditBalance,
-            creditBalance: nextCreditBalance,
-            overpayment,
-            originalMessageId,
-          },
-        },
-      });
-
-      const updatedCustomer = await this.prisma.customer.update({
-        where: { id: customer.id },
-        data: {
-          ...(customerName && !customer.name ? { name: customerName } : {}),
-          lastOrderAt: new Date(),
-          metadata: {
-            ...existingMetadata,
-            creditBalance: nextCreditBalance,
-          } as any,
-        },
-      });
-
-      await this.eventRouter.route({
-        type: EventType.CUSTOMER_UPDATED,
-        source: EventSource.SYSTEM,
-        payload: {
-          customerId: updatedCustomer.id,
-          phone: updatedCustomer.phone,
-          totalSales: updatedCustomer.totalSales,
-          totalOrders: updatedCustomer.totalOrders,
-          lastOrderAt: updatedCustomer.lastOrderAt || new Date(),
-        },
-        metadata: {
-          parentEventId: event.id,
-          saleId: sale.id,
-          intent: 'JAMA_ENTRY',
-          creditBalance: nextCreditBalance,
-          settlementAmount: amount,
-        },
-      });
-      return;
-    }
-
-    // Default: INSTANT_SALE
-    const sale = await this.prisma.sale.create({
-      data: {
-        customerId: customer.id,
-        amount,
-        mode,
-        source: saleSource,
-        confidence,
-        eventId: event.id,
-      },
-    });
-
-    const updatedCustomer = await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: {
-        totalSales: { increment: amount },
-        totalOrders: { increment: 1 },
-        lastOrderAt: new Date(),
-        preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
-      },
-    });
-
-    const averageOrderValue = updatedCustomer.totalOrders > 0
-      ? updatedCustomer.totalSales / updatedCustomer.totalOrders
-      : 0;
-
-    await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: { averageOrderValue },
-    });
 
     await this.eventRouter.route({
       type: EventType.CUSTOMER_UPDATED,
       source: EventSource.SYSTEM,
       payload: {
-        customerId: updatedCustomer.id,
-        phone: updatedCustomer.phone,
-        totalSales: updatedCustomer.totalSales,
-        totalOrders: updatedCustomer.totalOrders,
-        lastOrderAt: updatedCustomer.lastOrderAt || new Date(),
+        customerId: result.customer.id,
+        phone: result.customer.phone,
+        totalSales: Number(result.customer.totalSales),
+        totalOrders: result.customer.totalOrders,
+        lastOrderAt: result.customer.lastOrderAt || new Date(),
       },
       metadata: {
         parentEventId: event.id,
-        saleId: sale.id,
+        saleId: result.sale.id,
+        ...(resolvedIntent !== 'INSTANT_SALE' ? { intent: resolvedIntent } : {}),
+        ...(result.creditBalance !== undefined ? { creditBalance: result.creditBalance } : {}),
+        ...(resolvedIntent === 'JAMA_ENTRY' ? { settlementAmount: amount } : {}),
       },
     });
   }
@@ -292,50 +131,15 @@ export class CustomerIntelligenceAgent {
       amount,
       mode,
       phone,
+      confidence,
+      storeId,
+      items,
+      externalOrderId,
       orderId,
       transactionId,
       buyerName,
-      items,
       source: payloadSource,
     } = event.payload;
-
-    if (!phone) {
-      console.log('Sale without phone number, skipping customer intelligence');
-      return;
-    }
-
-    // Idempotency guard: skip duplicate insertions for the same event.id or ONDC orderId
-    const orConditions: Array<Record<string, any>> = [];
-    if (event.id) {
-      orConditions.push({ eventId: event.id });
-    }
-    if (orderId) {
-      orConditions.push({ metadata: { path: ['ondc_order_id'], equals: orderId } });
-    }
-    if (orConditions.length > 0 && typeof this.prisma.sale?.findFirst === 'function') {
-      const existingSale = await this.prisma.sale.findFirst({
-        where: { OR: orConditions },
-      });
-      if (existingSale) {
-        console.log(`Sale already recorded for event=${event.id} orderId=${orderId}; skipping duplicate`);
-        return;
-      }
-    }
-
-    let customer = await this.prisma.customer.findUnique({
-      where: { phone },
-    });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          phone,
-          ...(buyerName ? { name: buyerName } : {}),
-          totalSales: 0,
-          totalOrders: 0,
-        },
-      });
-    }
 
     const saleMetadata =
       orderId || transactionId || items
@@ -346,35 +150,18 @@ export class CustomerIntelligenceAgent {
           }
         : undefined;
 
-    await this.prisma.sale.create({
-      data: {
-        customerId: customer.id,
-        amount,
-        mode,
-        source: payloadSource || event.source,
-        confidence: event.payload.confidence || 1.0,
-        eventId: event.id,
-        ...(saleMetadata ? { metadata: saleMetadata } : {}),
-      },
-    });
-
-    const updatedCustomer = await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: {
-        ...(buyerName && !customer.name ? { name: buyerName } : {}),
-        totalSales: { increment: amount },
-        totalOrders: { increment: 1 },
-        lastOrderAt: new Date(),
-      },
-    });
-
-    const averageOrderValue = updatedCustomer.totalOrders > 0
-      ? updatedCustomer.totalSales / updatedCustomer.totalOrders
-      : 0;
-
-    await this.prisma.customer.update({
-      where: { id: customer.id },
-      data: { averageOrderValue },
+    await this.ledgerService.recordSale({
+      amount,
+      mode,
+      source: payloadSource || event.source,
+      confidence: confidence ?? 1.0,
+      phone,
+      customerName: buyerName,
+      storeId,
+      items,
+      eventId: event.id,
+      externalOrderId: externalOrderId ?? orderId,
+      ...(saleMetadata ? { metadata: saleMetadata } : {}),
     });
   }
 }

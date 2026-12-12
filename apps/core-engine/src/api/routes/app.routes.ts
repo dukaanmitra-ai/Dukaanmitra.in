@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import axios from 'axios';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Product } from '@prisma/client';
 import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService, BulkImportRequestSchema, StrictProductEditSchema } from '../../core/services/inventory.service';
@@ -33,6 +33,19 @@ const AnnotationCreateSchema = z.object({
   target: z.enum(['MEDIA', 'PRODUCT', 'KNOWLEDGE_DOC']).default('MEDIA'),
   targetId: z.string().min(1).optional(),
 });
+
+function serializeProduct(product: Product) {
+  return {
+    ...product,
+    packSize: Number(product.packSize),
+    costPrice: Number(product.costPrice),
+    sellPrice: Number(product.sellPrice),
+    taxRate: Number(product.taxRate),
+    openingStock: Number(product.openingStock),
+    currentStock: Number(product.currentStock),
+    lowStockAlert: Number(product.lowStockAlert),
+  };
+}
 
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
@@ -146,7 +159,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       try {
         const role = req.actor?.role || 'OWNER';
         const snapshot = await inventory.stockSnapshot(req.params.storeId);
-        const sanitized = snapshot.map((item) => stripSensitiveProductFields(item as any, role));
+        const sanitized = snapshot.map((item) => stripSensitiveProductFields(serializeProduct(item), role));
         res.json({ success: true, inventory: sanitized });
       } catch (error) {
         res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
@@ -163,7 +176,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       try {
         const role = req.actor?.role || 'OWNER';
         const items = await inventory.lowStockProducts(req.params.storeId);
-        const sanitized = items.map((item) => stripSensitiveProductFields(item as any, role));
+        const sanitized = items.map((item) => stripSensitiveProductFields(serializeProduct(item), role));
         res.json({ success: true, items: sanitized });
       } catch (error) {
         res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
@@ -179,7 +192,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     requireRole('OWNER', 'MANAGER'),
     async (req: AuthenticatedRequest, res: Response) => {
       try {
-        const products = await inventory.stockSnapshot(req.params.storeId);
+        const products = (await inventory.stockSnapshot(req.params.storeId)).map(serializeProduct);
         const margins = products.map((p) => {
           const margin = p.sellPrice - p.costPrice;
           const marginPct = p.sellPrice > 0 ? Number(((margin / p.sellPrice) * 100).toFixed(2)) : 0;
@@ -262,7 +275,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
         }
 
         const product = await inventory.editProduct(req.params.id, parsedPatch.data);
-        res.json({ success: true, product });
+        res.json({ success: true, product: serializeProduct(product) });
       } catch (error) {
         res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
       }
