@@ -47,12 +47,12 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
         shopName: shop.name,
         ownerName: shop.owner_name,
         phone: shop.phone,
-        plan: "mitra",
-        planLabel: "Mitra Plan",
+        planId: "merchant-pro",
+        planLabel: "Merchant Pro",
         onSuccess: () => {
           toast({
             title: "Payment Successful!",
-            description: "Mitra Plan has been activated for your shop.",
+            description: "Merchant Pro has been activated for your shop.",
           });
           window.location.reload();
         },
@@ -79,8 +79,8 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
             </span>
             <span className="text-sm font-bold text-slate-900">
               {shop.status === "active"
-                ? `${(shop.plan || "mitra").toUpperCase()} Plan Active`
-                : "Free Trial · 90 days left"}
+                ? `${(shop.plan || "merchant-pro").toUpperCase()} Plan Active`
+                : "Free Trial · 14 days left"}
             </span>
           </div>
           <span aria-hidden="true" className="hidden sm:block h-4 w-px bg-indigo-200" />
@@ -98,7 +98,7 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
           className="px-5 py-2.5 rounded-xl bg-[#5B45FF] hover:bg-[#4A35E0] text-white text-xs font-bold tracking-wide shadow-sm shadow-indigo-500/25 transition-colors whitespace-nowrap inline-flex items-center gap-2"
         >
           {isActivating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Activate Mitra Plan · ₹499/mo
+          Activate Merchant Pro · ₹299/mo
         </button>
       </section>
 
