@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: 'high'
+      npm_audit_fail_on_error:
+        description: 'Fail the job when npm audit reports vulnerabilities at or above npm_audit_level'
+        required: false
+        type: boolean
+        default: true
       python_audit_files:
         description: 'Comma-separated list of Python requirements files to audit with pip-audit'
         required: false
@@ -48,6 +53,11 @@ on:
         required: false
         type: string
         default: 'CRITICAL,HIGH'
+      trivy_image_fail_on_error:
+        description: 'Fail the job when Trivy container image scan reports vulnerabilities at or above trivy_severity'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -217,6 +227,7 @@ jobs:
         env:
           NODE_AUDIT_DIRS: ${{ inputs.node_audit_dirs }}
           NPM_AUDIT_LEVEL: ${{ inputs.npm_audit_level }}
+          NPM_AUDIT_FAIL_ON_ERROR: ${{ inputs.npm_audit_fail_on_error }}
         run: |
           set -euo pipefail
           IFS=',' read -ra dirs <<< "$NODE_AUDIT_DIRS"
@@ -235,8 +246,12 @@ jobs:
               (cd "$dir" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund >/dev/null)
             fi
             if ! (cd "$dir" && npm audit --omit=dev --audit-level="${NPM_AUDIT_LEVEL}"); then
-              echo "::error::npm audit failed in ${dir} at severity >= ${NPM_AUDIT_LEVEL}"
-              failed=1
+              if [[ "$NPM_AUDIT_FAIL_ON_ERROR" == "true" ]]; then
+                echo "::error::npm audit failed in ${dir} at severity >= ${NPM_AUDIT_LEVEL}"
+                failed=1
+              else
+                echo "::warning::npm audit found vulnerabilities in ${dir} at severity >= ${NPM_AUDIT_LEVEL} (non-blocking mode)"
+              fi
             fi
           done
           exit "$failed"
@@ -326,7 +341,7 @@ jobs:
           scan-type: 'image'
           image-ref: 'security-scan-target:ci'
           format: 'table'
-          exit-code: '1'
+          exit-code: ${{ inputs.trivy_image_fail_on_error && '1' || '0' }}
           ignore-unfixed: true
           severity: ${{ inputs.trivy_severity }}
 

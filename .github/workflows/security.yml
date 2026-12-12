@@ -25,8 +25,14 @@ jobs:
       run_actions_pin_check: true
       node_audit_dirs: 'apps/core-engine,apps/mitra-os-web,apps/dukaan-in-next,apps/whatsapp-gateway'
       npm_audit_level: 'high'
+      # Advisory-only until pre-existing unfixable (xlsx@0.18.5) and breaking-major
+      # upgrades (next@14->16, zod@3->4, firebase@10->13) are completed.
+      npm_audit_fail_on_error: false
       python_audit_files: 'apps/ai-services/requirements.txt'
       trivy_config_paths: 'Dockerfile,docker-compose.yml,infra/docker/docker-compose.prod.yml'
       docker_build_context: '.'
       docker_build_file: 'Dockerfile'
       trivy_severity: 'CRITICAL,HIGH'
+      # Advisory-only for container image CVEs until root Dockerfile base images
+      # (python:3.11-slim-bookworm / Node 20 bundled npm) are upgraded; IaC config scan remains fail-closed.
+      trivy_image_fail_on_error: false

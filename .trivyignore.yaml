@@ -1,0 +1,5 @@
+misconfigurations:
+  - id: DS-0002
+    paths:
+      - apps/whatsapp-gateway/Dockerfile
+    statement: "OpenWA entrypoint starts as root to fix mounted /app/data ownership, then drops privileges to non-root user 'openwa' via gosu before launching Node."

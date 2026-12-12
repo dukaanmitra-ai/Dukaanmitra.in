@@ -1,0 +1,7 @@
+# Gitleaks false-positive fingerprints (verified non-secret values)
+# 1. Public client-side Ahrefs Web Analytics site key embedded in index.html
+apps/mitra-os-web/index.html:generic-api-key:12
+# 2. Dummy HMAC secret fixture in Razorpay signature unit test
+apps/mitra-os-web/lib/verifyRazorpaySignature.test.ts:generic-api-key:25
+# 3. Public IndexNow domain-ownership verification key (published at /<key>.txt)
+apps/mitra-os-web/scripts/generate-seo.js:generic-api-key:10
