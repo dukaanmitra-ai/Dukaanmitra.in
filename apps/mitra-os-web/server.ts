@@ -9,7 +9,7 @@ import { getServerPlanCharge, isPaidPlanId } from "@dukaanmitra/brand-catalog";
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());

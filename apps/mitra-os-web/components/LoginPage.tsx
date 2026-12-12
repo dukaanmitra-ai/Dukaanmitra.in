@@ -1,19 +1,11 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
+import { Sparkles, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
 import {
-  Sparkles,
-  ShieldCheck,
-  Store,
-  AlertCircle,
-} from "lucide-react";
-import { Card } from "./ui/Card";
-import { Button } from "./ui/Button";
-import { auth } from "../firebase";
-import {
-  signInWithPopup,
   GoogleAuthProvider,
   signInWithEmailAndPassword,
+  signInWithPopup,
 } from "firebase/auth";
 import {
   BRAND,
@@ -21,49 +13,66 @@ import {
   MERCHANT_COPY,
   formatPlanSummaryLine,
 } from "@dukaanmitra/brand-catalog";
+import { auth } from "../firebase";
+import { useAuthSession } from "../contexts/AuthSessionContext";
 
-interface LoginPageProps {
-  onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
+function getMerchantFriendlyAuthError(
+  error: unknown,
+  method: "google" | "email"
+): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+
+  if (code === "auth/popup-closed-by-user") {
+    return "Google sign-in was cancelled. Please try again or launch the live Kirana demo.";
+  }
+
+  if (
+    code === "auth/popup-blocked" ||
+    code === "auth/unauthorized-domain" ||
+    code === "auth/operation-not-allowed"
+  ) {
+    return "Google sign-in is currently unavailable in this browser. Please sign in with your email and password or launch the live Kirana demo.";
+  }
+
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found" ||
+    code === "auth/invalid-email"
+  ) {
+    return "We couldn't match that email and password. Please double-check your details or try the live Kirana demo.";
+  }
+
+  if (code === "auth/too-many-requests") {
+    return "Too many sign-in attempts. Please wait a few minutes before trying again, or explore the live Kirana demo.";
+  }
+
+  if (code === "auth/network-request-failed") {
+    return "Network connection looks unstable. Please check your internet and try again.";
+  }
+
+  if (method === "google") {
+    return "We couldn't complete Google sign-in right now. Please try again or launch the live Kirana demo.";
+  }
+
+  return "We couldn't sign you in right now. Please check your email and password or try the live Kirana demo.";
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const { startDemoSession } = useAuthSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
-    localStorage.setItem(
-      "dm_demo_auth",
-      JSON.stringify({
-        authenticated: true,
-        role: roleType,
-        storeId: "sharma-kirana-demo",
-        user: {
-          displayName:
-            roleType === "merchant"
-              ? "Sharma Ji (Kirana Store)"
-              : "DukaanMitra Admin",
-          email:
-            roleType === "merchant"
-              ? "sharma.kirana@dukaanmitra.in"
-              : "admin@dukaanmitra.in",
-          uid:
-            roleType === "merchant" ? "usr_demo_merchant_1" : "usr_demo_admin_1",
-        },
-      }),
-    );
-
-    if (onLoginSuccess) {
-      onLoginSuccess(roleType, "sharma-kirana-demo");
-    }
-
-    if (roleType === "superadmin") {
-      navigate("/bible");
-    } else {
-      navigate("/dashboard");
-    }
+  const handleLaunchMerchantDemo = () => {
+    setErrorMsg(null);
+    startDemoSession();
+    navigate("/dashboard");
   };
 
   const handleGoogleLogin = async () => {
@@ -73,18 +82,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       navigate("/dashboard");
-    } catch (err: any) {
-      console.warn("Google sign in notice:", err);
-      if (err.code === "auth/unauthorized-domain") {
-        setErrorMsg(
-          "Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login above.",
-        );
-      } else {
-        setErrorMsg(
-          err.message ||
-            "Sign-in failed. Please use 1-Click Instant Demo Login.",
-        );
-      }
+    } catch (err: unknown) {
+      setErrorMsg(getMerchantFriendlyAuthError(err, "google"));
     } finally {
       setLoading(false);
     }
@@ -92,58 +91,54 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
-      setErrorMsg("Please enter mobile/email and PIN/password.");
+    if (!email.trim() || !password) {
+      setErrorMsg("Please enter your email address and password.");
       return;
     }
     setLoading(true);
     setErrorMsg(null);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
       navigate("/dashboard");
-    } catch (err: any) {
-      setErrorMsg(
-        err.message ||
-          "Invalid credentials. Use 1-Click Demo Login to preview.",
-      );
+    } catch (err: unknown) {
+      setErrorMsg(getMerchantFriendlyAuthError(err, "email"));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[calc(100vh-140px)] bg-[#060918] text-slate-100 py-10 lg:py-14 px-6 flex flex-col items-center justify-center font-sans">
+    <div className="min-h-[calc(100vh-140px)] bg-[#050714] text-slate-100 flex flex-col items-center justify-center px-6 py-10 lg:py-14 font-sans">
       <Helmet>
         <title>
-          {BRAND.displayName} Login — {BRAND.tagline}
+          {BRAND.displayName} Merchant Portal — Login
         </title>
         <meta
           name="description"
-          content="Login to your DukaanMitra merchant console, access your digital Khata dashboard, or launch a live 1-click demo."
+          content="Sign in to your DukaanMitra merchant account or try the live Sharma Kirana Store demo with digital Khata and WhatsApp Munim."
         />
       </Helmet>
 
       <div className="w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Login Column */}
+        {/* Left Column: Portal Intro, Live Kirana Demo & Account Login */}
         <section
-          aria-labelledby="login-heading"
-          className="lg:col-span-7 flex flex-col gap-5"
+          className="lg:col-span-7 flex flex-col gap-5 text-left"
+          aria-labelledby="merchant-portal-heading"
         >
-          {/* Brand Monogram & Heading */}
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/25 shrink-0">
-              <span className="font-black text-2xl text-white italic">
+            <div className="w-12 h-12 rounded-2xl bg-[#5235F5] flex items-center justify-center shadow-lg shadow-indigo-500/30 shrink-0">
+              <span className="text-white font-extrabold italic text-2xl leading-none">
                 {BRAND.monogram}
               </span>
             </div>
             <div>
               <h1
-                id="login-heading"
-                className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white"
+                id="merchant-portal-heading"
+                className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight"
               >
-                {BRAND.displayName} Login
+                {BRAND.displayName} Merchant Portal
               </h1>
-              <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+              <p className="mt-0.5 text-xs sm:text-sm text-slate-400 font-medium">
                 {BRAND.tagline} •{" "}
                 <span className="text-indigo-400 font-medium">
                   {BRAND.domain}
@@ -152,119 +147,171 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </div>
           </div>
 
-          {/* Instant 1-Click Demo Access Card */}
-          <div className="rounded-2xl bg-gradient-to-b from-[#131936] to-[#0d1226] border border-indigo-500/30 p-5 sm:p-6 shadow-xl">
-            <div className="flex items-center gap-2 text-indigo-300 mb-2">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <h2 className="text-xs font-extrabold tracking-[0.12em] uppercase text-white">
-                Instant 1-Click Demo Access
+          <div
+            className="w-full rounded-2xl border border-indigo-500/40 p-5 sm:p-6"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(24, 24, 58, 0.72) 0%, rgba(13, 15, 36, 0.9) 100%)",
+              boxShadow: "0 0 40px -12px rgba(79, 53, 243, 0.28)",
+            }}
+          >
+            <div className="flex items-center gap-2.5 mb-2">
+              <Sparkles
+                className="w-4 h-4 text-indigo-400 shrink-0"
+                aria-hidden="true"
+              />
+              <h2 className="text-xs sm:text-sm font-extrabold tracking-wide uppercase text-white">
+                Try Live Kirana Demo
               </h2>
             </div>
+
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
-              No signup or password required! Explore the full production
-              merchant console, inventory insights, and digital Khata instantly:
+              Explore Sharma Kirana Store, digital Khata, and WhatsApp Munim
+              with no signup.
             </p>
+
             <button
               type="button"
-              onClick={() => handleInstantDemoLogin("merchant")}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-5 py-3 text-xs sm:text-sm font-bold tracking-wide text-white shadow-lg shadow-indigo-600/25 transition-all"
+              id="launch-demo-btn"
+              onClick={handleLaunchMerchantDemo}
+              className="w-full bg-[#5235F5] hover:bg-[#4629EB] text-white text-sm font-bold py-3.5 px-5 rounded-xl shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
             >
-              <Store className="w-4 h-4" />
               <span>Launch Demo Merchant Dashboard</span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Merchant Account Login Card */}
-          <Card className="rounded-2xl bg-[#0c1124] border border-[#1b2342] p-5 sm:p-6 shadow-xl">
-            <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-800/80">
-              <h2 className="text-xs font-extrabold tracking-[0.12em] uppercase text-slate-200">
+          <div
+            className="w-full rounded-2xl border border-slate-800/90 p-6 sm:p-7"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(19, 23, 44, 0.95) 0%, rgba(13, 16, 33, 0.98) 100%)",
+              boxShadow: "0 24px 48px -12px rgba(0, 0, 0, 0.65)",
+            }}
+          >
+            <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-800">
+              <h2
+                id="merchant-login-heading"
+                className="text-xs font-extrabold tracking-[0.14em] uppercase text-slate-200"
+              >
                 Merchant Account Login
               </h2>
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              <ShieldCheck
+                className="w-5 h-5 text-emerald-400 shrink-0"
+                aria-label="Secure Login"
+              />
             </div>
 
             {errorMsg && (
-              <div className="mb-4 p-3 bg-red-950/50 border border-red-900/50 rounded-xl text-xs text-red-300 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                className="mb-5 p-3.5 bg-red-950/60 border border-red-900/60 rounded-xl text-xs text-red-200 flex items-start gap-2.5 leading-relaxed"
+              >
+                <AlertCircle
+                  className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            <form onSubmit={handleEmailLogin} className="space-y-4">
+            <form
+              id="merchant-login-form"
+              onSubmit={handleEmailLogin}
+              className="space-y-4"
+            >
               <div>
                 <label
-                  htmlFor="mobile-email"
+                  htmlFor="email"
                   className="block text-xs font-semibold text-slate-300 mb-1.5"
                 >
-                  Mobile / Email
+                  Email Address
                 </label>
                 <input
-                  id="mobile-email"
-                  type="text"
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="e.g. 9876543210 or shop@dukaanmitra.in"
-                  className="w-full rounded-xl bg-[#070b19] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-colors"
+                  placeholder="merchant@sharmakirana.in"
+                  required
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
                 />
               </div>
 
               <div>
                 <label
-                  htmlFor="pin-password"
+                  htmlFor="password"
                   className="block text-xs font-semibold text-slate-300 mb-1.5"
                 >
-                  PIN / Password
+                  Password
                 </label>
                 <input
-                  id="pin-password"
+                  id="password"
+                  name="password"
                   type="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter 4-digit PIN or password"
-                  className="w-full rounded-xl bg-[#070b19] border border-slate-700/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-colors"
+                  placeholder="••••••••"
+                  required
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
                 />
               </div>
 
-              <div className="pt-1 flex flex-col sm:flex-row gap-3">
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="flex-1 inline-flex items-center justify-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition-all"
-                >
-                  {loading ? "Authenticating..." : "Sign In to Store"}
-                </Button>
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={loading}
-                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition-all"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#EA4335"
-                      d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.09 14.97 0 12 0 7.31 0 3.26 2.69 1.27 6.61l3.66 2.84C5.8 6.86 8.65 5 12 5z"
-                    />
-                    <path
-                      fill="#4285F4"
-                      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.7 2.87c2.16-1.99 3.72-4.93 3.72-8.69z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M4.93 14.55A7.02 7.02 0 014.56 12c0-.89.15-1.75.37-2.55L1.27 6.61A11.96 11.96 0 000 12c0 1.94.46 3.77 1.27 5.39l3.66-2.84z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.7-2.87c-1.08.72-2.45 1.16-4.23 1.16-3.35 0-6.2-1.86-7.07-4.45l-3.66 2.84C3.26 21.31 7.31 24 12 24z"
-                    />
-                  </svg>
-                  <span>Continue with Google</span>
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#5235F5] hover:bg-[#4629EB] disabled:opacity-60 text-white text-sm font-bold py-3.5 px-5 rounded-xl shadow-lg shadow-indigo-600/20 transition-all mt-2 cursor-pointer"
+              >
+                {loading ? "Signing In..." : "Sign In to Store"}
+              </button>
             </form>
-          </Card>
+
+            <div className="relative my-5 flex items-center justify-center">
+              <div className="w-full border-t border-slate-800" />
+              <span className="bg-[#0F1326] px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
+                Or
+              </span>
+              <div className="w-full border-t border-slate-800" />
+            </div>
+
+            <button
+              type="button"
+              id="google-signin-btn"
+              onClick={handleGoogleLogin}
+              disabled={loading}
+              className="w-full bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 text-sm font-bold py-3 px-5 rounded-xl transition-colors flex items-center justify-center gap-3 shadow-sm cursor-pointer"
+            >
+              <svg
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                />
+              </svg>
+              <span>Continue with Google</span>
+            </button>
+          </div>
         </section>
 
-        {/* Right Plans Column */}
+        {/* Right Column: Canonical Transparent Plans */}
         <aside aria-labelledby="plans-heading" className="lg:col-span-5">
           <div className="rounded-2xl bg-[#0e1428] border border-slate-800 p-6 shadow-2xl">
             <div className="mb-5">
@@ -330,23 +377,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         </aside>
       </div>
 
-      {/* Plan Feature Summary Footer */}
-      <div className="mt-8 text-center text-[11px] text-slate-500 space-y-1">
-        <p>{BRAND.displayName} Secure Auth Gateway • End-to-end encrypted</p>
-        <div className="flex justify-center gap-4 text-slate-400">
-          <a href="/pricing" className="hover:text-indigo-400">
+      {/* Compact Footer Links */}
+      <footer className="mt-8 pt-4 text-center">
+        <nav
+          aria-label="Portal Footer Links"
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400"
+        >
+          <Link to="/pricing" className="hover:text-white transition-colors">
             {formatPlanSummaryLine()}
-          </a>
-          <span>•</span>
-          <a href="/terms" className="hover:text-indigo-400">
+          </Link>
+          <span aria-hidden="true" className="text-slate-700">
+            •
+          </span>
+          <Link to="/terms" className="hover:text-white transition-colors">
             Terms of Service
-          </a>
-          <span>•</span>
-          <a href="/privacy" className="hover:text-indigo-400">
+          </Link>
+          <span aria-hidden="true" className="text-slate-700">
+            •
+          </span>
+          <Link to="/privacy" className="hover:text-white transition-colors">
             Privacy Policy
-          </a>
-        </div>
-      </div>
+          </Link>
+        </nav>
+      </footer>
     </div>
   );
 };
