@@ -149,12 +149,12 @@ const Blog: React.FC = () => {
             <div className="h-48 bg-slate-200 relative overflow-hidden">
               <BlogThumbnail slug={post.slug} />
               <div className="absolute inset-0 bg-indigo-600 opacity-20 group-hover:opacity-10 transition-opacity"></div>
-              <div className="absolute bottom-6 left-6 bg-white px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-indigo-600">
+              <div className="absolute bottom-6 left-6 bg-white px-4 py-1 rounded-full text-xs font-black uppercase tracking-widest text-indigo-600">
                 {post.tag}
               </div>
             </div>
             <div className="p-10 flex-1 flex flex-col">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">
+              <p className="text-xs font-black text-slate-400 uppercase tracking-widest mb-4">
                 {post.date}
               </p>
               <h2 className="text-2xl font-black text-slate-900 mb-4 italic tracking-tight leading-tight group-hover:text-indigo-600 transition-colors">
@@ -214,14 +214,14 @@ const Blog: React.FC = () => {
               key={i}
               className="p-8 bg-white border border-slate-100 rounded-[2.5rem] shadow-lg space-y-4"
             >
-              <p className="text-[10px] font-black text-indigo-600 uppercase tracking-widest">
+              <p className="text-xs font-black text-indigo-600 uppercase tracking-widest">
                 {item.day}
               </p>
               <h4 className="text-xl font-black italic text-slate-900 uppercase">
                 {item.topic}
               </h4>
               <span
-                className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${
+                className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest ${
                   item.status === "Completed"
                     ? "bg-emerald-100 text-emerald-600"
                     : item.status === "In Progress"

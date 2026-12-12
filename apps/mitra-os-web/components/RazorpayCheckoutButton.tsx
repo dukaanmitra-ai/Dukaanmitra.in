@@ -117,7 +117,8 @@ interface RazorpayCheckoutButtonProps {
 
 interface RazorpaySuccessResponse {
   razorpay_payment_id: string;
-  razorpay_order_id: string;
+  razorpay_subscription_id?: string;
+  razorpay_order_id?: string;
   razorpay_signature: string;
 }
 
@@ -253,7 +254,6 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       amount: plan.monthlyPriceInr,
       ...(sourceRoute ? { source_route: sourceRoute } : {}),
     });
-
     try {
       // 0. Load Razorpay checkout script on demand
       await loadRazorpayScript();
@@ -305,7 +305,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         throw new Error(errMsg);
       }
 
-      if (!order || !order.order_id) {
+      if (!order?.order_id) {
         throw new Error(
           "Order creation failed: invalid response from payment server.",
         );
@@ -330,8 +330,8 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
                 Authorization: `Bearer ${freshToken}`,
               },
               body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id || order.order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
               }),
             });
@@ -345,23 +345,26 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
               error?: string;
             }>(verifyRes);
 
+            const verifiedOrderId =
+              response.razorpay_order_id || order.order_id || "";
+
             if (verifyRes.ok && verifyData?.success) {
               trackEvent("payment_success", {
                 plan_id: plan.id,
                 plan_name: plan.name,
                 amount: plan.monthlyPriceInr,
-                order_id: response.razorpay_order_id,
+                order_id: verifiedOrderId,
                 payment_id: response.razorpay_payment_id,
               });
               const activation: CheckoutActivationResult = {
-                orderId: response.razorpay_order_id,
+                orderId: verifiedOrderId,
                 planId: plan.id as PaidPlanId,
                 planName: verifyData.planName || plan.name,
                 paidTill: verifyData.paid_till || "",
                 receipt:
                   verifyData.receipt ||
                   order.receipt ||
-                  response.razorpay_order_id,
+                  verifiedOrderId,
                 storeId: verifyData.storeId || storeId,
               };
               setInlineActivation(activation);

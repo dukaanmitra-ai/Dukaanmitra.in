@@ -3,6 +3,8 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import compression from "compression";
+import crypto from "crypto";
+import Razorpay from "razorpay";
 import {
   createAuthenticatedOrder,
   handleRazorpayWebhook,
@@ -81,6 +83,56 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
+  app.post("/api/create-subscription", async (req, res) => {
+    try {
+      const { storeId = "default-store", planKey = "merchant_pro" } = req.body;
+      const coreEngineUrl = process.env.CORE_ENGINE_URL;
+
+      if (coreEngineUrl) {
+        const upstream = await fetch(
+          `${coreEngineUrl}/api/stores/${encodeURIComponent(storeId)}/subscription/checkout`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ planKey }),
+          }
+        );
+        const data = await upstream.json();
+        return res.status(upstream.status).json(data);
+      }
+
+      const keyId = process.env.RAZORPAY_KEY_ID || "";
+      const keySecret = process.env.RAZORPAY_KEY_SECRET || "";
+      if (keyId && keySecret && !keyId.startsWith("rzp_test_dummy")) {
+        const instance = new Razorpay({ key_id: keyId, key_secret: keySecret });
+        const planId =
+          planKey === "growth_supply"
+            ? process.env.RAZORPAY_PLAN_GROWTH_SUPPLY || "plan_growth_supply"
+            : process.env.RAZORPAY_PLAN_MERCHANT_PRO || "plan_merchant_pro";
+        const sub = await (instance.subscriptions as any).create({
+          plan_id: planId,
+          total_count: 120,
+          customer_notify: 1,
+          notes: { storeId, planKey },
+        });
+        return res.json({
+          subscription_id: sub.id,
+          key_id: keyId,
+          planKey,
+        });
+      }
+
+      return res.json({
+        subscription_id: `sub_${crypto.randomBytes(8).toString("hex")}`,
+        key_id: keyId || "rzp_test_dummy",
+        planKey,
+      });
+    } catch (error) {
+      console.error("Razorpay create-subscription error:", error);
+      res.status(500).json({ error: "Failed to create subscription" });
+    }
+  });
+
   app.post("/api/verify-payment", async (req, res) => {
     const webhookSignature = req.headers["x-razorpay-signature"];
     if (webhookSignature) {
@@ -94,7 +146,41 @@ async function startServer() {
       return res.status(webhookResult.status).json(webhookResult.body);
     }
 
-    const body = (req.body || {}) as Record<string, unknown>;
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const coreEngineUrl = process.env.CORE_ENGINE_URL;
+    if (
+      coreEngineUrl &&
+      typeof body.storeId === "string" &&
+      body.storeId.trim() &&
+      typeof body.razorpay_subscription_id === "string" &&
+      body.razorpay_subscription_id.trim() &&
+      typeof body.razorpay_payment_id === "string" &&
+      body.razorpay_payment_id.trim() &&
+      typeof body.razorpay_signature === "string" &&
+      body.razorpay_signature.trim()
+    ) {
+      try {
+        const upstream = await fetch(
+          `${coreEngineUrl}/api/stores/${encodeURIComponent(body.storeId)}/subscription/verify`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              planKey: body.planKey,
+              razorpay_subscription_id: body.razorpay_subscription_id,
+              razorpay_payment_id: body.razorpay_payment_id,
+              razorpay_signature: body.razorpay_signature,
+            }),
+          }
+        );
+        const data = await upstream.json();
+        return res.status(upstream.status).json(data);
+      } catch (error) {
+        console.error("Core engine subscription verify error:", error);
+        return res.status(502).json({ success: false, error: "Upstream verification failed" });
+      }
+    }
+
     const result = await verifyAndProvisionPayment({
       authorizationHeader: req.headers.authorization,
       body,

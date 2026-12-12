@@ -37,6 +37,7 @@ export const ShopContextSchema = z.object({
 // ==================================================
 export const ParseTransactionInputSchema = z.object({
   query: z.string().describe('Hinglish/English billing query.'),
+  shopId: z.string().optional().describe('Optional shop/tenant identifier for dynamic few-shot corrections.'),
 });
 
 export const ParseTransactionOutputSchema = z.object({

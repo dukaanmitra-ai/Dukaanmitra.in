@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -11,9 +11,12 @@ import {
   CheckCircle,
   CheckCircle2,
   Clock,
+  Download,
   Loader2,
+  Plus,
   ShieldCheck,
   Sparkles,
+  Users,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -51,6 +54,40 @@ import {
   normalizePlanId,
   type PaidPlanId,
 } from '@/lib/plans';
+
+const CORE_ENGINE_URL = process.env.NEXT_PUBLIC_CORE_ENGINE_URL || "";
+
+interface CoreSubscriptionSummary {
+  plan: {
+    key: string;
+    name: string;
+    priceInr: number;
+    monthlyEntryLimit: number | null;
+    maxStaffSeats: number;
+  };
+  subscription: {
+    status: string;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: string | null;
+  };
+  usage: {
+    used: number;
+    limit: number | null;
+    remaining: number | null;
+  };
+  seats: {
+    used: number;
+    max: number;
+  };
+}
+
+interface CoreStaffMember {
+  id: string;
+  name: string;
+  phone: string;
+  role: "OWNER" | "MANAGER" | "CASHIER" | "VIEWER";
+  status: "ACTIVE" | "INVITED" | "REVOKED";
+}
 
 const formSchema = z.object({
   name: z.string().min(2, 'Shop name must be at least 2 characters.'),
@@ -108,6 +145,114 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
 
   const razorpayKeyId = (process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '').trim();
   const isGatewayConfigured = razorpayKeyId.length > 0;
+
+  const [subSummary, setSubSummary] = useState<CoreSubscriptionSummary | null>(null);
+  const [staffList, setStaffList] = useState<CoreStaffMember[]>([]);
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteName, setInviteName] = useState("");
+  const [invitePhone, setInvitePhone] = useState("");
+  const [inviteRole, setInviteRole] = useState<"CASHIER" | "MANAGER" | "VIEWER">("CASHIER");
+
+  const loadBillingAndStaff = async () => {
+    if (!CORE_ENGINE_URL) return;
+    try {
+      const [subRes, staffRes] = await Promise.all([
+        fetch(`${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(shop.id)}/subscription`),
+        fetch(`${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(shop.id)}/staff`),
+      ]);
+      if (subRes.ok) {
+        const data = await subRes.json();
+        if (data.success && data.plan) {
+          setSubSummary(data);
+        }
+      }
+      if (staffRes.ok) {
+        const data = await staffRes.json();
+        if (data.success && Array.isArray(data.staff)) {
+          setStaffList(data.staff);
+        }
+      }
+    } catch {
+      // Keep fallback shop.plan display when core-engine is offline
+    }
+  };
+
+  useEffect(() => {
+    loadBillingAndStaff();
+  }, [shop.id]);
+
+  const handleCancelSubscription = async () => {
+    setBillingBusy(true);
+    try {
+      const res = await fetch(
+        `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(shop.id)}/subscription/cancel`,
+        { method: "POST" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Cancellation failed");
+      toast({
+        title: "Cancellation Scheduled",
+        description: "Your paid plan stays active until the end of the current billing period.",
+      });
+      await loadBillingAndStaff();
+    } catch (e: any) {
+      toast({ title: "Error", description: e?.message || "Could not cancel subscription.", variant: "destructive" });
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    if (!CORE_ENGINE_URL) return;
+    window.open(
+      `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(shop.id)}/ledger/export`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
+  const handleInviteStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteName.trim() || !invitePhone.trim()) return;
+    setBillingBusy(true);
+    try {
+      const res = await fetch(
+        `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(shop.id)}/staff/invite`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: inviteName.trim(), phone: invitePhone.trim(), role: inviteRole }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Invite failed");
+      toast({ title: "WhatsApp Invite Sent", description: `Invited ${inviteName.trim()} as ${inviteRole}.` });
+      setInviteName("");
+      setInvitePhone("");
+      setShowInvite(false);
+      await loadBillingAndStaff();
+    } catch (e: any) {
+      toast({ title: "Invite Failed", description: e?.message || "Could not invite staff.", variant: "destructive" });
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const handleRevokeStaff = async (staffId: string) => {
+    try {
+      const res = await fetch(
+        `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(shop.id)}/staff/${encodeURIComponent(staffId)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        toast({ title: "Staff Access Revoked" });
+        await loadBillingAndStaff();
+      }
+    } catch {
+      toast({ title: "Failed to revoke staff", variant: "destructive" });
+    }
+  };
 
   const form = useForm({
     resolver: zodResolver(formSchema),
@@ -268,13 +413,30 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
     }
   };
 
-  const activePlanId = activation ? activation.planId : normalizePlanId(shop.plan);
+  const activePlanId = activation
+    ? activation.planId
+    : normalizePlanId(subSummary?.plan.key || shop.plan);
   const activePlan = getPlanById(activePlanId);
+  const usedEntries = subSummary?.usage.used ?? 0;
+  const entryLimit = subSummary?.usage.limit ?? 100;
+  const usagePct = entryLimit
+    ? Math.min(100, Math.round((usedEntries / entryLimit) * 100))
+    : 100;
 
   const getStatusSummary = () => {
     if (activation?.paidTill) {
       return {
         text: `Active until ${formatPlanExpiry(activation.paidTill) || '30 days'}`,
+        isExpired: false,
+      };
+    }
+
+    if (
+      subSummary?.subscription.cancelAtPeriodEnd &&
+      subSummary.subscription.currentPeriodEnd
+    ) {
+      return {
+        text: `Cancels on ${new Date(subSummary.subscription.currentPeriodEnd).toLocaleDateString('en-IN')}`,
         isExpired: false,
       };
     }
@@ -306,7 +468,6 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
     if (shop.status === 'locked') {
       return { text: 'Plan Expired', isExpired: true };
     }
-
     return { text: 'Free Forever', isExpired: false };
   };
 
@@ -322,9 +483,33 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
               View your current DukaanMitra tier, renewal date, or upgrade instantly via Razorpay.
             </CardDescription>
           </div>
-          <Button asChild variant="outline" size="sm" className="rounded-xl">
-            <Link href="/pricing">Compare All Plans</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="rounded-xl">
+              <Link href="/pricing">Compare All Plans</Link>
+            </Button>
+            {CORE_ENGINE_URL && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-xl"
+                onClick={handleExportExcel}
+              >
+                <Download className="h-4 w-4 mr-1.5" /> Export Excel
+              </Button>
+            )}
+            {subSummary &&
+              subSummary.plan.key !== 'khata_basic' &&
+              !subSummary.subscription.cancelAtPeriodEnd && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={billingBusy}
+                  onClick={handleCancelSubscription}
+                >
+                  Cancel Subscription
+                </Button>
+              )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-6">
           {activation && (
@@ -472,6 +657,116 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
               );
             })}
           </div>
+
+          {subSummary && (
+            <div className="space-y-1.5 pt-2">
+              <div className="flex justify-between text-xs font-medium">
+                <span>Monthly Khata Entries</span>
+                <span>
+                  {entryLimit
+                    ? `${usedEntries} / ${entryLimit} used`
+                    : `${usedEntries} used (Unlimited)`}
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full"
+                  style={{ width: `${usagePct}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5" />
+              Staff Access ({subSummary?.seats.used ?? staffList.length} /{' '}
+              {subSummary?.seats.max ?? 1} Seats)
+            </CardTitle>
+            <CardDescription>
+              Invite cashiers or managers via WhatsApp without exposing profit margins.
+            </CardDescription>
+          </div>
+          <Button size="sm" onClick={() => setShowInvite((v) => !v)}>
+            <Plus className="h-4 w-4 mr-1" /> Invite Staff
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {showInvite && (
+            <form
+              onSubmit={handleInviteStaff}
+              className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 border rounded-lg bg-secondary/20"
+            >
+              <Input
+                placeholder="Staff Name"
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+                required
+              />
+              <Input
+                placeholder="+91 98112 33445"
+                value={invitePhone}
+                onChange={(e) => setInvitePhone(e.target.value)}
+                required
+              />
+              <select
+                value={inviteRole}
+                onChange={(e) =>
+                  setInviteRole(
+                    e.target.value as 'CASHIER' | 'MANAGER' | 'VIEWER'
+                  )
+                }
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="CASHIER">Cashier (no margins)</option>
+                <option value="MANAGER">Manager</option>
+                <option value="VIEWER">Viewer</option>
+              </select>
+              <Button type="submit" disabled={billingBusy}>
+                Send Invite
+              </Button>
+            </form>
+          )}
+
+          {staffList.length > 0 ? (
+            <div className="divide-y border rounded-lg">
+              {staffList.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex items-center justify-between p-3 text-sm"
+                >
+                  <div>
+                    <p className="font-semibold">{member.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {member.phone} · {member.role}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-secondary font-medium">
+                      {member.status}
+                    </span>
+                    {member.role !== 'OWNER' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleRevokeStaff(member.id)}
+                      >
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              No additional staff members invited yet.
+            </p>
+          )}
         </CardContent>
       </Card>
 
