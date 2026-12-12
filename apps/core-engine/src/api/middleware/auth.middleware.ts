@@ -1,329 +1,309 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
+import { PrismaClient } from '@prisma/client';
 
-export interface RawBodyRequest extends Request {
-  rawBody?: Buffer;
-  authPrincipal?: {
-    sub: string;
-    role?: string;
-    tenantId?: string;
+export interface MerchantAuthContext {
+  merchantId: string;
+  phone?: string;
+  storeId?: string;
+  storeIds?: string[];
+  role?: string;
+  claims: Record<string, unknown>;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      rawBody?: Buffer;
+      merchant?: MerchantAuthContext;
+    }
+  }
+}
+
+/**
+ * Constant-time string comparison using SHA-256 digests so neither content nor
+ * string length is leaked via timing side channels.
+ */
+export function timingSafeEqualString(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+/**
+ * Constant-time HMAC-SHA256 hex digest verification against exact raw bytes.
+ */
+export function verifyHmacSha256Hex(rawBody: Buffer, secret: string, providedHex: string): boolean {
+  if (!secret || !providedHex || !/^[0-9a-fA-F]{64}$/.test(providedHex)) {
+    return false;
+  }
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest();
+  const provided = Buffer.from(providedHex, 'hex');
+  if (expected.length !== provided.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expected, provided);
+}
+
+function getJwtSecret(override?: string): string {
+  const secret = override ?? process.env.JWT_SECRET ?? process.env.CORE_ENGINE_JWT_SECRET ?? '';
+  return secret.trim();
+}
+
+/**
+ * Sign an HS256 JWT for merchant authentication (useful for tests & token issuance).
+ */
+export function signMerchantToken(
+  payload: Record<string, unknown>,
+  secret: string,
+  expiresInSeconds: number = 3600
+): string {
+  if (!secret || !secret.trim()) {
+    throw new Error('JWT signing secret must be non-empty');
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const body = Buffer.from(
+    JSON.stringify({
+      iat: now,
+      exp: now + expiresInSeconds,
+      ...payload,
+    })
+  ).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(`${header}.${body}`)
+    .digest('base64url');
+  return `${header}.${body}.${signature}`;
+}
+
+/**
+ * Verify an HS256 JWT using constant-time signature comparison.
+ * Returns null on any malformed, invalid, or expired token.
+ */
+export function verifyMerchantToken(token: string, secret: string): MerchantAuthContext | null {
+  if (!secret || !token) {
+    return null;
+  }
+
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return null;
+  }
+
+  const [headerB64, payloadB64, signatureB64] = parts;
+  if (!headerB64 || !payloadB64 || !signatureB64) {
+    return null;
+  }
+
+  let header: Record<string, unknown>;
+  let claims: Record<string, unknown>;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'HS256') {
+    return null;
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest();
+
+  let providedSig: Buffer;
+  try {
+    providedSig = Buffer.from(signatureB64, 'base64url');
+  } catch {
+    return null;
+  }
+
+  if (expectedSig.length !== providedSig.length || !crypto.timingSafeEqual(expectedSig, providedSig)) {
+    return null;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.exp !== undefined) {
+    if (typeof claims.exp !== 'number' || claims.exp <= now) {
+      return null;
+    }
+  }
+  if (claims.nbf !== undefined) {
+    if (typeof claims.nbf !== 'number' || claims.nbf > now) {
+      return null;
+    }
+  }
+
+  const merchantId =
+    (typeof claims.sub === 'string' && claims.sub) ||
+    (typeof claims.merchantId === 'string' && claims.merchantId) ||
+    (typeof claims.userId === 'string' && claims.userId) ||
+    '';
+
+  const storeId = typeof claims.storeId === 'string' && claims.storeId ? claims.storeId : undefined;
+  const storeIds = Array.isArray(claims.storeIds)
+    ? claims.storeIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : undefined;
+  const phone = typeof claims.phone === 'string' && claims.phone ? claims.phone : undefined;
+  const role = typeof claims.role === 'string' && claims.role ? claims.role : undefined;
+
+  if (!merchantId && !storeId && (!storeIds || storeIds.length === 0)) {
+    return null;
+  }
+
+  return {
+    merchantId: merchantId || storeId || storeIds![0],
+    phone,
+    storeId,
+    storeIds,
+    role,
+    claims,
   };
 }
 
 /**
- * Constant-time string comparison using crypto.timingSafeEqual.
+ * Express middleware that requires a valid HS256 Bearer token.
+ * Fails closed with HTTP 401 when JWT_SECRET is missing/empty or token is invalid.
  */
-export function timingSafeEqualStrings(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) {
+export function requireMerchantAuth(secretOverride?: string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const secret = getJwtSecret(secretOverride);
+    if (!secret) {
+      res.status(401).json({ success: false, error: 'Authentication not configured' });
+      return;
+    }
+
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ success: false, error: 'Missing or invalid Authorization header' });
+      return;
+    }
+
+    const token = authHeader.slice('Bearer '.length).trim();
+    const merchant = verifyMerchantToken(token, secret);
+    if (!merchant) {
+      res.status(401).json({ success: false, error: 'Invalid or expired bearer token' });
+      return;
+    }
+
+    req.merchant = merchant;
+    next();
+  };
+}
+
+/**
+ * Verifies whether an authenticated merchant owns or belongs to `targetStoreId`.
+ * Fails closed (returns false) on mismatch, missing store, or lookup errors.
+ */
+export async function verifyStoreOwnership(
+  merchant: MerchantAuthContext | undefined,
+  targetStoreId: string | undefined,
+  prisma?: PrismaClient
+): Promise<boolean> {
+  if (!merchant || !targetStoreId) {
     return false;
   }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
 
-/**
- * Returns raw request bytes captured by express.json({ verify }),
- * falling back to UTF-8 JSON serialization if rawBody was not attached.
- */
-export function getRawBodyBuffer(req: RawBodyRequest): Buffer {
-  if (Buffer.isBuffer(req.rawBody)) {
-    return req.rawBody;
-  }
-  if (typeof req.body === 'string') {
-    return Buffer.from(req.body, 'utf8');
-  }
-  return Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
-}
-
-/**
- * Computes and compares a `sha256=<hex>` HMAC signature against raw request bytes.
- */
-export function verifyHmacSha256Signature(
-  rawBody: Buffer,
-  signatureHeader: string | undefined,
-  secret: string
-): boolean {
-  if (!signatureHeader) return false;
-  const trimmed = signatureHeader.trim();
-  const normalized = trimmed.startsWith('sha256=') ? trimmed : `sha256=${trimmed}`;
-  const expected = `sha256=${crypto.createHmac('sha256', secret).update(rawBody).digest('hex')}`;
-  return timingSafeEqualStrings(normalized, expected);
-}
-
-/**
- * Verifies Meta WhatsApp Cloud API `X-Hub-Signature-256` against raw request bytes.
- * Fails closed (503) if WHATSAPP_APP_SECRET / WHATSAPP_WEBHOOK_SECRET is unset.
- */
-export function verifyMetaWhatsAppSignature(
-  req: RawBodyRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  const secret = process.env.WHATSAPP_APP_SECRET || process.env.WHATSAPP_WEBHOOK_SECRET;
-  if (!secret) {
-    res.status(503).json({
-      success: false,
-      error: 'Webhook verification secret is not configured',
-    });
-    return;
+  const scopedStoreIds = new Set<string>();
+  if (merchant.storeId) scopedStoreIds.add(merchant.storeId);
+  if (merchant.storeIds) {
+    for (const id of merchant.storeIds) {
+      scopedStoreIds.add(id);
+    }
   }
 
-  const signature = req.header('x-hub-signature-256');
-  const rawBody = getRawBodyBuffer(req);
-
-  if (!signature || !verifyHmacSha256Signature(rawBody, signature, secret)) {
-    res.status(401).json({
-      success: false,
-      error: 'Unauthorized: invalid Meta WhatsApp webhook signature',
-    });
-    return;
+  if (scopedStoreIds.size > 0) {
+    return scopedStoreIds.has(targetStoreId);
   }
 
-  next();
-}
-
-/**
- * Verifies OpenWA gateway webhook HMAC-SHA256 signature (`X-OpenWA-Signature` or `X-Hub-Signature-256`).
- * Fails closed (503) if OPENWA_WEBHOOK_SECRET / INTERNAL_HMAC_SECRET is unset.
- */
-export function verifyOpenWaSignature(
-  req: RawBodyRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  const secret = process.env.OPENWA_WEBHOOK_SECRET || process.env.INTERNAL_HMAC_SECRET;
-  if (!secret) {
-    res.status(503).json({
-      success: false,
-      error: 'OpenWA webhook verification secret is not configured',
-    });
-    return;
-  }
-
-  const signature = req.header('x-openwa-signature') || req.header('x-hub-signature-256');
-  const rawBody = getRawBodyBuffer(req);
-
-  if (!signature || !verifyHmacSha256Signature(rawBody, signature, secret)) {
-    res.status(401).json({
-      success: false,
-      error: 'Unauthorized: invalid OpenWA webhook signature',
-    });
-    return;
-  }
-
-  next();
-}
-
-function verifyHs256Jwt(
-  token: string,
-  secret: string
-): { sub: string; role?: string; tenantId?: string } | null {
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-
-  const [headerB64, payloadB64, sigB64] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', secret)
-    .update(`${headerB64}.${payloadB64}`)
-    .digest('base64url');
-
-  if (!timingSafeEqualStrings(sigB64, expectedSig)) {
-    return null;
+  if (!prisma) {
+    return false;
   }
 
   try {
-    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
-      sub?: string;
-      role?: string;
-      tenant_id?: string;
-      shopId?: string;
-      exp?: number;
-    };
-    if (typeof payload.exp === 'number' && payload.exp < Math.floor(Date.now() / 1000)) {
-      return null;
+    const store = await prisma.store.findUnique({
+      where: { id: targetStoreId },
+      select: { id: true, ownerId: true, phone: true },
+    });
+    if (!store) {
+      return false;
     }
-    return {
-      sub: payload.sub || 'authenticated-client',
-      role: payload.role,
-      tenantId: payload.tenant_id || payload.shopId,
-    };
+    if (store.ownerId && store.ownerId === merchant.merchantId) {
+      return true;
+    }
+    if (merchant.phone && store.phone === merchant.phone) {
+      return true;
+    }
+    return false;
   } catch {
-    return null;
+    return false;
   }
 }
 
 /**
- * Requires Bearer token authentication for `/api/*` and protected `/whatsapp/*` routes.
- * Supports static API token (timing-safe comparison) or HS256 signed JWT.
- * Fails closed (503) if no authentication secret is configured.
+ * Express middleware that verifies the authenticated caller owns `req.params[paramName]`.
  */
-export function requireBearerAuth(
-  req: RawBodyRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  const staticToken =
-    process.env.CORE_ENGINE_API_TOKEN ||
-    process.env.INTERNAL_API_TOKEN ||
-    process.env.API_AUTH_TOKEN;
-  const jwtSecret = process.env.CORE_ENGINE_JWT_SECRET || process.env.APP_SECRET;
+export function requireStoreOwnership(prisma: PrismaClient, paramName: string = 'storeId') {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.merchant) {
+      res.status(401).json({ success: false, error: 'Authentication required' });
+      return;
+    }
 
-  if (!staticToken && !jwtSecret) {
-    res.status(503).json({
-      success: false,
-      error: 'Core engine authentication secret is not configured',
-    });
-    return;
-  }
+    const targetStoreId = req.params[paramName];
+    if (!targetStoreId) {
+      res.status(400).json({ success: false, error: `Missing route parameter: ${paramName}` });
+      return;
+    }
 
-  const authHeader = req.header('authorization');
-  if (!authHeader) {
-    res.status(401).json({ success: false, error: 'Unauthorized' });
-    return;
-  }
+    const allowed = await verifyStoreOwnership(req.merchant, targetStoreId, prisma);
+    if (!allowed) {
+      res.status(403).json({ success: false, error: 'Forbidden: caller does not own target store' });
+      return;
+    }
 
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  if (!match) {
-    res.status(401).json({ success: false, error: 'Unauthorized' });
-    return;
-  }
-
-  const token = match[1].trim();
-  if (!token) {
-    res.status(401).json({ success: false, error: 'Unauthorized' });
-    return;
-  }
-
-  if (staticToken && timingSafeEqualStrings(token, staticToken)) {
-    req.authPrincipal = { sub: 'service-token' };
     next();
-    return;
-  }
-
-  if (jwtSecret) {
-    const claims = verifyHs256Jwt(token, jwtSecret);
-    if (claims) {
-      req.authPrincipal = claims;
-      next();
-      return;
-    }
-  }
-
-  res.status(401).json({ success: false, error: 'Unauthorized: invalid token' });
-}
-
-function parseBecknAuthHeader(header: string): Record<string, string> | null {
-  const trimmed = header.trim();
-  if (!trimmed.toLowerCase().startsWith('signature ')) {
-    return null;
-  }
-  const rest = trimmed.slice('signature '.length);
-  const params: Record<string, string> = {};
-  const regex = /([a-zA-Z0-9_]+)="([^"]*)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(rest)) !== null) {
-    params[match[1]] = match[2];
-  }
-  return Object.keys(params).length > 0 ? params : null;
+  };
 }
 
 /**
- * Verifies ONDC Beckn protocol request signatures.
- * Supports:
- * 1. Beckn `Authorization: Signature ...` (Ed25519 with BECKN_PUBLIC_KEY or HMAC-SHA256 with ONDC_SIGNING_SECRET)
- * 2. `X-ONDC-Signature: sha256=<hex>` HMAC-SHA256 with ONDC_SIGNING_SECRET / ONDC_WEBHOOK_SECRET
- * Fails closed (503) if no ONDC signing secret or public key is configured.
+ * Express middleware that verifies `req.body.storeId` (when present or required)
+ * belongs to the authenticated caller.
  */
-export function verifyBecknSignature(
-  req: RawBodyRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  const signingSecret = process.env.ONDC_SIGNING_SECRET || process.env.ONDC_WEBHOOK_SECRET;
-  const becknPublicKey = process.env.BECKN_PUBLIC_KEY;
-
-  if (!signingSecret && !becknPublicKey) {
-    res.status(503).json({
-      success: false,
-      error: 'ONDC Beckn signature verification is not configured',
-    });
-    return;
-  }
-
-  const rawBody = getRawBodyBuffer(req);
-
-  // Path 1: Direct HMAC header X-ONDC-Signature
-  const ondcHmacHeader = req.header('x-ondc-signature');
-  if (ondcHmacHeader && signingSecret) {
-    if (verifyHmacSha256Signature(rawBody, ondcHmacHeader, signingSecret)) {
-      next();
+export function requireBodyStoreOwnership(
+  prisma: PrismaClient,
+  options: { required?: boolean } = {}
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.merchant) {
+      res.status(401).json({ success: false, error: 'Authentication required' });
       return;
     }
-    res.status(401).json({ success: false, error: 'Unauthorized: invalid ONDC signature' });
-    return;
-  }
 
-  // Path 2: Beckn Authorization / X-Gateway-Authorization Signature header
-  const authHeader = req.header('authorization') || req.header('x-gateway-authorization');
-  if (!authHeader) {
-    res.status(401).json({ success: false, error: 'Unauthorized: missing Beckn signature' });
-    return;
-  }
-
-  const params = parseBecknAuthHeader(authHeader);
-  if (!params || !params.signature || !params.created || !params.expires) {
-    res.status(401).json({ success: false, error: 'Unauthorized: malformed Beckn signature header' });
-    return;
-  }
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  const expiresSec = Number(params.expires);
-  if (!Number.isFinite(expiresSec) || expiresSec < nowSec) {
-    res.status(401).json({ success: false, error: 'Unauthorized: expired Beckn signature' });
-    return;
-  }
-
-  const digest = crypto.createHash('blake2b512').update(rawBody).digest('base64');
-  const signingString = `(created): ${params.created}\n(expires): ${params.expires}\ndigest: BLAKE-512=${digest}`;
-
-  if (becknPublicKey && (!params.algorithm || params.algorithm.toLowerCase() === 'ed25519')) {
-    try {
-      const publicKeyObj = becknPublicKey.includes('BEGIN PUBLIC KEY')
-        ? crypto.createPublicKey(becknPublicKey)
-        : crypto.createPublicKey({
-            key: Buffer.concat([
-              Buffer.from('302a300506032b6570032100', 'hex'),
-              Buffer.from(becknPublicKey, 'base64'),
-            ]),
-            format: 'der',
-            type: 'spki',
-          });
-      const valid = crypto.verify(
-        null,
-        Buffer.from(signingString, 'utf8'),
-        publicKeyObj,
-        Buffer.from(params.signature, 'base64')
-      );
-      if (valid) {
-        next();
+    const rawStoreId = req.body?.storeId;
+    if (rawStoreId === undefined || rawStoreId === null || rawStoreId === '') {
+      if (options.required) {
+        res.status(400).json({ success: false, error: 'Field "storeId" is required' });
         return;
       }
-    } catch {
-      // fall through to 401
-    }
-  }
-
-  if (signingSecret) {
-    const expectedHmac = crypto
-      .createHmac('sha256', signingSecret)
-      .update(signingString)
-      .digest('base64');
-    if (timingSafeEqualStrings(params.signature, expectedHmac)) {
       next();
       return;
     }
-  }
 
-  res.status(401).json({ success: false, error: 'Unauthorized: invalid Beckn signature' });
+    if (typeof rawStoreId !== 'string') {
+      res.status(400).json({ success: false, error: 'Field "storeId" must be a string' });
+      return;
+    }
+
+    const allowed = await verifyStoreOwnership(req.merchant, rawStoreId, prisma);
+    if (!allowed) {
+      res.status(403).json({ success: false, error: 'Forbidden: caller does not own target store' });
+      return;
+    }
+
+    next();
+  };
 }

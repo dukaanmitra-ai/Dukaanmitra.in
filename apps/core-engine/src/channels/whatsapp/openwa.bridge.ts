@@ -23,6 +23,15 @@ export interface OpenWAMessagePayload {
   };
 }
 
+export const OPENWA_SESSION_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export function validateOpenWaSession(session: string): string {
+  if (typeof session !== 'string' || !OPENWA_SESSION_PATTERN.test(session)) {
+    throw new Error('Invalid OpenWA session identifier: must match ^[a-zA-Z0-9_-]{1,64}$');
+  }
+  return session;
+}
+
 export class OpenWABridge {
   private openWaUrl: string;
   private aiServicesUrl: string;
@@ -41,7 +50,7 @@ export class OpenWABridge {
     this.eventRouter = eventRouter;
     this.openWaUrl = openWaUrl;
     this.aiServicesUrl = aiServicesUrl;
-    this.defaultSession = defaultSession;
+    this.defaultSession = validateOpenWaSession(defaultSession);
   }
 
   private getGatewayHeaders(): Record<string, string> {
@@ -56,13 +65,15 @@ export class OpenWABridge {
     status: 'CONNECTED' | 'SCAN_QR_CODE' | 'STARTING' | 'STOPPED' | 'FAILED';
     qrCode?: string;
   }> {
+    const validSession = validateOpenWaSession(session);
+    const encodedSession = encodeURIComponent(validSession);
     try {
       const headers = this.getGatewayHeaders();
-      const res = await axios.get(`${this.openWaUrl}/api/sessions/${session}`, { headers });
+      const res = await axios.get(`${this.openWaUrl}/api/sessions/${encodedSession}`, { headers });
       const status = res.data?.status || 'STOPPED';
 
       if (status === 'SCAN_QR_CODE') {
-        const qrRes = await axios.get(`${this.openWaUrl}/api/${session}/auth/qr`, {
+        const qrRes = await axios.get(`${this.openWaUrl}/api/${encodedSession}/auth/qr`, {
           params: { format: 'image' },
           responseType: 'arraybuffer',
           headers,
@@ -85,6 +96,7 @@ export class OpenWABridge {
    * Send outbound text message to customer via OpenWA
    */
   async sendText(to: string, message: string, session: string = this.defaultSession): Promise<boolean> {
+    const validSession = validateOpenWaSession(session);
     try {
       const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
       await axios.post(
@@ -92,7 +104,7 @@ export class OpenWABridge {
         {
           chatId,
           text: message,
-          session,
+          session: validSession,
         },
         { headers: this.getGatewayHeaders() }
       );
@@ -107,7 +119,8 @@ export class OpenWABridge {
    * Handle incoming OpenWA webhook event
    */
   async handleWebhook(event: { event: string; session: string; payload: any }): Promise<{ handled: boolean; reply?: string }> {
-    const { event: eventName, payload, session } = event;
+    const { event: eventName, payload } = event;
+    const session = validateOpenWaSession(event.session || this.defaultSession);
 
     if (eventName !== 'message' && eventName !== 'message.any') {
       return { handled: false };

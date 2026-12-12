@@ -3,13 +3,8 @@ import crypto from 'crypto';
 import http from 'http';
 import express from 'express';
 
-import {
-  RawBodyRequest,
-  requireBearerAuth,
-  verifyBecknSignature,
-  verifyMetaWhatsAppSignature,
-  verifyOpenWaSignature,
-} from '../src/api/middleware/auth.middleware';
+import { signMerchantToken } from '../src/api/middleware/auth.middleware';
+import { signBecknRequest } from '../src/api/middleware/webhook.middleware';
 import { WhatsAppWebhookHandler } from '../src/channels/whatsapp/webhook.handler';
 import { createWhatsAppRoutes } from '../src/api/routes/whatsapp.routes';
 import { createAppRoutes } from '../src/api/routes/app.routes';
@@ -59,8 +54,17 @@ async function run() {
   process.env.WHATSAPP_APP_SECRET = 'meta_test_secret_123';
   process.env.WHATSAPP_VERIFY_TOKEN = 'verify_tok_123';
   process.env.OPENWA_WEBHOOK_SECRET = 'openwa_hmac_secret_456';
-  process.env.CORE_ENGINE_API_TOKEN = 'core_bearer_token_789';
-  process.env.ONDC_SIGNING_SECRET = 'ondc_beckn_secret_000';
+  process.env.JWT_SECRET = 'core_jwt_secret_789_very_secure_key';
+
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const keyId = 'bap.test|key1|ed25519';
+  process.env.ONDC_PUBLIC_KEYS_JSON = JSON.stringify({ [keyId]: pubPem });
+
+  const merchantToken = signMerchantToken(
+    { sub: 'merchant_1', storeId: 'store_1' },
+    process.env.JWT_SECRET
+  );
 
   let prismaWrites = 0;
   let routedEvents = 0;
@@ -91,12 +95,12 @@ async function run() {
   app.use(
     express.json({
       verify: (req, _res, buf) => {
-        (req as RawBodyRequest).rawBody = Buffer.from(buf);
+        (req as express.Request).rawBody = Buffer.from(buf);
       },
     })
   );
 
-  const webhookHandler = new WhatsAppWebhookHandler(mockPrisma, mockRouter, 'verify_tok_123');
+  const webhookHandler = new WhatsAppWebhookHandler(mockPrisma, mockRouter, 'verify_tok_123', '');
   app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, mockPrisma, mockRouter));
   app.use('/api', createAppRoutes(mockRouter, mockPrisma));
   app.use('/ondc', createOndcRoutes(mockPrisma, mockRouter));
@@ -108,7 +112,7 @@ async function run() {
 
   try {
     // 1. Public health endpoints must remain accessible without auth
-    for (const healthPath of ['/api/health', '/whatsapp/munim/health', '/ondc/health']) {
+    for (const healthPath of ['/api/health', '/ondc/health']) {
       const res = await requestJson(port, 'GET', healthPath);
       assert.strictEqual(res.status, 200, `Expected 200 for ${healthPath}, got ${res.status}`);
     }
@@ -156,9 +160,9 @@ async function run() {
     const metaNoSecret = await requestJson(port, 'POST', '/whatsapp/webhook', metaPayload, {
       'X-Hub-Signature-256': validMetaSig,
     });
-    assert.strictEqual(metaNoSecret.status, 503);
+    assert.strictEqual(metaNoSecret.status, 401);
     process.env.WHATSAPP_APP_SECRET = savedSecret;
-    console.log('  ✓ Meta WhatsApp webhook fails closed (503) when secret is missing');
+    console.log('  ✓ Meta WhatsApp webhook fails closed (401) when secret is missing');
 
     // 4. OpenWA webhook rejects unsigned/tampered & accepts valid HMAC
     const openWaPayload = JSON.stringify({ event: 'status', session: 'default', payload: {} });
@@ -173,20 +177,20 @@ async function run() {
     assert.strictEqual(openWaValid.status, 200);
     console.log('  ✓ OpenWA webhook enforces shared HMAC-SHA256 signature');
 
-    // 5. Bearer auth on /whatsapp/openwa/send and /api/*
+    // 5. Bearer JWT auth on /whatsapp/openwa/send and protected /api/* routes
     const sendUnauth = await requestJson(port, 'POST', '/whatsapp/openwa/send', { to: '919999999999', message: 'hi' });
     assert.strictEqual(sendUnauth.status, 401);
 
-    const templatesUnauth = await requestJson(port, 'GET', '/api/templates');
-    assert.strictEqual(templatesUnauth.status, 401);
+    const invUnauth = await requestJson(port, 'GET', '/api/stores/store_1/inventory');
+    assert.strictEqual(invUnauth.status, 401);
 
-    const templatesAuth = await requestJson(port, 'GET', '/api/templates', undefined, {
-      Authorization: `Bearer ${process.env.CORE_ENGINE_API_TOKEN}`,
+    const invAuth = await requestJson(port, 'GET', '/api/stores/store_1/inventory', undefined, {
+      Authorization: `Bearer ${merchantToken}`,
     });
-    assert.strictEqual(templatesAuth.status, 200);
-    console.log('  ✓ Bearer auth enforced on /api/* and /whatsapp/openwa/send');
+    assert.strictEqual(invAuth.status, 200);
+    console.log('  ✓ Bearer auth enforced on protected /api/* and /whatsapp/openwa/send');
 
-    // 6. ONDC Beckn signature check
+    // 6. ONDC Beckn Ed25519 signature check
     const ondcBody = JSON.stringify({
       context: {
         domain: 'nic2004:52110',
@@ -208,15 +212,7 @@ async function run() {
     const ondcUnsigned = await requestJson(port, 'POST', '/ondc/search', ondcBody);
     assert.strictEqual(ondcUnsigned.status, 401);
 
-    const created = Math.floor(Date.now() / 1000);
-    const expires = created + 300;
-    const digest = crypto.createHash('blake2b512').update(Buffer.from(ondcBody, 'utf8')).digest('base64');
-    const signingString = `(created): ${created}\n(expires): ${expires}\ndigest: BLAKE-512=${digest}`;
-    const becknSig = crypto
-      .createHmac('sha256', process.env.ONDC_SIGNING_SECRET)
-      .update(signingString)
-      .digest('base64');
-    const authHeader = `Signature keyId="bap.test|key1|hmac-sha256",algorithm="hmac-sha256",created="${created}",expires="${expires}",headers="(created) (expires) digest",signature="${becknSig}"`;
+    const authHeader = signBecknRequest(Buffer.from(ondcBody, 'utf8'), privateKey, { keyId });
 
     const ondcSigned = await requestJson(port, 'POST', '/ondc/search', ondcBody, {
       Authorization: authHeader,

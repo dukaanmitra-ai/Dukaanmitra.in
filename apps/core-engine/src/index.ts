@@ -19,13 +19,6 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
-import {
-  RawBodyRequest,
-  requireBearerAuth,
-  verifyBecknSignature,
-  verifyMetaWhatsAppSignature,
-  verifyOpenWaSignature,
-} from './api/middleware/auth.middleware';
 
 dotenv.config();
 
@@ -35,7 +28,7 @@ const PORT = process.env.PORT || 3000;
 app.use(
   express.json({
     verify: (req, _res, buf) => {
-      (req as RawBodyRequest).rawBody = Buffer.from(buf);
+      (req as express.Request).rawBody = buf;
     },
   })
 );
@@ -74,10 +67,20 @@ const whatsappSender = new WhatsAppSender(
   process.env.WHATSAPP_PHONE_NUMBER_ID || ''
 );
 
+const whatsappVerifyToken = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+const whatsappAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+if (!whatsappVerifyToken) {
+  console.warn('[Security] WHATSAPP_VERIFY_TOKEN is unset — GET /whatsapp/webhook will fail closed with 403.');
+}
+if (!whatsappAppSecret) {
+  console.warn('[Security] WHATSAPP_APP_SECRET is unset — POST /whatsapp/webhook will fail closed with 401.');
+}
+
 const webhookHandler = new WhatsAppWebhookHandler(
   prisma,
   eventRouter,
-  process.env.WHATSAPP_VERIFY_TOKEN || 'default_verify_token'
+  whatsappVerifyToken,
+  whatsappAppSecret
 );
 
 const billParserQueue = eventRouter.getQueue('bill_parser');
@@ -140,42 +143,11 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-// Route-level authentication & cryptographic webhook signature guards
-app.use('/whatsapp', (req, res, next) => {
-  if (req.method === 'GET' && (req.path === '/munim/health' || req.path === '/webhook')) {
-    return next();
-  }
-  if (req.method === 'POST' && req.path === '/webhook') {
-    return verifyMetaWhatsAppSignature(req as RawBodyRequest, res, next);
-  }
-  if (req.method === 'POST' && req.path === '/openwa/webhook') {
-    return verifyOpenWaSignature(req as RawBodyRequest, res, next);
-  }
-  return requireBearerAuth(req as RawBodyRequest, res, next);
-});
-
-app.use('/api', (req, res, next) => {
-  if (req.method === 'GET' && (req.path === '/health' || req.path === '/v1/health')) {
-    return next();
-  }
-  return requireBearerAuth(req as RawBodyRequest, res, next);
-});
-
-app.use('/ondc', (req, res, next) => {
-  if (req.method === 'GET' && req.path === '/health') {
-    return next();
-  }
-  if (req.path.startsWith('/catalog/')) {
-    return requireBearerAuth(req as RawBodyRequest, res, next);
-  }
-  return verifyBecknSignature(req as RawBodyRequest, res, next);
-});
-
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
-app.get('/api/info', requireBearerAuth, (req, res) => {
+app.get('/api/info', (req, res) => {
   res.json({
     name: 'DukaanMitra',
     version: '1.0.0',
