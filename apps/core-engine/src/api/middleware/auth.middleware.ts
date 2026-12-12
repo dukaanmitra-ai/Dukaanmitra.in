@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
+import { PrismaClient } from '@prisma/client';
 
 export type UserRole = 'owner' | 'manager' | 'staff' | 'viewer' | 'admin';
 
@@ -11,9 +12,28 @@ export interface AuthClaims {
   iat?: number;
 }
 
+export interface MerchantAuthContext {
+  merchantId: string;
+  phone?: string;
+  storeId?: string;
+  storeIds?: string[];
+  role?: string;
+  claims: Record<string, unknown>;
+}
+
 export interface AuthenticatedRequest extends Request {
   auth?: AuthClaims;
   rawBody?: Buffer;
+}
+
+declare global {
+  namespace Express {
+    interface Request {
+      rawBody?: Buffer;
+      merchant?: MerchantAuthContext;
+      auth?: AuthClaims;
+    }
+  }
 }
 
 const VALID_ROLES = new Set<string>(['owner', 'manager', 'staff', 'viewer', 'admin']);
@@ -29,8 +49,8 @@ export function isProductionEnv(): boolean {
   return env === 'production';
 }
 
-export function getJwtSecret(): string | null {
-  const raw = (process.env.JWT_SECRET || '').trim();
+export function getJwtSecret(override?: string): string | null {
+  const raw = (override ?? process.env.JWT_SECRET ?? process.env.CORE_ENGINE_JWT_SECRET ?? '').trim();
   if (!raw) return null;
   if (isProductionEnv() && INSECURE_DEFAULT_SECRETS.has(raw)) {
     return null;
@@ -43,6 +63,35 @@ export function assertProductionSecrets(): void {
   if (!getJwtSecret()) {
     throw new Error('FATAL: JWT_SECRET must be set to a strong non-default value in production');
   }
+}
+
+/**
+ * Constant-time string comparison using SHA-256 digests so neither content nor
+ * string length is leaked via timing side channels.
+ */
+export function timingSafeEqualString(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+export function constantTimeEquals(a: string, b: string): boolean {
+  return timingSafeEqualString(a, b);
+}
+
+/**
+ * Constant-time HMAC-SHA256 hex digest verification against exact raw bytes.
+ */
+export function verifyHmacSha256Hex(rawBody: Buffer, secret: string, providedHex: string): boolean {
+  if (!secret || !providedHex || !/^[0-9a-fA-F]{64}$/.test(providedHex)) {
+    return false;
+  }
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest();
+  const provided = Buffer.from(providedHex, 'hex');
+  if (expected.length !== provided.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(expected, provided);
 }
 
 function base64UrlEncode(input: Buffer | string): string {
@@ -135,41 +184,184 @@ export function verifyJwt(token: string, secretOverride?: string): AuthClaims {
   };
 }
 
-export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ success: false, error: 'Missing or invalid Authorization header' });
-    return;
+/**
+ * Sign an HS256 JWT for merchant authentication (useful for tests & token issuance).
+ */
+export function signMerchantToken(
+  payload: Record<string, unknown>,
+  secret: string,
+  expiresInSeconds: number = 3600
+): string {
+  if (!secret || !secret.trim()) {
+    throw new Error('JWT signing secret must be non-empty');
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const body = Buffer.from(
+    JSON.stringify({
+      iat: now,
+      exp: now + expiresInSeconds,
+      ...payload,
+    })
+  ).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(`${header}.${body}`)
+    .digest('base64url');
+  return `${header}.${body}.${signature}`;
+}
+
+/**
+ * Verify an HS256 JWT using constant-time signature comparison.
+ * Accepts both shared cross-service claims (`tenant_id`, `role`) and merchant claims (`storeId`, `storeIds`).
+ * Returns null on any malformed, invalid, or expired token.
+ */
+export function verifyMerchantToken(token: string, secret: string): MerchantAuthContext | null {
+  if (!secret || !token) {
+    return null;
   }
 
-  const token = authHeader.slice('Bearer '.length).trim();
-  if (!token) {
-    res.status(401).json({ success: false, error: 'Empty bearer token' });
-    return;
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return null;
   }
 
+  const [headerB64, payloadB64, signatureB64] = parts;
+  if (!headerB64 || !payloadB64 || !signatureB64) {
+    return null;
+  }
+
+  let header: Record<string, unknown>;
+  let claims: Record<string, unknown>;
   try {
-    req.auth = verifyJwt(token);
-    next();
-  } catch (err) {
-    res.status(401).json({
-      success: false,
-      error: err instanceof Error ? err.message : 'Unauthorized',
-    });
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return null;
   }
+
+  if (header.alg !== 'HS256') {
+    return null;
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(`${headerB64}.${payloadB64}`)
+    .digest();
+
+  let providedSig: Buffer;
+  try {
+    providedSig = Buffer.from(signatureB64, 'base64url');
+  } catch {
+    return null;
+  }
+
+  if (expectedSig.length !== providedSig.length || !crypto.timingSafeEqual(expectedSig, providedSig)) {
+    return null;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.exp !== undefined) {
+    if (typeof claims.exp !== 'number' || claims.exp <= now) {
+      return null;
+    }
+  }
+  if (claims.nbf !== undefined) {
+    if (typeof claims.nbf !== 'number' || claims.nbf > now) {
+      return null;
+    }
+  }
+
+  const merchantId =
+    (typeof claims.sub === 'string' && claims.sub) ||
+    (typeof claims.merchantId === 'string' && claims.merchantId) ||
+    (typeof claims.userId === 'string' && claims.userId) ||
+    '';
+
+  const storeId =
+    (typeof claims.storeId === 'string' && claims.storeId ? claims.storeId : undefined) ||
+    (typeof claims.tenant_id === 'string' && claims.tenant_id ? claims.tenant_id : undefined);
+  const storeIds = Array.isArray(claims.storeIds)
+    ? claims.storeIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    : undefined;
+  const phone = typeof claims.phone === 'string' && claims.phone ? claims.phone : undefined;
+  const role = typeof claims.role === 'string' && claims.role ? claims.role : undefined;
+
+  if (!merchantId && !storeId && (!storeIds || storeIds.length === 0)) {
+    return null;
+  }
+
+  return {
+    merchantId: merchantId || storeId || storeIds![0],
+    phone,
+    storeId,
+    storeIds,
+    role,
+    claims,
+  };
+}
+
+function toAuthClaims(merchant: MerchantAuthContext): AuthClaims {
+  const rawRole = merchant.role && VALID_ROLES.has(merchant.role) ? (merchant.role as UserRole) : 'owner';
+  const exp = typeof merchant.claims.exp === 'number' ? merchant.claims.exp : Math.floor(Date.now() / 1000) + 3600;
+  const iat = typeof merchant.claims.iat === 'number' ? merchant.claims.iat : undefined;
+  return {
+    sub: merchant.merchantId,
+    tenantId: merchant.storeId || merchant.storeIds?.[0] || '',
+    role: rawRole,
+    exp,
+    iat,
+  };
+}
+
+/**
+ * Express middleware that requires a valid HS256 Bearer token.
+ * Populates both `req.merchant` and `req.auth` so RBAC and store-ownership guards interoperate.
+ * Fails closed with HTTP 401 when JWT_SECRET is missing/empty or token is invalid.
+ */
+export function requireMerchantAuth(secretOverride?: string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const secret = getJwtSecret(secretOverride);
+    if (!secret) {
+      res.status(401).json({ success: false, error: 'Authentication not configured' });
+      return;
+    }
+
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      res.status(401).json({ success: false, error: 'Missing or invalid Authorization header' });
+      return;
+    }
+
+    const token = authHeader.slice('Bearer '.length).trim();
+    const merchant = verifyMerchantToken(token, secret);
+    if (!merchant) {
+      res.status(401).json({ success: false, error: 'Invalid or expired bearer token' });
+      return;
+    }
+
+    req.merchant = merchant;
+    req.auth = toAuthClaims(merchant);
+    next();
+  };
+}
+
+export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  requireMerchantAuth()(req, res, next);
 }
 
 export function requireRoles(...allowed: UserRole[]) {
   const allowedSet = new Set<UserRole>(allowed);
   return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
-    if (!req.auth) {
+    const auth = req.auth;
+    if (!auth) {
       res.status(401).json({ success: false, error: 'Authentication required' });
       return;
     }
-    if (!allowedSet.has(req.auth.role)) {
+    if (!allowedSet.has(auth.role)) {
       res.status(403).json({
         success: false,
-        error: `Role '${req.auth.role}' is not authorized for this action`,
+        error: `Role '${auth.role}' is not authorized for this action`,
       });
       return;
     }
@@ -201,11 +393,122 @@ export function requireTenantMatch(
   };
 }
 
-export function constantTimeEquals(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+/**
+ * Verifies whether an authenticated merchant owns or belongs to `targetStoreId`.
+ * Fails closed (returns false) on mismatch, missing store, or lookup errors.
+ */
+export async function verifyStoreOwnership(
+  merchant: MerchantAuthContext | undefined,
+  targetStoreId: string | undefined,
+  prisma?: PrismaClient
+): Promise<boolean> {
+  if (!merchant || !targetStoreId) {
+    return false;
+  }
+
+  if (merchant.role === 'admin') {
+    return true;
+  }
+
+  const scopedStoreIds = new Set<string>();
+  if (merchant.storeId) scopedStoreIds.add(merchant.storeId);
+  if (merchant.storeIds) {
+    for (const id of merchant.storeIds) {
+      scopedStoreIds.add(id);
+    }
+  }
+
+  if (scopedStoreIds.size > 0) {
+    return scopedStoreIds.has(targetStoreId);
+  }
+
+  if (!prisma) {
+    return false;
+  }
+
+  try {
+    const store = await prisma.store.findUnique({
+      where: { id: targetStoreId },
+      select: { id: true, ownerId: true, phone: true },
+    });
+    if (!store) {
+      return false;
+    }
+    if (store.ownerId && store.ownerId === merchant.merchantId) {
+      return true;
+    }
+    if (merchant.phone && store.phone === merchant.phone) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Express middleware that verifies the authenticated caller owns `req.params[paramName]`.
+ */
+export function requireStoreOwnership(prisma: PrismaClient, paramName: string = 'storeId') {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.merchant) {
+      res.status(401).json({ success: false, error: 'Authentication required' });
+      return;
+    }
+
+    const targetStoreId = req.params[paramName];
+    if (!targetStoreId) {
+      res.status(400).json({ success: false, error: `Missing route parameter: ${paramName}` });
+      return;
+    }
+
+    const allowed = await verifyStoreOwnership(req.merchant, targetStoreId, prisma);
+    if (!allowed) {
+      res.status(403).json({ success: false, error: 'Forbidden: caller does not own target store' });
+      return;
+    }
+
+    next();
+  };
+}
+
+/**
+ * Express middleware that verifies `req.body.storeId` (when present or required)
+ * belongs to the authenticated caller.
+ */
+export function requireBodyStoreOwnership(
+  prisma: PrismaClient,
+  options: { required?: boolean } = {}
+) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.merchant) {
+      res.status(401).json({ success: false, error: 'Authentication required' });
+      return;
+    }
+
+    const rawStoreId = req.body?.storeId;
+    if (rawStoreId === undefined || rawStoreId === null || rawStoreId === '') {
+      if (options.required) {
+        res.status(400).json({ success: false, error: 'Field "storeId" is required' });
+        return;
+      }
+      next();
+      return;
+    }
+
+    if (typeof rawStoreId !== 'string') {
+      res.status(400).json({ success: false, error: 'Field "storeId" must be a string' });
+      return;
+    }
+
+    const allowed = await verifyStoreOwnership(req.merchant, rawStoreId, prisma);
+    if (!allowed) {
+      res.status(403).json({ success: false, error: 'Forbidden: caller does not own target store' });
+      return;
+    }
+
+    next();
+  };
 }
 
 /**
@@ -221,9 +524,7 @@ export function verifyMetaSignature(
   if (!signatureHeader.startsWith('sha256=')) return false;
 
   const providedHex = signatureHeader.slice('sha256='.length).trim();
-  const expectedHex = crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
-
-  return constantTimeEquals(expectedHex, providedHex);
+  return verifyHmacSha256Hex(rawBody, appSecret, providedHex);
 }
 
 /**
@@ -245,127 +546,22 @@ export function requireOpenWaWebhookSecret(
     (req.headers['x-openwa-secret'] as string | undefined) ||
     (req.headers['x-webhook-secret'] as string | undefined);
 
-  if (secretHeader && constantTimeEquals(secretHeader.trim(), secret)) {
+  if (secretHeader && timingSafeEqualString(secretHeader.trim(), secret)) {
     next();
     return;
   }
 
-  const sigHeader = req.headers['x-openwa-signature'] as string | undefined;
-  const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
-  if (sigHeader && verifyMetaSignature(rawBody, sigHeader, secret)) {
-    next();
-    return;
+  const sigHeader =
+    (req.headers['x-openwa-signature'] as string | undefined) ||
+    (req.headers['x-webhook-signature'] as string | undefined);
+  if (sigHeader && req.rawBody && Buffer.isBuffer(req.rawBody)) {
+    const trimmed = sigHeader.trim();
+    const providedHex = trimmed.startsWith('sha256=') ? trimmed.slice('sha256='.length).trim() : trimmed;
+    if (verifyHmacSha256Hex(req.rawBody, secret, providedHex)) {
+      next();
+      return;
+    }
   }
 
   res.status(401).json({ success: false, error: 'Invalid OpenWA webhook secret or signature' });
-}
-
-function parseBecknAuthHeader(headerValue: string): Record<string, string> | null {
-  const trimmed = headerValue.trim();
-  if (!trimmed.startsWith('Signature ')) return null;
-  const body = trimmed.slice('Signature '.length);
-  const fields: Record<string, string> = {};
-  const regex = /([a-zA-Z0-9_]+)="([^"]*)"/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(body)) !== null) {
-    fields[match[1]] = match[2];
-  }
-  return fields;
-}
-
-function resolveOndcPublicKey(keyId: string): crypto.KeyObject | null {
-  let rawKey: string | undefined;
-
-  const keysJson = (process.env.ONDC_SUBSCRIBER_PUBLIC_KEYS || '').trim();
-  if (keysJson) {
-    try {
-      const parsed = JSON.parse(keysJson) as Record<string, string>;
-      const subscriberId = keyId.split('|')[0];
-      rawKey = parsed[keyId] || parsed[subscriberId];
-    } catch {
-      return null;
-    }
-  }
-
-  if (!rawKey) {
-    rawKey = (process.env.ONDC_SIGNING_PUBLIC_KEY || '').trim() || undefined;
-  }
-
-  if (!rawKey) return null;
-
-  try {
-    if (rawKey.includes('BEGIN PUBLIC KEY')) {
-      return crypto.createPublicKey(rawKey);
-    }
-    const keyBytes = Buffer.from(rawKey, 'base64');
-    if (keyBytes.length === 32) {
-      // Wrap raw 32-byte Ed25519 public key in SPKI DER header
-      const spkiPrefix = Buffer.from('302a300506032b6570032100', 'hex');
-      return crypto.createPublicKey({
-        key: Buffer.concat([spkiPrefix, keyBytes]),
-        format: 'der',
-        type: 'spki',
-      });
-    }
-    return crypto.createPublicKey({ key: keyBytes, format: 'der', type: 'spki' });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Verifies ONDC Beckn v1.2 Ed25519 Authorization header signature against raw request body.
- * Fails closed with HTTP 401 on missing/malformed/expired/invalid signatures or missing keys.
- */
-export function requireOndcSignature(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) {
-    res.status(401).json({ error: 'Missing ONDC Authorization signature header' });
-    return;
-  }
-
-  const parsed = parseBecknAuthHeader(authHeader);
-  if (!parsed || !parsed.keyId || !parsed.signature || !parsed.created || !parsed.expires) {
-    res.status(401).json({ error: 'Malformed ONDC Authorization signature header' });
-    return;
-  }
-
-  if ((parsed.algorithm || '').toLowerCase() !== 'ed25519') {
-    res.status(401).json({ error: 'Unsupported ONDC signature algorithm' });
-    return;
-  }
-
-  const created = Number(parsed.created);
-  const expires = Number(parsed.expires);
-  const now = Math.floor(Date.now() / 1000);
-  if (!Number.isFinite(created) || !Number.isFinite(expires) || expires <= now || created > now + 300) {
-    res.status(401).json({ error: 'ONDC signature expired or invalid timestamp' });
-    return;
-  }
-
-  const publicKey = resolveOndcPublicKey(parsed.keyId);
-  if (!publicKey) {
-    res.status(401).json({ error: 'ONDC subscriber public key not configured' });
-    return;
-  }
-
-  const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
-  const digest = crypto.createHash('blake2b512').update(rawBody).digest('base64');
-  const signingString = `(created): ${parsed.created}\n(expires): ${parsed.expires}\ndigest: BLAKE-512=${digest}`;
-
-  try {
-    const signatureBuf = Buffer.from(parsed.signature, 'base64');
-    const valid = crypto.verify(null, Buffer.from(signingString, 'utf8'), publicKey, signatureBuf);
-    if (!valid) {
-      res.status(401).json({ error: 'Invalid ONDC Ed25519 signature' });
-      return;
-    }
-    next();
-  } catch {
-    res.status(401).json({ error: 'ONDC Ed25519 signature verification failed' });
-  }
 }

@@ -136,8 +136,6 @@ async function runTests() {
     assert.strictEqual(apiHealth.status, 200);
     const ondcHealth = await request(baseUrl, 'GET', '/ondc/health');
     assert.strictEqual(ondcHealth.status, 200);
-    const munimHealth = await request(baseUrl, 'GET', '/whatsapp/munim/health');
-    assert.strictEqual(munimHealth.status, 200);
     const templatesRes = await request(baseUrl, 'GET', '/api/templates');
     assert.strictEqual(templatesRes.status, 200);
     assert.strictEqual(templatesRes.body.success, true);
@@ -150,6 +148,7 @@ async function runTests() {
       ['POST', '/api/products/prod_store_a/archive', {}],
       ['POST', '/whatsapp/openwa/send', { to: '919999999999', message: 'hi' }],
       ['POST', '/whatsapp/munim/parse', { text: 'Ramesh ko 200 udhaar' }],
+      ['GET', '/whatsapp/munim/health', undefined],
       ['POST', '/ondc/catalog/store_a/sync', {}],
     ] as const) {
       const r = await request(baseUrl, method, path, body ? { body } : {});

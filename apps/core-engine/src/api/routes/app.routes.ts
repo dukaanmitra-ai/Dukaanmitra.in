@@ -3,37 +3,35 @@ import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
-import { InventoryService } from '../../core/services/inventory.service';
+import { InventoryService, StrictProductEditSchema } from '../../core/services/inventory.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
 import {
-  AuthenticatedRequest,
-  requireAuth,
+  requireMerchantAuth,
   requireRoles,
-  requireTenantMatch,
+  requireStoreOwnership,
+  requireBodyStoreOwnership,
+  verifyStoreOwnership,
 } from '../middleware/auth.middleware';
 
-const ProductPatchSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  category: z.string().max(120).optional(),
-  unit: z.string().max(40).optional(),
-  costPrice: z.number().nonnegative().optional(),
-  sellPrice: z.number().nonnegative().optional(),
-  taxRate: z.number().min(0).max(100).optional(),
-  lowStockAlert: z.number().nonnegative().optional(),
-  barcode: z.string().max(120).optional(),
-  imageUrl: z.string().max(500).optional(),
-  isActive: z.boolean().optional(),
-  metadata: z.record(z.unknown()).optional(),
-}).strict();
+const AnnotationCreateSchema = z.object({
+  assetId: z.string().min(1).optional(),
+  label: z.string().min(1).max(200),
+  box: z.record(z.unknown()).optional(),
+  note: z.string().max(1000).optional(),
+  target: z.enum(['MEDIA', 'PRODUCT', 'KNOWLEDGE_DOC']).default('MEDIA'),
+  targetId: z.string().min(1).optional(),
+});
 
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const merchantAuth = requireMerchantAuth();
+  const storeOwnership = requireStoreOwnership(prisma, 'storeId');
 
-  // ─── Public Health & Template Catalog Reads ───────────────────────────────
+  // ─── Public health & template catalog reads ───────────────────────────────
 
   router.get('/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -50,22 +48,22 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ success: true, template });
   });
 
-  // ─── Authenticated Routes ─────────────────────────────────────────────────
+  // ─── Authenticated merchant routes ────────────────────────────────────────
 
   router.post(
     '/sales',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'staff', 'admin'),
-    async (req: AuthenticatedRequest, res: Response) => {
+    requireBodyStoreOwnership(prisma, { required: false }),
+    async (req: Request, res: Response) => {
       try {
-        const bodyStoreId = req.body?.storeId;
-        if (bodyStoreId && req.auth!.role !== 'admin' && bodyStoreId !== req.auth!.tenantId) {
-          return res.status(403).json({ success: false, error: 'Cross-tenant access denied' });
-        }
         const eventData = SaleAddSchema.parse({
           type: EventType.SALE_ADD,
           source: EventSource.APP,
-          payload: { ...req.body, storeId: bodyStoreId || req.auth!.tenantId },
+          payload: {
+            ...req.body,
+            storeId: req.body?.storeId ?? req.merchant?.storeId,
+          },
         });
 
         await eventRouter.route(eventData);
@@ -84,12 +82,14 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   );
 
+  // ─── Onboarding (UPI-simple) ───────────────────────────────────────────────
+
   /** Start onboarding — phone verified like UPI login; optional template pick. */
   router.post(
     '/onboard',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'admin'),
-    async (req: AuthenticatedRequest, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
         const event = OnboardStartSchema.parse({
           type: EventType.ONBOARD_START,
@@ -106,38 +106,36 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   // ─── Inventory: pre-generated + fully editable via API or any AI channel ──
 
-  router.get(
-    '/stores/:storeId/inventory',
-    requireAuth,
-    requireTenantMatch((req) => req.params.storeId),
-    async (req: AuthenticatedRequest, res: Response) => {
+  router.get('/stores/:storeId/inventory', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+    try {
       const snapshot = await inventory.stockSnapshot(req.params.storeId);
       res.json({ success: true, inventory: snapshot });
+    } catch (error) {
+      res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }
-  );
+  });
 
-  router.get(
-    '/stores/:storeId/low-stock',
-    requireAuth,
-    requireTenantMatch((req) => req.params.storeId),
-    async (req: AuthenticatedRequest, res: Response) => {
+  router.get('/stores/:storeId/low-stock', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+    try {
       const items = await inventory.lowStockProducts(req.params.storeId);
       res.json({ success: true, items });
+    } catch (error) {
+      res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }
-  );
+  });
 
   /** Emit a structured inventory intent (ADD/EDIT/STOCK_IN/STOCK_OUT/...). */
   router.post(
     '/inventory/intent',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'staff', 'admin'),
-    requireTenantMatch((req) => req.body?.storeId || req.auth?.tenantId),
-    async (req: AuthenticatedRequest, res: Response) => {
+    requireBodyStoreOwnership(prisma, { required: true }),
+    async (req: Request, res: Response) => {
       try {
         const event = InventoryIntentSchema.parse({
           type: EventType.INVENTORY_INTENT,
           source: EventSource.APP,
-          payload: { source: 'APP', confidence: 1, ...req.body, storeId: req.body?.storeId || req.auth!.tenantId },
+          payload: { source: 'APP', confidence: 1, ...req.body },
         });
         await eventRouter.route(event);
         res.status(202).json({ success: true, message: 'Inventory intent queued' });
@@ -147,15 +145,36 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   );
 
-  /** Direct product edit (app UI) with strict allowlist schema and storeId ownership check. */
+  /** Direct product edit (app UI) with strict allowlist & store ownership check. */
   router.patch(
     '/products/:id',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'staff', 'admin'),
-    async (req: AuthenticatedRequest, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
-        const allowedPatch = ProductPatchSchema.parse(req.body);
-        const product = await inventory.editProduct(req.params.id, req.auth!.tenantId, allowedPatch);
+        const existing = await prisma.product.findUnique({
+          where: { id: req.params.id },
+          select: { id: true, storeId: true },
+        });
+        if (!existing) {
+          return res.status(404).json({ success: false, error: 'Product not found' });
+        }
+
+        const ownsStore = await verifyStoreOwnership(req.merchant, existing.storeId, prisma);
+        if (!ownsStore) {
+          return res.status(403).json({ success: false, error: 'Forbidden: product does not belong to caller store' });
+        }
+
+        const parsedPatch = StrictProductEditSchema.safeParse(req.body);
+        if (!parsedPatch.success) {
+          return res.status(400).json({
+            success: false,
+            error: 'Invalid or disallowed product fields',
+            details: parsedPatch.error.flatten(),
+          });
+        }
+
+        const product = await inventory.editProduct(req.params.id, existing.storeId, parsedPatch.data);
         res.json({ success: true, product });
       } catch (error: any) {
         const status = error?.statusCode === 403 ? 403 : error?.statusCode === 404 ? 404 : 400;
@@ -166,11 +185,24 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/products/:id/archive',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'admin'),
-    async (req: AuthenticatedRequest, res: Response) => {
+    async (req: Request, res: Response) => {
       try {
-        await inventory.archiveProduct(req.params.id, req.auth!.tenantId);
+        const existing = await prisma.product.findUnique({
+          where: { id: req.params.id },
+          select: { id: true, storeId: true },
+        });
+        if (!existing) {
+          return res.status(404).json({ success: false, error: 'Product not found' });
+        }
+
+        const ownsStore = await verifyStoreOwnership(req.merchant, existing.storeId, prisma);
+        if (!ownsStore) {
+          return res.status(403).json({ success: false, error: 'Forbidden: product does not belong to caller store' });
+        }
+
+        await inventory.archiveProduct(req.params.id, existing.storeId);
         res.json({ success: true });
       } catch (error: any) {
         const status = error?.statusCode === 403 ? 403 : error?.statusCode === 404 ? 404 : 400;
@@ -182,12 +214,16 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Re-seed / extend catalog from a template (idempotent per SKU). */
   router.post(
     '/stores/:storeId/seed',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'admin'),
-    requireTenantMatch((req) => req.params.storeId),
-    async (req: AuthenticatedRequest, res: Response) => {
+    storeOwnership,
+    async (req: Request, res: Response) => {
       try {
-        const result = await inventory.seedFromTemplate(req.params.storeId, req.body.templateKey);
+        const templateKey = typeof req.body?.templateKey === 'string' ? req.body.templateKey : '';
+        if (!templateKey) {
+          return res.status(400).json({ success: false, error: 'Field "templateKey" is required' });
+        }
+        const result = await inventory.seedFromTemplate(req.params.storeId, templateKey);
         res.json({ success: true, ...result });
       } catch (error) {
         res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
@@ -200,17 +236,16 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** App uploads a photo/voice note -> MEDIA_RECEIVED -> OCR/Vision/Voice agents. */
   router.post(
     '/media',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'staff', 'admin'),
-    requireTenantMatch((req) => req.body?.storeId || req.auth?.tenantId),
-    async (req: AuthenticatedRequest, res: Response) => {
+    requireBodyStoreOwnership(prisma, { required: false }),
+    async (req: Request, res: Response) => {
       try {
-        const { kind, url, mimeType } = req.body;
-        const storeId = req.body?.storeId || req.auth!.tenantId;
+        const { storeId, kind, url, mimeType } = req.body;
         await eventRouter.route({
           type: EventType.MEDIA_RECEIVED,
           source: EventSource.APP,
-          payload: { storeId, kind, url, mimeType },
+          payload: { storeId: storeId ?? req.merchant?.storeId, kind, url, mimeType },
         });
         res.status(202).json({ success: true, message: 'Media queued for processing' });
       } catch (error) {
@@ -222,14 +257,23 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   /** Merchant annotation on a media asset (label a box in a shelf photo etc.). */
   router.post(
     '/stores/:storeId/annotations',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'staff', 'admin'),
-    requireTenantMatch((req) => req.params.storeId),
-    async (req: AuthenticatedRequest, res: Response) => {
+    storeOwnership,
+    async (req: Request, res: Response) => {
       try {
-        const { assetId, label, box, note, target = 'MEDIA', targetId } = req.body;
+        const parsed = AnnotationCreateSchema.parse(req.body);
         const annotation = await prisma.annotation.create({
-          data: { storeId: req.params.storeId, assetId, target, targetId, label, box, note, createdBy: 'MERCHANT' as never },
+          data: {
+            storeId: req.params.storeId,
+            assetId: parsed.assetId,
+            target: parsed.target,
+            targetId: parsed.targetId,
+            label: parsed.label,
+            box: parsed.box as any,
+            note: parsed.note,
+            createdBy: 'MERCHANT' as never,
+          },
         });
         res.status(201).json({ success: true, annotation });
       } catch (error) {
@@ -242,15 +286,15 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   router.post(
     '/knowledge',
-    requireAuth,
+    merchantAuth,
     requireRoles('owner', 'manager', 'admin'),
-    requireTenantMatch((req) => req.body?.storeId || req.auth?.tenantId),
-    async (req: AuthenticatedRequest, res: Response) => {
+    requireBodyStoreOwnership(prisma, { required: true }),
+    async (req: Request, res: Response) => {
       try {
         const event = KnowledgeCapturedSchema.parse({
           type: EventType.KNOWLEDGE_CAPTURED,
           source: EventSource.APP,
-          payload: { source: 'MANUAL', ...req.body, storeId: req.body?.storeId || req.auth!.tenantId },
+          payload: { source: 'MANUAL', ...req.body },
         });
         await eventRouter.route(event);
         res.status(202).json({ success: true, message: 'Knowledge capture queued' });
@@ -260,18 +304,17 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   );
 
-  router.get(
-    '/stores/:storeId/knowledge',
-    requireAuth,
-    requireTenantMatch((req) => req.params.storeId),
-    async (req: AuthenticatedRequest, res: Response) => {
+  router.get('/stores/:storeId/knowledge', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+    try {
       const docs = await prisma.knowledgeDoc.findMany({
         where: { storeId: req.params.storeId },
         orderBy: { createdAt: 'desc' },
       });
       res.json({ success: true, docs });
+    } catch (error) {
+      res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }
-  );
+  });
 
   router.get('/v1/health', async (_req: Request, res: Response) => {
     const aiPort = process.env.AI_BRAIN_PORT || '8000';

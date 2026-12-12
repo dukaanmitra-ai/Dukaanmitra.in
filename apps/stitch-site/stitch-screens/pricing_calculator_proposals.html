@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "tertiary-container": "#007f36",
+        "on-primary": "#ffffff",
+        "on-surface": "#0b1c30",
+        "secondary": "#565e71",
+        "secondary-container": "#d8dff5",
+        "surface-variant": "#d3e4fe",
+        "inverse-primary": "#b4c5ff",
+        "on-primary-fixed": "#00174b",
+        "surface": "#f8f9ff",
+        "surface-dim": "#cbdbf5",
+        "on-error": "#ffffff",
+        "on-tertiary-fixed-variant": "#005320",
+        "outline-variant": "#c3c6d7",
+        "surface-bright": "#f8f9ff",
+        "background": "#f8f9ff",
+        "on-secondary": "#ffffff",
+        "surface-container-low": "#eff4ff",
+        "tertiary": "#006329",
+        "on-background": "#0b1c30",
+        "secondary-fixed-dim": "#bec6dc",
+        "primary-fixed-dim": "#b4c5ff",
+        "on-secondary-container": "#5b6375",
+        "surface-container-lowest": "#ffffff",
+        "on-primary-fixed-variant": "#003ea8",
+        "inverse-on-surface": "#eaf1ff",
+        "on-secondary-fixed": "#131c2b",
+        "outline": "#737686",
+        "error-container": "#ffdad6",
+        "primary-container": "#2563eb",
+        "on-error-container": "#93000a",
+        "on-primary-container": "#eeefff",
+        "on-surface-variant": "#434655",
+        "error": "#ba1a1a",
+        "secondary-fixed": "#dbe2f8",
+        "surface-container-high": "#dce9ff",
+        "on-secondary-fixed-variant": "#3f4758",
+        "on-tertiary-container": "#c7ffca",
+        "on-tertiary": "#ffffff",
+        "surface-container": "#e5eeff",
+        "surface-container-highest": "#d3e4fe",
+        "inverse-surface": "#213145",
+        "tertiary-fixed-dim": "#62df7d",
+        "on-tertiary-fixed": "#002109",
+        "primary": "#004ac6",
+        "surface-tint": "#0053db",
+        "tertiary-fixed": "#7ffc97",
+        "primary-fixed": "#dbe1ff"
+      },
+      "borderRadius": {
+        "DEFAULT": "0.125rem",
+        "lg": "0.25rem",
+        "xl": "0.5rem",
+        "full": "0.75rem"
+      },
+      "spacing": {
+        "space-xs": "0.25rem",
+        "space-sm": "0.5rem",
+        "gutter": "1rem",
+        "margin-desktop": "2rem",
+        "margin": "1rem",
+        "space-xl": "2rem",
+        "gutter-desktop": "1.5rem",
+        "space-lg": "1.25rem",
+        "space-md": "0.75rem"
+      },
+      "fontFamily": {
+        "body-md": ["Inter"],
+        "body-lg": ["Inter"],
+        "label-mono-sm": ["JetBrains Mono"],
+        "caption": ["Inter"],
+        "label-mono-lg": ["JetBrains Mono"],
+        "headline-lg": ["Inter"],
+        "label-mono-md": ["JetBrains Mono"],
+        "headline-xl-mobile": ["Inter"],
+        "body-sm": ["Inter"],
+        "headline-md": ["Inter"],
+        "headline-xl": ["Inter"],
+        "headline-lg-mobile": ["Inter"]
+      },
+      "fontSize": {
+        "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }],
+        "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }],
+        "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+        "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+        "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+        "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+        "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+        "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }],
+        "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+        "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+        "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+      }
+    }
+  }
+}</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=account_balance_wallet,add_circle,all_inclusive,bolt,bookmark,business,check,chevron_right,description,dock_to_left,folder_open,grid_view,hub,keyboard_arrow_down,layers,lock,logout,notifications,picture_as_pdf,receipt_long,schedule,search,security,send,settings,tactic,timer,trending_up,tune,unfold_more,verified,verified_user&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-[#020817] text-slate-100 z-50 flex flex-col border-r border-slate-800 transition-all"><div class="p-space-md border-b border-slate-800 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida/ALJJyrB2ByUC9O_rQSwW2vwPDj3WYYO6PLHbn0NdGLS9N0sydEXQQZP_MIG_PM1xtfZyuQxhKRokoLyZBNSm1bws2stkNLiL6-okkTSqUPRE20v2EjWaOwiSSRK8wpxGmhpdtQRST-6hKj4w-B5QwgefSSkwS_4ipIsdYMlFEbhUNya42i6S2Ce1hGyYVIIMsuAiqssGCduIAlpcbAhVpPoFsV50ZT3L_FOkHkMsi266pZA"/><div class="min-w-0 flex-1"><div class="font-headline-md text-slate-100 tracking-tight leading-none truncate text-[15px]">DukaanMitra</div><div class="font-caption text-slate-400 truncate text-[11px] mt-0.5">1nsharma-labs</div></div></div><button class="flex items-center justify-center p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"><span class="material-symbols-outlined text-[18px]">unfold_more</span></button></div><div class="px-space-md py-space-sm border-b border-slate-800/60"><div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-800"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span><span class="font-label-mono-sm text-slate-300 text-[11px]">Studio Core OS</span></div><span class="font-label-mono-sm text-slate-400 text-[10px] uppercase bg-slate-800 px-1.5 py-0.5 rounded">v2.4</span></div></div><div class="flex-1 overflow-y-auto px-space-sm py-space-md space-y-space-lg"><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Main</div><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">grid_view</span><span>Dashboard</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="leads" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">hub</span><span>Leads (CRM)</span></a><a aria-current="page" class="flex items-center gap-3 px-3 py-2 transition-colors bg-primary-container text-on-primary font-medium rounded-lg" data-path="proposals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">description</span><span>Proposals &amp; Pricing</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">tactic</span><span>Projects</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Finance</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="invoices" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">receipt_long</span><span>Invoices</span></div><span class="font-label-mono-sm text-[10px] text-tertiary-fixed bg-tertiary/20 px-1.5 py-0.5 rounded">₹ GST</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="approvals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">verified</span><span>Approvals</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">System</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="notifications" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">notifications</span><span>Notifications</span></div><span class="font-label-mono-sm text-[10px] text-white bg-error px-1.5 py-0.2 rounded-full">3</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">settings</span><span>Settings</span></a></nav></div><div class="p-space-md border-t border-slate-800 bg-slate-950/50 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-slate-700 flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><div class="min-w-0 flex-1"><div class="font-body-sm text-slate-200 font-medium leading-none truncate">Ishaan Sharma</div><div class="mt-1 flex items-center gap-1.5"><span class="font-label-mono-sm text-[10px] text-purple-300 bg-purple-950/80 border border-purple-800 px-1 py-0.2 rounded">Pro Studio</span></div></div></div><button class="p-1.5 rounded-lg text-slate-400 hover:text-error hover:bg-slate-800 transition-colors" title="Logout"><span class="material-symbols-outlined text-[18px]">logout</span></button></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/30 z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">dock_to_left</span></button><div class="h-4 w-[1px] bg-outline-variant/50"></div><div class="flex items-center gap-2 font-caption text-on-surface-variant"><span class="hover:text-on-surface transition-colors cursor-pointer">DukaanMitra</span><span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span><span class="font-medium text-on-surface">Overview</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/10 border border-tertiary/20 text-tertiary"><span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-mono-sm text-[11px] font-semibold">Production</span></div><button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 hover:border-outline text-on-surface-variant hover:text-on-surface transition-all shadow-none"><span class="material-symbols-outlined text-[16px]">search</span><span class="font-body-sm text-[13px]">Quick jump...</span><kbd class="font-label-mono-sm text-[10px] bg-surface-container-high px-1.5 py-0.5 rounded border border-outline-variant/50 text-secondary">⌘K</kbd></button><div class="relative"><button class="relative p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest"></span></button></div><div class="h-5 w-[1px] bg-outline-variant/40"></div><div class="flex items-center gap-2 pl-1 cursor-pointer"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant/50" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><span class="material-symbols-outlined text-[16px] text-on-surface-variant">keyboard_arrow_down</span></div></div></header><main class="w-full pt-16 bg-[#f8fafc] min-h-screen"><div class="flex flex-col w-full">
+<div class="px-gutter-desktop py-space-xl max-w-[1440px] w-full mx-auto space-y-space-xl">
+<!-- Header Context & Strategy Switcher -->
+<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
+<div class="space-y-space-xs max-w-2xl">
+<div class="flex items-center gap-space-sm font-label-mono-sm text-secondary uppercase tracking-wider">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span>DukaanMitra Pricing Engine v3.2</span>
+<span class="text-outline-variant">•</span>
+<span>INR Standard Tier</span>
+</div>
+<h1 class="font-headline-xl text-on-surface tracking-tight">Proposals &amp; Pricing Calculator</h1>
+<p class="font-body-md text-on-surface-variant">Dynamic margin-driven pricing engine based on effort, SLAs, and commercial risk.</p>
+</div>
+<!-- Segmented View Controller -->
+<div class="flex items-center bg-surface-container p-1 rounded-xl shadow-sm">
+<button class="flex items-center gap-2 px-space-md py-1.5 rounded-lg font-body-sm text-secondary hover:text-on-surface transition-colors">
+<span class="material-symbols-outlined text-[18px]">folder_open</span>
+<span>Saved Proposals</span>
+<span class="font-label-mono-sm bg-surface-container-high px-1.5 py-0.5 rounded text-on-surface-variant">14</span>
+</button>
+<button class="flex items-center gap-2 px-space-md py-1.5 rounded-lg bg-surface-container-lowest font-body-sm font-medium text-primary shadow-sm transition-all">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span>+ New Proposal</span>
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+</button>
+</div>
+</div>
+<!-- Multi-step Stepper Progress System -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between font-label-mono-sm">
+<span class="text-secondary font-medium tracking-wide">ESTIMATION &amp; COMMERCIAL WORKFLOW</span>
+<span class="text-primary font-semibold">Step 3 of 4 • 75% Complete</span>
+</div>
+<!-- Stepper Nodes -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md relative">
+<!-- Step 1 -->
+<div class="flex items-center gap-space-sm bg-surface-container-low/60 p-space-sm rounded-lg">
+<div class="w-7 h-7 rounded-full bg-tertiary-container flex items-center justify-center text-on-tertiary flex-shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="min-w-0">
+<p class="font-caption text-secondary uppercase text-[10px]">Step 01</p>
+<p class="font-body-sm font-semibold text-on-surface truncate">Project Details</p>
+</div>
+</div>
+<!-- Step 2 -->
+<div class="flex items-center gap-space-sm bg-surface-container-low/60 p-space-sm rounded-lg">
+<div class="w-7 h-7 rounded-full bg-tertiary-container flex items-center justify-center text-on-tertiary flex-shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="min-w-0">
+<p class="font-caption text-secondary uppercase text-[10px]">Step 02</p>
+<p class="font-body-sm font-semibold text-on-surface truncate">Effort &amp; SLA</p>
+</div>
+</div>
+<!-- Step 3 Active -->
+<div class="flex items-center gap-space-sm bg-primary-fixed/30 p-space-sm rounded-lg shadow-sm">
+<div class="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-on-primary font-label-mono-sm text-[12px] flex-shrink-0">
+            3
+          </div>
+<div class="min-w-0">
+<p class="font-caption text-primary font-semibold uppercase text-[10px]">Current Step</p>
+<p class="font-body-sm font-bold text-on-surface truncate">Commercial Strategy</p>
+</div>
+</div>
+<!-- Step 4 Pending -->
+<div class="flex items-center gap-space-sm bg-surface-container-low/30 p-space-sm rounded-lg opacity-70">
+<div class="w-7 h-7 rounded-full bg-surface-container-highest flex items-center justify-center text-secondary font-label-mono-sm text-[12px] flex-shrink-0">
+            4
+          </div>
+<div class="min-w-0">
+<p class="font-caption text-secondary uppercase text-[10px]">Step 04</p>
+<p class="font-body-sm font-medium text-secondary truncate">Review &amp; Breakdown</p>
+</div>
+</div>
+</div>
+<!-- Linear Progress Line -->
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-primary h-full rounded-full transition-all duration-500 ease-out" style="width: 75%;"></div>
+</div>
+</div>
+<!-- Main Workspace: Asymmetric Dual Column Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
+<!-- LEFT COLUMN: Form Inputs & Calculation Parameters (7 Cols) -->
+<div class="lg:col-span-7 space-y-space-lg">
+<!-- 1. Project Context Section -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">layers</span>
+<h2 class="font-headline-md text-on-surface">1. Scope &amp; Client Profile</h2>
+</div>
+<span class="font-label-mono-sm px-2 py-0.5 rounded-full bg-surface-container text-secondary text-[11px]">ID: PROP-2024-914</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- Project Name -->
+<div class="space-y-1 md:col-span-2">
+<label class="font-caption text-secondary block">Proposal Title</label>
+<div class="relative">
+<input class="w-full h-[38px] px-3 rounded-lg bg-surface-container-low font-body-sm text-on-surface focus:bg-surface-container-lowest focus:outline-none transition-all" type="text" value="Zepto Storefront Redesign &amp; Next.js Migration"/>
+</div>
+</div>
+<!-- Client Account -->
+<div class="space-y-1">
+<label class="font-caption text-secondary block">Client Organization</label>
+<div class="flex items-center h-[38px] px-3 rounded-lg bg-surface-container-low">
+<span class="material-symbols-outlined text-[18px] text-secondary mr-2">business</span>
+<input class="w-full bg-transparent font-body-sm text-on-surface focus:outline-none" type="text" value="Zepto Consumer Tech Pvt Ltd"/>
+</div>
+</div>
+<!-- Project Type -->
+<div class="space-y-1">
+<label class="font-caption text-secondary block">Project Classification</label>
+<select class="w-full h-[38px] px-3 rounded-lg bg-surface-container-low font-body-sm text-on-surface focus:outline-none">
+<option selected="">Web Application (Next.js / Cloud)</option>
+<option>Mobile App (React Native)</option>
+<option>Full-stack ERP Microservices</option>
+<option>Design System &amp; Brand Refresh</option>
+</select>
+</div>
+</div>
+<!-- Complexity & Hourly Rate Matrix -->
+<div class="space-y-2 pt-2">
+<label class="font-caption text-secondary block">Engineering Complexity Tier</label>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+<div class="p-3 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-container transition-all">
+<p class="font-caption text-secondary">Standard MVP</p>
+<p class="font-label-mono-md font-semibold text-on-surface mt-0.5">₹2,000<span class="text-[11px] font-normal text-secondary">/hr</span></p>
+</div>
+<div class="p-3 rounded-lg bg-surface-container-low cursor-pointer hover:bg-surface-container transition-all">
+<p class="font-caption text-secondary">Scaleup / Mid</p>
+<p class="font-label-mono-md font-semibold text-on-surface mt-0.5">₹2,750<span class="text-[11px] font-normal text-secondary">/hr</span></p>
+</div>
+<div class="p-3 rounded-lg bg-primary-fixed text-on-primary-fixed shadow-sm cursor-pointer">
+<div class="flex items-center justify-between">
+<p class="font-caption font-semibold">Enterprise Core</p>
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+</div>
+<p class="font-label-mono-md font-bold mt-0.5">₹3,500<span class="text-[11px] font-medium text-on-primary-fixed-variant">/hr</span></p>
+</div>
+</div>
+</div>
+</div>
+<!-- 2. Effort & SLA Parameters -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">timer</span>
+<h2 class="font-headline-md text-on-surface">2. Effort &amp; Operational Overhead</h2>
+</div>
+<span class="font-label-mono-sm text-tertiary bg-tertiary-container/10 px-2 py-0.5 rounded-full font-semibold">6 Months Active Delivery</span>
+</div>
+<!-- Hours Dynamic Slider -->
+<div class="space-y-2">
+<div class="flex justify-between items-end">
+<div>
+<label class="font-body-sm font-medium text-on-surface">Estimated Engineering Hours</label>
+<p class="font-caption text-secondary">Includes Architecture, FE, QA &amp; DevOps</p>
+</div>
+<div class="flex items-baseline gap-1 bg-surface-container px-3 py-1 rounded-lg">
+<span class="font-label-mono-lg font-bold text-primary" id="hoursVal">180</span>
+<span class="font-label-mono-sm text-secondary">hrs</span>
+</div>
+</div>
+<input class="w-full accent-primary h-2 bg-surface-container rounded-lg cursor-pointer" id="hoursInput" max="400" min="40" step="10" type="range" value="180"/>
+<div class="flex justify-between font-label-mono-sm text-secondary text-[11px]">
+<span>40h (Sprint)</span>
+<span>180h (Selected)</span>
+<span>400h (Multi-team)</span>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md pt-2">
+<!-- Infra Cost -->
+<div class="space-y-1">
+<label class="font-caption text-secondary block">Monthly Infrastructure Cost</label>
+<div class="flex items-center h-[38px] rounded-lg bg-surface-container-low px-3">
+<span class="font-label-mono-sm text-secondary mr-2">₹</span>
+<input class="w-full bg-transparent font-label-mono-md text-on-surface focus:outline-none" id="infraInput" type="text" value="25,000"/>
+<span class="font-label-mono-sm text-secondary">/mo</span>
+</div>
+</div>
+<!-- Support SLA -->
+<div class="space-y-1">
+<label class="font-caption text-secondary block">Production Support SLA</label>
+<select class="w-full h-[38px] px-3 rounded-lg bg-surface-container-low font-body-sm text-on-surface focus:outline-none" id="slaSelect">
+<option value="0">Standard 9×5 Email (Free)</option>
+<option selected="" value="15000">24×7 Hotfix SLA (+₹15K/mo)</option>
+<option value="35000">Dedicated Site Reliability (+₹35K/mo)</option>
+</select>
+</div>
+</div>
+<!-- Urgency Multiplier -->
+<div class="p-space-md rounded-xl bg-surface-container-low/70 space-y-2">
+<div class="flex justify-between items-center">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-tertiary">bolt</span>
+<span class="font-body-sm font-semibold text-on-surface">Timeline Urgency Multiplier</span>
+</div>
+<span class="font-label-mono-sm font-bold text-tertiary bg-tertiary/10 px-2 py-0.5 rounded" id="urgencyVal">1.2× Expedited</span>
+</div>
+<input class="w-full accent-tertiary h-1.5 bg-surface-container rounded-lg cursor-pointer" id="urgencyInput" max="2.0" min="1.0" step="0.1" type="range" value="1.2"/>
+<p class="font-caption text-secondary">Expedited allocation requires weekend staging &amp; senior code audits.</p>
+</div>
+</div>
+<!-- 3. Commercial Strategy & Margins -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm space-y-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">tune</span>
+<h2 class="font-headline-md text-on-surface">3. Commercial Strategy &amp; Terms</h2>
+</div>
+<span class="font-label-mono-sm px-2.5 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed text-[11px] font-medium">Growth Tier Account</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- Strategic Value Selector -->
+<div class="space-y-1">
+<label class="font-caption text-secondary block">Client Strategic Value Multiplier</label>
+<select class="w-full h-[38px] px-3 rounded-lg bg-surface-container-low font-body-sm text-on-surface focus:outline-none" id="strategicSelect">
+<option value="1.0">Standard Enterprise (1.0×)</option>
+<option selected="" value="1.2">High Strategic Value (1.2×)</option>
+<option value="1.35">Key Account / Prestige Brand (1.35×)</option>
+<option value="0.9">Portfolio Showcase (-10%)</option>
+</select>
+</div>
+<!-- Payment Terms Risk Buffer -->
+<div class="space-y-1">
+<label class="font-caption text-secondary block">Payment Tranche Schedule</label>
+<select class="w-full h-[38px] px-3 rounded-lg bg-surface-container-low font-body-sm text-on-surface focus:outline-none" id="paymentTermsSelect">
+<option value="0.00">100% Upfront (0% Risk Buffer)</option>
+<option selected="" value="0.03">50% Advance / 50% Handover (+3% Risk)</option>
+<option value="0.07">30 / 30 / 40 Milestone (+7% Buffer)</option>
+<option value="0.12">Net 45 Enterprise Post-Deploy (+12% Buffer)</option>
+</select>
+</div>
+</div>
+<!-- Commercial Discount Slider -->
+<div class="space-y-2 pt-1">
+<div class="flex justify-between items-center">
+<div>
+<span class="font-body-sm font-medium text-on-surface">Commercial Negotiated Discount</span>
+<span class="font-caption text-secondary block">Direct reduction on total value proposition</span>
+</div>
+<div class="flex items-center gap-1 bg-surface-container px-2.5 py-1 rounded-lg">
+<span class="font-label-mono-md font-bold text-on-surface" id="discountVal">10%</span>
+<span class="font-caption text-secondary">applied</span>
+</div>
+</div>
+<input class="w-full accent-primary h-2 bg-surface-container rounded-lg cursor-pointer" id="discountInput" max="25" min="0" step="1" type="range" value="10"/>
+<div class="flex justify-between font-label-mono-sm text-secondary text-[11px]">
+<span>0% (Full Margin)</span>
+<span>10% (Target)</span>
+<span>25% (CEO Approval Needed)</span>
+</div>
+</div>
+</div>
+<!-- Studio Retainer Add-on Cross Sell Notice -->
+<div class="bg-gradient-to-r from-surface-container-high/60 via-surface-container to-surface-container-low p-space-md rounded-xl flex items-center justify-between gap-space-md">
+<div class="flex items-center gap-3">
+<div class="p-2 rounded-lg bg-primary-container text-on-primary">
+<span class="material-symbols-outlined text-[20px]">all_inclusive</span>
+</div>
+<div>
+<p class="font-body-sm font-semibold text-on-surface">Monthly Retainer Auto-Transition</p>
+<p class="font-caption text-secondary">Switch to ₹1,40,000/mo retainer on deployment signoff</p>
+</div>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</div>
+</div>
+<!-- RIGHT COLUMN: Real-Time Commercial Ledger & Margin Card (5 Cols) -->
+<div class="lg:col-span-5 space-y-space-md lg:sticky lg:top-20">
+<!-- Main Ledger Card -->
+<div class="bg-surface-container-lowest rounded-xl shadow-md overflow-hidden">
+<!-- Card Header with Real-Time Indicator -->
+<div class="p-space-lg bg-surface-container-low/80 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary-fixed animate-ping"></span>
+<span class="material-symbols-outlined text-primary text-[20px]">account_balance_wallet</span>
+<h3 class="font-headline-md text-on-surface">Live Ledger &amp; Margin</h3>
+</div>
+<span class="font-label-mono-sm font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded">GST COMPLIANT</span>
+</div>
+<!-- Hero Pricing Metric Block -->
+<div class="p-space-lg bg-gradient-to-b from-surface-container-lowest to-surface-container-low/40 space-y-space-sm">
+<div class="flex items-center justify-between text-secondary">
+<span class="font-label-mono-sm uppercase tracking-wide">Recommended Final Proposal</span>
+<span class="font-caption font-medium">Strategic 1.2× − 10% disc</span>
+</div>
+<div class="flex items-baseline justify-between">
+<div class="space-y-0.5">
+<div class="text-[34px] leading-tight font-extrabold font-headline-xl text-primary tracking-tight" id="recommendedDisplay">
+                  ₹11,07,950
+                </div>
+<p class="font-label-mono-sm text-secondary font-medium">INR Equivalent: <span class="font-bold text-on-surface">₹11.08 Lakhs</span> + 18% GST</p>
+</div>
+<!-- Margin Pill -->
+<div class="flex flex-col items-end">
+<span class="font-label-mono-sm text-tertiary bg-tertiary/10 px-2.5 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm" id="marginBadge">
+<span class="material-symbols-outlined text-[14px]">trending_up</span>
+<span id="marginPercent">22.4%</span> Gross Margin
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] mt-1" id="marginCashDisplay">+₹82,070 Spread</span>
+</div>
+</div>
+<!-- Mini Sparkline / Margin Visual Bar -->
+<div class="pt-2 space-y-1">
+<div class="flex justify-between font-label-mono-sm text-[11px] text-secondary">
+<span>Floor ₹10.25L</span>
+<span>Min ₹10.77L</span>
+<span class="text-primary font-bold">Target ₹11.08L</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container flex overflow-hidden">
+<div class="h-full bg-secondary-fixed-dim" style="width: 72%;"></div>
+<div class="h-full bg-secondary" style="width: 8%;"></div>
+<div class="h-full bg-primary" style="width: 20%;"></div>
+</div>
+</div>
+</div>
+<!-- Detailed Itemized Cost Breakdown -->
+<div class="p-space-lg space-y-3 font-body-sm">
+<div class="text-secondary font-label-mono-sm uppercase text-[11px] font-semibold tracking-wider">Direct Operational Costs</div>
+<!-- Delivery Cost -->
+<div class="flex items-center justify-between py-1">
+<div class="space-y-0.5">
+<span class="font-medium text-on-surface">Delivery Engineering Cost</span>
+<p class="font-caption text-secondary">180h × ₹3,500/hr × 1.2 Urgency</p>
+</div>
+<span class="font-label-mono-md text-on-surface font-semibold" id="deliveryCostDisplay">₹7,56,000</span>
+</div>
+<!-- Support SLA -->
+<div class="flex items-center justify-between py-1">
+<div class="space-y-0.5">
+<span class="font-medium text-on-surface">Support SLA Commitment</span>
+<p class="font-caption text-secondary">6 Months @ ₹15,000/mo SLA</p>
+</div>
+<span class="font-label-mono-md text-on-surface" id="slaCostDisplay">₹90,000</span>
+</div>
+<!-- Infra Cost -->
+<div class="flex items-center justify-between py-1">
+<div class="space-y-0.5">
+<span class="font-medium text-on-surface">Cloud Infrastructure Provision</span>
+<p class="font-caption text-secondary">6 Months @ ₹25,000/mo provisioned</p>
+</div>
+<span class="font-label-mono-md text-on-surface" id="infraCostDisplay">₹1,50,000</span>
+</div>
+<!-- Subtotal Base -->
+<div class="p-space-sm bg-surface-container-low rounded-lg flex items-center justify-between">
+<span class="font-body-sm font-semibold text-secondary">Absolute Base Cost (Delivery + Ops)</span>
+<span class="font-label-mono-md font-bold text-on-surface" id="baseCostDisplay">₹9,96,000</span>
+</div>
+<!-- Risk Buffer -->
+<div class="flex items-center justify-between py-1">
+<div class="space-y-0.5">
+<span class="font-medium text-secondary">Payment Term Risk Buffer</span>
+<p class="font-caption text-secondary">50/50 Advance schedule @ 3.0%</p>
+</div>
+<span class="font-label-mono-md text-secondary" id="riskCostDisplay">₹29,880</span>
+</div>
+<!-- Floor Price Highlighted in Orange -->
+<div class="p-space-sm rounded-lg bg-[#fff7ed] flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-[#c2410c]">security</span>
+<div>
+<span class="font-body-sm font-bold text-[#9a3412]">Floor Price (Breakeven Bound)</span>
+<p class="font-caption text-[#c2410c]">Zero margin cutoff limit</p>
+</div>
+</div>
+<span class="font-label-mono-lg font-bold text-[#c2410c]" id="floorPriceDisplay">₹10,25,880</span>
+</div>
+<!-- Minimum Acceptable Threshold (+5%) -->
+<div class="flex items-center justify-between py-1 text-secondary">
+<span class="font-caption">Minimum Viable Price (+5% Safety)</span>
+<span class="font-label-mono-md font-medium text-on-surface" id="minAcceptableDisplay">₹10,77,174</span>
+</div>
+</div>
+<!-- GST / TDS Breakout Footnote Drawer -->
+<div class="px-space-lg py-space-sm bg-surface-container-low/50 flex items-center justify-between font-label-mono-sm text-secondary text-[11px]">
+<span>18% IGST: ₹1,99,431</span>
+<span>Client 194J TDS (10%): -₹1,10,795</span>
+<span class="font-semibold text-on-surface">Net Inflow: ₹11,96,586</span>
+</div>
+<!-- Margin Guard Status Badge -->
+<div class="p-space-lg bg-tertiary/10 flex items-start gap-3">
+<span class="material-symbols-outlined text-tertiary text-[22px] flex-shrink-0 mt-0.5">verified_user</span>
+<div class="space-y-0.5">
+<p class="font-body-sm font-semibold text-tertiary">Margin Guard Protocol Passed</p>
+<p class="font-caption text-on-surface-variant leading-snug">
+                Margin exceeds 10% safety threshold. Ready for instant dispatch without escalation.
+              </p>
+</div>
+</div>
+<!-- Action Buttons / Final Dispatch Panel -->
+<div class="p-space-lg bg-surface-container-lowest space-y-space-sm">
+<button class="w-full h-11 rounded-lg bg-primary-container hover:bg-primary font-body-sm font-semibold text-on-primary flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+<span>Generate Formal Proposal PDF</span>
+</button>
+<div class="grid grid-cols-2 gap-space-sm">
+<button class="h-10 rounded-lg bg-surface-container hover:bg-surface-container-high font-body-sm font-medium text-on-surface flex items-center justify-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[18px] text-tertiary">send</span>
+<span>WhatsApp / Email</span>
+</button>
+<button class="h-10 rounded-lg bg-surface-container hover:bg-surface-container-high font-body-sm font-medium text-on-surface flex items-center justify-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[18px]">bookmark</span>
+<span>Save Draft</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Proposal Meta & Quick SLA Specs -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex items-center justify-between text-secondary">
+<div class="flex items-center gap-2 font-caption">
+<span class="material-symbols-outlined text-[18px] text-secondary">schedule</span>
+<span>Validity Window: 14 Days from issue</span>
+</div>
+<div class="flex items-center gap-2 font-caption">
+<span class="material-symbols-outlined text-[18px] text-secondary">lock</span>
+<span>Encrypted Quote Token</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Simple reactive recalculation loop to keep inputs interactive
+  (function() {
+    const hoursInput = document.getElementById('hoursInput');
+    const hoursVal = document.getElementById('hoursVal');
+    const urgencyInput = document.getElementById('urgencyInput');
+    const urgencyVal = document.getElementById('urgencyVal');
+    const discountInput = document.getElementById('discountInput');
+    const discountVal = document.getElementById('discountVal');
+    const slaSelect = document.getElementById('slaSelect');
+    const strategicSelect = document.getElementById('strategicSelect');
+    const paymentTermsSelect = document.getElementById('paymentTermsSelect');
+
+    const recommendedDisplay = document.getElementById('recommendedDisplay');
+    const deliveryCostDisplay = document.getElementById('deliveryCostDisplay');
+    const slaCostDisplay = document.getElementById('slaCostDisplay');
+    const baseCostDisplay = document.getElementById('baseCostDisplay');
+    const floorPriceDisplay = document.getElementById('floorPriceDisplay');
+    const minAcceptableDisplay = document.getElementById('minAcceptableDisplay');
+    const marginPercent = document.getElementById('marginPercent');
+    const marginCashDisplay = document.getElementById('marginCashDisplay');
+    const riskCostDisplay = document.getElementById('riskCostDisplay');
+
+    function formatINR(val) {
+      return '₹' + Math.round(val).toLocaleString('en-IN');
+    }
+
+    function calculate() {
+      const hours = parseFloat(hoursInput.value) || 180;
+      hoursVal.textContent = hours;
+
+      const urgency = parseFloat(urgencyInput.value) || 1.2;
+      urgencyVal.textContent = urgency.toFixed(1) + '× Expedited';
+
+      const discount = parseFloat(discountInput.value) || 10;
+      discountVal.textContent = discount + '%';
+
+      const rate = 3500;
+      const deliveryCost = hours * rate * urgency;
+      const slaPerMo = parseFloat(slaSelect.value) || 15000;
+      const slaCost = slaPerMo * 6;
+      const infraCost = 150000; // 6 * 25,000
+
+      const baseCost = deliveryCost + slaCost + infraCost;
+      const riskPct = parseFloat(paymentTermsSelect.value) || 0.03;
+      const riskCost = baseCost * riskPct;
+      const floorPrice = baseCost + riskCost;
+      const minAcceptable = floorPrice * 1.05;
+
+      const strategicMult = parseFloat(strategicSelect.value) || 1.2;
+      const unadjustedRecommended = floorPrice * strategicMult;
+      const finalPrice = unadjustedRecommended * (1 - (discount / 100));
+
+      const marginCash = finalPrice - floorPrice;
+      const marginPct = (marginCash / finalPrice) * 100;
+
+      // Update UI
+      deliveryCostDisplay.textContent = formatINR(deliveryCost);
+      slaCostDisplay.textContent = formatINR(slaCost);
+      baseCostDisplay.textContent = formatINR(baseCost);
+      riskCostDisplay.textContent = formatINR(riskCost);
+      floorPriceDisplay.textContent = formatINR(floorPrice);
+      minAcceptableDisplay.textContent = formatINR(minAcceptable);
+      recommendedDisplay.textContent = formatINR(finalPrice);
+      marginPercent.textContent = marginPct.toFixed(1) + '%';
+      marginCashDisplay.textContent = (marginCash >= 0 ? '+' : '') + formatINR(marginCash) + ' Spread';
+    }
+
+    [hoursInput, urgencyInput, discountInput, slaSelect, strategicSelect, paymentTermsSelect].forEach(el => {
+      if (el) el.addEventListener('input', calculate);
+    });
+  })();
+</script></main></div></body></html>

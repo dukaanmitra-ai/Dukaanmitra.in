@@ -2,11 +2,7 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { EventType, EventSource } from '../../core/events/types';
-import {
-  AuthenticatedRequest,
-  constantTimeEquals,
-  verifyMetaSignature,
-} from '../../api/middleware/auth.middleware';
+import { timingSafeEqualString, verifyHmacSha256Hex } from '../../api/middleware/auth.middleware';
 
 export class WhatsAppWebhookHandler {
   private prisma: PrismaClient;
@@ -17,13 +13,17 @@ export class WhatsAppWebhookHandler {
   constructor(
     prisma: PrismaClient,
     eventRouter: EventRouter,
-    verifyToken: string,
+    verifyToken: string = '',
     appSecret: string = process.env.WHATSAPP_APP_SECRET || ''
   ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
-    this.verifyToken = verifyToken;
-    this.appSecret = appSecret;
+    this.verifyToken = (verifyToken || '').trim();
+    this.appSecret = (appSecret || '').trim();
+  }
+
+  public getAppSecret(): string {
+    return this.appSecret || (process.env.WHATSAPP_APP_SECRET || '').trim();
   }
 
   async handleVerification(req: Request, res: Response): Promise<void> {
@@ -31,7 +31,19 @@ export class WhatsAppWebhookHandler {
     const token = typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : '';
     const challenge = req.query['hub.challenge'];
 
-    if (mode === 'subscribe' && this.verifyToken && constantTimeEquals(token, this.verifyToken)) {
+    const expectedToken = this.verifyToken || (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+    if (!expectedToken) {
+      console.error('Webhook verification rejected: WHATSAPP_VERIFY_TOKEN is not configured');
+      res.sendStatus(403);
+      return;
+    }
+
+    if (
+      mode === 'subscribe' &&
+      typeof token === 'string' &&
+      token.length > 0 &&
+      timingSafeEqualString(token, expectedToken)
+    ) {
       console.log('Webhook verified successfully');
       res.status(200).send(challenge);
     } else {
@@ -40,13 +52,31 @@ export class WhatsAppWebhookHandler {
     }
   }
 
-  async handleIncoming(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const signature = req.headers['x-hub-signature-256'] as string | undefined;
-    const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8');
-    const secret = this.appSecret || process.env.WHATSAPP_APP_SECRET || '';
+  async handleIncoming(req: Request, res: Response): Promise<void> {
+    const appSecret = this.getAppSecret();
+    if (!appSecret) {
+      console.error('Webhook rejected: WHATSAPP_APP_SECRET is not configured');
+      res.sendStatus(401);
+      return;
+    }
 
-    if (!verifyMetaSignature(rawBody, signature, secret)) {
-      res.status(401).json({ error: 'Invalid or missing X-Hub-Signature-256 signature' });
+    if (!req.rawBody || !Buffer.isBuffer(req.rawBody)) {
+      console.error('Webhook rejected: missing raw request body for signature verification');
+      res.sendStatus(401);
+      return;
+    }
+
+    const signatureHeader = req.header('x-hub-signature-256');
+    if (!signatureHeader || !signatureHeader.startsWith('sha256=')) {
+      console.error('Webhook rejected: missing or malformed X-Hub-Signature-256 header');
+      res.sendStatus(401);
+      return;
+    }
+
+    const providedHex = signatureHeader.slice('sha256='.length).trim();
+    if (!verifyHmacSha256Hex(req.rawBody, appSecret, providedHex)) {
+      console.error('Webhook rejected: invalid X-Hub-Signature-256 signature');
+      res.sendStatus(401);
       return;
     }
 

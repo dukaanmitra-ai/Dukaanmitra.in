@@ -10,7 +10,7 @@ AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
 
 from fastapi.testclient import TestClient
-from app import app, init_db
+from app import app, init_db, DB_PATH
 from auth import create_access_token
 
 class TestMcpIntegration(unittest.TestCase):
@@ -18,6 +18,14 @@ class TestMcpIntegration(unittest.TestCase):
     def setUpClass(cls):
         init_db()
         cls.client = TestClient(app)
+        import sqlite3
+        from datetime import datetime, timezone
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("test_store_mcp", "MCP Test Store", "retail", "INR", datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
 
     def test_01_ai_plugin_manifest(self):
         """Verifies /.well-known/ai-plugin.json for ChatGPT & Gemini Extensions."""

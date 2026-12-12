@@ -306,13 +306,14 @@ class TestAuthRbacWebhooks(unittest.TestCase):
 
     # 8. SSRF prevention in autopilot_marketing
     def test_08_autopilot_marketing_ignores_caller_openwa_url(self):
-        # Seed sales_log so there is a missed customer triggering an outbound request
+        # Seed canonical sales table so there is a missed customer triggering an outbound request
         from datetime import datetime, timezone, timedelta
+        import httpx
         now = datetime.now(timezone.utc)
         for days in (70, 55, 40):
             d = (now - timedelta(days=days)).strftime("%Y-%m-%d")
             self.conn.execute(
-                """INSERT INTO sales_log (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
+                """INSERT INTO sales (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
                    VALUES (?, ?, 'Gupta ji', '9829054321', '[{"name":"Rice","quantity":1,"price":450}]', 450.0, 'cash', ?, ?)""",
                 (str(uuid.uuid4()), self.biz_a, d, now.isoformat()),
             )
@@ -320,16 +321,14 @@ class TestAuthRbacWebhooks(unittest.TestCase):
 
         captured_urls = []
 
-        class _FakeResp:
-            def __enter__(self): return self
-            def __exit__(self, *a): pass
-            def read(self): return b'{"ok":true}'
+        async def _fake_openwa(request: httpx.Request) -> httpx.Response:
+            captured_urls.append(str(request.url))
+            return httpx.Response(200, json={"ok": True})
 
-        def _fake_urlopen(req, timeout=5):
-            captured_urls.append(req.full_url)
-            return _FakeResp()
-
-        with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+        orig_client = getattr(self.client.app.state, "http_client", None)
+        mock_client = httpx.AsyncClient(transport=httpx.MockTransport(_fake_openwa))
+        self.client.app.state.http_client = mock_client
+        try:
             res = self.client.post(
                 f"/api/v1/core-brain/autopilot-marketing/{self.biz_a}",
                 json={"dry_run": False, "openwa_url": "http://169.254.169.254/latest/meta-data"},
@@ -340,6 +339,8 @@ class TestAuthRbacWebhooks(unittest.TestCase):
             for url in captured_urls:
                 self.assertNotIn("169.254.169.254", url)
                 self.assertTrue(url.startswith("http://localhost:2785/api/sendText"))
+        finally:
+            self.client.app.state.http_client = orig_client
 
     # 9. Production fail-closed guard when JWT_SECRET is missing
     def test_09_production_fail_closed_without_secret(self):
