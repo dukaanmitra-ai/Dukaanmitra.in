@@ -9,35 +9,16 @@ Validates:
 6. ONDC Store Catalog Synchronization
 7. WhatsApp Munim Billing & Maker-Checker Confirmation Flows
 """
-
-import os
-import sqlite3
-import sys
-import unittest
-import uuid
+import unittest, os, sys, sqlite3, uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app
-import superintelligence
-from dukaanmitra_platform import (
-    AccessService,
-    MerchantProvisionIn,
-    WhatsAppAiBotGateway,
-    init_platform_db,
-)
+import app, superintelligence
 from ondc_network import (
-    BecknContext,
-    OndcBecknService,
-    OndcCancelIn,
-    OndcConfirmIn,
-    OndcInitIn,
-    OndcSearchIn,
-    OndcSelectIn,
-    OndcStatusIn,
-    utc_now,
+    OndcBecknService, BecknContext, OndcSearchIn, OndcSelectIn, OndcInitIn,
+    OndcConfirmIn, OndcStatusIn, OndcCancelIn, utc_now
 )
-
+from dukaanmitra_platform import WhatsAppAiBotGateway, AccessService, MerchantProvisionIn, init_platform_db
 
 class TestOndcAndWhatsAppMunim(unittest.TestCase):
     @classmethod
@@ -65,14 +46,17 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
             bpp_id="bpp.dukaanmitra.in",
             bpp_uri="https://api.dukaanmitra.in/api/v1/ondc",
             transaction_id=f"tx_{uuid.uuid4().hex[:8]}",
-            message_id=f"msg_{uuid.uuid4().hex[:8]}",
+            message_id=f"msg_{uuid.uuid4().hex[:8]}"
         )
 
     # ─────────────────────────────────────────────────────────────────────────
     # 1. ONDC Beckn Protocol Discovery (search -> on_search)
     # ─────────────────────────────────────────────────────────────────────────
     def test_01_ondc_catalog_discovery_all_items(self):
-        req = OndcSearchIn(context=self._get_base_context("search"), message={"intent": {}})
+        req = OndcSearchIn(
+            context=self._get_base_context("search"),
+            message={"intent": {}}
+        )
         res = OndcBecknService.search(self.conn, req)
 
         self.assertEqual(res["context"]["action"], "on_search")
@@ -96,7 +80,7 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     def test_02_ondc_catalog_filtered_search(self):
         req = OndcSearchIn(
             context=self._get_base_context("search"),
-            message={"intent": {"item": {"descriptor": {"name": "Atta"}}}},
+            message={"intent": {"item": {"descriptor": {"name": "Atta"}}}}
         )
         res = OndcBecknService.search(self.conn, req)
         items = res["message"]["catalog"]["bpp/providers"][0]["items"]
@@ -115,10 +99,10 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
                     "provider": {"id": "dm_kirana_verified_01"},
                     "items": [
                         {"id": "sku_atta_5kg", "quantity": {"count": 1}},
-                        {"id": "sku_oil_1l", "quantity": {"count": 2}},
-                    ],
+                        {"id": "sku_oil_1l", "quantity": {"count": 2}}
+                    ]
                 }
-            },
+            }
         )
         res = OndcBecknService.select(self.conn, req)
         self.assertEqual(res["context"]["action"], "on_select")
@@ -145,20 +129,17 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
                     "billing": {
                         "name": "Aakash Verma",
                         "phone": "+919876543210",
-                        "address": {"city": "New Delhi", "area_code": "110001"},
+                        "address": {"city": "New Delhi", "area_code": "110001"}
                     },
                     "fulfillments": [
                         {
                             "id": "ful_1",
                             "type": "Delivery",
-                            "end": {
-                                "location": {"gps": "28.6139,77.2090"},
-                                "contact": {"phone": "+919876543210"},
-                            },
+                            "end": {"location": {"gps": "28.6139,77.2090"}, "contact": {"phone": "+919876543210"}}
                         }
-                    ],
+                    ]
                 }
-            },
+            }
         )
         res = OndcBecknService.init(self.conn, req)
         self.assertEqual(res["context"]["action"], "on_init")
@@ -179,22 +160,18 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
                     "billing": {
                         "name": "Sunil Kumar",
                         "phone": "+919811122233",
-                        "address": {"city": "New Delhi", "area_code": "110001"},
+                        "address": {"city": "New Delhi", "area_code": "110001"}
                     },
                     "fulfillments": [
-                        {
-                            "id": "ful_1",
-                            "type": "Delivery",
-                            "end": {"location": {"gps": "28.6139,77.2090"}},
-                        }
+                        {"id": "ful_1", "type": "Delivery", "end": {"location": {"gps": "28.6139,77.2090"}}}
                     ],
                     "payment": {
                         "type": "ON-ORDER",
                         "status": "PAID",
-                        "params": {"transaction_id": "upi_tx_12345"},
-                    },
+                        "params": {"transaction_id": "upi_tx_12345"}
+                    }
                 }
-            },
+            }
         )
         res = OndcBecknService.confirm(self.conn, req)
         self.assertEqual(res["context"]["action"], "on_confirm")
@@ -207,7 +184,8 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     # ─────────────────────────────────────────────────────────────────────────
     def test_06_ondc_status_tracking_and_cancel(self):
         status_req = OndcStatusIn(
-            context=self._get_base_context("status"), message={"order_id": "ONDC-ORD-TEST123"}
+            context=self._get_base_context("status"),
+            message={"order_id": "ONDC-ORD-TEST123"}
         )
         stat_res = OndcBecknService.status(self.conn, status_req)
         self.assertEqual(stat_res["context"]["action"], "on_status")
@@ -215,7 +193,7 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
 
         cancel_req = OndcCancelIn(
             context=self._get_base_context("cancel"),
-            message={"order_id": "ONDC-ORD-TEST123", "cancellation_reason_id": "001"},
+            message={"order_id": "ONDC-ORD-TEST123", "cancellation_reason_id": "001"}
         )
         canc_res = OndcBecknService.cancel(self.conn, cancel_req)
         self.assertEqual(canc_res["context"]["action"], "on_cancel")
@@ -237,22 +215,15 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
         phone = f"+91980{uuid.uuid4().hex[:7]}"
         otp_res = AccessService.request_otp(self.conn, phone)
         AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
-        prov = AccessService.provision_merchant_shop(
-            self.conn,
-            MerchantProvisionIn(
-                phone=phone, shop_name="Verma Kirana", owner_name="Verma Ji", business_kind="kirana"
-            ),
-        )
+        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
+            phone=phone, shop_name="Verma Kirana", owner_name="Verma Ji", business_kind="kirana"
+        ))
 
         # Seed customer Ramesh in shop database
-        self.conn.execute(
-            """
-            INSERT OR REPLACE INTO customers (id, business_id, name, phone, current_balance,
-             created_at, updated_at)
+        self.conn.execute("""
+            INSERT OR REPLACE INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at)
             VALUES ('cust_ramesh', ?, 'Ramesh', '+919988776655', 0.0, ?, ?)
-        """,
-            (prov["business_id"], utc_now(), utc_now()),
-        )
+        """, (prov["business_id"], utc_now(), utc_now()))
         self.conn.commit()
 
         # Inbound WhatsApp Udhaar billing command
@@ -260,11 +231,13 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
             self.conn, phone, "Ramesh ki 250 udhaari likho"
         )
         self.assertEqual(msg_res["status"], "proposal_created")
-        msg_res["proposal_id"]
+        self.assertIn("proposal_id", msg_res)
         self.assertIn("250", msg_res["whatsapp_reply"])
 
         # Merchant confirms via '1' / 'haan'
-        confirm_res = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, "1")
+        confirm_res = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
+            self.conn, phone, "1"
+        )
         self.assertEqual(confirm_res["status"], "approved")
         self.assertIn("Entry Saved", confirm_res["whatsapp_reply"])
 

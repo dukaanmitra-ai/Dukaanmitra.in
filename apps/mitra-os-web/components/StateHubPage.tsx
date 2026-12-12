@@ -3,6 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { useParams, Link, Navigate } from "react-router-dom";
 import geoData from "../lib/geoData.json";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import { buildBreadcrumbSchema } from "../lib/cityGeoSeo";
 
 interface GeoLocation {
   state: string;
@@ -37,31 +38,12 @@ export const StateHubPage: React.FC = () => {
     return <Navigate to="/coverage" replace />;
   }
 
-  const breadcrumbSchema = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}#breadcrumb`,
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Home",
-        item: "https://dukaanmitra.in/",
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Coverage",
-        item: "https://dukaanmitra.in/coverage",
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: decodedState,
-        item: `https://dukaanmitra.in/solutions/${country}/${state}`,
-      },
-    ],
-  };
+  const canonicalUrl = `https://dukaanmitra.in/solutions/${country}/${state}`;
+  const breadcrumbSchema = buildBreadcrumbSchema(canonicalUrl, [
+    { name: "Home", item: "https://dukaanmitra.in/" },
+    { name: "Coverage", item: "https://dukaanmitra.in/coverage" },
+    { name: decodedState, item: canonicalUrl },
+  ]);
 
   const title = `Retail Automation & Billing Software in ${decodedState}, ${decodedCountry} | DukaanMitra`;
   const description = `Explore AI-powered retail software, Khata automation, and WhatsApp billing apps across ${stateNodes.length}+ cities in ${decodedState}. Upgrade your business today.`;

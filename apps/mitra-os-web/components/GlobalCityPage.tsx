@@ -3,6 +3,12 @@ import { Helmet } from "react-helmet-async";
 import { useParams, Link, Navigate } from "react-router-dom";
 import geoData from "../lib/geoData.json";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import {
+  resolveCityCoords,
+  buildLocalBusinessSchema,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+} from "../lib/cityGeoSeo";
 
 const industries = [
   "FMCG",
@@ -136,9 +142,15 @@ export const GlobalCityPage: React.FC = () => {
   }>();
 
   // Use raw parameters or format them
-  const formattedCity = city ? encodeURIComponent(city.replace(/-/g, " ")) : "City";
-  const formattedState = state ? encodeURIComponent(state.replace(/-/g, " ")) : "State";
-  const formattedCountry = country ? encodeURIComponent(country.replace(/-/g, " ")) : "Country";
+  const formattedCity = city
+    ? encodeURIComponent(city.replace(/-/g, " "))
+    : "City";
+  const formattedState = state
+    ? encodeURIComponent(state.replace(/-/g, " "))
+    : "State";
+  const formattedCountry = country
+    ? encodeURIComponent(country.replace(/-/g, " "))
+    : "Country";
 
   const decodedCity = decodeURIComponent(formattedCity)
     .split(" ")
@@ -163,7 +175,9 @@ export const GlobalCityPage: React.FC = () => {
       industry?: string;
     }[]
   ).find(
-    (loc) => loc.city === city || loc.display_name.toLowerCase() === decodedCity.toLowerCase()
+    (loc) =>
+      loc.city === city ||
+      loc.display_name.toLowerCase() === decodedCity.toLowerCase(),
   );
 
   if (!geoNode) {
@@ -174,12 +188,18 @@ export const GlobalCityPage: React.FC = () => {
   const tier = geoNode?.population_tier || "Tier-X";
 
   // Content Spintax / RNG based on city hash to make templates unique but deterministic per city
-  const hash = getStringHash(`${decodedCity}-${decodedState}-${decodedCountry}`);
+  const hash = getStringHash(
+    `${decodedCity}-${decodedState}-${decodedCountry}`,
+  );
 
   // Use geoNode industry if available, else fallback to RNG
-  const localIndustry = geoNode?.industry || industries[hash % industries.length];
+  const localIndustry =
+    geoNode?.industry || industries[hash % industries.length];
 
-  const h1Text = h1Templates[hash % h1Templates.length].replace(/{city}/g, decodedCity);
+  const h1Text = h1Templates[hash % h1Templates.length].replace(
+    /{city}/g,
+    decodedCity,
+  );
   const valuePropText = valueProps[hash % valueProps.length]
     .replace(/{city}/g, decodedCity)
     .replace(/{industry}/g, localIndustry)
@@ -211,7 +231,7 @@ export const GlobalCityPage: React.FC = () => {
   // Markets Logic
   const numMarkets = (hash % 3) + 2;
   const localMarkets = Array.from({ length: numMarkets }).map(
-    (_, i) => marketNamesTemplate[(hash + i) % marketNamesTemplate.length]
+    (_, i) => marketNamesTemplate[(hash + i) % marketNamesTemplate.length],
   );
 
   // Semantic Mesh logic: Fetch sister cities from the same state
@@ -223,59 +243,23 @@ export const GlobalCityPage: React.FC = () => {
       display_name: string;
     }[]
   )
-    .filter((loc) => loc.state === state && loc.country === country && loc.city !== city)
-    .sort((a, b) => a.city.localeCompare(b.city))
+    .filter(
+      (loc) =>
+        loc.state === state && loc.country === country && loc.city !== city,
+    )
+    .sort(() => 0.5 - Math.random()) // Randomize slightly or use hash-based if strict determinism needed
     .slice(0, 8); // Take up to 8
 
   const title = `AI-Powered Business & Billing Software in ${decodedCity}, ${decodedState} | DukaanMitra`;
   const description = `Looking for ${localIndustry} retail software or a smart billing app in ${decodedCity}? DukaanMitra brings AI-driven WhatsApp accounting to ${decodedState}, ${decodedCountry}. Replace your manual khata today.`;
 
-  // Dynamic dynamic coordinates logic for high-fidelity LocalBusiness GEO tagging
-  const coords = (() => {
-    const normalized = decodedCity.toLowerCase().trim();
-    const knownCoords: Record<string, { lat: number; lng: number }> = {
-      mumbai: { lat: 19.076, lng: 72.8777 },
-      delhi: { lat: 28.7041, lng: 77.1025 },
-      bangalore: { lat: 12.9716, lng: 77.5946 },
-      bengaluru: { lat: 12.9716, lng: 77.5946 },
-      hyderabad: { lat: 17.385, lng: 78.4867 },
-      ahmedabad: { lat: 23.0225, lng: 72.5714 },
-      chennai: { lat: 13.0827, lng: 80.2707 },
-      kolkata: { lat: 22.5726, lng: 88.3639 },
-      pune: { lat: 18.5204, lng: 73.8567 },
-      surat: { lat: 21.1702, lng: 72.8311 },
-      jaipur: { lat: 26.9124, lng: 75.7873 },
-      lucknow: { lat: 26.8467, lng: 80.9462 },
-      kanpur: { lat: 26.4499, lng: 80.3319 },
-      patna: { lat: 25.5941, lng: 85.1376 },
-      indore: { lat: 22.7196, lng: 75.8577 },
-      bhopal: { lat: 23.2599, lng: 77.4126 },
-      ludhiana: { lat: 30.901, lng: 75.8573 },
-      varanasi: { lat: 25.3176, lng: 82.9739 },
-      agra: { lat: 27.1767, lng: 78.0081 },
-      saharanpur: { lat: 29.964, lng: 77.546 },
-      gurgaon: { lat: 28.4595, lng: 77.0266 },
-      gurugram: { lat: 28.4595, lng: 77.0266 },
-      noida: { lat: 28.5355, lng: 77.391 },
-    };
-    if (knownCoords[normalized]) return knownCoords[normalized];
-    let tempHash = 0;
-    for (let i = 0; i < normalized.length; i++) {
-      tempHash = (tempHash << 5) - tempHash + normalized.charCodeAt(i);
-      tempHash |= 0;
-    }
-    const factorLat = Math.abs(tempHash % 1000) / 1000;
-    const factorLng = Math.abs((tempHash >> 3) % 1000) / 1000;
-    return {
-      lat: Math.round((12 + factorLat * 18) * 10000) / 10000,
-      lng: Math.round((72 + factorLng * 15) * 10000) / 10000,
-    };
-  })();
+  const canonicalUrl = `https://dukaanmitra.in/solutions/${country}/${state}/${city}`;
+  const coords = resolveCityCoords(decodedCity);
 
   const schemaJson = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#software`,
+    "@id": `${canonicalUrl}#software`,
     name: `DukaanMitra AI for ${decodedCity}`,
     applicationCategory: "BusinessApplication",
     operatingSystem: "Any",
@@ -298,42 +282,21 @@ export const GlobalCityPage: React.FC = () => {
           ],
         }
       : {}),
-    url: `https://dukaanmitra.in/solutions/${country}/${state}/${city}`,
+    url: canonicalUrl,
   };
 
-  const localBusinessSchema = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#local-business`,
-    name: `DukaanMitra AI Retail & CRM - ${decodedCity}`,
-    image: "https://dukaanmitra.in/assets/logo.svg",
+  const localBusinessSchema = buildLocalBusinessSchema({
+    canonicalUrl,
+    cityName: decodedCity,
+    addressRegion: decodedState,
     description: `DukaanMitra voice-powered WhatsApp accounting, smart billing & automated ledger management service personalized for merchants from ${decodedCity}, ${decodedState}.`,
-    telephone: "+919876543210",
-    url: `https://dukaanmitra.in/solutions/${country}/${state}/${city}`,
-    priceRange: "₹₹",
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: decodedCity,
-      addressRegion: decodedState,
-      addressCountry: "IN",
-    },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: coords.lat,
-      longitude: coords.lng,
-    },
-    openingHoursSpecification: {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
-      opens: "00:00",
-      closes: "23:59",
-    },
-  };
+    coords,
+  });
 
   const serviceSchema = {
     "@context": "https://schema.org",
     "@type": "Service",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#service`,
+    "@id": `${canonicalUrl}#service`,
     name: "DukaanMitra WhatsApp AI Billing & Bookkeeping",
     serviceType: "Retail Automation & Digital Ledger Book Service",
     provider: {
@@ -350,51 +313,20 @@ export const GlobalCityPage: React.FC = () => {
     description: `Voice-powered automated bookkeeping, real-time inventory management, zero-click invoices, and automated polite WhatsApp payment reminders for ${decodedCity} store keepers.`,
   };
 
-  const breadcrumbSchema = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#breadcrumb`,
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Home",
-        item: "https://dukaanmitra.in/",
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Coverage",
-        item: "https://dukaanmitra.in/coverage",
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: decodedState,
-        item: `https://dukaanmitra.in/solutions/${country}/${state}`,
-      },
-      {
-        "@type": "ListItem",
-        position: 4,
-        name: decodedCity,
-        item: `https://dukaanmitra.in/solutions/${country}/${state}/${city}`,
-      },
-    ],
-  };
+  const breadcrumbSchema = buildBreadcrumbSchema(canonicalUrl, [
+    { name: "Home", item: "https://dukaanmitra.in/" },
+    { name: "Coverage", item: "https://dukaanmitra.in/coverage" },
+    {
+      name: decodedState,
+      item: `https://dukaanmitra.in/solutions/${country}/${state}`,
+    },
+    { name: decodedCity, item: canonicalUrl },
+  ]);
 
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#faq`,
-    mainEntity: selectedFaqs.map((faq) => ({
-      "@type": "Question",
-      name: faq.q,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: faq.a,
-      },
-    })),
-  };
+  const faqSchema = buildFaqSchema(
+    canonicalUrl,
+    selectedFaqs.map((faq) => ({ question: faq.q, answer: faq.a })),
+  );
 
   return (
     <HybridMovieWrapper>
@@ -421,11 +353,21 @@ export const GlobalCityPage: React.FC = () => {
             rel="canonical"
             href={`https://dukaanmitra.in/solutions/${country}/${state}/${city}`}
           />
-          <script type="application/ld+json">{JSON.stringify(schemaJson)}</script>
-          <script type="application/ld+json">{JSON.stringify(localBusinessSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(serviceSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
+          <script type="application/ld+json">
+            {JSON.stringify(schemaJson)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(localBusinessSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(serviceSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(breadcrumbSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(faqSchema)}
+          </script>
         </Helmet>
 
         {/* Hero Section */}
@@ -442,7 +384,10 @@ export const GlobalCityPage: React.FC = () => {
                 Home
               </Link>
               <span>/</span>
-              <Link to="/coverage" className="hover:text-emerald-400 transition-colors">
+              <Link
+                to="/coverage"
+                className="hover:text-emerald-400 transition-colors"
+              >
                 Coverage
               </Link>
               <span>/</span>
@@ -464,13 +409,15 @@ export const GlobalCityPage: React.FC = () => {
             </div>
             <h1 className="text-5xl md:text-6xl lg:text-7xl font-black italic tracking-tighter leading-[1.1] uppercase text-white">
               {h1Text.split("{city}")[0]}
-              {h1Text.includes("{city}") && <span className="text-emerald-400">{decodedCity}</span>}
+              {h1Text.includes("{city}") && (
+                <span className="text-emerald-400">{decodedCity}</span>
+              )}
               {h1Text.split("{city}")[1]}
             </h1>
             <p className="text-xl text-slate-400 font-bold max-w-3xl mx-auto">
-              DukaanMitra is bringing next-gen AI billing and inventory tools to {localIndustry}{" "}
-              businesses in {decodedCity}, {decodedCountry}. Transform your daily khata into a smart
-              automated engine.
+              DukaanMitra is bringing next-gen AI billing and inventory tools to{" "}
+              {localIndustry} businesses in {decodedCity}, {decodedCountry}.
+              Transform your daily khata into a smart automated engine.
             </p>
             <div className="pt-8 flex flex-col sm:flex-row justify-center items-center gap-4">
               <Link
@@ -507,11 +454,12 @@ export const GlobalCityPage: React.FC = () => {
                 </div>
               </div>
               <p>
-                Whether you are running a Inventory Business, a hardware shop, or a local boutique
-                in {decodedState}, moving to conversational AI billing saves you an average of 14
-                hours a week. Simply type or speak into WhatsApp, and the system automatically
-                updates your ledgers, syncs your inventory, and manages your Udhaar (credit)
-                recovery.
+                Whether you are running a Inventory Business, a hardware shop,
+                or a local boutique in {decodedState}, moving to conversational
+                AI billing saves you an average of 14 hours a week. Simply type
+                or speak into WhatsApp, and the system automatically updates
+                your ledgers, syncs your inventory, and manages your Udhaar
+                (credit) recovery.
               </p>
             </div>
 
@@ -521,8 +469,9 @@ export const GlobalCityPage: React.FC = () => {
                   Zero Learning Curve
                 </h3>
                 <p className="text-slate-600">
-                  If you know how to send a WhatsApp message in {decodedCity}, you already know how
-                  to use DukaanMitra. It understands natural local languages.
+                  If you know how to send a WhatsApp message in {decodedCity},
+                  you already know how to use DukaanMitra. It understands
+                  natural local languages.
                 </p>
               </div>
               <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-200 hover:border-indigo-300 transition-colors">
@@ -530,8 +479,9 @@ export const GlobalCityPage: React.FC = () => {
                   Cloud Secure Tracking
                 </h3>
                 <p className="text-slate-600">
-                  Your customer data and accounts are safely backed up to enterprise cloud
-                  databases. Never lose a ledger book to damage again.
+                  Your customer data and accounts are safely backed up to
+                  enterprise cloud databases. Never lose a ledger book to damage
+                  again.
                 </p>
               </div>
             </div>
@@ -546,8 +496,13 @@ export const GlobalCityPage: React.FC = () => {
             </h2>
             <div className="space-y-6">
               {selectedFaqs.map((faq, idx) => (
-                <div key={idx} className="bg-slate-50 p-8 rounded-3xl border border-slate-100">
-                  <h3 className="text-xl font-black text-slate-900 mb-2">{faq.q}</h3>
+                <div
+                  key={idx}
+                  className="bg-slate-50 p-8 rounded-3xl border border-slate-100"
+                >
+                  <h3 className="text-xl font-black text-slate-900 mb-2">
+                    {faq.q}
+                  </h3>
                   <p className="text-slate-600 font-medium">{faq.a}</p>
                 </div>
               ))}
@@ -598,7 +553,8 @@ export const GlobalCityPage: React.FC = () => {
               >
                 Amit Sharma
               </a>{" "}
-              — Revolutionizing {localIndustry} Retail in {decodedCity}, {decodedState}.
+              — Revolutionizing {localIndustry} Retail in {decodedCity},{" "}
+              {decodedState}.
             </p>
           </div>
         </footer>
