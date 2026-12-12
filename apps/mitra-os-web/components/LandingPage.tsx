@@ -1,13 +1,18 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
-import { WhatsAppSimulation } from "./WhatsAppSimulation";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+
+const WhatsAppSimulation = lazy(() =>
+  import("./WhatsAppSimulation").then((module) => ({
+    default: module.WhatsAppSimulation,
+  })),
+);
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -34,7 +39,7 @@ const LandingPage: React.FC = () => {
         opacity: [0, 1],
         duration: 1500,
       },
-      "-=800"
+      "-=800",
     );
   }, []);
 
@@ -42,7 +47,8 @@ const LandingPage: React.FC = () => {
     "@context": "https://schema.org",
     "@type": "WebPage",
     name: "DukaanMitra AI OS",
-    description: "India's AI WhatsApp Business Operating System for Retail Businesses",
+    description:
+      "India's AI WhatsApp Business Operating System for Retail Businesses",
     url: "https://dukaanmitra.in",
     primaryImageOfPage: {
       "@type": "ImageObject",
@@ -68,7 +74,8 @@ const LandingPage: React.FC = () => {
     "@context": "https://schema.org",
     "@type": "VideoObject",
     name: "DukaanMitra AI Demo",
-    description: "Watch how DukaanMitra automates billing and udhaar recovery via WhatsApp.",
+    description:
+      "Watch how DukaanMitra automates billing and udhaar recovery via WhatsApp.",
     thumbnailUrl: "https://dukaanmitra.in/logo.svg",
     uploadDate: "2024-01-01T08:00:00+08:00",
     contentUrl: "https://www.youtube.com/watch?v=AgjXUeejXDk",
@@ -175,7 +182,8 @@ const LandingPage: React.FC = () => {
     "@type": "HowTo",
     "@id": "https://dukaanmitra.in/#howto",
     name: "How to manage your inventory business with DukaanMitra",
-    description: "A simple 3-step guide to digitizing your shop using WhatsApp.",
+    description:
+      "A simple 3-step guide to digitizing your shop using WhatsApp.",
     step: [
       {
         "@type": "HowToStep",
@@ -204,7 +212,8 @@ const LandingPage: React.FC = () => {
     "@id": "https://dukaanmitra.in/#product",
     name: "DukaanMitra AI Business OS",
     image: "https://dukaanmitra.in/logo.svg",
-    description: "AI-powered WhatsApp Business OS for Indian inventory businesses.",
+    description:
+      "AI-powered WhatsApp Business OS for Indian inventory businesses.",
     brand: {
       "@type": "Brand",
       name: "DukaanMitra",
@@ -448,7 +457,11 @@ const LandingPage: React.FC = () => {
     {
       name: "Khata Basic",
       price: "Free Forever",
-      features: ["100 transactions/mo", "Basic udhaar tracking", "WhatsApp reports"],
+      features: [
+        "100 transactions/mo",
+        "Basic udhaar tracking",
+        "WhatsApp reports",
+      ],
       bestFor: "New shops adopting digital.",
     },
     {
@@ -479,7 +492,9 @@ const LandingPage: React.FC = () => {
     <HybridMovieWrapper>
       <div className="flex flex-col min-h-screen bg-white">
         <Helmet>
-          <title>DukaanMitra — India&apos;s AI Business Operating System | Zero Install</title>
+          <title>
+            DukaanMitra — India's AI Business Operating System | Zero Install
+          </title>
           <meta
             name="description"
             content="Transform your business with DukaanMitra - India's AI Business Operating System. Manage udhaar, sales, and inventory via WhatsApp. Zero app install needed."
@@ -488,7 +503,10 @@ const LandingPage: React.FC = () => {
             name="keywords"
             content="WhatsApp OS, AI Business OS, Inventory Management, dukaan management app, AI Business software, India business OS"
           />
-          <meta property="og:title" content="DukaanMitra — India's AI Business Operating System" />
+          <meta
+            property="og:title"
+            content="DukaanMitra — India's AI Business Operating System"
+          />
           <meta
             property="og:description"
             content="India's AI Business Operating System for inventory businesses. Manage udhaar, sales, and inventory via WhatsApp."
@@ -496,25 +514,51 @@ const LandingPage: React.FC = () => {
           <meta property="og:type" content="website" />
           <meta property="og:url" content="https://dukaanmitra.in/" />
           <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
-          <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
+          <meta
+            name="twitter:image"
+            content="https://dukaanmitra.in/logo.svg"
+          />
           <meta property="og:site_name" content="DukaanMitra" />
           <meta name="twitter:card" content="summary_large_image" />
-          <meta name="twitter:title" content="DukaanMitra — India's AI Business Operating System" />
+          <meta
+            name="twitter:title"
+            content="DukaanMitra — India's AI Business Operating System"
+          />
           <meta
             name="twitter:description"
             content="Manage your inventory business via WhatsApp with AI."
           />
 
-          <script type="application/ld+json">{JSON.stringify(organizationSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(webSiteSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(webPageSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(localBusinessSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(productSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(videoSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(softwareSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
-          <script type="application/ld+json">{JSON.stringify(howToSchema)}</script>
+          <script type="application/ld+json">
+            {JSON.stringify(organizationSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(webSiteSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(breadcrumbSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(webPageSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(localBusinessSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(productSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(videoSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(softwareSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(faqSchema)}
+          </script>
+          <script type="application/ld+json">
+            {JSON.stringify(howToSchema)}
+          </script>
         </Helmet>
 
         {/* Hero Section */}
@@ -532,13 +576,14 @@ const LandingPage: React.FC = () => {
                 </span>
               </div>
               <h1 className="hero-text text-5xl sm:text-6xl md:text-7xl lg:text-[6rem] xl:text-[7rem] font-black text-white leading-[0.9] tracking-tighter italic break-words">
-                India&apos;s AI WhatsApp Business <br />
-                <span className="text-emerald-400">Operating System</span> <br />
+                India's AI WhatsApp Business <br />
+                <span className="text-emerald-400">Operating System</span>{" "}
+                <br />
                 for Retail Businesses
               </h1>
               <p className="hero-text text-2xl lg:text-3xl text-white/90 leading-relaxed max-w-xl font-bold tracking-tight">
-                Manage Billing, Inventory, Udhaar, CRM, Orders and Business Operations through
-                WhatsApp AI.
+                Manage Billing, Inventory, Udhaar, CRM, Orders and Business
+                Operations through WhatsApp AI.
               </p>
               <div className="hero-text flex flex-col sm:flex-row flex-wrap gap-6">
                 <Button
@@ -559,7 +604,22 @@ const LandingPage: React.FC = () => {
                   <div className="w-14 h-1 bg-slate-800 rounded-full"></div>
                 </div>
                 <div className="bg-[#efe7de] w-full h-[600px] flex flex-col relative z-10 pointer-events-auto">
-                  <WhatsAppSimulation storeId="demo-mode" />
+                  <Suspense
+                    fallback={
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] animate-bounce mb-4">
+                          <span className="text-white text-xl font-black italic">
+                            D
+                          </span>
+                        </div>
+                        <p className="text-slate-700 font-bold text-xs uppercase tracking-widest animate-pulse">
+                          Loading WhatsApp Munim...
+                        </p>
+                      </div>
+                    }
+                  >
+                    <WhatsAppSimulation storeId="demo-mode" />
+                  </Suspense>
                 </div>
               </div>
             </div>
@@ -612,8 +672,8 @@ const LandingPage: React.FC = () => {
                     The Problem
                   </h3>
                   <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    Messy paper ledgers, lost udhaar entries, complicated billing software, and no
-                    time to learn complex POS machines.
+                    Messy paper ledgers, lost udhaar entries, complicated
+                    billing software, and no time to learn complex POS machines.
                   </p>
                 </div>
                 <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-indigo-100 transition-colors shadow-lg">
@@ -624,8 +684,8 @@ const LandingPage: React.FC = () => {
                     The Solution
                   </h3>
                   <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    A smart AI Munim that lives directly inside your WhatsApp. No new apps to
-                    download, no hardware to buy.
+                    A smart AI Munim that lives directly inside your WhatsApp.
+                    No new apps to download, no hardware to buy.
                   </p>
                 </div>
                 <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-emerald-100 transition-colors shadow-lg">
@@ -636,8 +696,9 @@ const LandingPage: React.FC = () => {
                     How AI Works
                   </h3>
                   <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    Just type naturally: &quot;Ramesh 40 Chini&quot;. AI automatically deducts
-                    inventory, adds ₹40 to Ramesh&apos;s Udhaar, and sends him a WhatsApp receipt.
+                    Just type naturally: "Ramesh 40 Chini". AI automatically
+                    deducts inventory, adds ₹40 to Ramesh's Udhaar, and sends
+                    him a WhatsApp receipt.
                   </p>
                 </div>
                 <div className="bg-white p-8 rounded-[2rem] border-4 border-slate-100 hover:border-amber-100 transition-colors shadow-lg">
@@ -648,8 +709,9 @@ const LandingPage: React.FC = () => {
                     The Benefits
                   </h3>
                   <p className="text-slate-600 font-medium leading-relaxed text-sm">
-                    Zero onboarding time, 100% udhaar recovery, real-time analytics, and
-                    professional receipts that build customer trust.
+                    Zero onboarding time, 100% udhaar recovery, real-time
+                    analytics, and professional receipts that build customer
+                    trust.
                   </p>
                 </div>
               </div>
@@ -680,8 +742,8 @@ const LandingPage: React.FC = () => {
                       <Card.Title className="text-4xl group-hover:text-white leading-none tracking-tighter">
                         {f.title}
                       </Card.Title>
-                      <Card.Description className="text-lg group-hover:text-indigo-50 font-bold italic opacity-70">
-                        &quot;{f.desc}&quot;
+                      <Card.Description className="text-lg group-hover:text-indigo-50 font-bold italic">
+                        "{f.desc}"
                       </Card.Description>
                       <div className="pt-6 border-t border-slate-100 group-hover:border-indigo-400">
                         <p className="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-600 group-hover:text-white mb-2">
@@ -769,8 +831,9 @@ const LandingPage: React.FC = () => {
                 <span className="text-indigo-600">Business Tech</span>
               </h2>
               <p className="text-2xl text-slate-500 font-bold italic leading-relaxed">
-                We are onboarding shops in batches to ensure every merchant gets personalized
-                support. Join our 10,000+ strong waitlist to get your business digitised.
+                We are onboarding shops in batches to ensure every merchant gets
+                personalized support. Join our 10,000+ strong waitlist to get
+                your business digitised.
               </p>
               <div className="flex items-center gap-4 py-4">
                 <div className="flex -space-x-4">
@@ -787,28 +850,29 @@ const LandingPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <p className="text-sm font-black uppercase tracking-widest text-slate-400">
-                  <span className="text-indigo-600">842 shops</span> joined today
+                <p className="text-sm font-black uppercase tracking-widest text-muted-on-light">
+                  <span className="text-indigo-600">842 shops</span> joined
+                  today
                 </p>
               </div>
             </div>
             <Card className="p-12 space-y-10 border-4 border-slate-900 shadow-[24px_24px_0px_0px_rgba(79,70,229,1)] bg-white relative">
-              <div className="absolute top-[-10px] right-[-10px] bg-emerald-500 text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
+              <div className="absolute top-[-10px] right-[-10px] bg-success-solid text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
                 limited spots left
               </div>
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
+                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
                     Full Name
                   </label>
                   <input
                     type="text"
                     placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
+                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
                     WhatsApp Number
                   </label>
                   <div className="flex gap-4">
@@ -818,18 +882,18 @@ const LandingPage: React.FC = () => {
                     <input
                       type="tel"
                       placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                     />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
+                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
                     Shop Name
                   </label>
                   <input
                     type="text"
                     placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   />
                 </div>
               </div>
@@ -839,15 +903,19 @@ const LandingPage: React.FC = () => {
               >
                 CLAIM MY SPOT IN LINE ➔
               </Button>
-              <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
-                By joining, you agree to receive a WhatsApp invite for Early Access.
+              <p className="text-center text-[10px] font-black uppercase tracking-widest text-muted-on-light">
+                By joining, you agree to receive a WhatsApp invite for Early
+                Access.
               </p>
             </Card>
           </div>
         </section>
 
         {/* Munim Flow Section */}
-        <section id="flow" className="py-32 px-6 lg:px-20 bg-slate-900 text-white overflow-hidden">
+        <section
+          id="flow"
+          className="py-32 px-6 lg:px-20 bg-slate-900 text-white overflow-hidden"
+        >
           <div className="max-w-[1600px] mx-auto space-y-24">
             <div className="text-center space-y-4">
               <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none break-words">
@@ -876,7 +944,7 @@ const LandingPage: React.FC = () => {
                       {step.title}
                     </h3>
                     <p className="text-slate-400 text-sm font-medium leading-relaxed italic mb-2">
-                      &quot;{step.desc}&quot;
+                      "{step.desc}"
                     </p>
                     <p className="text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-2">
                       {step.detail}
@@ -895,8 +963,8 @@ const LandingPage: React.FC = () => {
                   Visual Flow
                 </p>
                 <p className="text-2xl font-black italic tracking-tight text-white">
-                  Customer → WhatsApp Message → AI Parsing → Ledger Update → Auto-Receipt → EOD
-                  Report
+                  Customer → WhatsApp Message → AI Parsing → Ledger Update →
+                  Auto-Receipt → EOD Report
                 </p>
               </div>
             </div>
@@ -923,7 +991,7 @@ const LandingPage: React.FC = () => {
                     "p-10 flex flex-col border-b-8 transition-all duration-500 relative overflow-hidden h-full",
                     p.name === "Growth + Supply"
                       ? "bg-slate-900 text-white border-indigo-500 scale-105 shadow-2xl z-10"
-                      : "bg-white text-slate-900 border-slate-200 shadow-xl"
+                      : "bg-white text-slate-900 border-slate-200 shadow-xl",
                   )}
                 >
                   <div className="mb-8">
@@ -931,8 +999,17 @@ const LandingPage: React.FC = () => {
                       {p.name}
                     </h3>
                     <div className="flex flex-col">
-                      <span className="text-5xl font-black italic tracking-tighter">{p.price}</span>
-                      <span className="text-[10px] font-black uppercase tracking-[0.3em] opacity-40 mt-1 italic">
+                      <span className="text-5xl font-black italic tracking-tighter">
+                        {p.price}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[10px] font-black uppercase tracking-[0.3em] mt-1 italic",
+                          p.name === "Growth + Supply"
+                            ? "text-muted-on-dark"
+                            : "text-muted-on-light",
+                        )}
+                      >
                         per shop / month
                       </span>
                     </div>
@@ -955,10 +1032,17 @@ const LandingPage: React.FC = () => {
                         "p-5 rounded-3xl border-2 italic",
                         p.name === "Growth + Supply"
                           ? "bg-white/5 border-white/10"
-                          : "bg-slate-50 border-slate-100"
+                          : "bg-slate-50 border-slate-100",
                       )}
                     >
-                      <p className="text-[9px] font-black uppercase tracking-widest opacity-40 mb-2">
+                      <p
+                        className={cn(
+                          "text-[9px] font-black uppercase tracking-widest mb-2",
+                          p.name === "Growth + Supply"
+                            ? "text-muted-on-dark"
+                            : "text-muted-on-light",
+                        )}
+                      >
                         Mission Fit
                       </p>
                       <p className="text-xs font-black tracking-tight leading-relaxed">
@@ -974,7 +1058,7 @@ const LandingPage: React.FC = () => {
                           "flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"
                             ? "bg-indigo-600 text-white"
-                            : "bg-slate-200 text-slate-900"
+                            : "bg-slate-200 text-slate-900",
                         )}
                       >
                         CHOOSE THIS PLAN ➔
@@ -987,7 +1071,7 @@ const LandingPage: React.FC = () => {
                           "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"
                             ? "bg-indigo-600 text-white"
-                            : "bg-slate-200 text-slate-900"
+                            : "bg-slate-200 text-slate-900",
                         )}
                       />
                     )}
@@ -998,7 +1082,7 @@ const LandingPage: React.FC = () => {
                 </Card>
               ))}
             </div>
-            <p className="text-center text-slate-400 font-bold italic">
+            <p className="text-center text-muted-on-light font-bold italic">
               Note: All plans include free onboarding and 24/7 WhatsApp support.
             </p>
           </div>
@@ -1021,9 +1105,9 @@ const LandingPage: React.FC = () => {
                     <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
                       Zero Interface Friction
                     </h3>
-                    <p className="text-indigo-100 font-bold opacity-80">
-                      Navigate complex information spaces without physically interacting with a
-                      screen.
+                    <p className="text-indigo-100 font-bold">
+                      Navigate complex information spaces without physically
+                      interacting with a screen.
                     </p>
                   </div>
                 </div>
@@ -1035,9 +1119,9 @@ const LandingPage: React.FC = () => {
                     <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
                       AI-Assisted Processing
                     </h3>
-                    <p className="text-indigo-100 font-bold opacity-80">
-                      Our internal AI automatically clusters and coordinates your data based on
-                      contextual intent.
+                    <p className="text-indigo-100 font-bold">
+                      Our internal AI automatically clusters and coordinates
+                      your data based on contextual intent.
                     </p>
                   </div>
                 </div>
@@ -1051,9 +1135,10 @@ const LandingPage: React.FC = () => {
                 Improving Our Core Systems
               </h3>
               <p className="text-xl font-bold italic text-indigo-50 leading-relaxed">
-                We developed this infrastructure to enhance our own internal capabilities. This
-                isn&apos;t a retail product; it&apos;s the baseline engine we inject into every
-                high-end computing experience we create.
+                We developed this infrastructure to enhance our own internal
+                capabilities. This isn't a retail product; it's the baseline
+                engine we inject into every high-end computing experience we
+                create.
               </p>
               <ul className="space-y-4 text-sm font-black uppercase tracking-widest text-indigo-200">
                 <li className="flex items-center gap-3">
@@ -1113,6 +1198,7 @@ const LandingPage: React.FC = () => {
         </section>
 
         {/* Founder Section */}
+        
 
         {/* Insights Section */}
         <section className="py-32 px-6 lg:px-20 bg-slate-50">
@@ -1151,7 +1237,8 @@ const LandingPage: React.FC = () => {
                 {
                   title: "Building Trust with Digital Udhaar Reminders",
                   tag: "Retention",
-                  excerpt: "Data shows 40% faster recovery when reminders are sent via WhatsApp.",
+                  excerpt:
+                    "Data shows 40% faster recovery when reminders are sent via WhatsApp.",
                 },
               ].map(
                 (b, i) =>
@@ -1160,14 +1247,14 @@ const LandingPage: React.FC = () => {
                       key={i}
                       className="p-10 border-b-8 border-slate-100 hover:border-indigo-600 hover:scale-105 transition-all duration-500 group bg-white"
                     >
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors italic">
+                      <span className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors italic">
                         {b.tag}
                       </span>
                       <Card.Title className="text-3xl mt-4 mb-6 leading-none italic">
                         {b.title}
                       </Card.Title>
-                      <Card.Description className="mb-8 opacity-80 italic font-bold">
-                        &quot;{b.excerpt}&quot;
+                      <Card.Description className="mb-8 italic font-bold">
+                        "{b.excerpt}"
                       </Card.Description>
                       <Button
                         onClick={() => navigate("/blog")}
@@ -1177,7 +1264,7 @@ const LandingPage: React.FC = () => {
                         READ ANALYSIS ➔
                       </Button>
                     </Card>
-                  )
+                  ),
               )}
             </div>
           </div>
@@ -1188,67 +1275,79 @@ const LandingPage: React.FC = () => {
           <div className="max-w-4xl mx-auto space-y-16">
             <div className="space-y-8">
               <h2 className="text-4xl md:text-6xl font-black italic tracking-tighter uppercase text-slate-900 leading-tight">
-                DukaanMitra – India&apos;s AI Business Operating System
+                DukaanMitra – India's AI Business Operating System
               </h2>
               <div className="prose prose-lg text-slate-600 font-bold italic leading-relaxed space-y-6">
                 <p>
-                  In the rapidly evolving landscape of Indian commerce, managing an inventory-driven
-                  business requires more than just a basic software.
+                  In the rapidly evolving landscape of Indian commerce, managing
+                  an inventory-driven business requires more than just a basic
+                  software.
                   <strong> DukaanMitra</strong> is designed to be your ultimate{" "}
-                  <strong>AI Business Operating System (BOS)</strong>, specifically built for the
-                  unique needs of retailers, distributors, wholesalers, and manufacturers. Whether
-                  you are in a bustling metro or a Tier 2 city, our platform empowers you to
-                  <strong> automate business operations</strong> and transition into the digital age
-                  without the complexity of traditional ERP systems.
+                  <strong>AI Business Operating System (BOS)</strong>,
+                  specifically built for the unique needs of retailers,
+                  distributors, wholesalers, and manufacturers. Whether you are
+                  in a bustling metro or a Tier 2 city, our platform empowers
+                  you to
+                  <strong> automate business operations</strong> and transition
+                  into the digital age without the complexity of traditional ERP
+                  systems.
                 </p>
                 <p>
-                  Why is DukaanMitra considered the <strong>best AI Business OS</strong>? It&apos;s
-                  because we understand that your time is valuable. Instead of spending hours on
-                  manual entries, our <strong>WhatsApp-first architecture</strong> allows you to log
-                  sales, track inventory, and manage udhaar by simply sending a message. This{" "}
-                  <strong>inventory management software</strong> is not just an app; it&apos;s a
-                  comprehensive <strong>AI Commerce OS</strong> that lives where you already are—on
-                  WhatsApp.
+                  Why is DukaanMitra considered the{" "}
+                  <strong>best AI Business OS</strong>? It's because we
+                  understand that your time is valuable. Instead of spending
+                  hours on manual entries, our{" "}
+                  <strong>WhatsApp-first architecture</strong> allows you to log
+                  sales, track inventory, and manage udhaar by simply sending a
+                  message. This <strong>inventory management software</strong>{" "}
+                  is not just an app; it's a comprehensive{" "}
+                  <strong>AI Commerce OS</strong> that lives where you already
+                  are—on WhatsApp.
                 </p>
                 <h3 className="text-2xl font-black italic text-slate-900 uppercase">
                   How to Manage Your Business Digitally with AI
                 </h3>
                 <p>
                   Many owners ask,{" "}
-                  <em>&quot;Inventory aur business ka hisaab kaise rakhe?&quot;</em> The answer lies
-                  in simplicity and intelligence. DukaanMitra uses advanced Natural Language
-                  Processing (NLP) to understand your business language. When you type &quot;Rahul
-                  500 Chini&quot;, our AI automatically identifies the customer, amount, and item.
-                  It then updates your digital ledger in real-time, providing you with an accurate{" "}
+                  <em>"Inventory aur business ka hisaab kaise rakhe?"</em> The
+                  answer lies in simplicity and intelligence. DukaanMitra uses
+                  advanced Natural Language Processing (NLP) to understand your
+                  business language. When you type "Rahul 500 Chini", our AI
+                  automatically identifies the customer, amount, and item. It
+                  then updates your digital ledger in real-time, providing you
+                  with an accurate{" "}
                   <strong>inventory management platform</strong>
                   experience without the data entry fatigue.
                 </p>
                 <p>
-                  Our <strong>business automation in India</strong> initiative aims to bridge the
-                  digital divide. By providing
-                  <strong>an AI Business Operating System</strong> that requires zero training, we
-                  ensure that every merchant can benefit from
-                  <strong>AI retail analytics</strong>. You get daily reports on your sales, pending
-                  udhaar, and stock alerts, helping you make data-backed decisions to grow your
-                  business.
+                  Our <strong>business automation in India</strong> initiative
+                  aims to bridge the digital divide. By providing
+                  <strong>an AI Business Operating System</strong> that requires
+                  zero training, we ensure that every merchant can benefit from
+                  <strong>AI retail analytics</strong>. You get daily reports on
+                  your sales, pending udhaar, and stock alerts, helping you make
+                  data-backed decisions to grow your business.
                 </p>
                 <h3 className="text-2xl font-black italic text-slate-900 uppercase">
                   The Future of Business Operating Systems
                 </h3>
                 <p>
-                  The future of business is smart, connected, and automated. DukaanMitra is leading
-                  this change by offering
-                  <strong>a comprehensive AI platform</strong> that scales with your business. From
-                  automated udhaar reminders that help you recover payments 40% faster to AI-driven
-                  marketing tools that help you engage with your local customers, we provide
+                  The future of business is smart, connected, and automated.
+                  DukaanMitra is leading this change by offering
+                  <strong>a comprehensive AI platform</strong> that scales with
+                  your business. From automated udhaar reminders that help you
+                  recover payments 40% faster to AI-driven marketing tools that
+                  help you engage with your local customers, we provide
                   everything you need to thrive in a competitive market.
                 </p>
                 <p>
-                  Stop struggling with manual calculations and lost records. Join the thousands of
-                  smart business owners who have chosen DukaanMitra as their trusted{" "}
-                  <strong>AI Operating System</strong>. Start your journey today and see how easy it
-                  is to <strong>manage your business digitally</strong>. Bas WhatsApp chalana hai,
-                  baaki kaam DukaanMitra sambhal lega!
+                  Stop struggling with manual calculations and lost records.
+                  Join the thousands of smart business owners who have chosen
+                  DukaanMitra as their trusted{" "}
+                  <strong>AI Operating System</strong>. Start your journey today
+                  and see how easy it is to{" "}
+                  <strong>manage your business digitally</strong>. Bas WhatsApp
+                  chalana hai, baaki kaam DukaanMitra sambhal lega!
                 </p>
               </div>
             </div>
@@ -1259,7 +1358,8 @@ const LandingPage: React.FC = () => {
                   AI CRM for Retail
                 </h4>
                 <p className="text-sm font-bold text-slate-500 italic">
-                  Manage customer relationships and loyalty automatically via WhatsApp interactions.
+                  Manage customer relationships and loyalty automatically via
+                  WhatsApp interactions.
                 </p>
               </div>
               <div className="bg-white p-10 rounded-[3rem] border border-slate-100 shadow-xl space-y-4">
@@ -1267,7 +1367,8 @@ const LandingPage: React.FC = () => {
                   Smart Inventory
                 </h4>
                 <p className="text-sm font-bold text-slate-500 italic">
-                  Real-time stock tracking and low-inventory alerts sent directly to your phone.
+                  Real-time stock tracking and low-inventory alerts sent
+                  directly to your phone.
                 </p>
               </div>
             </div>
@@ -1364,7 +1465,7 @@ const LandingPage: React.FC = () => {
 
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-12 gap-16 items-center relative z-10">
             <div className="lg:col-span-8 space-y-8">
-              <span className="bg-emerald-500/20 text-emerald-400 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em] border border-emerald-500/30">
+              <span className="bg-emerald-950/60 text-emerald-200 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em] border border-emerald-400/40">
                 📱 Native Wrapper Technology
               </span>
               <h2 className="text-4xl md:text-7xl font-black italic tracking-tighter uppercase leading-none">
@@ -1372,10 +1473,11 @@ const LandingPage: React.FC = () => {
                 <span className="text-emerald-400">NATIVE SYSTEM</span> APP
               </h2>
               <p className="text-xl text-slate-300 font-bold max-w-3xl leading-relaxed">
-                Want a fully integrated APK working on your Android smartphone? We provide
-                step-by-step instructions to compile your own package using Android Studio. If you
-                prefer to get a completed compile right away, you can also contact our Admin on
-                WhatsApp to deliver your real working app tool!
+                Want a fully integrated APK working on your Android smartphone?
+                We provide step-by-step instructions to compile your own package
+                using Android Studio. If you prefer to get a completed compile
+                right away, you can also contact our Admin on WhatsApp to
+                deliver your real working app tool!
               </p>
               <div className="flex flex-wrap gap-4">
                 <Link
@@ -1401,7 +1503,9 @@ const LandingPage: React.FC = () => {
                 </div>
                 <div className="space-y-3 flex-1 flex flex-col justify-center text-center">
                   <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto shadow-lg">
-                    <span className="text-white text-xl font-black italic">D</span>
+                    <span className="text-white text-xl font-black italic">
+                      D
+                    </span>
                   </div>
                   <h3 className="font-black text-xs uppercase tracking-widest text-slate-400">
                     Sync status
@@ -1409,8 +1513,8 @@ const LandingPage: React.FC = () => {
                   <div className="h-2 bg-slate-800 rounded-full overflow-hidden w-2/3 mx-auto">
                     <div className="h-full bg-emerald-500 w-full animate-pulse" />
                   </div>
-                  <p className="text-[10px] text-slate-500 font-bold italic">
-                    &quot;Connected with secure WhatsApp ledger engine&quot;
+                  <p className="text-[10px] text-muted-on-dark font-bold italic">
+                    "Connected with secure WhatsApp ledger engine"
                   </p>
                 </div>
                 <div className="bg-slate-900 p-3 rounded-2xl text-[9px] text-center text-indigo-400 font-black uppercase tracking-wider">
@@ -1441,7 +1545,9 @@ const LandingPage: React.FC = () => {
                   <h3 className="text-2xl font-black italic tracking-tighter text-slate-900 uppercase">
                     Q: {faq.q}
                   </h3>
-                  <p className="text-slate-600 font-bold leading-relaxed italic">A: {faq.a}</p>
+                  <p className="text-slate-600 font-bold leading-relaxed italic">
+                    A: {faq.a}
+                  </p>
                 </div>
               ))}
             </div>

@@ -6,7 +6,13 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   ref?: React.Ref<HTMLDivElement>;
 }
 
-function CardBase({ className, variant = "default", children, ref, ...props }: CardProps) {
+function CardBase({
+  className,
+  variant = "default",
+  children,
+  ref,
+  ...props
+}: CardProps) {
   const variants = {
     default:
       "bg-white shadow-sm border border-slate-100 hover:shadow-2xl transition-all hover:scale-[1.01]",
@@ -18,7 +24,11 @@ function CardBase({ className, variant = "default", children, ref, ...props }: C
   return (
     <div
       ref={ref}
-      className={cn("p-6 md:p-10 rounded-[2rem] md:rounded-[3rem]", variants[variant], className)}
+      className={cn(
+        "p-6 md:p-10 rounded-[2rem] md:rounded-[3rem]",
+        variants[variant],
+        className,
+      )}
       {...props}
     >
       {children}
@@ -35,22 +45,32 @@ function CardHeader({
 }: React.HTMLAttributes<HTMLDivElement> & {
   ref?: React.Ref<HTMLDivElement>;
 }) {
-  return <div ref={ref} className={cn("flex flex-col space-y-2 mb-8", className)} {...props} />;
+  return (
+    <div
+      ref={ref}
+      className={cn("flex flex-col space-y-2 mb-8", className)}
+      {...props}
+    />
+  );
+}
+
+interface CardTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
+  as?: "h2" | "h3" | "h4";
+  ref?: React.Ref<HTMLHeadingElement>;
 }
 
 function CardTitle({
   className,
+  as: Component = "h3",
   ref,
   ...props
-}: React.HTMLAttributes<HTMLHeadingElement> & {
-  ref?: React.Ref<HTMLHeadingElement>;
-}) {
+}: CardTitleProps) {
   return (
-    <h3
+    <Component
       ref={ref}
       className={cn(
         "text-2xl md:text-3xl font-black text-slate-900 italic tracking-tighter uppercase leading-tight",
-        className
+        className,
       )}
       {...props}
     />
@@ -68,8 +88,8 @@ function CardDescription({
     <p
       ref={ref}
       className={cn(
-        "text-slate-500 text-sm font-bold leading-relaxed italic opacity-80 uppercase tracking-tight",
-        className
+        "text-muted-on-light text-sm font-bold leading-relaxed italic uppercase tracking-tight",
+        className,
       )}
       {...props}
     />
@@ -96,7 +116,10 @@ function CardFooter({
   return (
     <div
       ref={ref}
-      className={cn("mt-6 md:mt-10 pt-6 md:pt-8 border-t border-slate-100", className)}
+      className={cn(
+        "mt-6 md:mt-10 pt-6 md:pt-8 border-t border-slate-100",
+        className,
+      )}
       {...props}
     />
   );

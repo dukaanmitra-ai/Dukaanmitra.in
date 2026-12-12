@@ -1,16 +1,23 @@
-@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 @theme {
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  /* Surface-aware WCAG 2.2 AA semantic contrast tokens */
+  --color-muted-on-light: #475569;
+  --color-muted-on-dark: #94a3b8;
+  --color-success-fg: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-success-solid: #047857;
+  --color-danger-fg: #be123c;
+  --color-danger-bg: #fff1f2;
 }
 
 :root {
   --app-height: 100%;
 }
 
-html,
-body {
+html, body {
   width: 100%;
   margin: 0;
   padding: 0;
@@ -22,7 +29,7 @@ html {
 }
 
 body {
-  font-family: "Poppins", sans-serif;
+  font-family: 'Poppins', sans-serif;
   -webkit-tap-highlight-color: transparent;
   display: flex;
   flex-direction: column;
@@ -34,6 +41,23 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+}
+
+/* Accessible two-color focus indicator (WCAG 2.4.7 / C40 / C45) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #4f46e5;
+}
+
+main#main-content:focus {
+  outline: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -58,26 +82,10 @@ body {
   background: rgba(0, 0, 0, 0.2);
 }
 
-.gradient-bg {
-  background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #06b6d4 100%);
-}
-.whatsapp-float {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 100;
-}
-.marquee {
-  animation: scroll 20s linear infinite;
-}
-@keyframes scroll {
-  0% {
-    transform: translateX(100%);
-  }
-  100% {
-    transform: translateX(-100%);
-  }
-}
+.gradient-bg { background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #06b6d4 100%); }
+.whatsapp-float { position: fixed; bottom: 20px; right: 20px; z-index: 100; }
+.marquee { animation: scroll 20s linear infinite; }
+@keyframes scroll { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
 
 /* Advanced Multi-Device Resizer Frame */
 .device-frame {
@@ -85,9 +93,7 @@ body {
   background: #020617;
   position: relative;
   border: 12px solid #0f172a;
-  box-shadow:
-    0 50px 100px -20px rgba(0, 0, 0, 0.5),
-    0 0 40px rgba(79, 70, 229, 0.1);
+  box-shadow: 0 50px 100px -20px rgba(0,0,0,0.5), 0 0 40px rgba(79,70,229,0.1);
 }
 .device-frame.mode-mobile {
   aspect-ratio: 9 / 19.5;
@@ -118,23 +124,11 @@ body {
   flex-direction: column;
   transition: border-radius 0.5s ease;
 }
-.mode-mobile .device-content {
-  border-radius: 3.2rem;
-}
-.mode-tablet .device-content {
-  border-radius: 1.5rem;
-}
-.mode-desktop .device-content {
-  border-radius: 0.8rem;
-}
+.mode-mobile .device-content { border-radius: 3.2rem; }
+.mode-tablet .device-content { border-radius: 1.5rem; }
+.mode-desktop .device-content { border-radius: 0.8rem; }
 @media (max-width: 1024px) {
-  .device-frame.mode-mobile {
-    max-height: 70vh;
-  }
-  .device-frame.mode-tablet {
-    max-height: 60vh;
-  }
-  .device-frame.mode-desktop {
-    max-height: 50vh;
-  }
+  .device-frame.mode-mobile { max-height: 70vh; }
+  .device-frame.mode-tablet { max-height: 60vh; }
+  .device-frame.mode-desktop { max-height: 50vh; }
 }

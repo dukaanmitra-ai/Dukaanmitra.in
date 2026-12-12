@@ -29,8 +29,9 @@ npm ci --legacy-peer-deps
 npm --prefix apps/dukaan-in-next ci
 npm --prefix apps/dukaan-in-next/functions ci
 
-# Core Engine standalone lockfile (used by test-and-verify)
+# Core Engine standalone lockfile and Prisma client (used by test-and-verify)
 npm --prefix apps/core-engine ci
+npm --prefix apps/core-engine run prisma:generate
 
 # Python AI service dependencies and Ruff linter/formatter
 python -m pip install --upgrade pip
@@ -91,7 +92,7 @@ npm --prefix apps/mitra-os-web run i18n-audit
 npm --prefix apps/mitra-os-web run heading-audit
 ```
 
-## 4. Build, Test, and Deployment Verification (`test-and-verify` & `docker-composition-check` jobs)
+## 4. Build, Test, and Deployment Verification (`test-and-verify`, `ai-n8n-contracts`, & `docker-composition-check` jobs)
 
 ```bash
 # Build TypeScript Core Engine
@@ -106,7 +107,7 @@ npm run build:dukaanin
 # Build WhatsApp Gateway
 npm run build:whatsapp
 
-# Run Unified Test Matrix (Core Engine tests, OpenWA integration, deployment & domain validation)
+# Run Unified Test Matrix (Core Engine tests, OpenWA integration, deployment, domain, n8n, & font validation)
 npm test
 
 # Validate Deployment Configurations
@@ -114,6 +115,14 @@ node scripts/validate-deployments.js
 
 # Validate Domain Routing
 node scripts/validate-domain-routing.js
+
+# Validate Versioned n8n Workflows & Groq/HMAC Contract Tests
+node scripts/validate-n8n-contracts.js
+pytest apps/ai-services/tests/test_groq_and_n8n_contracts.py apps/ai-services/tests/test_sandbox_api.py apps/ai-services/tests/test_sandbox_policy.py
+
+# Validate Stitch Material Symbols Font Subsetting
+npm run validate:stitch-fonts
+npm run test:stitch-fonts
 
 # Run Mitra OS Web unit tests
 npm run test:mitraos
@@ -124,8 +133,10 @@ docker compose -f docker-compose.yml config
 docker build -t dukaanmitra-os:latest .
 ```
 
-## 5. Configuration Reference
+## 5. CI Guardrails & Configuration Reference
 
+- `.github/workflows/ci-cd.yml` is checked by `scripts/validate-deployments.js`, which requires `actions/checkout@v4` and `npm test` to remain present.
+- Pull request runs use workflow concurrency with `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` so superseded PR runs cancel while pushes to `main`/`master` run to completion.
 - `.pre-commit-config.yaml`: Local Git pre-commit hooks (Ruff, ESLint, Prettier, whitespace, YAML/JSON).
 - `pyproject.toml`: Ruff lint and format rules for Python workspaces.
 - `.prettierrc.json` & `.prettierignore`: Repository-wide Prettier formatting configuration.

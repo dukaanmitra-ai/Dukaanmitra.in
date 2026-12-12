@@ -1,19 +1,90 @@
-import { PrismaClient } from "@prisma/client";
-import { BaseEvent, EventSource, EventStatus, EventType } from "./types";
+import { PrismaClient } from '@prisma/client';
+import { BaseEvent, EventStatus } from './types';
+import {
+  ConfigurationError,
+  isExplicitMemoryStoreEnabled,
+  isValidPostgresUrl,
+} from '../config/runtime-config';
+
+export interface SaveEventResult {
+  event: BaseEvent;
+  duplicate: boolean;
+}
+
+export interface EventStoreOptions {
+  allowMemory?: boolean;
+}
 
 export class EventStore {
   private prisma?: PrismaClient;
   private memoryEvents: Map<string, BaseEvent> = new Map();
+  private memoryIdempotencyIndex: Map<string, string> = new Map();
+  private useMemory: boolean;
 
-  constructor(prisma?: PrismaClient) {
+  constructor(prisma?: PrismaClient, options: EventStoreOptions = {}) {
     this.prisma = prisma;
+    const isProd = process.env.NODE_ENV === 'production';
+    const explicitMemory = Boolean(options.allowMemory) || isExplicitMemoryStoreEnabled();
+
+    if (isProd && explicitMemory) {
+      throw new ConfigurationError(
+        'EventStore cannot run in memory mode when NODE_ENV=production. Configure PostgreSQL via DATABASE_URL.'
+      );
+    }
+
+    this.useMemory = !isProd && explicitMemory;
+
+    if (!this.useMemory) {
+      if (!this.prisma) {
+        throw new ConfigurationError(
+          'EventStore requires a PrismaClient instance when not running in explicit non-production memory mode.'
+        );
+      }
+      if (isProd && !isValidPostgresUrl(process.env.DATABASE_URL)) {
+        throw new ConfigurationError(
+          'EventStore requires a valid PostgreSQL DATABASE_URL in production.'
+        );
+      }
+    }
   }
 
-  async save(event: BaseEvent): Promise<BaseEvent> {
-    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
+  private mapPrismaEvent(record: {
+    id: string;
+    idempotencyKey: string | null;
+    type: string;
+    source: string;
+    payload: unknown;
+    metadata: unknown;
+    status: string;
+    createdAt: Date;
+  }): BaseEvent {
+    return {
+      id: record.id,
+      idempotencyKey: record.idempotencyKey ?? undefined,
+      type: record.type as BaseEvent['type'],
+      source: record.source as BaseEvent['source'],
+      payload: record.payload as Record<string, any>,
+      metadata: (record.metadata as Record<string, any>) ?? undefined,
+      status: record.status as EventStatus,
+      createdAt: record.createdAt,
+    };
+  }
+
+  async saveWithIdempotency(event: BaseEvent): Promise<SaveEventResult> {
+    if (!this.useMemory && this.prisma) {
+      if (event.idempotencyKey) {
+        const existing = await this.prisma.event.findUnique({
+          where: { idempotencyKey: event.idempotencyKey },
+        });
+        if (existing) {
+          return { event: this.mapPrismaEvent(existing), duplicate: true };
+        }
+      }
+
       try {
         const saved = await this.prisma.event.create({
           data: {
+            idempotencyKey: event.idempotencyKey,
             type: event.type,
             source: event.source,
             payload: event.payload,
@@ -21,22 +92,32 @@ export class EventStore {
             status: event.status || EventStatus.PENDING,
           },
         });
-
-        return {
-          id: saved.id,
-          type: saved.type as EventType,
-          source: saved.source as EventSource,
-          payload: saved.payload as Record<string, unknown>,
-          metadata: saved.metadata as Record<string, unknown>,
-          status: saved.status as EventStatus,
-          createdAt: saved.createdAt,
-        };
-      } catch {
-        // Fall back gracefully to memory store
+        return { event: this.mapPrismaEvent(saved), duplicate: false };
+      } catch (err: any) {
+        if (err?.code === 'P2002' && event.idempotencyKey) {
+          const existing = await this.prisma.event.findUnique({
+            where: { idempotencyKey: event.idempotencyKey },
+          });
+          if (existing) {
+            return { event: this.mapPrismaEvent(existing), duplicate: true };
+          }
+        }
+        // Fail fast instead of silently falling back to non-durable memory
+        throw err;
       }
     }
 
-    const id = event.id || "evt_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7);
+    if (event.idempotencyKey) {
+      const existingId = this.memoryIdempotencyIndex.get(event.idempotencyKey);
+      if (existingId) {
+        const existing = this.memoryEvents.get(existingId);
+        if (existing) {
+          return { event: existing, duplicate: true };
+        }
+      }
+    }
+
+    const id = event.id || 'evt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
     const memoryEvent: BaseEvent = {
       ...event,
       id,
@@ -44,20 +125,24 @@ export class EventStore {
       status: event.status || EventStatus.PENDING,
     };
     this.memoryEvents.set(id, memoryEvent);
-    return memoryEvent;
+    if (event.idempotencyKey) {
+      this.memoryIdempotencyIndex.set(event.idempotencyKey, id);
+    }
+    return { event: memoryEvent, duplicate: false };
+  }
+
+  async save(event: BaseEvent): Promise<BaseEvent> {
+    const result = await this.saveWithIdempotency(event);
+    return result.event;
   }
 
   async updateStatus(eventId: string, status: EventStatus): Promise<void> {
-    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
-      try {
-        await this.prisma.event.update({
-          where: { id: eventId },
-          data: { status },
-        });
-        return;
-      } catch {
-        // Fall back
-      }
+    if (!this.useMemory && this.prisma) {
+      await this.prisma.event.update({
+        where: { id: eventId },
+        data: { status },
+      });
+      return;
     }
 
     const evt = this.memoryEvents.get(eventId);
@@ -67,52 +152,38 @@ export class EventStore {
   }
 
   async getById(eventId: string): Promise<BaseEvent | null> {
-    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
-      try {
-        const event = await this.prisma.event.findUnique({
-          where: { id: eventId },
-        });
-
-        if (!event) return null;
-
-        return {
-          id: event.id,
-          type: event.type as EventType,
-          source: event.source as EventSource,
-          payload: event.payload as Record<string, unknown>,
-          metadata: event.metadata as Record<string, unknown>,
-          status: event.status as EventStatus,
-          createdAt: event.createdAt,
-        };
-      } catch {
-        // Fall back
-      }
+    if (!this.useMemory && this.prisma) {
+      const event = await this.prisma.event.findUnique({
+        where: { id: eventId },
+      });
+      if (!event) return null;
+      return this.mapPrismaEvent(event);
     }
 
     return this.memoryEvents.get(eventId) || null;
   }
 
-  async getByType(type: string, limit: number = 100): Promise<BaseEvent[]> {
-    if (this.prisma && process.env.DB_MODE !== "memory" && process.env.DATABASE_URL) {
-      try {
-        const events = await this.prisma.event.findMany({
-          where: { type },
-          orderBy: { createdAt: "desc" },
-          take: limit,
-        });
+  async getByIdempotencyKey(idempotencyKey: string): Promise<BaseEvent | null> {
+    if (!this.useMemory && this.prisma) {
+      const event = await this.prisma.event.findUnique({
+        where: { idempotencyKey },
+      });
+      if (!event) return null;
+      return this.mapPrismaEvent(event);
+    }
 
-        return events.map((event) => ({
-          id: event.id,
-          type: event.type as EventType,
-          source: event.source as EventSource,
-          payload: event.payload as Record<string, unknown>,
-          metadata: event.metadata as Record<string, unknown>,
-          status: event.status as EventStatus,
-          createdAt: event.createdAt,
-        }));
-      } catch {
-        // Fall back
-      }
+    const existingId = this.memoryIdempotencyIndex.get(idempotencyKey);
+    return existingId ? this.memoryEvents.get(existingId) || null : null;
+  }
+
+  async getByType(type: string, limit: number = 100): Promise<BaseEvent[]> {
+    if (!this.useMemory && this.prisma) {
+      const events = await this.prisma.event.findMany({
+        where: { type },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      });
+      return events.map((e) => this.mapPrismaEvent(e));
     }
 
     return Array.from(this.memoryEvents.values())

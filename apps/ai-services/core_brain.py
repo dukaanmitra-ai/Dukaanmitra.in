@@ -13,20 +13,22 @@ Implements:
 - Phase 4: MMP Features: Subscription Tiers (Free, Silver ₹299/mo, Gold ₹599/mo) and Governance.
 """
 
-import csv
+import asyncio
 import io
+import csv
 import json
-import re
-import sqlite3
-import urllib.parse
 import uuid
-from datetime import UTC, datetime, timedelta
-from typing import Any
+import re
+import urllib.parse
+import sqlite3
+import httpx
+from datetime import datetime, timezone, timedelta
+from typing import Optional, List, Dict, Any
+from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
+from pydantic import BaseModel, Field
 
 from extensions import init_extended_db
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile
 from hinglish_parser import parse_hinglish_command
-from pydantic import BaseModel, Field
 from superintelligence import (
     Guardrails,
     ProposalEngine,
@@ -39,10 +41,8 @@ from superintelligence import (
 # 1. DATABASE SCHEMA & INITIALIZATION
 # ==============================================================================
 
-
 def now_iso() -> str:
-    return datetime.now(UTC).isoformat()
-
+    return datetime.now(timezone.utc).isoformat()
 
 def init_core_brain_db(db_path: str):
     """Initializes tables required for the Core Brain and all roadmap phases."""
@@ -80,53 +80,13 @@ def init_core_brain_db(db_path: str):
         cur.execute("SELECT COUNT(*) FROM supplier_benchmarks")
         if cur.fetchone()[0] == 0:
             benchmarks = [
-                (
-                    str(uuid.uuid4()),
-                    "Aashirvaad Aata 10kg",
-                    "Groceries",
-                    360.0,
-                    385.0,
-                    "bag",
-                    now_iso(),
-                ),
-                (
-                    str(uuid.uuid4()),
-                    "Fortune Kachi Ghani Mustard Oil 1L",
-                    "Edible Oil",
-                    132.0,
-                    142.0,
-                    "pouch",
-                    now_iso(),
-                ),
+                (str(uuid.uuid4()), "Aashirvaad Aata 10kg", "Groceries", 360.0, 385.0, "bag", now_iso()),
+                (str(uuid.uuid4()), "Fortune Kachi Ghani Mustard Oil 1L", "Edible Oil", 132.0, 142.0, "pouch", now_iso()),
                 (str(uuid.uuid4()), "Tata Namak 1kg", "Salt", 22.0, 26.0, "pkt", now_iso()),
-                (
-                    str(uuid.uuid4()),
-                    "Toor Dal (Arhar) Premium",
-                    "Pulses",
-                    145.0,
-                    160.0,
-                    "kg",
-                    now_iso(),
-                ),
-                (
-                    str(uuid.uuid4()),
-                    "India Gate Basmati Rice 5kg",
-                    "Rice",
-                    420.0,
-                    460.0,
-                    "bag",
-                    now_iso(),
-                ),
+                (str(uuid.uuid4()), "Toor Dal (Arhar) Premium", "Pulses", 145.0, 160.0, "kg", now_iso()),
+                (str(uuid.uuid4()), "India Gate Basmati Rice 5kg", "Rice", 420.0, 460.0, "bag", now_iso()),
                 (str(uuid.uuid4()), "Sugar (Chini) M-30", "Sugar", 38.0, 41.5, "kg", now_iso()),
-                (
-                    str(uuid.uuid4()),
-                    "Surf Excel Easy Wash 1kg",
-                    "Detergent",
-                    125.0,
-                    138.0,
-                    "pkt",
-                    now_iso(),
-                ),
+                (str(uuid.uuid4()), "Surf Excel Easy Wash 1kg", "Detergent", 125.0, 138.0, "pkt", now_iso()),
             ]
             cur.executemany("INSERT INTO supplier_benchmarks VALUES(?,?,?,?,?,?,?)", benchmarks)
     conn.close()
@@ -136,7 +96,6 @@ def init_core_brain_db(db_path: str):
 # 2. PHASE 1: THE CORE BRAIN ANALYTICS & PROMPT ENGINE
 # ==============================================================================
 
-
 class CoreBrainEngine:
     """
     Algorithmic intelligence engine tailored for Bharat's retail Kirana operations.
@@ -145,12 +104,9 @@ class CoreBrainEngine:
     """
 
     @staticmethod
-    def calculate_customer_frequencies(
-        conn: sqlite3.Connection, business_id: str
-    ) -> list[dict[str, Any]]:
+    def calculate_customer_frequencies(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
         """
-        Analyzes the canonical `sales` table to determine the purchasing frequency for each
-        customer.
+        Analyzes the canonical `sales` table to determine the purchasing frequency for each customer.
         Calculates:
         - Total visits
         - Average interval between visits in days
@@ -170,33 +126,31 @@ class CoreBrainEngine:
             WHERE business_id=?
             ORDER BY customer_name, COALESCE(sale_date, substr(created_at, 1, 10)) ASC
             """,
-            (business_id,),
+            (business_id,)
         ).fetchall()
 
         if not rows:
             return []
 
         # Group sales by customer
-        customer_sales: dict[str, list[dict[str, Any]]] = {}
+        customer_sales: Dict[str, List[Dict[str, Any]]] = {}
         for r in rows:
             cname = (r["customer_name"] or "").strip()
             if not cname:
                 continue
             if cname not in customer_sales:
                 customer_sales[cname] = []
-            customer_sales[cname].append(
-                {
-                    "phone": r["customer_phone"],
-                    "items": json.loads(r["items_json"] or "[]"),
-                    "total_amount": r["total_amount"],
-                    "date_str": r["sale_date"][:10],  # YYYY-MM-DD
-                }
-            )
+            customer_sales[cname].append({
+                "phone": r["customer_phone"],
+                "items": json.loads(r["items_json"] or "[]"),
+                "total_amount": r["total_amount"],
+                "date_str": r["sale_date"][:10]  # YYYY-MM-DD
+            })
 
         results = []
         for name, history in customer_sales.items():
             dates = []
-            item_counts: dict[str, int] = {}
+            item_counts: Dict[str, int] = {}
             phone = history[-1]["phone"] or ""
 
             for s in history:
@@ -215,17 +169,13 @@ class CoreBrainEngine:
 
             # Calculate average interval
             if visit_count > 1:
-                intervals = [(dates[i] - dates[i - 1]).days for i in range(1, len(dates))]
+                intervals = [(dates[i] - dates[i-1]).days for i in range(1, len(dates))]
                 avg_interval = round(sum(intervals) / len(intervals), 1)
             else:
                 avg_interval = 30.0  # Default assumption for single-visit buyers
 
             # Top item
-            top_item = (
-                max(item_counts.items(), key=lambda x: x[1])[0]
-                if item_counts
-                else "Kirana Samaagri"
-            )
+            top_item = max(item_counts.items(), key=lambda x: x[1])[0] if item_counts else "Kirana Samaagri"
 
             # Natural language frequency label
             if avg_interval <= 9:
@@ -233,40 +183,37 @@ class CoreBrainEngine:
             elif 10 <= avg_interval <= 25:
                 freq_desc = f"{name} har {int(avg_interval)} din me {top_item} lete hain"
             else:
-                freq_desc = (
-                    f"{name} mahine me ek baar (har {int(avg_interval)} din me) rashan lete hain"
-                )
+                freq_desc = f"{name} mahine me ek baar (har {int(avg_interval)} din me) rashan lete hain"
 
             last_date_str = dates[-1].strftime("%Y-%m-%d") if dates else history[-1]["date_str"]
 
-            results.append(
-                {
-                    "customer_name": name,
-                    "phone": phone,
-                    "total_visits": visit_count,
-                    "avg_interval_days": avg_interval,
-                    "top_item": top_item,
-                    "frequency_summary": freq_desc,
-                    "last_visit_date": last_date_str,
-                }
-            )
+            results.append({
+                "customer_name": name,
+                "phone": phone,
+                "total_visits": visit_count,
+                "avg_interval_days": avg_interval,
+                "top_item": top_item,
+                "frequency_summary": freq_desc,
+                "last_visit_date": last_date_str
+            })
 
         return results
 
     @staticmethod
     def detect_missed_customers(
-        customer_profiles: list[dict[str, Any]], reference_date: datetime | None = None
-    ) -> list[dict[str, Any]]:
+        customer_profiles: List[Dict[str, Any]],
+        reference_date: Optional[datetime] = None
+    ) -> List[Dict[str, Any]]:
         """
         Identifies inactive or churn-risk customers based on their expected cycle.
         E.g. If Sharma ji usually visits every 20 days and 40 days have passed without a visit.
         """
-        ref = reference_date or datetime.now(UTC)
+        ref = reference_date or datetime.now(timezone.utc)
         missed = []
 
         for p in customer_profiles:
             try:
-                last_dt = datetime.strptime(p["last_visit_date"], "%Y-%m-%d").replace(tzinfo=UTC)
+                last_dt = datetime.strptime(p["last_visit_date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
             except Exception:
                 continue
 
@@ -274,34 +221,27 @@ class CoreBrainEngine:
             avg_cycle = p["avg_interval_days"]
 
             # If inactive for >= 1.5x of usual cycle OR > 35 days
-            is_missed = (days_inactive >= avg_cycle * 1.4 and days_inactive >= 14) or (
-                days_inactive >= 35
-            )
+            is_missed = (days_inactive >= avg_cycle * 1.4 and days_inactive >= 14) or (days_inactive >= 35)
 
             if is_missed:
                 urgency = "CRITICAL" if days_inactive >= avg_cycle * 2.0 else "WARNING"
-                missed.append(
-                    {
-                        "customer_name": p["customer_name"],
-                        "phone": p["phone"],
-                        "usual_cycle_days": avg_cycle,
-                        "days_inactive": days_inactive,
-                        "last_visit_date": p["last_visit_date"],
-                        "top_item": p["top_item"],
-                        "urgency": urgency,
-                        "insight": (
-                            f"{p['customer_name']} pichle {days_inactive} din se nahi aaye (Unka "
-                            f"regular cycle har {int(avg_cycle)} din ka hai)."
-                        ),
-                    }
-                )
+                missed.append({
+                    "customer_name": p["customer_name"],
+                    "phone": p["phone"],
+                    "usual_cycle_days": avg_cycle,
+                    "days_inactive": days_inactive,
+                    "last_visit_date": p["last_visit_date"],
+                    "top_item": p["top_item"],
+                    "urgency": urgency,
+                    "insight": f"{p['customer_name']} pichle {days_inactive} din se nahi aaye (Unka regular cycle har {int(avg_cycle)} din ka hai)."
+                })
 
         # Sort by most inactive
         missed.sort(key=lambda x: x["days_inactive"], reverse=True)
         return missed
 
     @staticmethod
-    def detect_urgent_reorders(conn: sqlite3.Connection, business_id: str) -> list[dict[str, Any]]:
+    def detect_urgent_reorders(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
         """
         Scans products inventory for items that have breached reorder thresholds.
         """
@@ -312,37 +252,34 @@ class CoreBrainEngine:
             WHERE business_id=? AND quantity <= reorder_level
             ORDER BY (quantity / CASE WHEN reorder_level=0 THEN 1 ELSE reorder_level END) ASC
             """,
-            (business_id,),
+            (business_id,)
         ).fetchall()
 
         reorders = []
         for r in rows:
             qty = r["quantity"]
             ro = r["reorder_level"]
-            urgency = (
-                "OUT_OF_STOCK" if qty <= 0 else ("CRITICAL" if qty <= (ro * 0.5) else "LOW_STOCK")
-            )
-            reorders.append(
-                {
-                    "product_id": r["id"],
-                    "name": r["name"],
-                    "category": r["category"] or "General",
-                    "current_stock": qty,
-                    "reorder_level": ro,
-                    "unit": r["unit"],
-                    "cost_price": r["cost_price"],
-                    "selling_price": r["selling_price"],
-                    "urgency": urgency,
-                    "recommended_order_qty": max(ro * 3 - qty, 10.0),
-                }
-            )
+            urgency = "OUT_OF_STOCK" if qty <= 0 else ("CRITICAL" if qty <= (ro * 0.5) else "LOW_STOCK")
+            reorders.append({
+                "product_id": r["id"],
+                "name": r["name"],
+                "category": r["category"] or "General",
+                "current_stock": qty,
+                "reorder_level": ro,
+                "unit": r["unit"],
+                "cost_price": r["cost_price"],
+                "selling_price": r["selling_price"],
+                "urgency": urgency,
+                "recommended_order_qty": max(ro * 3 - qty, 10.0)
+            })
 
         return reorders
 
     @staticmethod
     def generate_ready_offers(
-        missed_customers: list[dict[str, Any]], shop_name: str = "DukaanMitra Kirana Store"
-    ) -> list[dict[str, Any]]:
+        missed_customers: List[Dict[str, Any]],
+        shop_name: str = "DukaanMitra Kirana Store"
+    ) -> List[Dict[str, Any]]:
         """
         Drafts hyper-personalized, culturally resonant Hinglish marketing messages
         with direct 1-tap WhatsApp redirect URLs.
@@ -358,8 +295,7 @@ class CoreBrainEngine:
                 f"Namaste {name}! 🙏\n\n"
                 f"{shop_name} se yaad kiya! Kafi din ho gaye aap dukaan par nahi aaye. "
                 f"Aapka pasandeeda {item} aur taaza kirana ka naya stock aa gaya hai.\n\n"
-                "🎁 *Special Offer:* Is hafte order karne par aapko milegi special discount "
-                "aur *Free Home Delivery*!\n\n"
+                f"🎁 *Special Offer:* Is hafte order karne par aapko milegi special discount aur *Free Home Delivery*!\n\n"
                 f"Abhi reply karke apna rashan book karein ya visit karein."
             )
 
@@ -368,17 +304,15 @@ class CoreBrainEngine:
             phone_with_cc = f"91{phone}" if len(phone) == 10 else phone
             wa_link = f"https://wa.me/{phone_with_cc}?text={encoded_text}" if phone else ""
 
-            offers.append(
-                {
-                    "customer_name": name,
-                    "phone": c.get("phone", ""),
-                    "target_item": item,
-                    "days_inactive": c["days_inactive"],
-                    "message_text": message,
-                    "whatsapp_redirect_url": wa_link,
-                    "copy_draft": message,
-                }
-            )
+            offers.append({
+                "customer_name": name,
+                "phone": c.get("phone", ""),
+                "target_item": item,
+                "days_inactive": c["days_inactive"],
+                "message_text": message,
+                "whatsapp_redirect_url": wa_link,
+                "copy_draft": message
+            })
 
         return offers
 
@@ -386,7 +320,6 @@ class CoreBrainEngine:
 # ==============================================================================
 # 3. PHASE 2: CSV / EXCEL UPLOAD PARSER & MAGIC BUTTON AGGREGATOR
 # ==============================================================================
-
 
 class CsvImporter:
     """
@@ -399,11 +332,8 @@ class CsvImporter:
     - Amount: Amount, Total, Price, Value, Bikri
     - Date: Date, Bill Date, Tarikh
     """
-
     @staticmethod
-    def parse_and_ingest(
-        conn: sqlite3.Connection, business_id: str, csv_content: str
-    ) -> dict[str, Any]:
+    def parse_and_ingest(conn: sqlite3.Connection, business_id: str, csv_content: str) -> Dict[str, Any]:
         reader = csv.reader(io.StringIO(csv_content.strip()))
         rows = list(reader)
         if not rows or len(rows) < 2:
@@ -431,18 +361,8 @@ class CsvImporter:
         inserted_products = 0
 
         # Cache existing customers & products
-        existing_cust = {
-            r["name"].lower(): r["id"]
-            for r in conn.execute(
-                "SELECT id, name FROM customers WHERE business_id=?", (business_id,)
-            ).fetchall()
-        }
-        existing_prod = {
-            r["name"].lower(): r["id"]
-            for r in conn.execute(
-                "SELECT id, name FROM products WHERE business_id=?", (business_id,)
-            ).fetchall()
-        }
+        existing_cust = {r["name"].lower(): r["id"] for r in conn.execute("SELECT id, name FROM customers WHERE business_id=?", (business_id,)).fetchall()}
+        existing_prod = {r["name"].lower(): r["id"] for r in conn.execute("SELECT id, name FROM products WHERE business_id=?", (business_id,)).fetchall()}
 
         now_ts = now_iso()
 
@@ -450,49 +370,29 @@ class CsvImporter:
             if not row or not any(row):
                 continue
 
-            cust_name = (
-                row[c_idx].strip() if c_idx is not None and c_idx < len(row) else "Walk-in Grahak"
-            )
+            cust_name = row[c_idx].strip() if c_idx is not None and c_idx < len(row) else "Walk-in Grahak"
             phone = row[p_idx].strip() if p_idx is not None and p_idx < len(row) else ""
-            item_name = (
-                row[i_idx].strip() if i_idx is not None and i_idx < len(row) else "General Kirana"
-            )
-
+            item_name = row[i_idx].strip() if i_idx is not None and i_idx < len(row) else "General Kirana"
+            
             try:
-                qty = (
-                    float(row[q_idx].strip())
-                    if q_idx is not None and q_idx < len(row) and row[q_idx].strip()
-                    else 1.0
-                )
+                qty = float(row[q_idx].strip()) if q_idx is not None and q_idx < len(row) and row[q_idx].strip() else 1.0
             except ValueError:
                 qty = 1.0
 
             try:
-                amount = (
-                    float(re.sub(r"[^\d.]", "", row[a_idx].strip()))
-                    if a_idx is not None and a_idx < len(row) and row[a_idx].strip()
-                    else 100.0
-                )
+                amount = float(re.sub(r"[^\d.]", "", row[a_idx].strip())) if a_idx is not None and a_idx < len(row) and row[a_idx].strip() else 100.0
             except ValueError:
                 amount = 100.0
 
-            date_str = (
-                row[d_idx].strip()
-                if d_idx is not None and d_idx < len(row) and row[d_idx].strip()
-                else now_ts[:10]
-            )
+            date_str = row[d_idx].strip() if d_idx is not None and d_idx < len(row) and row[d_idx].strip() else now_ts[:10]
             # Normalise date format YYYY-MM-DD
             if "/" in date_str:
                 parts = date_str.split("/")
                 if len(parts) == 3:
-                    if len(parts[2]) == 4:  # DD/MM/YYYY
+                    if len(parts[2]) == 4: # DD/MM/YYYY
                         date_str = f"{parts[2]}-{parts[1].zfill(2)}-{parts[0].zfill(2)}"
 
-            pay_mode = (
-                row[m_idx].strip().lower()
-                if m_idx is not None and m_idx < len(row) and row[m_idx].strip()
-                else "cash"
-            )
+            pay_mode = row[m_idx].strip().lower() if m_idx is not None and m_idx < len(row) and row[m_idx].strip() else "cash"
             if "udhaar" in pay_mode or "credit" in pay_mode:
                 pay_mode = "udhaar"
             elif "upi" in pay_mode or "online" in pay_mode:
@@ -505,9 +405,8 @@ class CsvImporter:
             if not cust_id and cust_name != "Walk-in Grahak":
                 cust_id = "cst_" + str(uuid.uuid4())
                 conn.execute(
-                    "INSERT INTO customers (id, business_id, name, phone, current_balance, "
-                    "created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
-                    (cust_id, business_id, cust_name, phone, 0.0, now_ts, now_ts),
+                    "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                    (cust_id, business_id, cust_name, phone, 0.0, now_ts, now_ts)
                 )
                 existing_cust[cust_name.lower()] = cust_id
                 inserted_customers += 1
@@ -518,24 +417,10 @@ class CsvImporter:
                 prod_id = "prd_" + str(uuid.uuid4())
                 conn.execute(
                     """
-                    INSERT INTO products (id, business_id, name, sku, category, unit, quantity,
-                    reorder_level, cost_price, selling_price, created_at, updated_at)
+                    INSERT INTO products (id, business_id, name, sku, category, unit, quantity, reorder_level, cost_price, selling_price, created_at, updated_at)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                     """,
-                    (
-                        prod_id,
-                        business_id,
-                        item_name,
-                        None,
-                        "Kirana",
-                        "pcs",
-                        50.0,
-                        10.0,
-                        round(amount * 0.85, 2),
-                        amount,
-                        now_ts,
-                        now_ts,
-                    ),
+                    (prod_id, business_id, item_name, None, "Kirana", "pcs", 50.0, 10.0, round(amount * 0.85, 2), amount, now_ts, now_ts)
                 )
                 existing_prod[item_name.lower()] = prod_id
                 inserted_products += 1
@@ -547,8 +432,7 @@ class CsvImporter:
                 """
                 INSERT INTO sales (
                     id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
-                    items_json, total_amount, payment_mode, status, sale_date, source, notes,
-                    created_at
+                    items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
                 )
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
@@ -575,7 +459,7 @@ class CsvImporter:
             "status": "success",
             "inserted_sales": inserted_sales,
             "new_customers_created": inserted_customers,
-            "new_products_created": inserted_products,
+            "new_products_created": inserted_products
         }
 
 
@@ -583,21 +467,19 @@ class CsvImporter:
 # 4. PHASE 3: VOICE BOOKKEEPING & SUPPLIER RATE ARBITRAGE
 # ==============================================================================
 
-
 class VoiceBookkeepingParser:
     """
     Parses natural Hindi and Hinglish voice bookkeeping inputs via the unified
     Hinglish parser and routes all ledger/sale mutations through ProposalEngine
     (Level 3 Maker-Checker) with zero direct SQL ledger writes.
     """
-
     @staticmethod
     def parse_speech_command(
         conn: sqlite3.Connection,
         business_id: str,
         voice_text: str,
         actor_id: str = "voice_agent",
-    ) -> dict[str, Any]:
+    ) -> Dict[str, Any]:
         text = (voice_text or "").strip()
         now_ts = now_iso()
 
@@ -616,10 +498,7 @@ class VoiceBookkeepingParser:
         # Enforce AI safety guardrails on all voice inputs
         Guardrails.check_prompt_injection(text)
         if Guardrails.check_ambiguous_amount(text):
-            msg = (
-                "Kripya nishchit rashi (exact amount) batayein. Udhaaran: 'Mishra ji ne 500 "
-                "rupaye udhaar li'."
-            )
+            msg = "Kripya nishchit rashi (exact amount) batayein. Udhaaran: 'Mishra ji ne 500 rupaye udhaar li'."
             return {
                 "type": "clarification_needed",
                 "action": "clarification_needed",
@@ -633,10 +512,7 @@ class VoiceBookkeepingParser:
 
         if parsed.intent in ("ledger_credit", "ledger_debit"):
             if parsed.needs_clarification or (parsed.amount is None and parsed.quantity is None):
-                msg = (
-                    "Kripya nishchit rashi (exact amount) batayein. Udhaaran: 'Mishra ji ne 500 "
-                    "rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye'."
-                )
+                msg = "Kripya nishchit rashi (exact amount) batayein. Udhaaran: 'Mishra ji ne 500 rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye'."
                 return {
                     "type": "clarification_needed",
                     "action": "clarification_needed",
@@ -658,14 +534,10 @@ class VoiceBookkeepingParser:
                     "reply": msg,
                 }
 
-            item_desc: str | None = None
-            sale_items: list[dict[str, Any]] | None = None
+            item_desc: Optional[str] = None
+            sale_items: Optional[List[Dict[str, Any]]] = None
 
-            if (
-                parsed.intent == "ledger_debit"
-                and parsed.amount is None
-                and parsed.quantity is not None
-            ):
+            if parsed.intent == "ledger_debit" and parsed.amount is None and parsed.quantity is not None:
                 item_cand = (parsed.item_name or "").strip()
                 prod = None
                 if item_cand:
@@ -679,10 +551,7 @@ class VoiceBookkeepingParser:
                         (business_id, f"%{item_cand.lower()}%"),
                     ).fetchone()
                 if not prod:
-                    msg = (
-                        f"'{item_cand or 'item'}' ka selling price records mein nahi mila. Kripya "
-                        "sahi rate ya exact amount batayein."
-                    )
+                    msg = f"'{item_cand or 'item'}' ka selling price records mein nahi mila. Kripya sahi rate ya exact amount batayein."
                     return {
                         "type": "clarification_needed",
                         "action": "clarification_needed",
@@ -746,10 +615,7 @@ class VoiceBookkeepingParser:
         return {
             "type": "general_voice_noted",
             "action": "general_voice_noted",
-            "reply": (
-                f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 5kg daal udhaar "
-                "li' ya 'Sharma ji ne 500 jama kiye' bolein."
-            ),
+            "reply": f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 5kg daal udhaar li' ya 'Sharma ji ne 500 jama kiye' bolein."
         }
 
 
@@ -758,13 +624,11 @@ class SupplierRateAnalyzer:
     Compares the shop's product cost prices against Mandi / wholesale benchmark rates.
     Alerts shopkeeper when their distributor is overcharging.
     """
-
     @staticmethod
-    def analyze_margins_and_savings(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
+    def analyze_margins_and_savings(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
         shop_prods = conn.execute(
-            "SELECT name, category, cost_price, selling_price, quantity, unit FROM products "
-            "WHERE business_id=?",
-            (business_id,),
+            "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=?",
+            (business_id,)
         ).fetchall()
 
         benchmarks = conn.execute("SELECT * FROM supplier_benchmarks").fetchall()
@@ -794,28 +658,22 @@ class SupplierRateAnalyzer:
                     monthly_saving = round(diff_per_unit * estimated_monthly_volume, 2)
                     total_monthly_saving_potential += monthly_saving
 
-                    arbitrage_opportunities.append(
-                        {
-                            "product_name": p["name"],
-                            "your_cost_price": cost,
-                            "mandi_wholesale_rate": mandi_rate,
-                            "extra_cost_per_unit": diff_per_unit,
-                            "unit": p["unit"] or matched_bm["unit"],
-                            "estimated_monthly_saving": monthly_saving,
-                            "recommendation": (
-                                f"{p['name']} par aapka supplier ₹{diff_per_unit}/unit zyada le "
-                                f"raha hai. Mandi rate ₹{mandi_rate} hai. Monthly bachat: "
-                                f"₹{monthly_saving:g}!"
-                            ),
-                        }
-                    )
+                    arbitrage_opportunities.append({
+                        "product_name": p["name"],
+                        "your_cost_price": cost,
+                        "mandi_wholesale_rate": mandi_rate,
+                        "extra_cost_per_unit": diff_per_unit,
+                        "unit": p["unit"] or matched_bm["unit"],
+                        "estimated_monthly_saving": monthly_saving,
+                        "recommendation": f"{p['name']} par aapka supplier ₹{diff_per_unit}/unit zyada le raha hai. Mandi rate ₹{mandi_rate} hai. Monthly bachat: ₹{monthly_saving:g}!"
+                    })
 
         arbitrage_opportunities.sort(key=lambda x: x["estimated_monthly_saving"], reverse=True)
 
         return {
             "total_monthly_saving_potential": round(total_monthly_saving_potential, 2),
             "arbitrage_count": len(arbitrage_opportunities),
-            "opportunities": arbitrage_opportunities,
+            "opportunities": arbitrage_opportunities
         }
 
 
@@ -828,66 +686,36 @@ TIER_PLANS = {
         "name": "DukaanMitra Free Starter",
         "monthly_fee": 0.0,
         "max_sales_per_month": 50,
-        "features": ["manual_whatsapp_redirect", "basic_inventory", "basic_ledger"],
+        "features": ["manual_whatsapp_redirect", "basic_inventory", "basic_ledger"]
     },
     "silver_299": {
         "name": "DukaanMitra Silver Pro (₹299/mo)",
         "monthly_fee": 299.0,
         "max_sales_per_month": 10000,
-        "features": [
-            "magic_button_insights",
-            "csv_import",
-            "voice_bookkeeping",
-            "manual_whatsapp_redirect",
-        ],
+        "features": ["magic_button_insights", "csv_import", "voice_bookkeeping", "manual_whatsapp_redirect"]
     },
     "gold_599": {
         "name": "DukaanMitra Gold Superintelligence (₹599/mo)",
         "monthly_fee": 599.0,
         "max_sales_per_month": 999999,
-        "features": [
-            "magic_button_insights",
-            "csv_import",
-            "voice_bookkeeping",
-            "openwa_autopilot_marketing",
-            "supplier_mandi_analyzer",
-            "priority_support",
-        ],
-    },
+        "features": ["magic_button_insights", "csv_import", "voice_bookkeeping", "openwa_autopilot_marketing", "supplier_mandi_analyzer", "priority_support"]
+    }
 }
 
-
-def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
-    row = conn.execute(
-        "SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)
-    ).fetchone()
+def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    row = conn.execute("SELECT * FROM shop_subscriptions WHERE business_id=?", (business_id,)).fetchone()
     if not row:
         now_ts = now_iso()
-        exp_ts = (datetime.now(UTC) + timedelta(days=365)).isoformat()
+        exp_ts = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
         conn.execute(
             """
-            INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee,
-            features_json, expires_at, created_at)
+            INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
             VALUES(?,?,?,?,?,?,?)
             """,
-            (
-                business_id,
-                "gold_599",
-                "active",
-                599.0,
-                json.dumps(TIER_PLANS["gold_599"]["features"]),
-                exp_ts,
-                now_ts,
-            ),
+            (business_id, "gold_599", "active", 599.0, json.dumps(TIER_PLANS["gold_599"]["features"]), exp_ts, now_ts)
         )
-        return {
-            "business_id": business_id,
-            "plan_tier": "gold_599",
-            "status": "active",
-            "monthly_fee": 599.0,
-            "plan_details": TIER_PLANS["gold_599"],
-        }
-
+        return {"business_id": business_id, "plan_tier": "gold_599", "status": "active", "monthly_fee": 599.0, "plan_details": TIER_PLANS["gold_599"]}
+    
     tier_info = TIER_PLANS.get(row["plan_tier"], TIER_PLANS["free"])
     return {
         "business_id": business_id,
@@ -895,7 +723,7 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> di
         "status": row["status"],
         "monthly_fee": row["monthly_fee"],
         "expires_at": row["expires_at"],
-        "plan_details": tier_info,
+        "plan_details": tier_info
     }
 
 
@@ -905,30 +733,30 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> di
 
 router = APIRouter(prefix="/api/v1/core-brain", tags=["DukaanMitra Core Brain Engine"])
 
-
 class VoiceInput(BaseModel):
-    voice_text: str = Field(
-        min_length=2, max_length=500, description="Hindi/Hinglish speech-to-text transcript"
-    )
-    actor_id: str | None = None
-
+    voice_text: str = Field(min_length=2, max_length=500, description="Hindi/Hinglish speech-to-text transcript")
+    actor_id: Optional[str] = None
 
 class AutopilotRequest(BaseModel):
-    openwa_url: str | None = "http://localhost:2785"
+    openwa_url: Optional[str] = "http://localhost:2785"
     dry_run: bool = True
-    customer_phone: str | None = None
-
+    customer_phone: Optional[str] = None
 
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
 
+def _open_db_conn() -> sqlite3.Connection:
+    from app import DB_PATH
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
 
 def get_db_conn():
-    from app import DB_PATH
-
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = _open_db_conn()
     try:
         yield conn
     finally:
@@ -970,37 +798,33 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
             "urgent_reorder_count": len(reorders),
             "missed_customers_count": len(missed),
             "total_ready_offers": len(offers),
-            "potential_supplier_savings": supplier_analysis["total_monthly_saving_potential"],
+            "potential_supplier_savings": supplier_analysis["total_monthly_saving_potential"]
         },
         "urgent_reorders": reorders,
         "missed_customers": missed,
         "ready_offers": offers,
-        "supplier_arbitrage": supplier_analysis,
+        "supplier_arbitrage": supplier_analysis
     }
 
 
 @router.post("/upload-csv/{business_id}")
-async def upload_csv(
-    business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)
-):
+def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
     """
-    content_bytes = await file.read(5 * 1024 * 1024)
+    content_bytes = file.file.read(5 * 1024 * 1024)
     csv_text = content_bytes.decode("utf-8", errors="replace")
     try:
         result = CsvImporter.parse_and_ingest(conn, business_id, csv_text)
         conn.commit()
         return result
     except Exception as e:
-        raise HTTPException(400, f"CSV parsing failed: {str(e)}") from e
+        raise HTTPException(400, f"CSV parsing failed: {str(e)}")
 
 
 @router.post("/voice-bookkeeping/{business_id}")
-def voice_bookkeeping(
-    business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)
-):
+def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li') and creates
@@ -1015,7 +839,7 @@ def voice_bookkeeping(
             actor_id=body.actor_id or "voice_agent",
         )
     except SecurityPolicyException as spe:
-        raise HTTPException(status_code=spe.code, detail=spe.message) from spe
+        raise HTTPException(status_code=spe.code, detail=spe.message)
 
     if result.get("type") == "business_not_found":
         raise HTTPException(status_code=404, detail=result["message"])
@@ -1033,73 +857,84 @@ def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(
     return SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id)
 
 
+def _load_marketing_offers(business_id: str) -> List[Dict[str, Any]]:
+    conn = _open_db_conn()
+    try:
+        frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
+        missed = CoreBrainEngine.detect_missed_customers(frequencies)
+        biz = conn.execute("SELECT name FROM businesses WHERE id=?", (business_id,)).fetchone()
+        shop_name = biz["name"] if biz else "DukaanMitra Kirana Store"
+        return CoreBrainEngine.generate_ready_offers(missed, shop_name=shop_name)
+    finally:
+        conn.close()
+
+
 @router.post("/autopilot-marketing/{business_id}")
 async def autopilot_marketing(
-    business_id: str, body: AutopilotRequest, conn: sqlite3.Connection = Depends(get_db_conn)
+    business_id: str,
+    body: AutopilotRequest,
+    request: Request,
 ):
     """
     Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
     Sends or previews automated offers to missed customers.
     """
-    frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
-    missed = CoreBrainEngine.detect_missed_customers(frequencies)
-
-    biz = conn.execute("SELECT name FROM businesses WHERE id=?", (business_id,)).fetchone()
-    shop_name = biz["name"] if biz else "DukaanMitra Kirana Store"
-    offers = CoreBrainEngine.generate_ready_offers(missed, shop_name=shop_name)
+    offers = await asyncio.to_thread(_load_marketing_offers, business_id)
 
     if not offers:
         return {"status": "success", "message": "No missed customers requiring offers today."}
 
-    results = []
+    targets = []
     for off in offers:
         phone = re.sub(r"\D", "", off.get("phone") or "")
         if not phone:
             continue
         formatted_phone = f"91{phone}" if len(phone) == 10 else phone
+        targets.append((formatted_phone, off["message_text"]))
 
-        if body.dry_run:
-            results.append(
-                {
-                    "recipient": formatted_phone,
-                    "status": "simulated_queued",
-                    "preview": off["message_text"],
-                }
-            )
-        else:
-            # Connect to OpenWA on port 2785
-            import urllib.request
+    if body.dry_run:
+        results = [
+            {
+                "recipient": formatted_phone,
+                "status": "simulated_queued",
+                "preview": message_text
+            }
+            for formatted_phone, message_text in targets
+        ]
+    else:
+        openwa_endpoint = f"{(body.openwa_url or 'http://localhost:2785').rstrip('/')}/api/sendText"
+        sem = asyncio.Semaphore(10)
 
-            openwa_endpoint = f"{body.openwa_url.rstrip('/')}/api/sendText"
-            payload = json.dumps(
-                {"chatId": f"{formatted_phone}@c.us", "text": off["message_text"]}
-            ).encode("utf-8")
-            req = urllib.request.Request(
-                openwa_endpoint,
-                data=payload,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=5) as res:
-                    res_data = json.loads(res.read().decode())
-                    results.append(
-                        {"recipient": formatted_phone, "status": "sent", "response": res_data}
+        async def _send_one(client: httpx.AsyncClient, formatted_phone: str, message_text: str) -> Dict[str, Any]:
+            async with sem:
+                try:
+                    res = await client.post(
+                        openwa_endpoint,
+                        json={
+                            "chatId": f"{formatted_phone}@c.us",
+                            "text": message_text
+                        },
+                        headers={"Content-Type": "application/json"},
+                        timeout=5.0
                     )
-            except Exception as e:
-                results.append(
-                    {
-                        "recipient": formatted_phone,
-                        "status": "gateway_offline_queued",
-                        "error": str(e),
-                    }
-                )
+                    res.raise_for_status()
+                    res_data = res.json()
+                    return {"recipient": formatted_phone, "status": "sent", "response": res_data}
+                except Exception as e:
+                    return {"recipient": formatted_phone, "status": "gateway_offline_queued", "error": str(e)}
+
+        shared_client = getattr(request.app.state, "http_client", None)
+        if shared_client is not None:
+            results = list(await asyncio.gather(*(_send_one(shared_client, phone, text) for phone, text in targets)))
+        else:
+            async with httpx.AsyncClient() as fallback_client:
+                results = list(await asyncio.gather(*(_send_one(fallback_client, phone, text) for phone, text in targets)))
 
     return {
         "status": "success",
         "mode": "dry_run" if body.dry_run else "live_broadcast",
         "total_targets": len(results),
-        "broadcast_log": results,
+        "broadcast_log": results
     }
 
 
@@ -1111,17 +946,18 @@ def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db
 
 @router.post("/subscription/{business_id}/upgrade")
 def upgrade_subscription(
-    business_id: str, body: SubscriptionUpgrade, conn: sqlite3.Connection = Depends(get_db_conn)
+    business_id: str,
+    body: SubscriptionUpgrade,
+    conn: sqlite3.Connection = Depends(get_db_conn)
 ):
     """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599)."""
     now_ts = now_iso()
-    exp_ts = (datetime.now(UTC) + timedelta(days=30)).isoformat()
+    exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     plan_info = TIER_PLANS[body.target_tier]
 
     conn.execute(
         """
-        INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json,
-        expires_at, created_at)
+        INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
         VALUES(?,?,?,?,?,?,?)
         ON CONFLICT(business_id) DO UPDATE SET
             plan_tier=excluded.plan_tier,
@@ -1129,15 +965,7 @@ def upgrade_subscription(
             features_json=excluded.features_json,
             expires_at=excluded.expires_at
         """,
-        (
-            business_id,
-            body.target_tier,
-            "active",
-            plan_info["monthly_fee"],
-            json.dumps(plan_info["features"]),
-            exp_ts,
-            now_ts,
-        ),
+        (business_id, body.target_tier, "active", plan_info["monthly_fee"], json.dumps(plan_info["features"]), exp_ts, now_ts)
     )
     conn.commit()
 
@@ -1147,7 +975,7 @@ def upgrade_subscription(
         "new_tier": body.target_tier,
         "plan_name": plan_info["name"],
         "monthly_fee": plan_info["monthly_fee"],
-        "expires_at": exp_ts,
+        "expires_at": exp_ts
     }
 
 

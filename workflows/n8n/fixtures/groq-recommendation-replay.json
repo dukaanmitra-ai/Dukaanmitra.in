@@ -1,0 +1,48 @@
+{
+  "description": "Deterministic HTTP replay fixture for Groq Llama-3.3-70b-versatile and n8n HMAC webhook contract tests",
+  "groq_request": {
+    "agent": "inventory",
+    "tenant_id": "tenant_kanpur_kirana_01",
+    "question": "Identify slow-moving cooking oil SKUs for weekend bundle offers"
+  },
+  "groq_http_response": {
+    "id": "chatcmpl-dukaanmitra-fixture-001",
+    "object": "chat.completion",
+    "model": "llama-3.3-70b-versatile",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "{\"summary\":\"Detected 2 slow-moving cooking oil SKUs with >40 days cover.\",\"recommendation\":\"Offer a 6% weekend combo bundle on Fortune Mustard Oil 1L with Aashirvaad Atta 5kg.\",\"action_type\":\"DRAFT_BUNDLE_PROPOSAL\",\"structured_payload\":{\"skus\":[\"SKU_FORT_1L\",\"SKU_AASH_5KG\"],\"suggested_discount_pct\":6},\"confidence_score\":0.94}"
+        },
+        "finish_reason": "stop"
+      }
+    ]
+  },
+  "webhook_secret": "ci-deterministic-n8n-secret-v1",
+  "sample_webhook_payload": {
+    "schema_version": "1.0.0",
+    "event_type": "ai.recommendation.approved",
+    "run_id": "run_fixture_0001",
+    "tenant_id": "tenant_kanpur_kirana_01",
+    "agent": "inventory",
+    "model_provider": "groq",
+    "status": "COMPLETED",
+    "approval_required": false,
+    "max_unapproved_spending": 0,
+    "recommendation": {
+      "summary": "Detected 2 slow-moving cooking oil SKUs with >40 days cover.",
+      "recommendation": "Offer a 6% weekend combo bundle on Fortune Mustard Oil 1L with Aashirvaad Atta 5kg.",
+      "action_type": "DRAFT_BUNDLE_PROPOSAL",
+      "structured_payload": {
+        "skus": ["SKU_FORT_1L", "SKU_AASH_5KG"],
+        "suggested_discount_pct": 6,
+        "model": "llama-3.3-70b-versatile",
+        "provider": "groq"
+      },
+      "confidence_score": 0.94
+    },
+    "emitted_at": "2026-12-11T12:00:00+00:00"
+  }
+}

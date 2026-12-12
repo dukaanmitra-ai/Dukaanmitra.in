@@ -63,6 +63,7 @@ class AgentRunResponse(BaseModel):
     recommendation: AgentRecommendation | None = None
     approval_ticket_id: str | None = None
     simulated_action_taken: bool = False
+    webhook_dispatched: bool = False
     audit_logged: bool = True
     timestamp: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
 

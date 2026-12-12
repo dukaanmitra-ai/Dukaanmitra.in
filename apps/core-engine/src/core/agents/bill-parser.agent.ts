@@ -1,8 +1,30 @@
-import { Job } from "bull";
-import { PrismaClient } from "@prisma/client";
-import { EventRouter } from "../events/event-router";
-import { BaseEvent, EventType, EventSource } from "../events/types";
-import { WhatsAppMunimService } from "./whatsapp-munim.agent";
+import { Job } from 'bull';
+import { PrismaClient } from '@prisma/client';
+import { EventRouter } from '../events/event-router';
+import { BaseEvent, EventType, EventSource } from '../events/types';
+import { WhatsAppMunimService, MunimParsedIntent } from './whatsapp-munim.agent';
+
+export interface ParsedBillResult {
+  amount: number;
+  mode: string;
+  confidence: number;
+  customerName?: string;
+  intent?: MunimParsedIntent['intent'];
+  requiresConfirmation?: boolean;
+}
+
+export interface PendingProposal {
+  proposalId: string;
+  amount: number;
+  mode: string;
+  intent: 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE';
+  customerName?: string;
+  confidence: number;
+  source: EventSource;
+  originalMessageId?: string;
+  parentEventId?: string;
+  createdAt: string;
+}
 
 export class BillParserAgent {
   private prisma: PrismaClient;
@@ -18,46 +40,175 @@ export class BillParserAgent {
   async process(job: Job<BaseEvent>): Promise<void> {
     const event = job.data;
 
-    if (event.type !== EventType.WHATSAPP_MESSAGE_RECEIVED) {
+    if (
+      event.type !== EventType.WHATSAPP_MESSAGE_RECEIVED &&
+      event.type !== EventType.VOICE_TRANSCRIBED
+    ) {
       return;
     }
 
-    const { phone, message, message_id } = event.payload;
+    const phone: string = event.payload.phone || '';
+    const rawText: string = String(event.payload.message ?? event.payload.transcript ?? '').trim();
+    const messageId: string | undefined = event.payload.message_id ?? event.payload.assetId;
+    const eventSource: EventSource = event.source || EventSource.WHATSAPP;
 
-    const parsedBill = this.parseBillFromText(message);
+    if (!rawText) {
+      return;
+    }
+
+    // Handle maker-checker confirmation replies: "1" / "HAAN" (approve) or "2" / "NAHI" (cancel)
+    if (await this.tryHandleConfirmationReply(phone, rawText, event, eventSource, messageId)) {
+      return;
+    }
+
+    const parsedBill = this.parseBillFromText(rawText);
 
     if (parsedBill) {
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
-        source: EventSource.WHATSAPP,
+        source: eventSource,
         payload: {
           amount: parsedBill.amount,
           mode: parsedBill.mode,
           confidence: parsedBill.confidence,
-          phone: phone,
+          phone,
           customerName: parsedBill.customerName,
-          originalMessageId: message_id,
+          intent: parsedBill.intent,
+          requiresConfirmation: parsedBill.requiresConfirmation,
+          originalMessageId: messageId,
         },
         metadata: {
           parentEventId: event.id,
         },
       });
     } else {
-      console.log(`Could not parse bill from message: ${message}`);
+      console.log(`Could not parse bill from message: ${rawText}`);
     }
   }
 
-  public parseBillFromText(
-    text: string
-  ): { amount: number; mode: string; confidence: number; customerName?: string } | null {
+  private async tryHandleConfirmationReply(
+    phone: string,
+    rawText: string,
+    event: BaseEvent,
+    eventSource: EventSource,
+    messageId?: string
+  ): Promise<boolean> {
+    const match = rawText.match(/^(1|haan|2|nahi)(?:\s+([a-z0-9_-]+))?$/i);
+    if (!match || !phone || !this.prisma) {
+      return false;
+    }
+
+    const decision = match[1].toLowerCase();
+    const requestedProposalToken = match[2]?.toLowerCase();
+    const isApproved = decision === '1' || decision === 'haan';
+
+    const customer = await this.prisma.customer.findUnique({ where: { phone } });
+    if (!customer) {
+      return false;
+    }
+
+    const metadata = (customer.metadata && typeof customer.metadata === 'object'
+      ? { ...(customer.metadata as Record<string, any>) }
+      : {}) as Record<string, any>;
+
+    const pendingProposals: Record<string, PendingProposal> =
+      metadata.pendingProposals && typeof metadata.pendingProposals === 'object'
+        ? { ...metadata.pendingProposals }
+        : {};
+
+    const proposalKeys = Object.keys(pendingProposals);
+    if (proposalKeys.length === 0) {
+      return false;
+    }
+
+    let targetKey: string | undefined;
+    if (requestedProposalToken) {
+      targetKey = proposalKeys.find(
+        (key) => key.toLowerCase() === requestedProposalToken || key.toLowerCase().startsWith(requestedProposalToken)
+      );
+    } else if (metadata.latestProposalId && pendingProposals[metadata.latestProposalId]) {
+      targetKey = metadata.latestProposalId;
+    } else {
+      targetKey = proposalKeys.sort((a, b) => {
+        const tA = new Date(pendingProposals[a]?.createdAt || 0).getTime();
+        const tB = new Date(pendingProposals[b]?.createdAt || 0).getTime();
+        return tB - tA;
+      })[0];
+    }
+
+    if (!targetKey || !pendingProposals[targetKey]) {
+      return false;
+    }
+
+    const proposal = pendingProposals[targetKey];
+    delete pendingProposals[targetKey];
+
+    const remainingKeys = Object.keys(pendingProposals).sort((a, b) => {
+      const tA = new Date(pendingProposals[a]?.createdAt || 0).getTime();
+      const tB = new Date(pendingProposals[b]?.createdAt || 0).getTime();
+      return tB - tA;
+    });
+
+    const nextMetadata: Record<string, any> = {
+      ...metadata,
+      pendingProposals,
+      latestProposalId: remainingKeys[0] ?? null,
+    };
+
+    await this.prisma.customer.update({
+      where: { id: customer.id },
+      data: { metadata: nextMetadata as any },
+    });
+
+    if (isApproved) {
+      await this.eventRouter.route({
+        type: EventType.BILL_PARSED,
+        source: proposal.source || eventSource,
+        payload: {
+          amount: proposal.amount,
+          mode: proposal.mode,
+          confidence: proposal.confidence,
+          phone,
+          customerName: proposal.customerName,
+          intent: proposal.intent,
+          requiresConfirmation: false,
+          originalMessageId: proposal.originalMessageId || messageId,
+        },
+        metadata: {
+          parentEventId: event.id,
+          approvedProposalId: proposal.proposalId,
+        },
+      });
+    } else {
+      await this.eventRouter.route({
+        type: EventType.OUTBOUND_MESSAGE_READY,
+        source: EventSource.SYSTEM,
+        payload: {
+          phone,
+          message: `❌ Entry cancel kar di gayi (₹${proposal.amount.toFixed(2)} — Proposal ${proposal.proposalId.slice(0, 8)}).`,
+          confidence: 1,
+        },
+        metadata: {
+          parentEventId: event.id,
+          cancelledProposalId: proposal.proposalId,
+        },
+      });
+    }
+
+    return true;
+  }
+
+  public parseBillFromText(text: string): ParsedBillResult | null {
     // First, check with comprehensive WhatsApp Munim parser (handles Udhaar, Jama, Cash, UPI, Hindi/Hinglish)
     const munimIntent = this.munimService.parseMunimMessage(text);
-    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== "UNKNOWN") {
+    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== 'UNKNOWN') {
       return {
         amount: munimIntent.amount,
         mode: munimIntent.mode,
         confidence: munimIntent.confidence,
         customerName: munimIntent.customerName,
+        intent: munimIntent.intent,
+        requiresConfirmation: munimIntent.requiresConfirmation,
       };
     }
 
@@ -66,28 +217,24 @@ export class BillParserAgent {
     const match = text.match(amountRegex);
 
     if (match) {
-      const amount = parseFloat(match[1].replace(/,/g, ""));
-
-      let mode = "UNKNOWN";
+      const amount = parseFloat(match[1].replace(/,/g, ''));
+      
+      let mode = 'UNKNOWN';
       let confidence = 0.7;
 
       const lowerText = text.toLowerCase();
-      if (lowerText.includes("cash")) {
-        mode = "CASH";
+      if (lowerText.includes('cash')) {
+        mode = 'CASH';
         confidence = 0.85;
-      } else if (lowerText.includes("upi") || lowerText.includes("online")) {
-        mode = "UPI";
+      } else if (lowerText.includes('upi') || lowerText.includes('online')) {
+        mode = 'UPI';
         confidence = 0.85;
-      } else if (lowerText.includes("card")) {
-        mode = "CARD";
+      } else if (lowerText.includes('card')) {
+        mode = 'CARD';
         confidence = 0.85;
       }
 
-      if (
-        lowerText.includes("sale") ||
-        lowerText.includes("sold") ||
-        lowerText.includes("payment")
-      ) {
+      if (lowerText.includes('sale') || lowerText.includes('sold') || lowerText.includes('payment')) {
         confidence += 0.1;
       }
 
@@ -95,6 +242,8 @@ export class BillParserAgent {
         amount,
         mode,
         confidence: Math.min(confidence, 0.95),
+        intent: 'INSTANT_SALE',
+        requiresConfirmation: false,
       };
     }
 

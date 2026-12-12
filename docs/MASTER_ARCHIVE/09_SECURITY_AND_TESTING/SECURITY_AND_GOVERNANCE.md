@@ -23,5 +23,5 @@
   - Tests `/v1/agents/run` for blocked financial actions.
 - **Domain Ingress Tests (`scripts/validate-domain-routing.js`)**:
   - 20 verification checks covering SSL, Nginx, Vercel edge rewrites, rate limiting, and verification gateways.
-- **OpenWA Integration Tests (`scripts/test-openwa-integration.js`)**:
+- **OpenWA Integration Tests (`scripts/test-openwa-integration.ts`)**:
   - Tests WhatsApp catalog inquiries, Kirana Khata commands, and session status.

@@ -1,27 +1,85 @@
 import React, { useState } from "react";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
-interface RazorpayPaymentResponse {
-  razorpay_payment_id: string;
-  razorpay_order_id: string;
-  razorpay_signature: string;
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+const RAZORPAY_LOAD_TIMEOUT_MS = 15000;
+
+let razorpayScriptPromise: Promise<void> | null = null;
+
+export function resetRazorpayScriptLoader(): void {
+  razorpayScriptPromise = null;
 }
 
-interface RazorpayErrorResponse {
-  error: {
-    code?: string;
-    description?: string;
-  };
-}
+export function loadRazorpayScript(
+  timeoutMs: number = RAZORPAY_LOAD_TIMEOUT_MS,
+): Promise<void> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.reject(new Error("Razorpay checkout requires a browser environment."));
+  }
 
-interface RazorpayInstance {
-  on(event: string, handler: (response: RazorpayErrorResponse) => void): void;
-  open(): void;
-}
+  if ((window as any).Razorpay) {
+    return Promise.resolve();
+  }
 
-type RazorpayWindow = Window & {
-  Razorpay?: new (options: Record<string, unknown>) => RazorpayInstance;
-};
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+
+  razorpayScriptPromise = new Promise<void>((resolve, reject) => {
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      `script[src="${RAZORPAY_SCRIPT_URL}"]`,
+    );
+    const script = existingScript ?? document.createElement("script");
+    let settled = false;
+
+    const cleanup = () => {
+      window.clearTimeout(timerId);
+      script.removeEventListener("load", handleLoad);
+      script.removeEventListener("error", handleError);
+    };
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      razorpayScriptPromise = null;
+      if (!existingScript && script.parentNode) {
+        script.parentNode.removeChild(script);
+      }
+      reject(new Error(message));
+    };
+
+    const handleLoad = () => {
+      if (settled) return;
+      if ((window as any).Razorpay) {
+        settled = true;
+        cleanup();
+        resolve();
+      } else {
+        fail("Razorpay checkout SDK failed to initialize.");
+      }
+    };
+
+    const handleError = () => {
+      fail("Failed to load Razorpay checkout script. Please check your connection and try again.");
+    };
+
+    const timerId = window.setTimeout(() => {
+      fail("Timed out while loading Razorpay checkout script. Please try again.");
+    }, timeoutMs);
+
+    script.addEventListener("load", handleLoad);
+    script.addEventListener("error", handleError);
+
+    if (!existingScript) {
+      script.src = RAZORPAY_SCRIPT_URL;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  });
+
+  return razorpayScriptPromise;
+}
 
 interface RazorpayCheckoutButtonProps {
   amount: number; // in INR
@@ -41,6 +99,9 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
     setLoading(true);
     trackEvent("payment_initiated", { plan_name: planName, amount });
     try {
+      // 0. Load Razorpay checkout script on demand
+      await loadRazorpayScript();
+
       // 1. Create order on backend
       const res = await fetch("/api/create-order", {
         method: "POST",
@@ -53,7 +114,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       });
 
       const order = await res.json();
-
+      
       if (!res.ok) {
         throw new Error(order.error || "Order creation failed");
       }
@@ -70,7 +131,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         name: "DukaanMitra",
         description: `Subscription for ${planName}`,
         order_id: order.order_id,
-        handler: async function (response: RazorpayPaymentResponse) {
+        handler: async function (response: any) {
           // 3. Verify signature on backend
           try {
             const verifyRes = await fetch("/api/verify-payment", {
@@ -102,14 +163,13 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
               });
               alert("Payment verification failed: " + errMsg);
             }
-          } catch (e: unknown) {
-            const errMsg = e instanceof Error ? e.message : String(e);
-            trackEvent("payment_verification_error", {
-              plan_name: planName,
-              amount,
-              error: errMsg,
-            });
-            alert("Error during verification: " + errMsg);
+          } catch (e: any) {
+             trackEvent("payment_verification_error", {
+               plan_name: planName,
+               amount,
+               error: e.message,
+             });
+             alert("Error during verification: " + e.message);
           }
         },
         prefill: {
@@ -122,12 +182,8 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         },
       };
 
-      const RazorpayCtor = (window as RazorpayWindow).Razorpay;
-      if (!RazorpayCtor) {
-        throw new Error("Razorpay checkout SDK not loaded.");
-      }
-      const rzp = new RazorpayCtor(options);
-      rzp.on("payment.failed", function (response: RazorpayErrorResponse) {
+      const rzp = new (window as any).Razorpay(options);
+      rzp.on("payment.failed", function (response: any) {
         trackEvent("payment_failed", {
           plan_name: planName,
           amount,
@@ -137,15 +193,14 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         alert(`Payment Failed: ${response.error.description}`);
       });
       rzp.open();
-    } catch (error: unknown) {
+    } catch (error: any) {
       console.error(error);
-      const errMsg = error instanceof Error ? error.message : String(error);
       trackEvent("payment_initialization_error", {
         plan_name: planName,
         amount,
-        error: errMsg,
+        error: error.message,
       });
-      alert(errMsg || "Something went wrong during payment initialization.");
+      alert(error.message || "Something went wrong during payment initialization.");
     } finally {
       setLoading(false);
     }

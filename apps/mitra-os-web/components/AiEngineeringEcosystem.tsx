@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import {
   Sparkles,
@@ -7,10 +7,14 @@ import {
   MessageSquare,
   ShoppingBag,
   TrendingDown,
+  TrendingUp,
   AlertTriangle,
   Upload,
   Send,
+  CheckCircle2,
   Clock,
+  ArrowRight,
+  ShieldCheck,
   RefreshCw,
   ExternalLink,
   Crown,
@@ -22,8 +26,10 @@ import {
   QrCode,
   Terminal,
   Copy,
-  Check,
+  Check
 } from "lucide-react";
+import { Card } from "./ui/Card";
+import { Button } from "./ui/Button";
 
 interface ReorderItem {
   name: string;
@@ -66,22 +72,18 @@ interface ArbitrageItem {
 }
 
 export const AiEngineeringEcosystem: React.FC = () => {
-  const [activePhase, setActivePhase] = useState<
-    "phase1" | "phase2" | "phase3" | "phase4" | "ai_gateway"
-  >("ai_gateway");
+  const [activePhase, setActivePhase] = useState<"phase1" | "phase2" | "phase3" | "phase4" | "ai_gateway">("ai_gateway");
 
   // External AI Gateway (ChatGPT / Gemini / MCP Simulator) States
   const [selectedLlm, setSelectedLlm] = useState<"gemini" | "chatgpt" | "claude">("gemini");
-  const [llmPromptInput, setLlmPromptInput] = useState(
-    "Gemini, DukaanMitra se mera aaj ka galla aur low-stock items batao"
-  );
+  const [llmPromptInput, setLlmPromptInput] = useState("Gemini, DukaanMitra se mera aaj ka galla aur low-stock items batao");
   const [isExecutingLlm, setIsExecutingLlm] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
   const [llmOutput, setLlmOutput] = useState<{
     toolCalled: string;
-    payload: Record<string, unknown>;
-    result: Record<string, unknown>;
+    payload: any;
+    result: any;
     assistantReply: string;
   } | null>({
     toolCalled: "mcp.get_magic_insights",
@@ -90,10 +92,9 @@ export const AiEngineeringEcosystem: React.FC = () => {
       galla: 14250,
       lowStockCount: 3,
       missedCustomersCount: 2,
-      arbitragePotential: 3390,
+      arbitragePotential: 3390
     },
-    assistantReply:
-      "Namaste Sharma ji! 🙏 Aaj aapka kul galla ₹14,250 hai. Aapke 3 items (Aashirvaad Aata, Fortune Oil, Tata Namak) reorder level par hain. Gupta ji aur Verma ji pichle 40 din se nahi aaye hain—kya unhe special WhatsApp discount offer bhej doon?",
+    assistantReply: "Namaste Sharma ji! 🙏 Aaj aapka kul galla ₹14,250 hai. Aapke 3 items (Aashirvaad Aata, Fortune Oil, Tata Namak) reorder level par hain. Gupta ji aur Verma ji pichle 40 din se nahi aaye hain—kya unhe special WhatsApp discount offer bhej doon?"
   });
 
   const handleRunLlmPrompt = (promptText: string) => {
@@ -112,10 +113,9 @@ export const AiEngineeringEcosystem: React.FC = () => {
             customer: "Mishra ji",
             amount: 250.0,
             new_balance: 1250.0,
-            ledger_id: "ledg_99214",
+            ledger_id: "ledg_99214"
           },
-          assistantReply:
-            "✅ DukaanMitra Munim Action: Mishra ji ke khate me ₹250 udhaar darj ho gaya hai. Naya udhaar baaki: ₹1,250. Confirmation SMS/WhatsApp draft ready!",
+          assistantReply: "✅ DukaanMitra Munim Action: Mishra ji ke khate me ₹250 udhaar darj ho gaya hai. Naya udhaar baaki: ₹1,250. Confirmation SMS/WhatsApp draft ready!"
         });
       } else if (low.includes("mandi") || low.includes("bachat") || low.includes("supplier")) {
         setLlmOutput({
@@ -124,10 +124,9 @@ export const AiEngineeringEcosystem: React.FC = () => {
           result: {
             totalMonthlySaving: 3390.0,
             opportunitiesCount: 3,
-            topSaving: "Aashirvaad Aata (₹35/bag extra being charged by distributor)",
+            topSaving: "Aashirvaad Aata (₹35/bag extra being charged by distributor)"
           },
-          assistantReply:
-            "💡 Mandi Arbitrage Alert: Aapka supplier Aata par ₹35/bag aur Oil par ₹12/L zyada le raha hai. Mandi rate par switch karne par aapko monthly ₹3,390 ki extra bachat hogi.",
+          assistantReply: "💡 Mandi Arbitrage Alert: Aapka supplier Aata par ₹35/bag aur Oil par ₹12/L zyada le raha hai. Mandi rate par switch karne par aapko monthly ₹3,390 ki extra bachat hogi."
         });
       } else {
         setLlmOutput({
@@ -137,10 +136,9 @@ export const AiEngineeringEcosystem: React.FC = () => {
             galla: 14250,
             lowStockCount: 3,
             missedCustomersCount: 2,
-            arbitragePotential: 3390,
+            arbitragePotential: 3390
           },
-          assistantReply:
-            "Namaste Sharma ji! 🙏 Aaj aapka kul galla ₹14,250 hai. 3 items stock out hone wale hain aur 2 toote hue grahakon ke liye WhatsApp ready offers generate ho chuke hain.",
+          assistantReply: "Namaste Sharma ji! 🙏 Aaj aapka kul galla ₹14,250 hai. 3 items stock out hone wale hain aur 2 toote hue grahakon ke liye WhatsApp ready offers generate ho chuke hain."
         });
       }
     }, 600);
@@ -151,175 +149,65 @@ export const AiEngineeringEcosystem: React.FC = () => {
     setCopiedKey(keyId);
     setTimeout(() => setCopiedKey(null), 2500);
   };
-
+  
   // Phase 1: Core Brain States
   const [selectedCustomer, setSelectedCustomer] = useState<string>("sharma");
-
+  
   // Phase 2: MVP Magic Button States
   const [isLoadingInsights, setIsLoadingInsights] = useState(false);
   const [insightsLoaded, setInsightsLoaded] = useState(true);
-  const [urgentReorders] = useState<ReorderItem[]>([
-    {
-      name: "Aashirvaad Shudh Chakki Aata 10kg",
-      category: "Flour",
-      current_stock: 3,
-      reorder_level: 10,
-      unit: "bag",
-      urgency: "CRITICAL",
-      recommended_order_qty: 25,
-    },
-    {
-      name: "Fortune Kachi Ghani Mustard Oil 1L",
-      category: "Edible Oil",
-      current_stock: 4,
-      reorder_level: 12,
-      unit: "pouch",
-      urgency: "CRITICAL",
-      recommended_order_qty: 30,
-    },
-    {
-      name: "Tata Namak 1kg",
-      category: "Salt",
-      current_stock: 6,
-      reorder_level: 15,
-      unit: "pkt",
-      urgency: "LOW_STOCK",
-      recommended_order_qty: 40,
-    },
-    {
-      name: "MDH Deggi Mirch 100g",
-      category: "Spices",
-      current_stock: 2,
-      reorder_level: 8,
-      unit: "pkt",
-      urgency: "CRITICAL",
-      recommended_order_qty: 20,
-    },
+  const [urgentReorders, setUrgentReorders] = useState<ReorderItem[]>([
+    { name: "Aashirvaad Shudh Chakki Aata 10kg", category: "Flour", current_stock: 3, reorder_level: 10, unit: "bag", urgency: "CRITICAL", recommended_order_qty: 25 },
+    { name: "Fortune Kachi Ghani Mustard Oil 1L", category: "Edible Oil", current_stock: 4, reorder_level: 12, unit: "pouch", urgency: "CRITICAL", recommended_order_qty: 30 },
+    { name: "Tata Namak 1kg", category: "Salt", current_stock: 6, reorder_level: 15, unit: "pkt", urgency: "LOW_STOCK", recommended_order_qty: 40 },
+    { name: "MDH Deggi Mirch 100g", category: "Spices", current_stock: 2, reorder_level: 8, unit: "pkt", urgency: "CRITICAL", recommended_order_qty: 20 },
   ]);
 
-  const [missedCustomers] = useState<MissedCustomer[]>([
-    {
-      customer_name: "Gupta ji (Civil Lines)",
-      phone: "9829054321",
-      usual_cycle_days: 15,
-      days_inactive: 42,
-      last_visit_date: "42 din pehle",
-      top_item: "India Gate Basmati Rice 5kg",
-      urgency: "CRITICAL",
-      insight: "Gupta ji pichle 42 din se nahi aaye! Unka regular cycle har 15 din ka hai.",
-    },
-    {
-      customer_name: "Verma ji (Gopalpura)",
-      phone: "9829099881",
-      usual_cycle_days: 20,
-      days_inactive: 38,
-      last_visit_date: "38 din pehle",
-      top_item: "Fortune Mustard Oil & Sugar",
-      urgency: "CRITICAL",
-      insight: "Verma ji pichle 38 din se nahi aaye. Inka rashan cycle toot chuka hai.",
-    },
-    {
-      customer_name: "Mishra ji (Vaishali Nagar)",
-      phone: "9829011223",
-      usual_cycle_days: 30,
-      days_inactive: 48,
-      last_visit_date: "48 din pehle",
-      top_item: "Aashirvaad Aata & Toor Dal",
-      urgency: "WARNING",
-      insight: "Mishra ji har mahine rashan lete the, 48 din se koi purchase nahi.",
-    },
+  const [missedCustomers, setMissedCustomers] = useState<MissedCustomer[]>([
+    { customer_name: "Gupta ji (Civil Lines)", phone: "9829054321", usual_cycle_days: 15, days_inactive: 42, last_visit_date: "42 din pehle", top_item: "India Gate Basmati Rice 5kg", urgency: "CRITICAL", insight: "Gupta ji pichle 42 din se nahi aaye! Unka regular cycle har 15 din ka hai." },
+    { customer_name: "Verma ji (Gopalpura)", phone: "9829099881", usual_cycle_days: 20, days_inactive: 38, last_visit_date: "38 din pehle", top_item: "Fortune Mustard Oil & Sugar", urgency: "CRITICAL", insight: "Verma ji pichle 38 din se nahi aaye. Inka rashan cycle toot chuka hai." },
+    { customer_name: "Mishra ji (Vaishali Nagar)", phone: "9829011223", usual_cycle_days: 30, days_inactive: 48, last_visit_date: "48 din pehle", top_item: "Aashirvaad Aata & Toor Dal", urgency: "WARNING", insight: "Mishra ji har mahine rashan lete the, 48 din se koi purchase nahi." },
   ]);
 
-  const [readyOffers] = useState<ReadyOffer[]>([
+  const [readyOffers, setReadyOffers] = useState<ReadyOffer[]>([
     {
       customer_name: "Gupta ji",
       phone: "9829054321",
       target_item: "India Gate Basmati Rice 5kg",
       days_inactive: 42,
-      message_text:
-        "Namaste Gupta ji! 🙏\n\nDukaanMitra Kirana se shubhkaamnayein. Kafi din ho gaye aap dukaan par nahi aaye. Aapka pasandeeda India Gate Basmati Rice aur taaza kirana ka naya stock aa gaya hai.\n\n🎁 *Special Offer:* Is weekend order karne par 5% discount aur *Free Home Delivery*!\n\nAbhi reply karke apna rashan book karein.",
-      whatsapp_redirect_url:
-        "https://wa.me/919829054321?text=" +
-        encodeURIComponent(
-          "Namaste Gupta ji! DukaanMitra Kirana se aapka pasandeeda Basmati Rice fresh stock me hai. Special discount aur Free Home Delivery ke liye abhi reply karein."
-        ),
+      message_text: "Namaste Gupta ji! 🙏\n\nDukaanMitra Kirana se shubhkaamnayein. Kafi din ho gaye aap dukaan par nahi aaye. Aapka pasandeeda India Gate Basmati Rice aur taaza kirana ka naya stock aa gaya hai.\n\n🎁 *Special Offer:* Is weekend order karne par 5% discount aur *Free Home Delivery*!\n\nAbhi reply karke apna rashan book karein.",
+      whatsapp_redirect_url: "https://wa.me/919829054321?text=" + encodeURIComponent("Namaste Gupta ji! DukaanMitra Kirana se aapka pasandeeda Basmati Rice fresh stock me hai. Special discount aur Free Home Delivery ke liye abhi reply karein.")
     },
     {
       customer_name: "Verma ji",
       phone: "9829099881",
       target_item: "Fortune Oil & Sugar",
       days_inactive: 38,
-      message_text:
-        "Namaste Verma ji! 🙏\n\nDukaanMitra Kirana Store se yaad kiya! Aapka regular rashan (Fortune Kachi Ghani Oil aur Chini) fresh lot me uplabdh hai.\n\n🎁 *Aapke liye khaas:* Purane grahak hone ke naate ₹50 flat cashback agle order par!\n\nWhatsApp par order bhej dein, hum ghar pahuncha denge.",
-      whatsapp_redirect_url:
-        "https://wa.me/919829099881?text=" +
-        encodeURIComponent(
-          "Namaste Verma ji! DukaanMitra Kirana Store se aapka pasandeeda rashan fresh stock me hai. ₹50 flat discount ke saath Free Home Delivery!"
-        ),
-    },
+      message_text: "Namaste Verma ji! 🙏\n\nDukaanMitra Kirana Store se yaad kiya! Aapka regular rashan (Fortune Kachi Ghani Oil aur Chini) fresh lot me uplabdh hai.\n\n🎁 *Aapke liye khaas:* Purane grahak hone ke naate ₹50 flat cashback agle order par!\n\nWhatsApp par order bhej dein, hum ghar pahuncha denge.",
+      whatsapp_redirect_url: "https://wa.me/919829099881?text=" + encodeURIComponent("Namaste Verma ji! DukaanMitra Kirana Store se aapka pasandeeda rashan fresh stock me hai. ₹50 flat discount ke saath Free Home Delivery!")
+    }
   ]);
 
   // Phase 3: Voice Bookkeeping States
   const [voiceInputText, setVoiceInputText] = useState("Mishra ji ne 5kg daal udhaar li");
-  const [voiceLogs, setVoiceLogs] = useState<
-    Array<{ text: string; action: string; reply: string; timestamp: string }>
-  >([
-    {
-      text: "Sharma ji ne 500 rupaye jama karwaye",
-      action: "Payment Received",
-      reply: "✅ Sharma ji ne ₹500 jama karwaye. Naya baaki balance: ₹250",
-      timestamp: "10:15 AM",
-    },
-    {
-      text: "Ramesh ji ko 2 packet surf excel becha cash me",
-      action: "Cash Sale",
-      reply: "✅ Ramesh ji: 2 Surf Excel (₹280) cash sale darj ho gayi.",
-      timestamp: "10:30 AM",
-    },
+  const [voiceLogs, setVoiceLogs] = useState<Array<{ text: string; action: string; reply: string; timestamp: string }>>([
+    { text: "Sharma ji ne 500 rupaye jama karwaye", action: "Payment Received", reply: "✅ Sharma ji ne ₹500 jama karwaye. Naya baaki balance: ₹250", timestamp: "10:15 AM" },
+    { text: "Ramesh ji ko 2 packet surf excel becha cash me", action: "Cash Sale", reply: "✅ Ramesh ji: 2 Surf Excel (₹280) cash sale darj ho gayi.", timestamp: "10:30 AM" }
   ]);
   const [isProcessingVoice, setIsProcessingVoice] = useState(false);
 
   // Supplier Mandi Arbitrage
-  const [arbitrageItems] = useState<ArbitrageItem[]>([
-    {
-      product_name: "Aashirvaad Aata 10kg",
-      your_cost_price: 395,
-      mandi_wholesale_rate: 360,
-      extra_cost_per_unit: 35,
-      unit: "bag",
-      estimated_monthly_volume: 50,
-      estimated_monthly_saving: 1750,
-      recommendation: "Aapka distributor ₹35/bag zyada le raha hai. Mandi rate ₹360 hai.",
-    },
-    {
-      product_name: "Fortune Kachi Ghani Oil 1L",
-      your_cost_price: 144,
-      mandi_wholesale_rate: 132,
-      extra_cost_per_unit: 12,
-      unit: "pouch",
-      estimated_monthly_volume: 80,
-      estimated_monthly_saving: 960,
-      recommendation: "Edible oil par ₹12/L bachat sambhav hai. Wholesale Mandi switch karein.",
-    },
-    {
-      product_name: "Toor Dal Premium 1kg",
-      your_cost_price: 162,
-      mandi_wholesale_rate: 145,
-      extra_cost_per_unit: 17,
-      unit: "kg",
-      estimated_monthly_volume: 40,
-      estimated_monthly_saving: 680,
-      recommendation: "Dal par ₹17/kg ki extra bachat! Monthly ₹680 munafa.",
-    },
+  const [arbitrageItems, setArbitrageItems] = useState<ArbitrageItem[]>([
+    { product_name: "Aashirvaad Aata 10kg", your_cost_price: 395, mandi_wholesale_rate: 360, extra_cost_per_unit: 35, unit: "bag", estimated_monthly_volume: 50, estimated_monthly_saving: 1750, recommendation: "Aapka distributor ₹35/bag zyada le raha hai. Mandi rate ₹360 hai." },
+    { product_name: "Fortune Kachi Ghani Oil 1L", your_cost_price: 144, mandi_wholesale_rate: 132, extra_cost_per_unit: 12, unit: "pouch", estimated_monthly_volume: 80, estimated_monthly_saving: 960, recommendation: "Edible oil par ₹12/L bachat sambhav hai. Wholesale Mandi switch karein." },
+    { product_name: "Toor Dal Premium 1kg", your_cost_price: 162, mandi_wholesale_rate: 145, extra_cost_per_unit: 17, unit: "kg", estimated_monthly_volume: 40, estimated_monthly_saving: 680, recommendation: "Dal par ₹17/kg ki extra bachat! Monthly ₹680 munafa." }
   ]);
 
   // Phase 4: MMP Subscription States
   const [selectedPlan, setSelectedPlan] = useState<"free" | "silver_299" | "gold_599">("gold_599");
 
   // OpenWA Gateway Status
-  const [openwaStatus, setOpenwaStatus] = useState<"connected" | "connecting" | "offline">(
-    "connected"
-  );
+  const [openwaStatus, setOpenwaStatus] = useState<"connected" | "connecting" | "offline">("connected");
   const [broadcastProgress, setBroadcastProgress] = useState<string | null>(null);
 
   const handleMagicButtonClick = () => {
@@ -334,12 +222,8 @@ export const AiEngineeringEcosystem: React.FC = () => {
     if (!voiceInputText.trim()) return;
     setIsProcessingVoice(true);
     setTimeout(() => {
-      const isUdhaar =
-        voiceInputText.toLowerCase().includes("udhaar") ||
-        voiceInputText.toLowerCase().includes("khata");
-      const isJama =
-        voiceInputText.toLowerCase().includes("jama") ||
-        voiceInputText.toLowerCase().includes("diye");
+      const isUdhaar = voiceInputText.toLowerCase().includes("udhaar") || voiceInputText.toLowerCase().includes("khata");
+      const isJama = voiceInputText.toLowerCase().includes("jama") || voiceInputText.toLowerCase().includes("diye");
 
       let replyMsg = "";
       let actType = "";
@@ -355,14 +239,9 @@ export const AiEngineeringEcosystem: React.FC = () => {
         replyMsg = `✅ Bikri sales_log me safaltapoorvak jud chuki hai.`;
       }
 
-      setVoiceLogs((prev) => [
-        {
-          text: voiceInputText,
-          action: actType,
-          reply: replyMsg,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        },
-        ...prev,
+      setVoiceLogs(prev => [
+        { text: voiceInputText, action: actType, reply: replyMsg, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
+        ...prev
       ]);
       setIsProcessingVoice(false);
       setVoiceInputText("");
@@ -374,9 +253,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
     setTimeout(() => {
       setBroadcastProgress("Dispatching automated personalized offers to 2 missed customers...");
       setTimeout(() => {
-        setBroadcastProgress(
-          "✅ Auto-Pilot Success: 2 WhatsApp messages delivered via OpenWA Port 2785!"
-        );
+        setBroadcastProgress("✅ Auto-Pilot Success: 2 WhatsApp messages delivered via OpenWA Port 2785!");
         setTimeout(() => setBroadcastProgress(null), 4000);
       }, 1200);
     }, 800);
@@ -401,17 +278,12 @@ export const AiEngineeringEcosystem: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-black text-lg tracking-tight uppercase">
-                  DukaanMitra AI Engineering
-                </span>
+                <h1 className="font-black text-lg tracking-tight uppercase">DukaanMitra AI Engineering</h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   Monorepo v2.0
                 </span>
               </div>
-              <p className="text-xs text-slate-400 font-medium">
-                Domain: <span className="text-indigo-300 font-semibold">dukaanmitra.in</span> •
-                Unified Architecture
-              </p>
+              <p className="text-xs text-slate-400 font-medium">Domain: <span className="text-indigo-300 font-semibold">dukaanmitra.in</span> • Unified Architecture</p>
             </div>
           </div>
 
@@ -419,21 +291,15 @@ export const AiEngineeringEcosystem: React.FC = () => {
           <div className="flex items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>
-                Core Brain API: <strong className="text-emerald-400">:8000</strong>
-              </span>
+              <span>Core Brain API: <strong className="text-emerald-400">:8000</strong></span>
             </div>
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>
-                OpenWA Gateway: <strong className="text-emerald-400">:2785</strong>
-              </span>
+              <span>OpenWA Gateway: <strong className="text-emerald-400">:2785</strong></span>
             </div>
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>
-                Core Engine: <strong className="text-emerald-400">:3000</strong>
-              </span>
+              <span>Core Engine: <strong className="text-emerald-400">:3000</strong></span>
             </div>
           </div>
         </div>
@@ -520,11 +386,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-slate-400 text-sm mt-1">
-                  Apne pasandeeda AI (ChatGPT, Google Gemini, ya Claude) se bole:{" "}
-                  <span className="text-purple-300 font-semibold italic">
-                    &quot;DukaanMitra se manage karna hai&quot;
-                  </span>{" "}
-                  aur real-time store control payein.
+                  Apne pasandeeda AI (ChatGPT, Google Gemini, ya Claude) se bole: <span className="text-purple-300 font-semibold italic">"DukaanMitra se manage karna hai"</span> aur real-time store control payein.
                 </p>
               </div>
 
@@ -551,8 +413,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       Interactive LLM Tool Execution Sandbox
                     </h3>
                     <p className="text-xs text-slate-400">
-                      Simulate live function calling via Model Context Protocol (MCP) or OpenAI GPT
-                      Actions.
+                      Simulate live function calling via Model Context Protocol (MCP) or OpenAI GPT Actions.
                     </p>
                   </div>
                 </div>
@@ -626,36 +487,24 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                 {/* Pre-configured Prompt Chips */}
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                  <span className="text-slate-500 font-semibold text-[11px]">Quick Prompts:</span>
+                  <span className="text-muted-on-dark font-semibold text-[11px]">Quick Prompts:</span>
                   <button
-                    onClick={() =>
-                      handleRunLlmPrompt(
-                        "Gemini, DukaanMitra se mera aaj ka galla aur low-stock items batao"
-                      )
-                    }
+                    onClick={() => handleRunLlmPrompt("Gemini, DukaanMitra se mera aaj ka galla aur low-stock items batao")}
                     className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-purple-300 transition-colors text-[11px]"
                   >
-                    &quot;Gemini, aaj ka galla aur low stock batao&quot;
+                    "Gemini, aaj ka galla aur low stock batao"
                   </button>
                   <button
-                    onClick={() =>
-                      handleRunLlmPrompt(
-                        "ChatGPT, DukaanMitra me Mishra ji ka 250 rupaye udhaar likho"
-                      )
-                    }
+                    onClick={() => handleRunLlmPrompt("ChatGPT, DukaanMitra me Mishra ji ka 250 rupaye udhaar likho")}
                     className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-purple-300 transition-colors text-[11px]"
                   >
-                    &quot;ChatGPT, Mishra ji ka 250 udhaar likho&quot;
+                    "ChatGPT, Mishra ji ka 250 udhaar likho"
                   </button>
                   <button
-                    onClick={() =>
-                      handleRunLlmPrompt(
-                        "Gemini, DukaanMitra mandi arbitrage check karo, supplier kahan loot raha hai"
-                      )
-                    }
+                    onClick={() => handleRunLlmPrompt("Gemini, DukaanMitra mandi arbitrage check karo, supplier kahan loot raha hai")}
                     className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-purple-300 transition-colors text-[11px]"
                   >
-                    &quot;Gemini, Mandi arbitrage check karo&quot;
+                    "Gemini, Mandi arbitrage check karo"
                   </button>
                 </div>
               </div>
@@ -676,13 +525,8 @@ export const AiEngineeringEcosystem: React.FC = () => {
                         </span>
                       </div>
                       <div className="text-[11px] font-mono text-slate-300">
-                        <div className="text-slate-400">
-                          Endpoint: <span className="text-white">POST /api/v1/mcp/tools/call</span>
-                        </div>
-                        <div className="text-slate-400">
-                          Tool:{" "}
-                          <span className="text-purple-300 font-bold">{llmOutput.toolCalled}</span>
-                        </div>
+                        <div className="text-slate-400">Endpoint: <span className="text-white">POST /api/v1/mcp/tools/call</span></div>
+                        <div className="text-slate-400">Tool: <span className="text-purple-300 font-bold">{llmOutput.toolCalled}</span></div>
                       </div>
                       <pre className="bg-slate-900/80 p-2.5 rounded-lg text-[10px] font-mono text-slate-300 overflow-x-auto border border-slate-800">
                         {JSON.stringify(llmOutput.payload, null, 2)}
@@ -717,9 +561,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                           {selectedLlm} AI Assistant Speech Response
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold text-slate-400">
-                        Hinglish / Retail Context
-                      </span>
+                      <span className="text-[10px] font-bold text-slate-400">Hinglish / Retail Context</span>
                     </div>
                     <p className="text-sm text-purple-100 font-medium leading-relaxed bg-slate-950/60 p-3 rounded-lg border border-slate-800/60">
                       {llmOutput.assistantReply}
@@ -742,9 +584,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       <h4 className="text-sm font-black text-white uppercase tracking-tight">
                         Claude Desktop MCP Configuration
                       </h4>
-                      <p className="text-[11px] text-slate-400">
-                        Add to claude_desktop_config.json
-                      </p>
+                      <p className="text-[11px] text-slate-400">Add to claude_desktop_config.json</p>
                     </div>
                   </div>
                   <button
@@ -757,10 +597,10 @@ export const AiEngineeringEcosystem: React.FC = () => {
                                 command: "python",
                                 args: ["-m", "apps.ai-services.mcp_server"],
                                 env: {
-                                  DUKAANMITRA_API_URL: "https://api.dukaanmitra.in",
-                                },
-                              },
-                            },
+                                  DUKAANMITRA_API_URL: "https://api.dukaanmitra.in"
+                                }
+                              }
+                            }
                           },
                           null,
                           2
@@ -771,16 +611,12 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
                     title="Copy MCP Config"
                   >
-                    {copiedKey === "mcp_config" ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
+                    {copiedKey === "mcp_config" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
 
                 <pre className="bg-slate-950 p-3 rounded-xl font-mono text-[11px] text-slate-300 overflow-x-auto border border-slate-800">
-                  {`{
+{`{
   "mcpServers": {
     "dukaanmitra": {
       "command": "python",
@@ -793,9 +629,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
 }`}
                 </pre>
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>
-                    Server Protocol: <strong className="text-white">MCP v1.0.0</strong>
-                  </span>
+                  <span>Server Protocol: <strong className="text-white">MCP v1.0.0</strong></span>
                   <span className="text-emerald-400 font-semibold">Native Stdio / SSE Support</span>
                 </div>
               </div>
@@ -815,17 +649,11 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     </div>
                   </div>
                   <button
-                    onClick={() =>
-                      copyToClipboard("https://api.dukaanmitra.in/openapi.json", "openapi_url")
-                    }
+                    onClick={() => copyToClipboard("https://api.dukaanmitra.in/openapi.json", "openapi_url")}
                     className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
                     title="Copy OpenAPI URL"
                   >
-                    {copiedKey === "openapi_url" ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
+                    {copiedKey === "openapi_url" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
 
@@ -850,9 +678,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                  <span>
-                    Auth: <strong className="text-white">Bearer API Key</strong>
-                  </span>
+                  <span>Auth: <strong className="text-white">Bearer API Key</strong></span>
                   <span className="text-purple-300 font-semibold">Zero-Config Auto-Import</span>
                 </div>
               </div>
@@ -875,8 +701,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Direct WhatsApp Web bridge for automated Kirana reminders, invoices, and
-                      supplier alerts.
+                      Direct WhatsApp Web bridge for automated Kirana reminders, invoices, and supplier alerts.
                     </p>
                   </div>
                 </div>
@@ -884,7 +709,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => setShowQrModal(true)}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-emerald-600/30"
+                    className="px-4 py-2 bg-success-solid hover:bg-emerald-800 text-white font-bold text-xs uppercase tracking-wider rounded-xl flex items-center gap-2 transition-all shadow-lg shadow-emerald-700/30"
                   >
                     <QrCode className="w-4 h-4" />
                     <span>Scan QR to Link Phone</span>
@@ -894,25 +719,15 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
               <div className="grid sm:grid-cols-3 gap-3 pt-2 text-xs">
                 <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Local Docker URL
-                  </span>
-                  <span className="font-mono text-emerald-400 font-semibold">
-                    http://localhost:2785
-                  </span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Local Docker URL</span>
+                  <span className="font-mono text-emerald-400 font-semibold">http://localhost:2785</span>
                 </div>
                 <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Production Reverse Proxy
-                  </span>
-                  <span className="font-mono text-indigo-300 font-semibold">
-                    https://whatsapp.dukaanmitra.in
-                  </span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Production Reverse Proxy</span>
+                  <span className="font-mono text-indigo-300 font-semibold">https://whatsapp.dukaanmitra.in</span>
                 </div>
                 <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800">
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                    Active Sessions
-                  </span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Active Sessions</span>
                   <span className="text-white font-semibold">1 Store Paired (Sharma Kirana)</span>
                 </div>
               </div>
@@ -939,8 +754,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   Connect WhatsApp Web (OpenWA :2785)
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Pair your store&apos;s WhatsApp number to enable automatic customer offers & voice
-                  confirmations.
+                  Pair your store's WhatsApp number to enable automatic customer offers & voice confirmations.
                 </p>
               </div>
 
@@ -976,8 +790,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   <rect x="95" y="165" width="25" height="15" fill="black" />
                 </svg>
                 <div className="text-[11px] font-bold text-slate-800 text-center">
-                  OpenWA Gateway Session:{" "}
-                  <span className="font-mono text-emerald-600">dm-session-2785</span>
+                  OpenWA Gateway Session: <span className="font-mono text-emerald-600">dm-session-2785</span>
                 </div>
               </div>
 
@@ -988,14 +801,8 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 </div>
                 <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-400">
                   <li>Apne phone me WhatsApp open karein</li>
-                  <li>
-                    Settings / 3-dots me jayein aur{" "}
-                    <strong className="text-white">Linked Devices</strong> chunein
-                  </li>
-                  <li>
-                    <strong className="text-white">Link a Device</strong> par tap karein aur upar ka
-                    QR code scan karein
-                  </li>
+                  <li>Settings / 3-dots me jayein aur <strong className="text-white">Linked Devices</strong> chunein</li>
+                  <li><strong className="text-white">Link a Device</strong> par tap karein aur upar ka QR code scan karein</li>
                 </ol>
               </div>
 
@@ -1022,8 +829,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 Phase 1: The Core Brain (Backend PoC)
               </h2>
               <p className="text-slate-400 text-sm mt-1">
-                Bina kisi UI ke, AI ka dimaag (frequency calculation, churn detection, aur 3-mahine
-                ki Kirana sales scanning).
+                Bina kisi UI ke, AI ka dimaag (frequency calculation, churn detection, aur 3-mahine ki Kirana sales scanning).
               </p>
             </div>
 
@@ -1031,80 +837,43 @@ export const AiEngineeringEcosystem: React.FC = () => {
             <div className="grid md:grid-cols-3 gap-6">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
                 <div className="flex items-center justify-between text-indigo-400">
-                  <h3 className="font-black text-sm uppercase tracking-wider">
-                    1. Products (Maal)
-                  </h3>
+                  <h3 className="font-black text-sm uppercase tracking-wider">1. Products (Maal)</h3>
                   <ShoppingBag className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-slate-400">
-                  Inventory levels, reorder threshold, cost & selling prices.
-                </p>
+                <p className="text-xs text-slate-400">Inventory levels, reorder threshold, cost & selling prices.</p>
                 <div className="bg-slate-950 p-3 rounded-xl font-mono text-[11px] text-slate-300 space-y-1">
-                  <div>
-                    • id: <span className="text-indigo-400">uuid</span>
-                  </div>
-                  <div>
-                    • name:{" "}
-                    <span className="text-emerald-400">&quot;Aashirvaad Aata 10kg&quot;</span>
-                  </div>
-                  <div>
-                    • quantity: <span className="text-amber-400">3.0 (reorder at 10)</span>
-                  </div>
-                  <div>
-                    • cost_price: <span className="text-slate-400">₹395.0</span>
-                  </div>
+                  <div>• id: <span className="text-indigo-400">uuid</span></div>
+                  <div>• name: <span className="text-emerald-400">"Aashirvaad Aata 10kg"</span></div>
+                  <div>• quantity: <span className="text-amber-400">3.0 (reorder at 10)</span></div>
+                  <div>• cost_price: <span className="text-slate-400">₹395.0</span></div>
                 </div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
                 <div className="flex items-center justify-between text-emerald-400">
-                  <h3 className="font-black text-sm uppercase tracking-wider">
-                    2. Customers (Grahak)
-                  </h3>
+                  <h3 className="font-black text-sm uppercase tracking-wider">2. Customers (Grahak)</h3>
                   <Database className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-slate-400">
-                  Customer directory, digital udhaar balances, contact info.
-                </p>
+                <p className="text-xs text-slate-400">Customer directory, digital udhaar balances, contact info.</p>
                 <div className="bg-slate-950 p-3 rounded-xl font-mono text-[11px] text-slate-300 space-y-1">
-                  <div>
-                    • id: <span className="text-indigo-400">uuid</span>
-                  </div>
-                  <div>
-                    • name: <span className="text-emerald-400">&quot;Gupta ji&quot;</span>
-                  </div>
-                  <div>
-                    • phone: <span className="text-slate-400">&quot;9829054321&quot;</span>
-                  </div>
-                  <div>
-                    • current_balance: <span className="text-red-400">₹1,250.0 (Udhaar)</span>
-                  </div>
+                  <div>• id: <span className="text-indigo-400">uuid</span></div>
+                  <div>• name: <span className="text-emerald-400">"Gupta ji"</span></div>
+                  <div>• phone: <span className="text-slate-400">"9829054321"</span></div>
+                  <div>• current_balance: <span className="text-red-400">₹1,250.0 (Udhaar)</span></div>
                 </div>
               </div>
 
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
                 <div className="flex items-center justify-between text-amber-400">
-                  <h3 className="font-black text-sm uppercase tracking-wider">
-                    3. SalesLog (Bikri)
-                  </h3>
+                  <h3 className="font-black text-sm uppercase tracking-wider">3. SalesLog (Bikri)</h3>
                   <Clock className="w-5 h-5" />
                 </div>
-                <p className="text-xs text-slate-400">
-                  Receipt timestamp history used to calculate visit intervals.
-                </p>
+                <p className="text-xs text-slate-400">Receipt timestamp history used to calculate visit intervals.</p>
                 <div className="bg-slate-950 p-3 rounded-xl font-mono text-[11px] text-slate-300 space-y-1">
-                  <div>
-                    • id: <span className="text-indigo-400">uuid</span>
-                  </div>
-                  <div>
-                    • customer_name: <span className="text-emerald-400">&quot;Sharma ji&quot;</span>
-                  </div>
-                  <div>
-                    • sale_date: <span className="text-amber-400">&quot;2026-10-14&quot;</span>
-                  </div>
-                  <div>
-                    • total_amount: <span className="text-slate-400">₹380.0 (Cash)</span>
-                  </div>
+                  <div>• id: <span className="text-indigo-400">uuid</span></div>
+                  <div>• customer_name: <span className="text-emerald-400">"Sharma ji"</span></div>
+                  <div>• sale_date: <span className="text-amber-400">"2026-10-14"</span></div>
+                  <div>• total_amount: <span className="text-slate-400">₹380.0 (Cash)</span></div>
                 </div>
               </div>
             </div>
@@ -1117,9 +886,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <Sparkles className="w-5 h-5 text-indigo-400" />
                     AI Customer Frequency & Inactivity Analyzer
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Scanned 3-months of real Kirana receipt logs
-                  </p>
+                  <p className="text-xs text-slate-400 mt-0.5">Scanned 3-months of real Kirana receipt logs</p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -1148,9 +915,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 <div className="bg-slate-950 p-6 rounded-xl border border-slate-800/80 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                    <h4 className="font-black text-white text-base">
-                      Sharma ji — Regular Customer
-                    </h4>
+                    <h4 className="font-black text-white text-base">Sharma ji — Regular Customer</h4>
                   </div>
                   <div className="grid sm:grid-cols-3 gap-4 text-xs">
                     <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
@@ -1167,9 +932,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     </div>
                   </div>
                   <p className="text-xs text-slate-300 italic bg-indigo-950/40 p-3 rounded-lg border border-indigo-900/30">
-                    💡 <strong>AI Insight:</strong> &quot;Sharma ji har 20 din me Aashirvaad Aata
-                    lene aate hain. Unka pichla visit 18 din pehle tha, agle 2 dino me visit
-                    anumaanit hai.&quot;
+                    💡 <strong>AI Insight:</strong> "Sharma ji har 20 din me Aashirvaad Aata lene aate hain. Unka pichla visit 18 din pehle tha, agle 2 dino me visit anumaanit hai."
                   </p>
                 </div>
               )}
@@ -1178,9 +941,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 <div className="bg-slate-950 p-6 rounded-xl border border-red-900/40 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
-                    <h4 className="font-black text-white text-base">
-                      Gupta ji — Churn Risk / Missed Customer
-                    </h4>
+                    <h4 className="font-black text-white text-base">Gupta ji — Churn Risk / Missed Customer</h4>
                   </div>
                   <div className="grid sm:grid-cols-3 gap-4 text-xs">
                     <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
@@ -1197,9 +958,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     </div>
                   </div>
                   <p className="text-xs text-red-300 italic bg-red-950/40 p-3 rounded-lg border border-red-900/30">
-                    ⚠️ <strong>AI Alert:</strong> &quot;Gupta ji pichle 42 din se nahi aaye! Unka
-                    regular cycle 15 din ka tha. Anumaan hai ki woh kisi doosri dukaan par shift ho
-                    rahe hain. Turant offer bhein!&quot;
+                    ⚠️ <strong>AI Alert:</strong> "Gupta ji pichle 42 din se nahi aaye! Unka regular cycle 15 din ka tha. Anumaan hai ki woh kisi doosri dukaan par shift ho rahe hain. Turant offer bhein!"
                   </p>
                 </div>
               )}
@@ -1208,16 +967,12 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 <div className="bg-slate-950 p-6 rounded-xl border border-slate-800/80 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                    <h4 className="font-black text-white text-base">
-                      Verma ji — High Frequency Buyer
-                    </h4>
+                    <h4 className="font-black text-white text-base">Verma ji — High Frequency Buyer</h4>
                   </div>
                   <div className="grid sm:grid-cols-3 gap-4 text-xs">
                     <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
                       <span className="text-slate-400">Visit Interval:</span>
-                      <p className="text-emerald-400 font-bold text-sm mt-0.5">
-                        Har 7 Din Me (Weekly)
-                      </p>
+                      <p className="text-emerald-400 font-bold text-sm mt-0.5">Har 7 Din Me (Weekly)</p>
                     </div>
                     <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
                       <span className="text-slate-400">Top Product:</span>
@@ -1225,9 +980,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     </div>
                     <div className="bg-slate-900 p-3 rounded-lg border border-slate-800">
                       <span className="text-slate-400">Status:</span>
-                      <p className="text-emerald-400 font-bold text-sm mt-0.5">
-                        Active (Visited Today)
-                      </p>
+                      <p className="text-emerald-400 font-bold text-sm mt-0.5">Active (Visited Today)</p>
                     </div>
                   </div>
                 </div>
@@ -1247,8 +1000,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   Phase 2: The MVP (Minimum Viable Product)
                 </h2>
                 <p className="text-slate-400 text-sm mt-1">
-                  Dukaandar ke liye simple mobile/web dashboard: &quot;Aaj ki AI Insights&quot;
-                  Magic Button aur CSV Uploader.
+                  Dukaandar ke liye simple mobile/web dashboard: "Aaj ki AI Insights" Magic Button aur CSV Uploader.
                 </p>
               </div>
 
@@ -1258,14 +1010,8 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 disabled={isLoadingInsights}
                 className="relative group px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-600 text-white font-black text-sm uppercase tracking-wider shadow-xl shadow-amber-500/20 hover:scale-105 transition-all flex items-center gap-2.5"
               >
-                <Sparkles
-                  className={`w-5 h-5 ${isLoadingInsights ? "animate-spin" : "animate-pulse"}`}
-                />
-                <span>
-                  {isLoadingInsights
-                    ? "AI Scanning Store..."
-                    : "✨ Aaj Ki AI Insights (Magic Button)"}
-                </span>
+                <Sparkles className={`w-5 h-5 ${isLoadingInsights ? "animate-spin" : "animate-pulse"}`} />
+                <span>{isLoadingInsights ? "AI Scanning Store..." : "✨ Aaj Ki AI Insights (Magic Button)"}</span>
               </button>
             </div>
 
@@ -1277,12 +1023,8 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <FileSpreadsheet className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-black text-white text-base">
-                      Import Existing Sales Data (Vyapar / Khatabook)
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Upload your CSV or Excel export to instantly train the AI Core Brain.
-                    </p>
+                    <h3 className="font-black text-white text-base">Import Existing Sales Data (Vyapar / Khatabook)</h3>
+                    <p className="text-xs text-slate-400">Upload your CSV or Excel export to instantly train the AI Core Brain.</p>
                   </div>
                 </div>
 
@@ -1290,16 +1032,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   <label className="cursor-pointer px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 border border-slate-700 transition-all">
                     <Upload className="w-4 h-4 text-emerald-400" />
                     <span>Upload Vyapar CSV</span>
-                    <input
-                      type="file"
-                      accept=".csv"
-                      className="hidden"
-                      onChange={() =>
-                        alert(
-                          "CSV Uploaded! Ingested 45 sales, created 12 customers, and updated product levels."
-                        )
-                      }
-                    />
+                    <input type="file" accept=".csv" className="hidden" onChange={() => alert("CSV Uploaded! Ingested 45 sales, created 12 customers, and updated product levels.")} />
                   </label>
                 </div>
               </div>
@@ -1314,9 +1047,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="w-5 h-5 text-amber-400" />
-                        <h3 className="font-black text-sm uppercase tracking-wider text-white">
-                          1. Urgent Re-Order
-                        </h3>
+                        <h3 className="font-black text-sm uppercase tracking-wider text-white">1. Urgent Re-Order</h3>
                       </div>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-400">
                         {urgentReorders.length} items low
@@ -1325,19 +1056,10 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                     <div className="space-y-3">
                       {urgentReorders.map((item, i) => (
-                        <div
-                          key={i}
-                          className="p-3 bg-slate-950 rounded-xl border border-slate-800/80 flex items-center justify-between text-xs"
-                        >
+                        <div key={i} className="p-3 bg-slate-950 rounded-xl border border-slate-800/80 flex items-center justify-between text-xs">
                           <div>
                             <p className="font-bold text-white">{item.name}</p>
-                            <span className="text-[11px] text-slate-400">
-                              Stock:{" "}
-                              <strong className="text-red-400">
-                                {item.current_stock} {item.unit}
-                              </strong>{" "}
-                              (Reorder: {item.reorder_level})
-                            </span>
+                            <span className="text-[11px] text-slate-400">Stock: <strong className="text-red-400">{item.current_stock} {item.unit}</strong> (Reorder: {item.reorder_level})</span>
                           </div>
                           <div className="text-right">
                             <span className="text-[10px] font-black uppercase text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded">
@@ -1354,9 +1076,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                       <div className="flex items-center gap-2">
                         <TrendingDown className="w-5 h-5 text-red-400" />
-                        <h3 className="font-black text-sm uppercase tracking-wider text-white">
-                          2. Missed Customers
-                        </h3>
+                        <h3 className="font-black text-sm uppercase tracking-wider text-white">2. Missed Customers</h3>
                       </div>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-500/20 text-red-400">
                         {missedCustomers.length} at risk
@@ -1365,19 +1085,14 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                     <div className="space-y-3">
                       {missedCustomers.map((c, i) => (
-                        <div
-                          key={i}
-                          className="p-3 bg-slate-950 rounded-xl border border-red-900/30 text-xs space-y-1.5"
-                        >
+                        <div key={i} className="p-3 bg-slate-950 rounded-xl border border-red-900/30 text-xs space-y-1.5">
                           <div className="flex items-center justify-between">
                             <strong className="text-white">{c.customer_name}</strong>
                             <span className="text-[10px] font-black text-red-400 bg-red-950/50 px-2 py-0.5 rounded">
                               {c.days_inactive} din se nahi aaye
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-400">
-                            Regular Cycle: Har {c.usual_cycle_days} din • Fav: {c.top_item}
-                          </p>
+                          <p className="text-[11px] text-slate-400">Regular Cycle: Har {c.usual_cycle_days} din • Fav: {c.top_item}</p>
                         </div>
                       ))}
                     </div>
@@ -1388,9 +1103,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                       <div className="flex items-center gap-2">
                         <MessageSquare className="w-5 h-5 text-emerald-400" />
-                        <h3 className="font-black text-sm uppercase tracking-wider text-white">
-                          3. Ready Offers (Hinglish)
-                        </h3>
+                        <h3 className="font-black text-sm uppercase tracking-wider text-white">3. Ready Offers (Hinglish)</h3>
                       </div>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400">
                         1-Tap WhatsApp
@@ -1399,14 +1112,9 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                     <div className="space-y-4">
                       {readyOffers.map((off, i) => (
-                        <div
-                          key={i}
-                          className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 space-y-2.5"
-                        >
+                        <div key={i} className="p-3.5 bg-slate-950 rounded-xl border border-slate-800 space-y-2.5">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-white text-xs">
-                              For: {off.customer_name}
-                            </span>
+                            <span className="font-bold text-white text-xs">For: {off.customer_name}</span>
                             <span className="text-[10px] text-slate-400">{off.phone}</span>
                           </div>
 
@@ -1445,8 +1153,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 Phase 3: The MLP (Minimum Lovable Product)
               </h2>
               <p className="text-slate-400 text-sm mt-1">
-                Zero typing with Voice Bookkeeping, Auto-Pilot WhatsApp marketing via OpenWA
-                (:2785), and Mandi Rate Arbitrage.
+                Zero typing with Voice Bookkeeping, Auto-Pilot WhatsApp marketing via OpenWA (:2785), and Mandi Rate Arbitrage.
               </p>
             </div>
 
@@ -1458,9 +1165,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <div className="w-8 h-8 rounded-lg bg-indigo-600/20 text-indigo-400 flex items-center justify-center">
                       <Mic className="w-4 h-4" />
                     </div>
-                    <h3 className="font-black text-white text-base">
-                      Voice Bookkeeping (Zero Typing)
-                    </h3>
+                    <h3 className="font-black text-white text-base">Voice Bookkeeping (Zero Typing)</h3>
                   </div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-900/40">
                     Live
@@ -1468,8 +1173,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-slate-400">
-                  Dukaandar ko sirf bolna hai: &quot;Mishra ji ne 5kg daal udhaar li&quot; ya
-                  &quot;Sharma ji ne 500 rupaye jama kiye&quot;. AI khate me entry khud karega.
+                  Dukaandar ko sirf bolna hai: "Mishra ji ne 5kg daal udhaar li" ya "Sharma ji ne 500 rupaye jama kiye". AI khate me entry khud karega.
                 </p>
 
                 {/* Speech Input Box */}
@@ -1494,37 +1198,24 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
                   <div className="flex flex-wrap gap-2 text-[11px]">
                     <span className="text-slate-500">Quick Test:</span>
-                    <button
-                      onClick={() => setVoiceInputText("Mishra ji ne 5kg daal udhaar li")}
-                      className="text-indigo-400 hover:underline"
-                    >
-                      &quot;Mishra ji ne 5kg daal udhaar li&quot;
+                    <button onClick={() => setVoiceInputText("Mishra ji ne 5kg daal udhaar li")} className="text-indigo-400 hover:underline">
+                      "Mishra ji ne 5kg daal udhaar li"
                     </button>
                     <span>•</span>
-                    <button
-                      onClick={() => setVoiceInputText("Sharma ji ne 500 rupaye jama karwaye")}
-                      className="text-indigo-400 hover:underline"
-                    >
-                      &quot;Sharma ji ne 500 jama karwaye&quot;
+                    <button onClick={() => setVoiceInputText("Sharma ji ne 500 rupaye jama karwaye")} className="text-indigo-400 hover:underline">
+                      "Sharma ji ne 500 jama karwaye"
                     </button>
                   </div>
                 </div>
 
                 {/* Live Voice Audit Feed */}
                 <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                    Recent Voice Ledger Entries:
-                  </span>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Recent Voice Ledger Entries:</span>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {voiceLogs.map((log, idx) => (
-                      <div
-                        key={idx}
-                        className="p-2.5 bg-slate-950 rounded-lg border border-slate-800/80 text-xs space-y-1"
-                      >
+                      <div key={idx} className="p-2.5 bg-slate-950 rounded-lg border border-slate-800/80 text-xs space-y-1">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-slate-300">
-                            &quot;{log.text}&quot;
-                          </span>
+                          <span className="font-semibold text-slate-300">"{log.text}"</span>
                           <span className="text-slate-500 text-[10px]">{log.timestamp}</span>
                         </div>
                         <p className="text-emerald-400 font-medium text-[11px]">{log.reply}</p>
@@ -1549,9 +1240,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 </div>
 
                 <p className="text-xs text-slate-400">
-                  Dukaandar ko manual send dabane ki zaroorat nahi. OpenWA Gateway ke zariye AI khud
-                  scheduled time par (jaise Sunday 10 baje) toote hue grahakon ko personalized offer
-                  bhejta hai.
+                  Dukaandar ko manual send dabane ki zaroorat nahi. OpenWA Gateway ke zariye AI khud scheduled time par (jaise Sunday 10 baje) toote hue grahakon ko personalized offer bhejta hai.
                 </p>
 
                 <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
@@ -1586,20 +1275,13 @@ export const AiEngineeringEcosystem: React.FC = () => {
                       <Coins className="w-4 h-4" />
                       Supplier Mandi Rate Arbitrage
                     </h4>
-                    <span className="text-xs font-bold text-emerald-400">
-                      Monthly Bachat: ₹3,390
-                    </span>
+                    <span className="text-xs font-bold text-emerald-400">Monthly Bachat: ₹3,390</span>
                   </div>
                   <div className="space-y-1.5">
                     {arbitrageItems.slice(0, 2).map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="p-2 bg-slate-950 rounded-lg border border-slate-800/80 flex items-center justify-between text-xs"
-                      >
+                      <div key={idx} className="p-2 bg-slate-950 rounded-lg border border-slate-800/80 flex items-center justify-between text-xs">
                         <span className="text-white font-medium">{item.product_name}</span>
-                        <span className="text-emerald-400 font-bold">
-                          +₹{item.estimated_monthly_saving}/mo
-                        </span>
+                        <span className="text-emerald-400 font-bold">+₹{item.estimated_monthly_saving}/mo</span>
                       </div>
                     ))}
                   </div>
@@ -1625,9 +1307,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
 
             <div className="grid md:grid-cols-3 gap-6">
               {/* Free Plan */}
-              <div
-                className={`p-6 rounded-2xl border transition-all ${selectedPlan === "free" ? "bg-slate-900 border-indigo-500 shadow-xl" : "bg-slate-950 border-slate-800"}`}
-              >
+              <div className={`p-6 rounded-2xl border transition-all ${selectedPlan === "free" ? "bg-slate-900 border-indigo-500 shadow-xl" : "bg-slate-950 border-slate-800"}`}>
                 <h3 className="font-black text-white text-lg">Starter Free</h3>
                 <p className="text-xs text-slate-400 mt-1">Naye dukaandar ke liye basic testing</p>
                 <div className="mt-4 mb-6">
@@ -1650,9 +1330,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
               </div>
 
               {/* Silver Plan */}
-              <div
-                className={`p-6 rounded-2xl border transition-all ${selectedPlan === "silver_299" ? "bg-slate-900 border-indigo-500 shadow-xl" : "bg-slate-950 border-slate-800"}`}
-              >
+              <div className={`p-6 rounded-2xl border transition-all ${selectedPlan === "silver_299" ? "bg-slate-900 border-indigo-500 shadow-xl" : "bg-slate-950 border-slate-800"}`}>
                 <h3 className="font-black text-white text-lg">Silver Pro</h3>
                 <p className="text-xs text-slate-400 mt-1">Medium kirana ke liye digital Munim</p>
                 <div className="mt-4 mb-6">
@@ -1661,9 +1339,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
                 </div>
                 <ul className="space-y-2.5 text-xs text-slate-300 mb-6">
                   <li className="flex items-center gap-2">✓ Unlimited Sales Record</li>
-                  <li className="flex items-center gap-2">
-                    ✓ &quot;Aaj ki AI Insights&quot; Button
-                  </li>
+                  <li className="flex items-center gap-2">✓ "Aaj ki AI Insights" Button</li>
                   <li className="flex items-center gap-2">✓ CSV & Vyapar Data Importer</li>
                   <li className="flex items-center gap-2">✓ Voice Bookkeeping</li>
                   <li className="flex items-center gap-2 text-slate-500">✗ OpenWA Auto-Pilot</li>
@@ -1677,9 +1353,7 @@ export const AiEngineeringEcosystem: React.FC = () => {
               </div>
 
               {/* Gold Plan */}
-              <div
-                className={`p-6 rounded-2xl border-2 border-amber-500/80 bg-gradient-to-b from-slate-900 to-indigo-950/60 shadow-2xl shadow-amber-500/10 relative`}
-              >
+              <div className={`p-6 rounded-2xl border-2 border-amber-500/80 bg-gradient-to-b from-slate-900 to-indigo-950/60 shadow-2xl shadow-amber-500/10 relative`}>
                 <div className="absolute -top-3 right-6 bg-amber-500 text-slate-950 font-black text-[10px] uppercase tracking-wider px-3 py-0.5 rounded-full">
                   Most Popular
                 </div>
@@ -1687,21 +1361,15 @@ export const AiEngineeringEcosystem: React.FC = () => {
                   <Crown className="w-5 h-5 text-amber-400" />
                   Gold Superintelligence
                 </h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Full Auto-Pilot Business Operating System
-                </p>
+                <p className="text-xs text-slate-400 mt-1">Full Auto-Pilot Business Operating System</p>
                 <div className="mt-4 mb-6">
                   <span className="text-3xl font-black text-amber-400">₹599</span>
                   <span className="text-xs text-slate-400"> / mahina</span>
                 </div>
                 <ul className="space-y-2.5 text-xs text-slate-300 mb-6">
                   <li className="flex items-center gap-2">✓ Everything in Silver Pro</li>
-                  <li className="flex items-center gap-2 font-bold text-emerald-400">
-                    ✓ OpenWA Auto-Pilot Marketing (:2785)
-                  </li>
-                  <li className="flex items-center gap-2 font-bold text-amber-400">
-                    ✓ Mandi Rate Arbitrage (₹3k+ Bachat)
-                  </li>
+                  <li className="flex items-center gap-2 font-bold text-emerald-400">✓ OpenWA Auto-Pilot Marketing (:2785)</li>
+                  <li className="flex items-center gap-2 font-bold text-amber-400">✓ Mandi Rate Arbitrage (₹3k+ Bachat)</li>
                   <li className="flex items-center gap-2">✓ Multi-Channel WhatsApp Munim</li>
                   <li className="flex items-center gap-2">✓ 24/7 Priority VIP Support</li>
                 </ul>
