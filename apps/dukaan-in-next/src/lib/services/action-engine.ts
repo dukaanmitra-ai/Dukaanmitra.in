@@ -65,8 +65,9 @@ export async function executeAction(
 
     const policy = ACTION_POLICIES[action.type] || { risk: 'HIGH', requiresApproval: true };
 
-    // Layer 1: Proposal Logic (Require owner/manager approval for high-risk actions)
-    if (policy.requiresApproval && actor.role !== 'owner' && actor.role !== 'manager') {
+    // Layer 1: Proposal Logic (Require approval for automated/unprivileged roles on high-risk actions)
+    const directExecutionRoles = new Set(['super_admin', 'owner', 'manager', 'staff']);
+    if (policy.requiresApproval && !directExecutionRoles.has(actor.role)) {
         await createProposal(action, correlationId);
         return { success: true, message: "Aapka entry check ke liye dashboard par bhej diya gaya hai. 👍" };
     }

@@ -8,14 +8,18 @@ import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
 
-const planDetails: Record<string, { amount: number, name: string }> = {
-    'basic': { amount: 1999, name: 'Basic Plan' },
-    'pro': { amount: 4999, name: 'Pro Plan' },
+const planDetails: Record<string, { amount: number; name: string }> = {
+  mitra: { amount: 499, name: 'Mitra Plan' },
+  vyapari_pro: { amount: 999, name: 'Vyapari Pro' },
+  merchant_pro: { amount: 299, name: 'Merchant Pro' },
+  growth: { amount: 899, name: 'Growth + Supply' },
+  basic: { amount: 1999, name: 'Basic Plan' },
+  pro: { amount: 4999, name: 'Pro Plan' },
 };
 
 const requestBodySchema = z.object({
   shopId: z.string().min(1),
-  plan: z.enum(['basic', 'pro']),
+  plan: z.enum(['mitra', 'vyapari_pro', 'merchant_pro', 'growth', 'basic', 'pro']),
 });
 
 export async function POST(request: Request) {
@@ -48,7 +52,7 @@ export async function POST(request: Request) {
       key_id: RAZORPAY_KEY_ID,
       key_secret: RAZORPAY_KEY_SECRET,
     });
-    
+
     const amount = planDetails[plan].amount;
     const amountInPaise = amount * 100;
 

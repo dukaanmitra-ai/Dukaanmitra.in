@@ -8,6 +8,19 @@
   "outputDirectory": "apps/mitra-os-web/dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.dukaanmitra.in"
+        }
+      ],
+      "destination": "https://dukaanmitra.in/:path*",
+      "statusCode": 301
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/v1/:path*",

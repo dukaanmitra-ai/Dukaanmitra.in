@@ -1,20 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { executeAction } from '@/lib/services/action-engine';
-import { verifyFirebaseRequest, verifyShopMembership } from '@/lib/api-auth';
 
-type ValidatedAction = {
+type ExecuteActionPayload = {
+  shopId: string;
+  customerPhone: string;
+  transaction: {
+    customer_name?: string;
+    amount: number;
+    items?: string;
+    type: 'credit' | 'payment';
+  };
+};
+
+type NormalizedExecuteAction = {
   type: string;
-  payload: {
-    shopId: string;
-    customerPhone: string;
-    transaction: {
-      customer_name?: string;
-      amount: number;
-      items?: string;
-      type: 'credit' | 'payment';
+  payload: ExecuteActionPayload;
+};
+
+type ExecuteActionBody = {
+  action?: {
+    type?: string;
+    payload?: {
+      shopId?: string;
+      customerPhone?: string;
+      transaction?: {
+        customer_name?: string;
+        amount?: number;
+        items?: string;
+        type?: 'credit' | 'payment';
+      };
     };
   };
 };
+
+type AllowedHttpActorRole = 'super_admin' | 'owner' | 'staff';
+
+const ALLOWED_HTTP_ACTOR_ROLES = new Set<AllowedHttpActorRole>([
+  'super_admin',
+  'owner',
+  'staff',
+]);
 
 const MAX_STRING_LENGTH = 500;
 const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
@@ -32,18 +58,31 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
-function validateAndNormalizeAction(body: unknown): { valid: true; action: ValidatedAction } | { valid: false; message: string } {
+function extractBearerToken(request: NextRequest): string | null {
+  const authHeader = request.headers.get('authorization');
+  if (!authHeader) return null;
+  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  return match ? match[1] : null;
+}
+
+function isAllowedHttpActorRole(role: unknown): role is AllowedHttpActorRole {
+  return typeof role === 'string' && ALLOWED_HTTP_ACTOR_ROLES.has(role as AllowedHttpActorRole);
+}
+
+function validateAndNormalizeBody(
+  body: unknown
+): { valid: true; data: { action: NormalizedExecuteAction } } | { valid: false; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
 
-  const rawAction = body.action;
-  if (!isPlainObject(rawAction)) {
+  const parsed = body as ExecuteActionBody;
+  if (!isPlainObject(parsed.action)) {
     return { valid: false, message: 'Missing action object.' };
   }
 
-  const actionType = sanitizeText(rawAction.type);
-  const payload = rawAction.payload;
+  const actionType = sanitizeText(parsed.action.type);
+  const payload = parsed.action.payload;
 
   if (!actionType || !isPlainObject(payload)) {
     return { valid: false, message: 'Invalid required fields in action.' };
@@ -70,16 +109,18 @@ function validateAndNormalizeAction(body: unknown): { valid: true; action: Valid
 
   return {
     valid: true,
-    action: {
-      type: actionType,
-      payload: {
-        shopId: payloadShopId,
-        customerPhone,
-        transaction: {
-          customer_name: customerName ?? undefined,
-          amount,
-          items: items ?? undefined,
-          type: transactionType as 'credit' | 'payment',
+    data: {
+      action: {
+        type: actionType,
+        payload: {
+          shopId: payloadShopId,
+          customerPhone,
+          transaction: {
+            customer_name: customerName ?? undefined,
+            amount,
+            items: items ?? undefined,
+            type: transactionType as 'credit' | 'payment',
+          },
         },
       },
     },
@@ -88,13 +129,34 @@ function validateAndNormalizeAction(body: unknown): { valid: true; action: Valid
 
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await verifyFirebaseRequest(request);
-    if (!authResult.ok) {
-      return authResult.response;
+    const idToken = extractBearerToken(request);
+    if (!idToken) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized.' },
+        { status: 401 }
+      );
+    }
+
+    let decodedToken: { uid: string };
+    try {
+      decodedToken = await adminAuth.verifyIdToken(idToken, true);
+    } catch (authError) {
+      console.error('[AUTH_ERROR] /api/execute-action', authError);
+      return NextResponse.json(
+        { success: false, message: 'Invalid or expired authentication token.' },
+        { status: 401 }
+      );
+    }
+
+    if (!decodedToken?.uid) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized.' },
+        { status: 401 }
+      );
     }
 
     const body = await request.json().catch(() => null);
-    const validated = validateAndNormalizeAction(body);
+    const validated = validateAndNormalizeBody(body);
     if (!validated.valid) {
       console.error('[VALIDATION_ERROR] /api/execute-action', validated.message);
       return NextResponse.json(
@@ -103,23 +165,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const membershipResult = await verifyShopMembership(
-      authResult.user.uid,
-      validated.action.payload.shopId
-    );
-    if (!membershipResult.ok) {
-      return membershipResult.response;
+    const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
+    const profile = userDoc.exists ? userDoc.data() : undefined;
+
+    if (!profile || profile.status !== 'active' || !isAllowedHttpActorRole(profile.role)) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden.' },
+        { status: 403 }
+      );
     }
 
-    // Derive actor strictly from verified Firebase token + Firestore shop membership.
-    // Any client-supplied actor object in the request body is completely ignored.
-    const verifiedActor = {
-      id: authResult.user.uid,
-      role: membershipResult.membership.role,
-      shopId: membershipResult.membership.shopId,
+    const targetShopId = validated.data.action.payload.shopId;
+    const profileShopId = typeof profile.shopId === 'string' ? profile.shopId : undefined;
+    const isAuthorizedForShop =
+      profile.role === 'super_admin' ||
+      ((profile.role === 'owner' || profile.role === 'staff') && profileShopId === targetShopId);
+
+    if (!isAuthorizedForShop) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden.' },
+        { status: 403 }
+      );
+    }
+
+    const actor = {
+      id: decodedToken.uid,
+      role: profile.role,
+      shopId: profileShopId,
     };
 
-    const result = await executeAction(validated.action, verifiedActor);
+    const result = await executeAction(validated.data.action, actor);
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     console.error('[API_ERROR] /api/execute-action', error);

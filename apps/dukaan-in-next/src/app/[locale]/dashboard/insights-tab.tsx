@@ -49,8 +49,8 @@ const renderIcon = (type: string) => {
 }
 
 export default function InsightsTab({ shopId }: InsightsTabProps) {
-  const firestore = useFirestore();
   const auth = useAuth();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [clientError, setClientError] = useState<string | null>(null);
@@ -77,14 +77,16 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
                 return;
               }
 
-              const idToken = await auth.currentUser?.getIdToken();
-              if (!idToken) {
-                const errorMessage = "Please sign in again to approve this action.";
+              const currentUser = auth.currentUser;
+              if (!currentUser) {
+                const errorMessage = "You must be signed in to perform this action.";
+                console.error('[CLIENT_ERROR] Unauthenticated insight action attempt', { insightId: insight?.id });
                 setClientError(errorMessage);
                 toast({ title: "Unauthorized", description: errorMessage, variant: "destructive" });
                 return;
               }
 
+              const idToken = await currentUser.getIdToken();
               const response = await fetch('/api/execute-action', {
                   method: 'POST',
                   headers: {
