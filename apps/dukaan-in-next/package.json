@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/execute-action.security.test.ts",
+    "test:rules": "firebase emulators:exec --project dukaanmitra-rules-test --only firestore \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.33.0",
@@ -49,7 +51,7 @@
     "lucide-react": "^0.441.0",
     "mailgun.js": "^10.2.3",
     "next": "14.2.35",
-    "next-intl": "^4.9.1",
+    "next-intl": "4.9.1",
     "next-themes": "^0.3.0",
     "posthog-js": "^1.372.1",
     "razorpay": "^2.9.4",
@@ -62,6 +64,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
     "@types/animejs": "^3.1.12",
     "@types/node": "^20.16.5",
     "@types/react": "^18.3.5",

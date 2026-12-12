@@ -1,0 +1,78 @@
+# DukaanMitra Production Web Deployment to GitHub Pages
+name: Deploy DukaanMitra Web to Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Monorepo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install Frontend Dependencies
+        run: npm ci --workspace=apps/mitra-os-web
+
+      - name: Lint DukaanMitra Web App
+        run: npm --prefix apps/mitra-os-web run lint
+
+      - name: Test DukaanMitra Web App
+        working-directory: apps/mitra-os-web
+        run: npm exec vitest run
+
+  build:
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - name: Checkout Monorepo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install Frontend Dependencies
+        run: npm ci --workspace=apps/mitra-os-web
+
+      - name: Build DukaanMitra Web App
+        run: npm --prefix apps/mitra-os-web run build
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./apps/mitra-os-web/dist
+
+  deploy:
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

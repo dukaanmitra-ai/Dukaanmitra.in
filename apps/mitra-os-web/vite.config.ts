@@ -1,5 +1,10 @@
 import path from 'path';
+import { createRequire } from 'module';
 import { defineConfig, loadEnv } from 'vite';
+
+const require = createRequire(import.meta.url);
+const reactDir = path.dirname(require.resolve('react/package.json'));
+const reactDomDir = path.dirname(require.resolve('react-dom/package.json'));
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { validateEnv } from './lib/env';
@@ -21,11 +26,78 @@ export default defineConfig(({ mode }) => {
         host: '0.0.0.0',
       },
       plugins: [react(), tailwindcss()],
+      build: {
+        rollupOptions: {
+          output: {
+            manualChunks(id) {
+              const normalizedId = id.replace(/\\/g, '/');
+              if (!normalizedId.includes('/node_modules/')) return;
+              if (
+                normalizedId.includes('/node_modules/react/') ||
+                normalizedId.includes('/node_modules/react-dom/') ||
+                normalizedId.includes('/node_modules/react-router/') ||
+                normalizedId.includes('/node_modules/react-router-dom/') ||
+                normalizedId.includes('/node_modules/scheduler/') ||
+                normalizedId.includes('/node_modules/clsx/')
+              ) {
+                return 'react-vendor';
+              }
+              if (
+                normalizedId.includes('/node_modules/firebase/') ||
+                normalizedId.includes('/node_modules/@firebase/')
+              ) {
+                return 'firebase-vendor';
+              }
+              if (
+                normalizedId.includes('/node_modules/recharts/') ||
+                normalizedId.includes('/node_modules/d3-') ||
+                normalizedId.includes('/node_modules/victory-vendor/')
+              ) {
+                return 'charts-vendor';
+              }
+              if (
+                normalizedId.includes('/node_modules/motion/') ||
+                normalizedId.includes('/node_modules/motion-dom/') ||
+                normalizedId.includes('/node_modules/motion-utils/') ||
+                normalizedId.includes('/node_modules/framer-motion/')
+              ) {
+                return 'motion-vendor';
+              }
+              if (normalizedId.includes('/node_modules/@google/genai/')) {
+                return 'genai-vendor';
+              }
+            },
+          },
+        },
+      },
       optimizeDeps: { exclude: ['@dimforge/rapier3d-compat', '@mediapipe/tasks-vision'] },
       test: {
         globals: true,
         environment: 'jsdom',
         setupFiles: './src/test/setup.ts',
+        deps: {
+          optimizer: {
+            client: {
+              enabled: true,
+              include: [
+                'react',
+                'react-dom',
+                'react-dom/client',
+                '@testing-library/react',
+                '@radix-ui/react-dialog',
+                'react-router',
+                'react-router-dom',
+                'react-error-boundary',
+                'react-helmet-async',
+              ],
+            },
+          },
+        },
+        server: {
+          deps: {
+            inline: [/@testing-library\/react/],
+          },
+        },
       },
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
@@ -34,6 +106,8 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
+          react: reactDir,
+          'react-dom': reactDomDir,
         },
         dedupe: [
           'react',

@@ -1,0 +1,227 @@
+name: Build & Release DukaanMitra Windows Installer
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - 'apps/mitra-os-web/**'
+      - '.github/workflows/desktop-windows.yml'
+    tags:
+      - 'desktop-v*'
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Release version prefix (e.g. 1.0)'
+        required: false
+        default: '1.0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-windows-installer:
+    name: Build & Sign Windows Installer (.exe)
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Ensure Windows Authenticode Signing Certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CERT_PATH: ${{ runner.temp }}\dukaanmitra-codesign.pfx
+        run: |
+          $ErrorActionPreference = "Stop"
+          $missing = @()
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64)) { $missing += "WINDOWS_CERTIFICATE_BASE64" }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) { $missing += "WINDOWS_CERTIFICATE_PASSWORD" }
+          if ($missing.Count -gt 0) {
+            Write-Error "::error::Missing required Windows Authenticode signing secrets: $($missing -join ', ')"
+            exit 1
+          }
+          $bytes = [System.Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64)
+          [System.IO.File]::WriteAllBytes($env:WINDOWS_CERT_PATH, $bytes)
+          if (-not (Test-Path $env:WINDOWS_CERT_PATH) -or (Get-Item $env:WINDOWS_CERT_PATH).Length -eq 0) {
+            Write-Error "::error::Decoded Windows signing certificate is empty"
+            exit 1
+          }
+
+      - name: Determine Version Metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            VER="${TAG#desktop-v}"
+            VER="${VER#v}"
+          else
+            VERSION_PREFIX="${INPUT_VERSION_NAME:-1.0}"
+            if [[ ! "$VERSION_PREFIX" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+              echo "::error::Invalid version_name '${VERSION_PREFIX}'. Expected format: X.Y or X.Y.Z (e.g. 1.0 or 1.2.3)."
+              exit 1
+            fi
+            VER="${VERSION_PREFIX}.${RUN_NUMBER}"
+            TAG="desktop-v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Frontend & Desktop Dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm ci --workspace=apps/mitra-os-web
+          npm --prefix desktop install
+
+      - name: Build MitraOS Web Frontend
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm --prefix apps/mitra-os-web run build
+
+      - name: Build Tauri v2 NSIS Windows Installer (WebView2)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          npm --prefix desktop run build
+
+      - name: Authenticode-Sign, Verify Size Budget & Checksum Installer
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          WINDOWS_CERT_PATH: ${{ runner.temp }}\dukaanmitra-codesign.pfx
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist-desktop | Out-Null
+
+          $rawExe = Get-ChildItem -Path "desktop\src-tauri\target\release\bundle\nsis" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $rawExe) {
+            Write-Error "No NSIS Windows .exe installer produced!"
+            exit 1
+          }
+
+          $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin" -Filter "signtool.exe" -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like "*\x64\signtool.exe" } |
+            Sort-Object FullName |
+            Select-Object -Last 1
+          if (-not $signtool) {
+            Write-Error "Windows SDK signtool.exe not found on runner!"
+            exit 1
+          }
+
+          & $signtool.FullName sign /fd SHA256 /f $env:WINDOWS_CERT_PATH /p $env:WINDOWS_CERTIFICATE_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $rawExe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          & $signtool.FullName verify /pa /v $rawExe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $maxBytes = 25 * 1024 * 1024
+          $sizeBytes = (Get-Item $rawExe.FullName).Length
+          Write-Host "Signed installer size: $sizeBytes bytes (budget: $maxBytes bytes)"
+          if ($sizeBytes -ge $maxBytes) {
+            Write-Error "::error::Windows installer size ($sizeBytes bytes) exceeds 25 MB budget ($maxBytes bytes)"
+            exit 1
+          }
+
+          $canonicalExe = "dist-desktop\dukaanmitra-setup.exe"
+          $taggedExe = "dist-desktop\dukaanmitra-setup-$($env:RELEASE_TAG).exe"
+          Copy-Item $rawExe.FullName $canonicalExe
+          Copy-Item $rawExe.FullName $taggedExe
+
+          $hash = (Get-FileHash -Path $canonicalExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  dukaanmitra-setup.exe" | Out-File -FilePath "dist-desktop\dukaanmitra-setup.exe.sha256" -Encoding ascii -NoNewline
+          Write-Host "SHA-256: $hash"
+
+      - name: Clean Up Temporary Signing Certificate
+        if: always()
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PATH: ${{ runner.temp }}\dukaanmitra-codesign.pfx
+        run: |
+          if (Test-Path $env:WINDOWS_CERT_PATH) {
+            Remove-Item -Force $env:WINDOWS_CERT_PATH
+          }
+
+      - name: Upload Windows Installer Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dukaanmitra-windows-installer
+          path: dist-desktop/
+
+  publish-release:
+    name: Attest & Publish GitHub Release
+    needs: build-windows-installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Download Windows Installer Workflow Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dukaanmitra-windows-installer
+          path: dist-desktop
+
+      - name: Attest Windows Installer Build Provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: 'dist-desktop/*.exe'
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build-windows-installer.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              dist-desktop/dukaanmitra-setup.exe \
+              "dist-desktop/dukaanmitra-setup-${RELEASE_TAG}.exe" \
+              dist-desktop/dukaanmitra-setup.exe.sha256 \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              dist-desktop/dukaanmitra-setup.exe \
+              "dist-desktop/dukaanmitra-setup-${RELEASE_TAG}.exe" \
+              dist-desktop/dukaanmitra-setup.exe.sha256 \
+              --title "DukaanMitra Windows Desktop Installer (${RELEASE_TAG})" \
+              --notes "Official Authenticode-signed DukaanMitra OS Windows desktop installer (.exe) built with Tauri v2 and Windows WebView2, bundling apps/mitra-os-web with SHA-256 checksum verification." \
+              --latest
+          fi
