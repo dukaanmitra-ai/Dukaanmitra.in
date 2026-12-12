@@ -122,10 +122,10 @@ mock.module('@/lib/modules/audit/services/audit-service', {
   },
 });
 
-mock.module('@/lib/services/domain-event-bus', {
+mock.module('@/lib/services/server-event-publisher', {
   namedExports: {
-    eventBus: {
-      emit() {},
+    async publishServerEvent() {
+      return { success: true, status: 200 };
     },
   },
 });

@@ -1,7 +1,7 @@
 {
   "name": "dukaanmitra-mobile-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -12,6 +12,7 @@
     "i18n-audit": "python3 scripts/i18n-checker.py",
     "heading-audit": "node scripts/validate-headings.js",
     "test": "vitest",
+    "test:rules": "npx firebase-tools emulators:exec --only firestore --project demo-dukaanmitra \"npx vitest run src/test/firestore.rules.test.ts\"",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist",
     "start": "node dist/server.cjs"
@@ -55,6 +56,7 @@
   "devDependencies": {
     "@eslint/js": "^9.21.0",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

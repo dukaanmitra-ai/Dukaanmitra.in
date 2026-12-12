@@ -2,7 +2,7 @@
 "use client";
 
 import { collection, query, orderBy, limit } from "firebase/firestore";
-import { useCollection, useFirebase, useFirestore, useMemoFirebase } from "@/firebase";
+import { useAuth, useCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, TrendingDown, TrendingUp, AlertCircle, CheckCircle2, Lightbulb, Zap, Check, Shield, Users, Cpu } from "lucide-react";
@@ -50,8 +50,8 @@ const renderIcon = (type: string) => {
 }
 
 export default function InsightsTab({ shopId }: InsightsTabProps) {
+  const auth = useAuth();
   const firestore = useFirestore();
-  const { auth } = useFirebase();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [clientError, setClientError] = useState<string | null>(null);

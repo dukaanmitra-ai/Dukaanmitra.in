@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-variant": "#dae2fd", "on-secondary-fixed": "#2a1700", "on-secondary-container": "#684000", "primary-container": "#008376", "surface-container-highest": "#dae2fd", "error-container": "#ffdad6", "surface-dim": "#d2d9f4", "on-surface-variant": "#3d4946", "secondary-fixed-dim": "#ffb95f", "tertiary-fixed-dim": "#3de273", "on-tertiary-fixed": "#002109", "on-primary-fixed": "#00201c", "tertiary-fixed": "#66ff8e", "surface-container-high": "#e2e7ff", "tertiary-container": "#00873c", "on-tertiary-container": "#f7fff3", "on-primary-fixed-variant": "#005047", "primary-fixed": "#8ff4e3", "background": "#faf8ff", "on-primary-container": "#f4fffb", "surface-container-low": "#f2f3ff", "surface-container": "#eaedff", "on-tertiary": "#ffffff", "secondary-fixed": "#ffddb8", "inverse-on-surface": "#eef0ff", "on-error-container": "#93000a", "inverse-surface": "#283044", "surface-bright": "#faf8ff", "outline-variant": "#bdc9c5", "primary": "#00685d", "primary-fixed-dim": "#72d8c8", "on-primary": "#ffffff", "surface-container-lowest": "#ffffff", "on-tertiary-fixed-variant": "#005322", "secondary": "#855300", "on-background": "#131b2e", "on-secondary-fixed-variant": "#653e00", "outline": "#6d7a77", "tertiary": "#006b2e", "surface": "#faf8ff", "error": "#ba1a1a", "on-surface": "#131b2e", "on-secondary": "#ffffff", "on-error": "#ffffff", "inverse-primary": "#72d8c8", "surface-tint": "#006b5f", "secondary-container": "#fea619" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "margin": "1rem", "space-xl": "2rem", "margin-tablet": "1.5rem", "space-sm": "0.5rem", "gutter": "1rem", "space-lg": "1.25rem", "gutter-desktop": "1.5rem", "space-md": "0.75rem", "gutter-tablet": "1.25rem", "margin-desktop": "2rem" }, "fontFamily": { "currency-md": ["Space Grotesk"], "headline-lg": ["Plus Jakarta Sans"], "display-lg-mobile": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "label-md": ["Space Grotesk"], "headline-md": ["Plus Jakarta Sans"], "label-sm": ["Space Grotesk"], "display-lg": ["Plus Jakarta Sans"], "currency-display": ["Space Grotesk"], "headline-lg-mobile": ["Plus Jakarta Sans"] }, "fontSize": { "currency-md": ["18px", { "lineHeight": "24px", "fontWeight": "700" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "500" }], "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }], "label-md": ["13px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }], "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "currency-display": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=arrow_back,arrow_forward,check,check_circle,done_all,more_vert,payments,person,schedule_send,school,send,smartphone,sync,tune,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-4 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0 flex-1"><button aria-label="Go back" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors -ml-2" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0"><h1 class="font-headline-sm text-headline-sm text-on-surface truncate leading-tight">Khata Credit Simulation</h1><div class="flex items-center gap-1.5 mt-0.5"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container font-label-sm text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>SANDBOX MODE</span></div></div></div><div class="flex items-center gap-2 flex-shrink-0"><button aria-label="Toggle bilingual script" class="min-h-[44px] px-2.5 py-1 rounded-full bg-surface-container-low hover:bg-surface-container active:bg-surface-container-high transition-colors flex items-center justify-center" type="button"><span class="font-label-md text-label-md text-primary tracking-wide">अ / EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 bg-surface flex-1 pb-safe"><div class="flex flex-col w-full px-4 py-4 space-y-4">
+<!-- Interactive Practice Progress Tracker Banner -->
+<div class="rounded-xl bg-surface-container-high p-3.5 shadow-sm">
+<div class="flex items-center justify-between mb-2">
+<div class="flex items-center gap-1.5">
+<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-secondary text-on-secondary">
+<span class="material-symbols-outlined text-[14px]">school</span>
+</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface">प्रैक्टिस मोड • ZERO RISK SIMULATOR</span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-primary/10 text-primary font-bold">75% पूर्ण</span>
+</div>
+<div class="flex items-center justify-between text-on-surface mb-1.5">
+<span class="font-body-sm text-body-sm font-semibold">चरण 3 / 4: उधारी वसूली व तगादा पाठ</span>
+<span class="font-label-sm text-label-sm text-primary font-bold">1 चरण शेष</span>
+</div>
+<!-- Segmented progress bar -->
+<div class="w-full bg-surface-container-highest h-2 rounded-full overflow-hidden flex gap-0.5 p-0.5">
+<div class="bg-primary h-full w-1/4 rounded-full"></div>
+<div class="bg-primary h-full w-1/4 rounded-full"></div>
+<div class="bg-primary h-full w-1/4 rounded-full"></div>
+<div class="bg-surface-variant/40 h-full w-1/4 rounded-full"></div>
+</div>
+</div>
+<!-- Munim Ji AI Coach Insight Card with Avatar -->
+<div class="rounded-xl bg-surface-container-lowest p-4 shadow-sm relative overflow-hidden">
+<div class="absolute -right-4 -bottom-4 w-24 h-24 bg-primary-fixed/30 rounded-full blur-xl pointer-events-none"></div>
+<div class="flex items-start gap-3">
+<div class="w-12 h-12 rounded-full overflow-hidden flex-shrink-0 bg-primary-fixed shadow-inner">
+<img class="w-full h-full object-cover" data-alt="Warm welcoming Indian digital shopkeeper avatar Munim Ji with traditional pagri and spectacles smiling warmly in high quality modern vector graphic style with teal and amber mercantile tones" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBun4H11jzNMtRL8m1up5XyLz6sQEqPsAIgAHZz1v-0s6t-QN-p1MyUVI7PZ02Jajx-6m5LcEAZnNTSVJi02tsN5ckL52nnu3H-tAlQ8pVEbxglOSS-QWkcv1v8v0COj9rJpdfAMpwXMsscwP7DWCQYlxRrJ_ThKA9CwxbAMX3bxNh46g-TwjhesDgw-jY893_-017YYJPC5gzSNrlaWjEwEvi7NPey5Bh1JNjnnw"/>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center gap-1.5 mb-1">
+<span class="font-headline-sm text-headline-sm text-primary">मुनीम जी AI कोच</span>
+<span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[12px]">verified</span>सक्रिय
+          </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-snug">
+          “रामेश्वर जी, ग्राहकों से बिना शर्मिंदगी और बिना रिश्ते खराब किए प्यार से उधारी वसूलने का सबसे असरदार तरीका है - <span class="font-semibold text-primary">WhatsApp ऑटो-तगादा!</span> नीचे डमी ग्राहक पर तगादा भेजकर अभ्यास करें।”
+        </p>
+</div>
+</div>
+</div>
+<!-- Dummy Customer Khata Card (High Contrast Mercantile Spec) -->
+<div class="rounded-xl bg-surface-container-lowest p-4 shadow-sm relative overflow-hidden">
+<!-- Left edge vertical boundary stripe for 'Aapko Milenge' (Green indicator) -->
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary"></div>
+<div class="pl-2">
+<div class="flex items-center justify-between pb-3">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-11 h-11 rounded-full bg-surface-container-high flex items-center justify-center text-primary font-headline-sm">
+            सु
+          </div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">सुरेश कुमार</h3>
+<span class="material-symbols-outlined text-tertiary text-[18px]" style="font-variation-settings: 'FILL' 1;" title="विश्वसनीय ग्राहक">check_circle</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">काल्पनिक खाता • नियमित किराना ग्राहक</p>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-surface-container font-label-sm text-label-sm text-on-surface-variant">
+          क्रेडिट सीमा: ₹3,000
+        </span>
+</div>
+<div class="grid grid-cols-2 gap-3 pt-3 rounded-lg bg-surface-container-low p-3">
+<div>
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant block">पुराना बाकी (उधारी)</span>
+<span class="font-currency-display text-currency-display text-error leading-none mt-1 block">₹1,420.00</span>
+<span class="font-body-sm text-body-sm text-error/80 mt-0.5 block">12 दिन से बकाया</span>
+</div>
+<div class="flex flex-col justify-between items-end text-right">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant">खाता स्थिति</span>
+<span class="inline-flex items-center gap-1 text-tertiary font-body-sm text-body-sm font-semibold bg-tertiary-container/20 px-2 py-0.5 rounded-full">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span> भरोसेमंद
+          </span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-1">अंतिम खरीद: ₹340 (चावल, तेल)</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Reminder Tone & Message Style Selector -->
+<div class="rounded-xl bg-surface-container-lowest p-4 shadow-sm space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary text-[20px]">tune</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">तगादे का लहज़ा चुनें (Tone)</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">3 विकल्प</span>
+</div>
+<div class="space-y-2" id="tone-selector-group">
+<!-- Option 1: Selected -->
+<button class="tone-pill w-full text-left p-3 rounded-xl bg-primary-container text-on-primary-container transition-all flex items-start gap-3" onclick="selectTone('gentle', this)" type="button">
+<div class="w-5 h-5 rounded-full bg-primary flex items-center justify-center flex-shrink-0 mt-0.5 text-on-primary check-icon">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm">1. नम्र व विनीत (Gentle &amp; Polite)</span>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container-lowest/30">पहला तगादा</span>
+</div>
+<p class="font-body-sm text-body-sm opacity-90 mt-0.5">बिना किसी दबाव के आदरपूर्वक याद दिलाने के लिए सर्वोत्तम।</p>
+</div>
+</button>
+<!-- Option 2 -->
+<button class="tone-pill w-full text-left p-3 rounded-xl bg-surface-container text-on-surface transition-all flex items-start gap-3" onclick="selectTone('formal', this)" type="button">
+<div class="w-5 h-5 rounded-full bg-surface-variant flex items-center justify-center flex-shrink-0 mt-0.5 text-on-surface-variant check-icon">
+<span class="material-symbols-outlined text-[16px] hidden">check</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm">2. व्यावसायिक बिल समरी (Formal Statement)</span>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container-high">साप्ताहिक</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">साप्ताहिक लेजर व बिल रसीद के साथ स्पष्ट लेन-देन विवरण।</p>
+</div>
+</button>
+<!-- Option 3 -->
+<button class="tone-pill w-full text-left p-3 rounded-xl bg-surface-container text-on-surface transition-all flex items-start gap-3" onclick="selectTone('festive', this)" type="button">
+<div class="w-5 h-5 rounded-full bg-surface-variant flex items-center justify-center flex-shrink-0 mt-0.5 text-on-surface-variant check-icon">
+<span class="material-symbols-outlined text-[16px] hidden">check</span>
+</div>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm">3. त्योहार ऑफर सहित तगादा (Festive Offer)</span>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container">ऑफर</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">तुरंत भुगतान पर 2% की अगली छूट के साथ मैत्रीपूर्ण संदेश।</p>
+</div>
+</button>
+</div>
+</div>
+<!-- Live WhatsApp Screen Simulation Preview -->
+<div class="rounded-xl bg-surface-container-lowest p-4 shadow-sm space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">ग्राहक के WhatsApp पर संदेश प्रीव्यू</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">लाइव पूर्वावलोकन</span>
+</div>
+<!-- WhatsApp Chat Canvas Simulation -->
+<div class="rounded-xl bg-surface-container-low p-3 overflow-hidden relative shadow-inner">
+<!-- WhatsApp Header Strip Simulation -->
+<div class="flex items-center gap-2.5 pb-2.5 mb-2.5 bg-surface-container-lowest/80 px-2.5 py-1.5 rounded-lg shadow-sm">
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-[12px]">
+          SK
+        </div>
+<div class="min-w-0 flex-1">
+<p class="font-headline-sm text-headline-sm text-on-surface truncate">शर्मा किराना स्टोर (आप)</p>
+<p class="font-label-sm text-label-sm text-tertiary">आधिकारिक बिज़नेस खाता</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">more_vert</span>
+</div>
+<!-- Realistic WhatsApp Bubble with Emerald mercantile flair -->
+<div class="flex justify-start">
+<div class="max-w-[92%] rounded-2xl rounded-tl-sm bg-surface-container-lowest p-3 shadow-md relative">
+<!-- Dynamic Message Body Content -->
+<div class="font-body-md text-body-md text-on-surface space-y-2 whitespace-pre-line leading-relaxed" id="whatsapp-message-content">
+नमस्ते सुरेश जी! 🙏
+
+शर्मा किराना स्टोर पर आपका पिछला बाकी बिल राशि <strong class="text-on-surface font-semibold">₹1,420.00</strong> है।
+
+आप नीचे दिए गए सुरक्षित लिंक से सीधे PhonePe / GooglePay / Paytm द्वारा 1-क्लिक में चुकता कर सकते हैं:
+👉 <span class="text-primary font-semibold underline">dukaanmitra.in/pay/sharma-892</span>
+
+धन्यवाद! 
+— रामेश्वर शर्मा (शर्मा किराना स्टोर)
+          </div>
+<!-- WhatsApp Payment CTA Pill inside bubble -->
+<div class="mt-3 pt-2.5 bg-surface-container-low rounded-xl p-2.5 text-center shadow-inner">
+<button class="w-full py-2 px-3 rounded-lg bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px]">payments</span>
+<span>UPI से ₹1,420 का भुगतान करें</span>
+</button>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1.5 inline-block">100% सुरक्षित NPCI पेमेंट गेटवे</span>
+</div>
+<div class="flex items-center justify-end gap-1 mt-1 text-right">
+<span class="font-label-sm text-label-sm text-on-surface-variant">10:14 AM</span>
+<span class="material-symbols-outlined text-primary text-[14px]">done_all</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Auto-Scheduler Automation Toggles (Kirana Rules) -->
+<div class="rounded-xl bg-surface-container-lowest p-4 shadow-sm space-y-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[22px]">schedule_send</span>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">ऑटोमैटिक तगादा नियम (Auto-Pilot)</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">समय पर ऑटो-फॉलोअप से 80% उधारी 7 दिन में मिलती है</p>
+</div>
+</div>
+<div class="space-y-3 pt-1">
+<!-- Toggle Item 1 -->
+<div class="flex items-center justify-between p-3 rounded-xl bg-surface-container-low gap-3">
+<div class="min-w-0 flex-1">
+<p class="font-headline-sm text-headline-sm text-on-surface">रविवार सुबह 10 बजे ऑटो-तगादा</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">सप्ताह में एक बार बिना आपको याद रखे अपने-आप भेजा जाएगा</p>
+</div>
+<button aria-checked="true" class="w-12 h-7 rounded-full bg-primary flex items-center px-1 transition-colors flex-shrink-0 cursor-pointer" onclick="toggleSwitch(this)" role="switch" type="button">
+<div class="w-5 h-5 rounded-full bg-on-primary shadow-sm transform translate-x-5 transition-transform"></div>
+</button>
+</div>
+<!-- Toggle Item 2 -->
+<div class="flex items-center justify-between p-3 rounded-xl bg-surface-container-low gap-3">
+<div class="min-w-0 flex-1">
+<p class="font-headline-sm text-headline-sm text-on-surface">स्वतः "धन्यवाद व डिजिटल रसीद" भेजें</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">ग्राहक द्वारा पैसे चुकाते ही WhatsApp पर तुरंत कन्फर्मेशन रसीद</p>
+</div>
+<button aria-checked="true" class="w-12 h-7 rounded-full bg-primary flex items-center px-1 transition-colors flex-shrink-0 cursor-pointer" onclick="toggleSwitch(this)" role="switch" type="button">
+<div class="w-5 h-5 rounded-full bg-on-primary shadow-sm transform translate-x-5 transition-transform"></div>
+</button>
+</div>
+</div>
+</div>
+<!-- Interactive Sandbox Practice Actions -->
+<div class="space-y-2.5 pt-2">
+<!-- Primary CTA: Test reminder simulator -->
+<button class="w-full min-h-[52px] rounded-xl bg-primary text-on-primary font-headline-md text-headline-md flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition-all" id="send-practice-btn" onclick="triggerPracticeSimulation()" type="button">
+<span class="material-symbols-outlined text-[22px]">send</span>
+<span>सुरेश जी को टेस्ट तगादा भेजें (Practice Send)</span>
+</button>
+<!-- Secondary CTA: Preview on real phone -->
+<button class="w-full min-h-[48px] rounded-xl bg-surface-container-high text-on-surface font-headline-sm text-headline-sm flex items-center justify-center gap-2 active:bg-surface-container transition-colors" onclick="previewOnOwnPhone()" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">smartphone</span>
+<span>अपने खुद के WhatsApp पर मैसेज भेजकर देखें</span>
+</button>
+</div>
+<!-- Interactive Feedback Banner (Hidden by default, shown on practice send) -->
+<div class="hidden rounded-xl bg-tertiary-container text-on-tertiary-container p-4 shadow-lg transition-all animate-bounce" id="practice-success-modal">
+<div class="flex items-start gap-3">
+<span class="material-symbols-outlined text-[28px] text-on-tertiary-container flex-shrink-0">check_circle</span>
+<div class="flex-1">
+<h4 class="font-headline-sm text-headline-sm font-bold">शाबाश रामेश्वर जी! तगादा सफलतापूर्वक भेजा गया</h4>
+<p class="font-body-md text-body-md mt-1 opacity-90">
+          सुरेश कुमार के डमी खाते पर ₹1,420 का पेमेंट लिंक डिलीवर हो गया है। ग्राहक लिंक खोलते ही सीधे UPI ऐप पर रीडायरेक्ट हो जाएगा!
+        </p>
+<div class="mt-2 text-right">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-on-tertiary-container/10 font-bold">+50 XP अभ्यास स्कोर</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Lesson Navigation Footers -->
+<div class="flex items-center justify-between gap-3 pt-3 pb-6">
+<button class="flex-1 min-h-[48px] px-3 rounded-xl bg-surface-container text-on-surface font-headline-sm text-headline-sm flex items-center justify-center gap-1.5 active:bg-surface-container-high transition-colors" onclick="history.back()" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+<span class="truncate">पिछला: डेमो बिलिंग</span>
+</button>
+<button class="flex-1 min-h-[48px] px-3 rounded-xl bg-primary-container text-on-primary-container font-headline-sm text-headline-sm flex items-center justify-center gap-1.5 active:opacity-90 transition-opacity" onclick="alert('बधाई! अगले पाठ 4: दैनिक 9PM समरी पर जा रहे हैं...')" type="button">
+<span class="truncate">अगला: 9PM समरी</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<script>
+  const messageVariations = {
+    gentle: `नमस्ते सुरेश जी! 🙏\n\nशर्मा किराना स्टोर पर आपका पिछला बाकी बिल राशि ₹1,420.00 है।\n\nआप नीचे दिए गए सुरक्षित लिंक से सीधे PhonePe / GooglePay / Paytm द्वारा 1-क्लिक में चुकता कर सकते हैं:\n👉 dukaanmitra.in/pay/sharma-892\n\nधन्यवाद!\n— रामेश्वर शर्मा (शर्मा किराना स्टोर)`,
+    formal: `शर्मा किराना स्टोर — साप्ताहिक खाता विवरण\n\nग्राहक: श्री सुरेश कुमार जी\nबकाया राशि: ₹1,420.00\nबिल दिनांक: 14/10/2023\n\nकृपया लेजर मिलान कर तुरंत UPI भुगतान हेतु लिंक का उपयोग करें:\n👉 dukaanmitra.in/pay/sharma-892\n\nलेजर संबंधी पूछताछ हेतु दुकान पर संपर्क करें।`,
+    festive: `दिवाली व धनतेरस की हार्दिक शुभकामनाएं सुरेश जी! 🪔✨\n\nशर्मा किराना स्टोर की ओर से आपके पुराने बाकी ₹1,420.00 के आज ही ऑनलाइन भुगतान पर आपको अगली खरीद पर फ्लैट ₹50 की छूट रसीद मिलेगी!\n\nऑफर लिंक से तुरंत चुकता करें:\n👉 dukaanmitra.in/pay/sharma-892\n\nशुभकामनाएं — रामेश्वर शर्मा`
+  };
+
+  function selectTone(toneKey, btnElement) {
+    // Reset all pills styling
+    const allPills = document.querySelectorAll('.tone-pill');
+    allPills.forEach(pill => {
+      pill.classList.remove('bg-primary-container', 'text-on-primary-container');
+      pill.classList.add('bg-surface-container', 'text-on-surface');
+      const checkIcon = pill.querySelector('.check-icon');
+      if (checkIcon) {
+        checkIcon.classList.remove('bg-primary', 'text-on-primary');
+        checkIcon.classList.add('bg-surface-variant', 'text-on-surface-variant');
+        const iconSpan = checkIcon.querySelector('.material-symbols-outlined');
+        if (iconSpan) iconSpan.classList.add('hidden');
+      }
+    });
+
+    // Select target
+    btnElement.classList.remove('bg-surface-container', 'text-on-surface');
+    btnElement.classList.add('bg-primary-container', 'text-on-primary-container');
+    const targetCheck = btnElement.querySelector('.check-icon');
+    if (targetCheck) {
+      targetCheck.classList.remove('bg-surface-variant', 'text-on-surface-variant');
+      targetCheck.classList.add('bg-primary', 'text-on-primary');
+      const iconSpan = targetCheck.querySelector('.material-symbols-outlined');
+      if (iconSpan) iconSpan.classList.remove('hidden');
+    }
+
+    // Update WhatsApp Message Text
+    const previewContainer = document.getElementById('whatsapp-message-content');
+    if (previewContainer && messageVariations[toneKey]) {
+      previewContainer.innerText = messageVariations[toneKey];
+    }
+  }
+
+  function toggleSwitch(toggleBtn) {
+    const isChecked = toggleBtn.getAttribute('aria-checked') === 'true';
+    const thumb = toggleBtn.querySelector('div');
+    if (isChecked) {
+      toggleBtn.setAttribute('aria-checked', 'false');
+      toggleBtn.classList.remove('bg-primary');
+      toggleBtn.classList.add('bg-surface-variant');
+      thumb.classList.remove('translate-x-5');
+      thumb.classList.add('translate-x-0');
+    } else {
+      toggleBtn.setAttribute('aria-checked', 'true');
+      toggleBtn.classList.remove('bg-surface-variant');
+      toggleBtn.classList.add('bg-primary');
+      thumb.classList.remove('translate-x-0');
+      thumb.classList.add('translate-x-5');
+    }
+  }
+
+  function triggerPracticeSimulation() {
+    const btn = document.getElementById('send-practice-btn');
+    const modal = document.getElementById('practice-success-modal');
+    btn.disabled = true;
+    btn.innerHTML = `<span class="material-symbols-outlined animate-spin text-[20px]">sync</span> <span>तगादा भेजा जा रहा है...</span>`;
+
+    setTimeout(() => {
+      btn.innerHTML = `<span class="material-symbols-outlined text-[20px]">check</span> <span>टेस्ट संदेश भेजा गया! (Sent)</span>`;
+      btn.classList.remove('bg-primary');
+      btn.classList.add('bg-tertiary');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.classList.remove('bg-tertiary');
+        btn.classList.add('bg-primary');
+        btn.innerHTML = `<span class="material-symbols-outlined text-[22px]">send</span> <span>पुनः टेस्ट तगादा भेजें</span>`;
+      }, 4000);
+    }, 700);
+  }
+
+  function previewOnOwnPhone() {
+    const phone = prompt('कृपया अपना 10 अंकों का WhatsApp मोबाइल नंबर दर्ज करें (प्रैक्टिस केवल):', '9876543210');
+    if (phone && phone.trim().length >= 10) {
+      alert(`शानदार! आपके नंबर +91 ${phone} पर टेस्ट तगादा एसएमएस / व्हाट्सएप ट्रिगर कर दिया गया है।`);
+    }
+  }
+</script></main></body></html>
