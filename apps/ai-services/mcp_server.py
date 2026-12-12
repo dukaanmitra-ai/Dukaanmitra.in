@@ -390,9 +390,23 @@ def call_mcp_tool(body: McpToolCallRequest):
                     }
                 elif body.tool_name == "record_voice_transaction":
                     voice_text = body.arguments.get("voice_text", "")
-                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(conn, tenant_id, voice_text)
+                    actor_id = body.arguments.get("actor_id") or "mcp_voice_agent"
+                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(
+                        conn, tenant_id, voice_text, actor_id=actor_id
+                    )
+                    if res.get("type") == "business_not_found":
+                        return {
+                            "isError": True,
+                            "content": [{"type": "text", "text": res.get("reply") or res.get("message", "Business not found"), "details": res}],
+                        }
                     conn.commit()
-                    return {"content": [{"type": "text", "text": res["reply"], "details": res}]}
+                    return {
+                        "content": [{
+                            "type": "text",
+                            "text": res.get("reply") or res.get("message", ""),
+                            "details": res,
+                        }]
+                    }
                 elif body.tool_name == "get_supplier_mandi_arbitrage":
                     arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, tenant_id)
                     return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}
