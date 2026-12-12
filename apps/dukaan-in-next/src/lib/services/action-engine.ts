@@ -99,17 +99,69 @@ export async function executeAction(
   }
 }
 
-async function createProposal(action: ExecuteActionInput, correlationId: string) {
+export async function createProposal(
+  action: ExecuteActionInput,
+  correlationId: string,
+  authToken?: string
+) {
     try {
       const { shopId, customerPhone, transaction } = action.payload || {};
       if (!shopId) {
         throw new Error('Missing shopId for proposal creation.');
       }
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const requiredTier = action.type === 'ADD_LEDGER_ENTRY' ? 'finance' : 'super_admin';
+      let remoteProposalId: string | undefined;
+
+      const aiServicesUrl = (
+        process.env.AI_SERVICES_URL ||
+        process.env.NEXT_PUBLIC_AI_SERVICES_URL ||
+        ''
+      ).replace(/\/$/, '');
+      const bearerToken = authToken || process.env.AI_SERVICES_TOKEN || '';
+
+      if (aiServicesUrl && bearerToken) {
+        try {
+          const resp = await fetch(`${aiServicesUrl}/api/v1/ai/proposals`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${bearerToken}`,
+            },
+            body: JSON.stringify({
+              action_type: action.type || 'ADD_LEDGER_ENTRY',
+              payload: action.payload || {},
+              source_system: 'dukaan_in_next',
+              required_tier: requiredTier,
+              shopId,
+              creation_note: `Proposal submitted from dukaan-in-next (${correlationId})`,
+            }),
+          });
+          if (resp.ok) {
+            const created = (await resp.json()) as { proposal_id?: string; id?: string };
+            remoteProposalId = created.proposal_id || created.id;
+          } else {
+            console.warn('[PROPOSAL_SYNC_WARN] FastAPI /api/v1/ai/proposals returned', resp.status);
+          }
+        } catch (syncError) {
+          console.warn('[PROPOSAL_SYNC_WARN] Could not reach FastAPI ProposalEngine', {
+            correlationId,
+            error: syncError instanceof Error ? syncError.message : String(syncError),
+          });
+        }
+      }
+
       const insightRef = adminDb.collection('shops').doc(shopId).collection('insights').doc();
-      
+      const proposalId = remoteProposalId || insightRef.id;
+
       await insightRef.set({
           id: insightRef.id,
+          proposal_id: proposalId,
           type: 'ACTION_REQUIRED',
+          status: 'pending_approval',
+          source_system: 'dukaan_in_next',
+          required_tier: requiredTier,
+          expires_at: expiresAt,
           title: `Verify ${transaction?.type || 'transaction'} entry`,
           message: `${transaction?.customer_name || customerPhone || 'Customer'} ke liye ₹${transaction?.amount ?? 0} add karein?`,
           action_label: "Approve & Add",
@@ -119,6 +171,8 @@ async function createProposal(action: ExecuteActionInput, correlationId: string)
           createdAt: FieldValue.serverTimestamp(),
           isRead: false
       });
+
+      return { id: insightRef.id, proposal_id: proposalId, required_tier: requiredTier, expires_at: expiresAt };
     } catch (error) {
       console.error('[API_ERROR] createProposal failed', { correlationId, error });
       throw error;

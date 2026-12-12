@@ -1,11 +1,11 @@
 
 "use client";
 
-import { collection, query, orderBy, limit, doc, deleteDoc } from "firebase/firestore";
+import { collection, query, orderBy, limit, doc, updateDoc } from "firebase/firestore";
 import { useAuth, useCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, TrendingDown, TrendingUp, AlertCircle, CheckCircle2, Lightbulb, Zap, Check, Shield, Users, Cpu } from "lucide-react";
+import { Loader2, TrendingDown, TrendingUp, AlertCircle, CheckCircle2, Lightbulb, Zap, Check, X, Shield, Users, Cpu } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { useState, useTransition } from "react";
@@ -17,6 +17,11 @@ interface InsightsTabProps {
 
 type InsightItem = {
   id: string;
+  proposal_id?: string;
+  status?: 'pending_approval' | 'approved' | 'rejected' | 'expired';
+  required_tier?: string;
+  resolved_by?: string;
+  resolved_at?: string;
   type?: string;
   title?: string;
   message?: string;
@@ -66,7 +71,7 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
 
   const { data: insights, isLoading } = useCollection(insightsQuery);
 
-  const handleAction = (insight: InsightItem) => {
+  const handleAction = (insight: InsightItem, decision: 'approve' | 'reject' = 'approve') => {
       startTransition(async () => {
           try {
               setClientError(null);
@@ -95,6 +100,9 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
                     'Authorization': `Bearer ${idToken}`,
                   },
                   body: JSON.stringify({
+                    proposalId: insight.proposal_id,
+                    insightId: insight.id,
+                    decision,
                     action: {
                       type: insight.action_type,
                       payload: { ...insight.action_payload, shopId }
@@ -104,8 +112,17 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
               const result: { success?: boolean; message?: string } = await response.json().catch(() => ({}));
 
               if (response.ok && result.success) {
-                  toast({ title: "Action Successful", description: "Ledger updated." });
-                  await deleteDoc(doc(firestore, "shops", shopId, "insights", insight.id));
+                  const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
+                  await updateDoc(doc(firestore, "shops", shopId, "insights", insight.id), {
+                    status: nextStatus,
+                    isRead: true,
+                    resolved_by: currentUser.uid,
+                    resolved_at: new Date().toISOString(),
+                  });
+                  toast({
+                    title: decision === 'approve' ? "Action Successful" : "Proposal Rejected",
+                    description: decision === 'approve' ? "Ledger updated and audit trail preserved." : "Proposal marked rejected without executing.",
+                  });
               } else {
                   const message = result.message || "Could not process action.";
                   console.error('[CLIENT_ERROR] Failed to execute proposal action', { insightId: insight.id, status: response.status });
@@ -175,19 +192,46 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
                 </p>
                 
                 {insight.action_label && (
-                    <div className="mt-4 pt-4 border-t border-dashed flex items-center justify-between">
-                        <p className="text-[8px] font-black text-muted-foreground uppercase tracking-wider">
-                            Owner approval needed
-                        </p>
-                        <Button 
-                            size="sm" 
-                            className="h-8 rounded-full text-[10px] font-black uppercase tracking-widest bg-accent hover:bg-accent/90"
-                            onClick={() => handleAction(insight)}
-                            disabled={isPending}
-                        >
-                            {isPending ? <Loader2 className="animate-spin h-3 w-3 mr-1"/> : <Check className="h-3 w-3 mr-1"/>}
-                            {insight.action_label}
-                        </Button>
+                    <div className="mt-4 pt-4 border-t border-dashed flex items-center justify-between gap-2">
+                        {insight.status && insight.status !== 'pending_approval' ? (
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] uppercase tracking-wider ${
+                              insight.status === 'approved'
+                                ? 'bg-green-500/10 border-green-500/30 text-green-600'
+                                : 'bg-destructive/10 border-destructive/30 text-destructive'
+                            }`}
+                          >
+                            {insight.status}
+                          </Badge>
+                        ) : (
+                          <>
+                            <p className="text-[8px] font-black text-muted-foreground uppercase tracking-wider">
+                                Approval needed
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 rounded-full text-[10px] font-black uppercase tracking-widest border-destructive/40 text-destructive hover:bg-destructive/10"
+                                  onClick={() => handleAction(insight, 'reject')}
+                                  disabled={isPending}
+                              >
+                                  <X className="h-3 w-3 mr-1"/>
+                                  Reject
+                              </Button>
+                              <Button
+                                  size="sm"
+                                  className="h-8 rounded-full text-[10px] font-black uppercase tracking-widest bg-accent hover:bg-accent/90"
+                                  onClick={() => handleAction(insight, 'approve')}
+                                  disabled={isPending}
+                              >
+                                  {isPending ? <Loader2 className="animate-spin h-3 w-3 mr-1"/> : <Check className="h-3 w-3 mr-1"/>}
+                                  {insight.action_label}
+                              </Button>
+                            </div>
+                          </>
+                        )}
                     </div>
                 )}
               </CardContent>

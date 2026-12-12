@@ -233,7 +233,12 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         payload = {"action": "record_ledger_entry", "customer_id": self.cust_id, "entry_type": "debit", "amount": 100.0}
 
         self.conn.execute(
-            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            """
+            INSERT INTO proposals (
+                id, business_id, actor_id, action_type, payload_json,
+                status, expires_at, created_at, resolved_at, resolved_by
+            ) VALUES(?,?,?,?,?,?,?,?,?,?)
+            """,
             (prop_id, self.biz_a, self.user_a, "ledger.debit", json.dumps(payload), "pending_approval", exp_past, ts, None, None)
         )
         self.conn.commit()
@@ -363,7 +368,7 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         self.assertEqual(bal, 300.0)
 
     def test_17_interpret_command_hinglish_and_english_stock_updates(self):
-        """Test 17: 'Maggi stock 5 badhao' and 'add Maggi by 5' create pending_actions with delta 5.0."""
+        """Test 17: 'Maggi stock 5 badhao' and 'add Maggi by 5' create proposals with delta 5.0."""
         prod_id = f"prod_maggi_{uuid.uuid4().hex[:6]}"
         now_ts = utc_now()
         self.conn.execute(
@@ -379,17 +384,22 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
             for cmd in ("Maggi stock 5 badhao", "add Maggi by 5"):
                 res = app.interpret_command(self.conn, self.biz_a, cmd, self.user_a)
                 self.assertEqual(res["type"], "confirmation_required", f"Failed for command: {cmd}")
+                self.assertIn("proposal_id", res)
                 self.assertIn("pending_action_id", res)
-                pa = self.conn.execute(
-                    "SELECT * FROM pending_actions WHERE id=?", (res["pending_action_id"],)
+                self.assertEqual(res["proposal_id"], res["pending_action_id"])
+                prop = self.conn.execute(
+                    "SELECT * FROM proposals WHERE id=?", (res["proposal_id"],)
                 ).fetchone()
-                self.assertIsNotNone(pa)
-                self.assertEqual(pa["action_type"], "stock_change")
-                payload = json.loads(pa["payload_json"])
+                self.assertIsNotNone(prop)
+                self.assertEqual(prop["action_type"], "stock_change")
+                self.assertEqual(prop["source_system"], "inventory_agent")
+                self.assertEqual(prop["required_tier"], "delivery_lead")
+                payload = json.loads(prop["payload_json"])
                 self.assertEqual(payload["product_id"], prod_id)
                 self.assertEqual(payload["delta"], 5.0)
         finally:
-            self.conn.execute("DELETE FROM pending_actions WHERE business_id=?", (self.biz_a,))
+            self.conn.execute("DELETE FROM approval_transitions WHERE business_id=?", (self.biz_a,))
+            self.conn.execute("DELETE FROM proposals WHERE business_id=?", (self.biz_a,))
             self.conn.execute("DELETE FROM products WHERE id=?", (prod_id,))
             self.conn.commit()
 

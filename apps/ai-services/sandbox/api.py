@@ -10,7 +10,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
 from superintelligence import (
     AuthContext,
+    ProposalEngine,
     SecurityPolicyException,
+    emit_approval_webhook,
     verify_shop_membership,
     verify_token,
 )
@@ -113,9 +115,29 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if policy_result.approval_required else None
             status_str = "APPROVAL_REQUIRED" if policy_result.approval_required else "REJECTED"
             audit_logged = False
+            created_proposal = None
             try:
                 store.init_sandbox_db(conn)
                 if approval_ticket:
+                    ticket_payload = {
+                        "run_id": run_id,
+                        "agent": agent_id,
+                        "question": req.question,
+                        "role": role,
+                        "policy": policy_result.model_dump(),
+                    }
+                    created_proposal = ProposalEngine.create_proposal(
+                        conn=conn,
+                        business_id=tenant_id,
+                        actor_id=user_id,
+                        action_type=f"sandbox.{agent_id}",
+                        payload=ticket_payload,
+                        source_system="agent_sandbox",
+                        required_tier="super_admin",
+                        proposal_id=approval_ticket,
+                        actor_role=role,
+                        creation_note=policy_result.reason,
+                    )
                     store.create_approval_ticket(
                         conn,
                         ticket_id=approval_ticket,
@@ -124,12 +146,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                         requested_by_agent=agent_id,
                         requested_by_user=user_id,
                         action_proposed=req.question,
-                        payload={
-                            "agent": agent_id,
-                            "question": req.question,
-                            "role": role,
-                            "policy": policy_result.model_dump(),
-                        },
+                        payload=ticket_payload,
                     )
                 store.record_audit_event(
                     conn,
@@ -156,6 +173,9 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                     status_code=500,
                     detail="Failed to persist sandbox audit or approval record",
                 )
+
+            if created_proposal:
+                emit_approval_webhook("approval.created", created_proposal, created_proposal.get("transition"))
 
             return AgentRunResponse(
                 run_id=run_id,
@@ -187,10 +207,31 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
         status_str = "APPROVAL_REQUIRED" if is_approval_needed else "COMPLETED"
         approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if is_approval_needed else None
         audit_logged = False
+        created_proposal = None
 
         try:
             store.init_sandbox_db(conn)
             if approval_ticket:
+                ticket_payload = {
+                    "run_id": run_id,
+                    "agent": agent_id,
+                    "question": req.question,
+                    "role": role,
+                    "recommendation": recommendation.model_dump(),
+                    "policy": policy_result.model_dump(),
+                }
+                created_proposal = ProposalEngine.create_proposal(
+                    conn=conn,
+                    business_id=tenant_id,
+                    actor_id=user_id,
+                    action_type=f"sandbox.{agent_id}",
+                    payload=ticket_payload,
+                    source_system="agent_sandbox",
+                    required_tier="finance",
+                    proposal_id=approval_ticket,
+                    actor_role=role,
+                    creation_note=policy_result.reason,
+                )
                 store.create_approval_ticket(
                     conn,
                     ticket_id=approval_ticket,
@@ -199,13 +240,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                     requested_by_agent=agent_id,
                     requested_by_user=user_id,
                     action_proposed=recommendation.action_type,
-                    payload={
-                        "agent": agent_id,
-                        "question": req.question,
-                        "role": role,
-                        "recommendation": recommendation.model_dump(),
-                        "policy": policy_result.model_dump(),
-                    },
+                    payload=ticket_payload,
                 )
             store.record_audit_event(
                 conn,
@@ -233,6 +268,9 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 status_code=500,
                 detail="Failed to persist sandbox audit or approval record",
             )
+
+        if created_proposal:
+            emit_approval_webhook("approval.created", created_proposal, created_proposal.get("transition"))
 
         active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
         webhook_dispatched = False
@@ -320,7 +358,34 @@ def decide_approval_ticket(
             )
 
         audit_logged = False
+        proposal_res = None
         try:
+            existing_proposal = conn.execute("SELECT id FROM proposals WHERE id = ?", (ticket_id,)).fetchone()
+            if existing_proposal:
+                try:
+                    if final_status == "APPROVED":
+                        proposal_res = ProposalEngine.approve(
+                            conn,
+                            ticket_id,
+                            auth_ctx,
+                            decision_notes=req.notes,
+                            disallow_self_approval=True,
+                        )
+                    else:
+                        proposal_res = ProposalEngine.reject(
+                            conn,
+                            ticket_id,
+                            auth_ctx,
+                            reason=req.notes or "Rejected via sandbox approval decision",
+                            decision_notes=req.notes,
+                            disallow_self_approval=True,
+                        )
+                except SecurityPolicyException as spe:
+                    conn.commit()
+                    if spe.code == 400 and "expired" in spe.message.lower():
+                        emit_approval_webhook("approval.expired", {"proposal_id": ticket_id, "status": "expired"})
+                    raise HTTPException(status_code=spe.code, detail=spe.message)
+
             resolved_at = store.resolve_approval_ticket(
                 conn,
                 ticket_id=ticket_id,
@@ -363,6 +428,18 @@ def decide_approval_ticket(
                 status_code=500,
                 detail="Failed to persist approval decision and audit event",
             )
+
+        emit_approval_webhook(
+            "approval.approved" if final_status == "APPROVED" else "approval.rejected",
+            {
+                "proposal_id": ticket_id,
+                "business_id": ticket["tenant_id"],
+                "status": "approved" if final_status == "APPROVED" else "rejected",
+                "resolved_by": auth_ctx.user_id,
+                "decision_notes": req.notes,
+            },
+            proposal_res.get("transition") if proposal_res else None,
+        )
 
         return ApprovalDecisionResponse(
             ticket_id=ticket_id,

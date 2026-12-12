@@ -1,4 +1,4 @@
-﻿"""
+"""
 Unit tests for Mowglai Website Delivery Agent v0.1
 ==================================================
 Tests end-to-end workflow:
@@ -77,10 +77,58 @@ class TestMowglaiDeliveryAgent(unittest.TestCase):
         self.assertTrue((self.test_sandbox / "qa_report.json").exists())
 
     def test_05_human_approval_gate(self):
-        appr = MowglaiDeliveryService.approve_and_handover(self.test_project_id, "Ramesh Gupta", "store_owner")
-        self.assertEqual(appr["status"], "approved_for_launch")
-        self.assertTrue(appr["certificate_id"].startswith("CERT-"))
-        self.assertTrue((self.test_sandbox / "approval.json").exists())
+        import sqlite3
+        import tempfile
+        import uuid
+        import app as app_module
+        from superintelligence import AuthContext, init_superintelligence_db, utc_now
+
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tf:
+            db_path = tf.name
+        try:
+            orig_db = app_module.DB_PATH
+            app_module.DB_PATH = db_path
+            app_module.init_db()
+            init_superintelligence_db(db_path)
+
+            conn = sqlite3.connect(db_path)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys=ON")
+            biz_id = f"biz_mow_{uuid.uuid4().hex[:6]}"
+            now_ts = utc_now()
+            conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_id, "Gupta General Store", "retail", "INR", now_ts))
+            conn.commit()
+
+            delivery_ctx = AuthContext(user_id="usr_delivery_lead", business_id=biz_id, role="delivery_lead")
+            admin_ctx = AuthContext(user_id="usr_super_admin", business_id=biz_id, role="super_admin")
+
+            # Request launch approval as delivery_lead, verify delivery_lead cannot self-approve super_admin tier
+            from superintelligence import SecurityPolicyException
+            req = MowglaiDeliveryService.request_launch_approval(conn, self.test_project_id, delivery_ctx)
+            with self.assertRaises(SecurityPolicyException) as ctx:
+                MowglaiDeliveryService.approve_and_handover(
+                    conn, self.test_project_id, delivery_ctx, proposal_id=req["proposal_id"]
+                )
+            self.assertEqual(ctx.exception.code, 403)
+
+            appr = MowglaiDeliveryService.approve_and_handover(
+                conn, self.test_project_id, admin_ctx, proposal_id=req["proposal_id"], decision_notes="QA passed and approved for launch"
+            )
+            self.assertEqual(appr["status"], "approved_for_launch")
+            self.assertTrue(appr["certificate_id"].startswith("CERT-"))
+            self.assertIn("proposal_id", appr)
+            # Local approval.json must NOT be written; approval is persisted in ProposalEngine
+            self.assertFalse((self.test_sandbox / "approval.json").exists())
+
+            row = conn.execute("SELECT * FROM proposals WHERE id=?", (appr["proposal_id"],)).fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row["status"], "approved")
+            self.assertEqual(row["source_system"], "mowglai_agent")
+            self.assertEqual(row["required_tier"], "super_admin")
+            conn.close()
+        finally:
+            app_module.DB_PATH = orig_db
+            pathlib.Path(db_path).unlink(missing_ok=True)
 
     def test_06_edge_case_missing_plan_triggers_auto_plan(self):
         auto_proj_id = "test_auto_plan_project"

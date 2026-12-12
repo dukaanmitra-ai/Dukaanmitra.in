@@ -433,4 +433,78 @@ describe('POST /api/execute-action security', () => {
     assert.equal(ledgerEntries.length, 1);
     assert.equal(ledgerEntries[0].data.actorId, 'uid-super-admin');
   });
+
+  it('allows active finance role for their own shop and updates insight status instead of deleting (HTTP 200)', async () => {
+    verifyIdTokenImpl = async () => ({ uid: 'uid-finance-1' });
+    fakeDb.seed('users/uid-finance-1', {
+      uid: 'uid-finance-1',
+      role: 'finance',
+      shopId: 'shop-canary-1',
+      status: 'active',
+    });
+    fakeDb.seed('shops/shop-canary-1/insights/ins-1', {
+      title: 'Pending ledger action',
+      status: 'pending_approval',
+      isRead: false,
+    });
+
+    const res = await POST(
+      makeRequest(
+        makeActionBody('shop-canary-1', {
+          insightId: 'ins-1',
+          decision: 'approve',
+          decisionNotes: 'Verified by finance',
+        }),
+        'Bearer valid-finance-token'
+      )
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.success, true);
+
+    const insightSnap = await fakeDb.collection('shops').doc('shop-canary-1').collection('insights').doc('ins-1').get();
+    assert.equal(insightSnap.exists, true);
+    assert.equal(insightSnap.data()?.status, 'approved');
+    assert.equal(insightSnap.data()?.resolved_by, 'uid-finance-1');
+  });
+
+  it('rejects a proposal cleanly without executing ledger mutation and preserves insight document (HTTP 200)', async () => {
+    verifyIdTokenImpl = async () => ({ uid: 'uid-finance-2' });
+    fakeDb.seed('users/uid-finance-2', {
+      uid: 'uid-finance-2',
+      role: 'finance',
+      shopId: 'shop-canary-1',
+      status: 'active',
+    });
+    fakeDb.seed('shops/shop-canary-1/insights/ins-2', {
+      title: 'Suspicious debit',
+      status: 'pending_approval',
+      isRead: false,
+    });
+
+    const res = await POST(
+      makeRequest(
+        makeActionBody('shop-canary-1', {
+          insightId: 'ins-2',
+          decision: 'reject',
+          decisionNotes: 'Duplicate request',
+        }),
+        'Bearer valid-finance-token'
+      )
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.success, true);
+    assert.equal(body.status, 'rejected');
+
+    // No ledger entry must be written on rejection
+    const ledgerEntries = fakeDb.getByPrefix('shops/shop-canary-1/ledger/');
+    assert.equal(ledgerEntries.length, 0);
+
+    // Insight document must be preserved with rejected status
+    const insightSnap = await fakeDb.collection('shops').doc('shop-canary-1').collection('insights').doc('ins-2').get();
+    assert.equal(insightSnap.exists, true);
+    assert.equal(insightSnap.data()?.status, 'rejected');
+    assert.equal(insightSnap.data()?.decision_notes, 'Duplicate request');
+  });
 });

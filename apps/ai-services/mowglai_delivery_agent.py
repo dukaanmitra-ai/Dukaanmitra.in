@@ -11,7 +11,9 @@ Enforces:
 """
 
 import json
+import os
 import re
+import sqlite3
 import uuid
 import pathlib
 from datetime import datetime, timezone
@@ -398,29 +400,152 @@ class MowglaiDeliveryService:
         return qa_result
 
     @classmethod
-    def approve_and_handover(cls, project_id: str, approver_name: str, approver_role: str = "merchant") -> Dict[str, Any]:
+    def request_launch_approval(
+        cls,
+        conn: sqlite3.Connection,
+        project_id: str,
+        auth_ctx: "AuthContext",
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from superintelligence import ProposalEngine
+
         sandbox = cls.ensure_sandbox_dir(project_id)
         qa_file = sandbox / "qa_report.json"
         if not qa_file.exists():
-            cls.run_qa_report(project_id)
+            qa_report = cls.run_qa_report(project_id)
+        else:
+            qa_report = json.loads(qa_file.read_text(encoding="utf-8"))
 
-        approval_data = {
+        brief_file = sandbox / "brief.json"
+        brief = json.loads(brief_file.read_text(encoding="utf-8")) if brief_file.exists() else {}
+
+        payload = {
             "project_id": project_id,
-            "approver_name": approver_name,
-            "approver_role": approver_role,
-            "approved_at": utc_now(),
-            "status": "approved_for_launch",
-            "certificate_id": f"CERT-{uuid.uuid4().hex[:12].upper()}",
-            "handover_url": f"/api/v1/mowglai/preview/{project_id}"
+            "business_name": brief.get("business_name", project_id),
+            "qa_score": qa_report.get("score"),
+            "qa_passed": qa_report.get("passed", False),
+            "handover_url": f"/api/v1/mowglai/preview/{project_id}",
+            "notes": notes,
         }
-        (sandbox / "approval.json").write_text(json.dumps(approval_data, indent=2), encoding="utf-8")
-        return approval_data
+        created = ProposalEngine.create_proposal(
+            conn=conn,
+            business_id=auth_ctx.business_id,
+            actor_id=auth_ctx.user_id,
+            action_type="website.launch_handover",
+            payload=payload,
+            source_system="mowglai_agent",
+            required_tier="super_admin",
+            actor_role=auth_ctx.role,
+            creation_note=notes or f"Website launch handover requested for project '{project_id}'",
+        )
+        return {
+            "project_id": project_id,
+            "proposal_id": created["proposal_id"],
+            "status": created["status"],
+            "required_tier": created["required_tier"],
+            "source_system": created["source_system"],
+            "expires_at": created["expires_at"],
+            "handover_url": payload["handover_url"],
+            "transition": created.get("transition"),
+        }
+
+    @classmethod
+    def approve_and_handover(
+        cls,
+        conn: sqlite3.Connection,
+        project_id: str,
+        auth_ctx: "AuthContext",
+        proposal_id: Optional[str] = None,
+        decision_notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from superintelligence import ProposalEngine
+
+        target_proposal_id = proposal_id
+        if not target_proposal_id:
+            req = cls.request_launch_approval(conn, project_id, auth_ctx, notes=decision_notes)
+            target_proposal_id = req["proposal_id"]
+
+        approved = ProposalEngine.approve(
+            conn,
+            target_proposal_id,
+            auth_ctx,
+            decision_notes=decision_notes,
+        )
+        exec_res = approved.get("execution_result") or {}
+        return {
+            "project_id": project_id,
+            "proposal_id": target_proposal_id,
+            "approver_id": auth_ctx.user_id,
+            "approver_role": auth_ctx.role,
+            "approved_at": approved.get("resolved_at"),
+            "status": "approved_for_launch",
+            "proposal_status": approved.get("status", "approved"),
+            "certificate_id": exec_res.get("certificate_id", f"CERT-{uuid.uuid4().hex[:12].upper()}"),
+            "handover_url": exec_res.get("handover_url", f"/api/v1/mowglai/preview/{project_id}"),
+            "decision_notes": decision_notes,
+            "transition": approved.get("transition"),
+        }
+
+    @classmethod
+    def reject_handover(
+        cls,
+        conn: sqlite3.Connection,
+        project_id: str,
+        auth_ctx: "AuthContext",
+        proposal_id: Optional[str] = None,
+        decision_notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from superintelligence import ProposalEngine
+
+        target_proposal_id = proposal_id
+        if not target_proposal_id:
+            req = cls.request_launch_approval(conn, project_id, auth_ctx, notes=decision_notes)
+            target_proposal_id = req["proposal_id"]
+
+        reason = decision_notes or f"Website launch rejected for project '{project_id}'"
+        rejected = ProposalEngine.reject(
+            conn,
+            target_proposal_id,
+            auth_ctx,
+            reason=reason,
+            decision_notes=reason,
+        )
+        return {
+            "project_id": project_id,
+            "proposal_id": target_proposal_id,
+            "resolved_by": auth_ctx.user_id,
+            "resolved_at": rejected.get("resolved_at"),
+            "status": "rejected",
+            "decision_notes": reason,
+            "transition": rejected.get("transition"),
+        }
+
+
 # Append register_mowglai_routes function to mowglai_delivery_agent.py
 
-from fastapi import HTTPException
+import os
+import sqlite3
+from fastapi import Header, HTTPException
 from fastapi.responses import HTMLResponse
 
-def register_mowglai_routes(app):
+class MowglaiApprovalIn(BaseModel):
+    decision: str = "request"
+    decision_notes: Optional[str] = None
+    proposal_id: Optional[str] = None
+    shopId: Optional[str] = None
+
+def _get_mowglai_db_path(explicit_db_path: Optional[str] = None) -> str:
+    if explicit_db_path:
+        return explicit_db_path
+    return os.getenv("DUKAANMITRA_DB", str(pathlib.Path(__file__).resolve().parent / "dukaanmitra.db"))
+
+def register_mowglai_routes(app, db_path: Optional[str] = None):
+    def _open_conn() -> sqlite3.Connection:
+        conn = sqlite3.connect(_get_mowglai_db_path(db_path))
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        return conn
+
     @app.post("/api/v1/mowglai/brief")
     def create_brief_endpoint(brief: ClientBriefIn):
         try:
@@ -464,27 +589,136 @@ def register_mowglai_routes(app):
         return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
 
     @app.post("/api/v1/mowglai/approve/{project_id}")
-    def approve_endpoint(project_id: str, approver_name: str = "Merchant Client", role: str = "merchant"):
-        try:
-            return MowglaiDeliveryService.approve_and_handover(project_id, approver_name, role)
-        except Exception as e:
-            raise HTTPException(500, f"Approval processing error: {str(e)}")
+    def approve_endpoint(
+        project_id: str,
+        body: Optional[MowglaiApprovalIn] = None,
+        authorization: Optional[str] = Header(default=None),
+    ):
+        from superintelligence import (
+            SecurityPolicyException,
+            emit_approval_webhook,
+            verify_shop_membership,
+            verify_token,
+        )
+        req = body or MowglaiApprovalIn()
+        decision = (req.decision or "request").strip().lower()
+        with _open_conn() as conn:
+            try:
+                auth_ctx = verify_token(conn, authorization)
+                verify_shop_membership(conn, auth_ctx, req.shopId)
+
+                if decision == "approve":
+                    res = MowglaiDeliveryService.approve_and_handover(
+                        conn,
+                        project_id,
+                        auth_ctx,
+                        proposal_id=req.proposal_id,
+                        decision_notes=req.decision_notes,
+                    )
+                    conn.commit()
+                    emit_approval_webhook(
+                        "approval.approved",
+                        {
+                            "proposal_id": res["proposal_id"],
+                            "business_id": auth_ctx.business_id,
+                            "action_type": "website.launch_handover",
+                            "source_system": "mowglai_agent",
+                            "required_tier": "super_admin",
+                            "status": "approved",
+                            "resolved_by": auth_ctx.user_id,
+                            "decision_notes": req.decision_notes,
+                        },
+                        res.get("transition"),
+                    )
+                    return res
+                if decision == "reject":
+                    res = MowglaiDeliveryService.reject_handover(
+                        conn,
+                        project_id,
+                        auth_ctx,
+                        proposal_id=req.proposal_id,
+                        decision_notes=req.decision_notes,
+                    )
+                    conn.commit()
+                    emit_approval_webhook(
+                        "approval.rejected",
+                        {
+                            "proposal_id": res["proposal_id"],
+                            "business_id": auth_ctx.business_id,
+                            "action_type": "website.launch_handover",
+                            "source_system": "mowglai_agent",
+                            "required_tier": "super_admin",
+                            "status": "rejected",
+                            "resolved_by": auth_ctx.user_id,
+                            "decision_notes": res.get("decision_notes"),
+                        },
+                        res.get("transition"),
+                    )
+                    return res
+
+                res = MowglaiDeliveryService.request_launch_approval(
+                    conn,
+                    project_id,
+                    auth_ctx,
+                    notes=req.decision_notes,
+                )
+                conn.commit()
+                emit_approval_webhook(
+                    "approval.created",
+                    {
+                        "proposal_id": res["proposal_id"],
+                        "business_id": auth_ctx.business_id,
+                        "action_type": "website.launch_handover",
+                        "source_system": "mowglai_agent",
+                        "required_tier": "super_admin",
+                        "status": "pending_approval",
+                    },
+                    res.get("transition"),
+                )
+                return res
+            except SecurityPolicyException as spe:
+                conn.commit()
+                if spe.code == 400 and "expired" in spe.message.lower() and req.proposal_id:
+                    emit_approval_webhook("approval.expired", {"proposal_id": req.proposal_id, "status": "expired"})
+                raise HTTPException(status_code=spe.code, detail=spe.message)
+
+    @app.post("/api/v1/mowglai/reject/{project_id}")
+    def reject_endpoint(
+        project_id: str,
+        body: Optional[MowglaiApprovalIn] = None,
+        authorization: Optional[str] = Header(default=None),
+    ):
+        req = body or MowglaiApprovalIn(decision="reject")
+        req.decision = "reject"
+        return approve_endpoint(project_id, req, authorization)
 
     @app.get("/api/v1/mowglai/projects")
     def list_projects_endpoint():
         SANDBOX_BASE_DIR.mkdir(parents=True, exist_ok=True)
+        approved_projects = set()
+        try:
+            with _open_conn() as conn:
+                rows = conn.execute(
+                    "SELECT payload_json FROM proposals WHERE action_type='website.launch_handover' AND status='approved'"
+                ).fetchall()
+                for r in rows:
+                    p_data = json.loads(r["payload_json"])
+                    if p_data.get("project_id"):
+                        approved_projects.add(p_data["project_id"])
+        except sqlite3.Error:
+            pass
+
         results = []
         for p in SANDBOX_BASE_DIR.iterdir():
             if p.is_dir():
                 brief_file = p / "brief.json"
                 qa_file = p / "qa_report.json"
-                appr_file = p / "approval.json"
                 data = {"project_id": p.name}
                 if brief_file.exists():
                     data.update(json.loads(brief_file.read_text(encoding="utf-8")))
                 if qa_file.exists():
                     data["qa_score"] = json.loads(qa_file.read_text(encoding="utf-8")).get("score")
-                if appr_file.exists():
+                if p.name in approved_projects:
                     data["approved"] = True
                 results.append(data)
         return {"projects": results}
