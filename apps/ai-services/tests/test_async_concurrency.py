@@ -49,9 +49,23 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         app_mod.init_db()
         core_brain.init_core_brain_db(self.test_db)
         dukaanmitra_platform.init_platform_db(self.test_db)
+        app_mod.set_token_verifier(
+            lambda tok: {
+                "uid": "uid_concurrency_admin",
+                "email": "admin@dukaanmitra.in",
+                "role": "super_admin",
+                "tenantId": None,
+                "status": "active",
+                "tierVersion": 1,
+            }
+            if tok == "concurrency-test-token"
+            else (_ for _ in ()).throw(ValueError("invalid token"))
+        )
+        self._auth_headers = {"Authorization": "Bearer concurrency-test-token"}
         self._uploaded_files = []
 
     def tearDown(self):
+        app_mod.set_token_verifier(None)
         for p in self._uploaded_files:
             try:
                 if os.path.exists(p):
@@ -77,7 +91,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 d = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d")
                 conn.execute(
                     """
-                    INSERT INTO sales_log
+                    INSERT INTO sales
                     (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
                     VALUES(?,?,?,?,?,?,?,?,?)
                     """,
@@ -120,7 +134,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         self.assertEqual(warm.status_code, 200)
 
                         send_task = asyncio.create_task(
-                            client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Namaste"})
+                            client.post(
+                                "/api/whatsapp/send",
+                                json={"to": "919876543210", "message": "Namaste"},
+                                headers=self._auth_headers,
+                            )
                         )
                         await asyncio.sleep(0.05)
 
@@ -159,7 +177,11 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
                     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                        res = await client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Test"})
+                        res = await client.post(
+                            "/api/whatsapp/send",
+                            json={"to": "919876543210", "message": "Test"},
+                            headers=self._auth_headers,
+                        )
                         self.assertEqual(res.status_code, 502)
                         self.assertIn("WhatsApp provider request failed: HTTPStatusError", res.json()["detail"])
                 finally:
@@ -275,6 +297,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                             client.post(
                                 "/api/uploads",
                                 files={"file": (f"note_{i}.txt", f"Invoice #{i} total 250".encode(), "text/plain")},
+                                headers=self._auth_headers,
                             )
                         )
                         tasks.append(

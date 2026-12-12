@@ -134,7 +134,7 @@ function validateAndNormalizeBody(
   };
 }
 
-export async function handleExecuteActionPost(
+async function handleExecuteActionPost(
   request: Request,
   deps?: { authVerifier?: NextAuthVerifierDeps; execute?: typeof executeAction },
 ): Promise<NextResponse> {

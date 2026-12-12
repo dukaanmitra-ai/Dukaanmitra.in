@@ -228,7 +228,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         owner_id = f"owner_{uuid.uuid4().hex[:6]}"
         self.conn.execute(
             "INSERT INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
-            (owner_id, self.biz_id, "Shop Owner", "owner", now_iso()),
+            (owner_id, self.biz_id, "Shop Owner", "client", now_iso()),
         )
         self.conn.commit()
         owner_ctx = AuthContext(user_id=owner_id, business_id=self.biz_id, role="owner")
@@ -436,7 +436,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         now_ts = now_iso()
         self.conn.execute(
             "INSERT INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
-            (owner_id, self.biz_id, "Owner", "owner", now_ts),
+            (owner_id, self.biz_id, "Owner", "client", now_ts),
         )
         self.conn.execute(
             """

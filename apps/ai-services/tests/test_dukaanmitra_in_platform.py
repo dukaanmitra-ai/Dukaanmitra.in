@@ -227,7 +227,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         with open(nginx_conf, "r", encoding="utf-8-sig") as f:
             conf = f.read()
 
-        self.assertIn("server_name dukaanmitra.in", conf)
+        self.assertIn("server_name api.dukaanmitra.in", conf)
         self.assertIn("proxy_pass http://dukaanmitra_ai_web;", conf)
         self.assertIn("proxy_pass http://dukaanmitra_core_engine;", conf)
         self.assertIn("Strict-Transport-Security", conf)
@@ -290,7 +290,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertNotIn(otp_code, row["otp_code"])
 
     def test_13_otp_brute_force_lockout_after_5_attempts(self):
-        phone = f"+91982{uuid.uuid4().hex[:7]}"
+        phone = f"+91982{uuid.uuid4().int % 10_000_000:07d}"
         _, otp_code = self._request_otp_oob(phone)
         wrong_otp = "000000" if otp_code != "000000" else "111111"
 
@@ -375,7 +375,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         # Verify token is accepted by superintelligence.verify_token and is short-lived (<= 48h, not 365d)
         auth_ctx = superintelligence.verify_token(self.conn, f"Bearer {session['token']}")
         self.assertEqual(auth_ctx.business_id, prov["business_id"])
-        self.assertEqual(auth_ctx.role, "owner")
+        self.assertEqual(auth_ctx.role, "client")
 
         tok_row = self.conn.execute("SELECT expires_at FROM auth_tokens WHERE token=?", (session["token"],)).fetchone()
         exp_dt = datetime.fromisoformat(tok_row["expires_at"])

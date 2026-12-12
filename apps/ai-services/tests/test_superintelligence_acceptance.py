@@ -38,9 +38,9 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_a, "Sharma Kirana", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_b, "Verma Chemist", "pharmacy", "INR", now_ts))
 
-        # Insert users
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_a, self.biz_a, "Sharmaji", "owner", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_b, self.biz_b, "Vermaji", "owner", now_ts))
+        # Insert users (canonical 5-tier roles)
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_a, self.biz_a, "Sharmaji", "client", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_b, self.biz_b, "Vermaji", "client", now_ts))
 
         # Insert valid token for User A
         self.token_a = f"tok_valid_a_{uuid.uuid4().hex}"

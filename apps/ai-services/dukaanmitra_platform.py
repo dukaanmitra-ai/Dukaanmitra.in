@@ -450,7 +450,7 @@ class AccessService:
         existing_user = None
         if cred:
             biz = conn.execute("SELECT * FROM businesses WHERE id=?", (cred["business_id"],)).fetchone()
-            usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='owner'", (cred["business_id"],)).fetchone()
+            usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role IN ('client','owner')", (cred["business_id"],)).fetchone()
             if biz and usr:
                 session_token = f"sess_{secrets.token_urlsafe(32)}"
                 session_exp = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
@@ -496,9 +496,9 @@ class AccessService:
         conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
                      (bid, req.shop_name, req.business_kind, "INR", now_ts))
 
-        # 2. Create Owner User
+        # 2. Create Owner User (canonical 5-tier 'client' role)
         conn.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)",
-                     (uid, bid, req.owner_name, "owner", now_ts))
+                     (uid, bid, req.owner_name, "client", now_ts))
 
         # 3. Create Access Credentials
         conn.execute("INSERT INTO merchant_access_credentials VALUES (?, ?, ?, ?, ?, ?)",
@@ -576,7 +576,7 @@ class WhatsAppAiBotGateway:
         actor_id = None
         if cred:
             business_id = cred["business_id"]
-            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role='owner' LIMIT 1", (business_id,)).fetchone()
+            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role IN ('client','owner') LIMIT 1", (business_id,)).fetchone()
             actor_id = usr["id"] if usr else "usr_owner_default"
         else:
             # Fallback to default business for demonstration/testing
