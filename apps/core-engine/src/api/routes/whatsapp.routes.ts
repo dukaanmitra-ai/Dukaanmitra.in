@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { WhatsAppWebhookHandler } from '../../channels/whatsapp/webhook.handler';
 import { WhatsAppMunimService } from '../../core/agents/whatsapp-munim.agent';
-import { OpenWABridge, OPENWA_SESSION_PATTERN } from '../../channels/whatsapp/openwa.bridge';
+import { OpenWABridge, OpenWABridgeOptions, OPENWA_SESSION_PATTERN } from '../../channels/whatsapp/openwa.bridge';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { requireMerchantAuth, requirePermission } from '../middleware/auth.middleware';
@@ -10,12 +10,13 @@ import { verifyMetaWhatsAppSignature, verifyOpenWaSignature } from '../middlewar
 export function createWhatsAppRoutes(
   webhookHandler: WhatsAppWebhookHandler,
   prisma?: PrismaClient,
-  eventRouter?: EventRouter
+  eventRouter?: EventRouter,
+  openWaOptions?: OpenWABridgeOptions
 ): Router {
   const router = Router();
   const munimService = new WhatsAppMunimService();
   const openWaBridge = (prisma && eventRouter)
-    ? new OpenWABridge(prisma, eventRouter)
+    ? new OpenWABridge(prisma, eventRouter, undefined, undefined, undefined, openWaOptions)
     : null;
   const merchantAuth = requireMerchantAuth();
 
