@@ -15,6 +15,7 @@ WA_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 WA_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
 WA_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
 WA_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+N8N_WEBHOOK_BASE_URL = os.getenv("N8N_WEBHOOK_BASE_URL", "http://n8n:5678/webhook")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
 @asynccontextmanager
@@ -400,38 +401,190 @@ def whatsapp_verify(request: Request):
         return PlainTextResponse(challenge or "")
     raise HTTPException(403,"Webhook verification failed")
 
+def _get_n8n_webhook_base_url() -> str:
+    return (os.getenv("N8N_WEBHOOK_BASE_URL") or N8N_WEBHOOK_BASE_URL or "http://n8n:5678/webhook").rstrip("/")
+
+
+def _get_n8n_webhook_secret() -> str:
+    return (
+        os.getenv("N8N_WEBHOOK_SECRET")
+        or os.getenv("INTEGRATION_HMAC_SECRET")
+        or APP_SECRET
+        or "dukaanmitra-dev-webhook-secret"
+    )
+
+
+def _sign_n8n_body(raw_body: str, secret: str) -> str:
+    digest = hmac.new(secret.encode("utf-8"), raw_body.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
+def _extract_whatsapp_idempotency_key(payload: dict, raw: bytes) -> str:
+    try:
+        entries = payload.get("entry") or []
+        for entry in entries:
+            for change in entry.get("changes") or []:
+                messages = (change.get("value") or {}).get("messages") or []
+                if messages and messages[0].get("id"):
+                    return f"wa-ingress:{messages[0]['id']}"
+    except Exception:
+        pass
+    return f"wa-ingress:{hashlib.sha256(raw).hexdigest()[:24]}"
+
+
 @app.post("/webhooks/whatsapp")
 async def whatsapp_receive(request: Request, x_hub_signature_256: Optional[str] = Header(default=None)):
-    raw=await request.body()
-    if not verify_whatsapp_signature(raw,x_hub_signature_256):
-        raise HTTPException(401,"Invalid webhook signature; configure WHATSAPP_APP_SECRET")
-    payload=json.loads(raw.decode("utf-8"))
-    # Deliberately acknowledge only. Map sender to a business via channel_links,
-    # then route message through the same agent service after explicit onboarding.
-    return JSONResponse({"received":True,"entries":len(payload.get("entry",[])),"routing":"not_configured","next_step":"Create channel_links mapping and configure outbound Cloud API."})
+    raw = await request.body()
+    if not verify_whatsapp_signature(raw, x_hub_signature_256):
+        raise HTTPException(401, "Invalid webhook signature; configure WHATSAPP_APP_SECRET")
+    payload = json.loads(raw.decode("utf-8"))
+    ts = now()
+    idempotency_key = _extract_whatsapp_idempotency_key(payload, raw)
+    event_id = f"evt_wa_{uuid.uuid4()}"
+    envelope = {
+        "eventId": event_id,
+        "eventType": "whatsapp.inbound.received",
+        "workflowKey": "whatsapp-ingress",
+        "idempotencyKey": idempotency_key,
+        "actor": {"id": "whatsapp-webhook-ingress", "role": "client"},
+        "timestamp": ts,
+        "payload": payload,
+    }
+    raw_envelope = json.dumps(envelope, separators=(",", ":"), ensure_ascii=False)
+    secret = _get_n8n_webhook_secret()
+    signature = _sign_n8n_body(raw_envelope, secret)
+    target_url = os.getenv("N8N_WEBHOOK_WHATSAPP_INGRESS") or f"{_get_n8n_webhook_base_url()}/whatsapp-ingress"
+    headers = {
+        "Content-Type": "application/json",
+        "X-DukaanMitra-Signature": signature,
+        "X-DukaanMitra-Timestamp": ts,
+        "Idempotency-Key": idempotency_key,
+        "X-Actor-Id": "whatsapp-webhook-ingress",
+        "X-Actor-Role": "client",
+    }
 
-@app.post("/api/whatsapp/send")
-async def whatsapp_send(request: Request):
-    # Official Cloud API sender. Kept optional and disabled until credentials exist.
-    if not (WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID):
-        raise HTTPException(503,"WhatsApp Cloud API is not configured")
-    body=await request.json()
-    to=body.get("to"); message=body.get("message")
-    if not to or not message: raise HTTPException(400,"to and message are required")
-    url=f"https://graph.facebook.com/v21.0/{WA_PHONE_NUMBER_ID}/messages"
-    payload={"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":message}}
-    headers={"Authorization":f"Bearer {WA_ACCESS_TOKEN}","Content-Type":"application/json"}
     try:
-        client=getattr(request.app.state,"http_client",None)
+        client = getattr(request.app.state, "http_client", None)
         if client is not None:
-            res=await client.post(url,json=payload,headers=headers,timeout=15.0)
+            res = await client.post(target_url, content=raw_envelope.encode("utf-8"), headers=headers, timeout=10.0)
         else:
             async with httpx.AsyncClient() as fallback_client:
-                res=await fallback_client.post(url,json=payload,headers=headers,timeout=15.0)
+                res = await fallback_client.post(target_url, content=raw_envelope.encode("utf-8"), headers=headers, timeout=10.0)
+        if 200 <= res.status_code < 300:
+            return JSONResponse({
+                "received": True,
+                "entries": len(payload.get("entry", [])),
+                "routing": "n8n_ingress",
+                "workflow": "whatsapp-ingress",
+                "idempotency_key": idempotency_key,
+                "forwarded": True,
+                "n8n_status": res.status_code,
+            })
+        dispatch_error = f"n8n ingress returned HTTP {res.status_code}"
+    except Exception as e:
+        dispatch_error = f"{type(e).__name__}: {e}"
+
+    # Persist to transactional outbox so temporary n8n restarts never drop inbound WhatsApp webhooks
+    try:
+        with db() as c:
+            c.execute(
+                """
+                INSERT OR IGNORE INTO outbox_events(
+                    id, business_id, event_type, payload_json, status, created_at, processed_at,
+                    idempotency_key, actor_id, actor_role, attempts, max_attempts, next_attempt_at, last_error
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_id,
+                    "system_whatsapp_ingress",
+                    "whatsapp.inbound.received",
+                    json.dumps(payload, ensure_ascii=False),
+                    "pending",
+                    ts,
+                    None,
+                    idempotency_key,
+                    "whatsapp-webhook-ingress",
+                    "client",
+                    0,
+                    int(os.getenv("OUTBOX_MAX_ATTEMPTS", "5")),
+                    ts,
+                    dispatch_error,
+                ),
+            )
+            c.commit()
+    except Exception:
+        pass
+
+    return JSONResponse(
+        {
+            "received": True,
+            "entries": len(payload.get("entry", [])),
+            "routing": "n8n_outbox_queued",
+            "workflow": "whatsapp-ingress",
+            "idempotency_key": idempotency_key,
+            "forwarded": False,
+            "queued_outbox_id": event_id,
+            "error": dispatch_error,
+        },
+        status_code=202,
+    )
+
+
+@app.post("/api/whatsapp/send")
+async def whatsapp_send(
+    request: Request,
+    x_actor_id: Optional[str] = Header(default=None),
+    x_actor_role: Optional[str] = Header(default=None),
+    x_idempotency_key: Optional[str] = Header(default=None),
+):
+    # Routes outbound WhatsApp messages through signed n8n webhook instead of direct provider HTTP calls.
+    body = await request.json()
+    to = body.get("to")
+    message = body.get("message")
+    if not to or not message:
+        raise HTTPException(400, "to and message are required")
+    ts = now()
+    valid_roles = {"super_admin", "sales_rep", "delivery_lead", "finance", "client"}
+    actor_role = x_actor_role if x_actor_role in valid_roles else "sales_rep"
+    actor_id = x_actor_id or "ai-services-whatsapp-sender"
+    idempotency_key = x_idempotency_key or body.get("idempotency_key") or f"wa-out:{uuid.uuid4()}"
+    url = os.getenv("N8N_WEBHOOK_WHATSAPP_OUTBOUND") or f"{_get_n8n_webhook_base_url()}/whatsapp-outbound"
+    envelope = {
+        "eventId": f"evt_wa_out_{uuid.uuid4()}",
+        "eventType": "whatsapp.outbound",
+        "workflowKey": "whatsapp-outbound",
+        "idempotencyKey": idempotency_key,
+        "actor": {"id": actor_id, "role": actor_role},
+        "timestamp": ts,
+        "payload": {
+            "messaging_product": "whatsapp",
+            "to": to,
+            "type": "text",
+            "text": {"body": message},
+            "phone_number_id": WA_PHONE_NUMBER_ID or None,
+        },
+    }
+    raw_envelope = json.dumps(envelope, separators=(",", ":"), ensure_ascii=False)
+    signature = _sign_n8n_body(raw_envelope, _get_n8n_webhook_secret())
+    headers = {
+        "Content-Type": "application/json",
+        "X-DukaanMitra-Signature": signature,
+        "X-DukaanMitra-Timestamp": ts,
+        "Idempotency-Key": idempotency_key,
+        "X-Actor-Id": actor_id,
+        "X-Actor-Role": actor_role,
+    }
+    try:
+        client = getattr(request.app.state, "http_client", None)
+        if client is not None:
+            res = await client.post(url, content=raw_envelope.encode("utf-8"), headers=headers, timeout=15.0)
+        else:
+            async with httpx.AsyncClient() as fallback_client:
+                res = await fallback_client.post(url, content=raw_envelope.encode("utf-8"), headers=headers, timeout=15.0)
         res.raise_for_status()
         return res.json()
     except Exception as e:
-        raise HTTPException(502,f"WhatsApp provider request failed: {type(e).__name__}")
+        raise HTTPException(502, f"WhatsApp provider request failed: {type(e).__name__}")
 
 
 # Phase 1 Master Blueprint: Connect Extensions (Sales, Outbox, MCP Gateway, Compliance OS)

@@ -28,6 +28,10 @@ const DEFAULT_WORKFLOW_KEYS: Partial<Record<EventType, string>> = {
   [EventType.DELIVERY_STATUS_UPDATED]: 'delivery-status-updated',
   [EventType.MRR_REPORT_SCHEDULED]: 'mrr-report-scheduled',
   [EventType.APPROVAL_REQUIRED]: 'approval-required',
+  [EventType.APPROVAL_RESOLVED]: 'approval-required',
+  [EventType.WHATSAPP_MESSAGE_RECEIVED]: 'whatsapp-ingress',
+  [EventType.MEDIA_RECEIVED]: 'whatsapp-ingress',
+  [EventType.OUTBOUND_MESSAGE_READY]: 'whatsapp-outbound',
 };
 
 const ENV_WEBHOOK_MAP: Partial<Record<EventType, string>> = {
@@ -37,6 +41,10 @@ const ENV_WEBHOOK_MAP: Partial<Record<EventType, string>> = {
   [EventType.DELIVERY_STATUS_UPDATED]: 'N8N_WEBHOOK_DELIVERY_STATUS',
   [EventType.MRR_REPORT_SCHEDULED]: 'N8N_WEBHOOK_MRR_REPORT',
   [EventType.APPROVAL_REQUIRED]: 'N8N_WEBHOOK_APPROVAL_REQUIRED',
+  [EventType.APPROVAL_RESOLVED]: 'N8N_WEBHOOK_APPROVAL_REQUIRED',
+  [EventType.WHATSAPP_MESSAGE_RECEIVED]: 'N8N_WEBHOOK_WHATSAPP_INGRESS',
+  [EventType.MEDIA_RECEIVED]: 'N8N_WEBHOOK_WHATSAPP_INGRESS',
+  [EventType.OUTBOUND_MESSAGE_READY]: 'N8N_WEBHOOK_WHATSAPP_OUTBOUND',
 };
 
 export function resolveWorkflowRoute(

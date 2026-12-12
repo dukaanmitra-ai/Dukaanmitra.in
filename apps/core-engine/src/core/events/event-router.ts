@@ -115,6 +115,8 @@ export class EventRouter {
       'inventory_agent',
       'onboarding_agent',
       'knowledge_agent',
+      // Centralized n8n webhook dispatcher
+      'n8n_dispatcher',
     ];
 
     const isProd = process.env.NODE_ENV === 'production';
@@ -238,19 +240,25 @@ export class EventRouter {
       case EventType.STORE_ONBOARDED:
         await this.enqueue('inventory_agent', savedEvent); // seed template inventory
         await this.enqueue('reply_generator', savedEvent);
+        if (!savedEvent.metadata?.viaOutbox) {
+          await this.enqueue('n8n_dispatcher', savedEvent);
+        }
         break;
 
       case EventType.KNOWLEDGE_CAPTURED:
         await this.enqueue('knowledge_agent', savedEvent);
         break;
 
-      // Outbox-driven n8n automation events (handled by WorkflowOutbox / OutboxWorker)
+      // Cross-surface n8n automation events (dispatched via WorkflowOutbox or N8nWebhookDispatcher)
       case EventType.KHATA_PARSED:
       case EventType.MERCHANT_ONBOARDING_HANDOFF:
       case EventType.DELIVERY_STATUS_UPDATED:
       case EventType.MRR_REPORT_SCHEDULED:
       case EventType.APPROVAL_REQUIRED:
       case EventType.APPROVAL_RESOLVED:
+        if (!savedEvent.metadata?.viaOutbox) {
+          await this.enqueue('n8n_dispatcher', savedEvent);
+        }
         break;
 
       default:

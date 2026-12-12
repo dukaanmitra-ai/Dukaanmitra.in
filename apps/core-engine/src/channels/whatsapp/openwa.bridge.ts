@@ -1,12 +1,15 @@
 /**
  * DukaanMitra-OS - OpenWA (WhatsApp HTTP API) Gateway Bridge
- * Bridges OpenWA / Baileys self-hosted WhatsApp sessions with DukaanMitra Event Engine & AI Services
+ * Bridges OpenWA / Baileys self-hosted WhatsApp sessions with DukaanMitra Event Engine & n8n Workflows.
+ * All outbound WhatsApp messages, session status checks, and AI/NLP/Voice/OCR handoffs are emitted
+ * as HMAC-SHA256 signed events to n8n workflows rather than direct point-to-point HTTP calls.
  */
 
-import axios from 'axios';
+import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { EventType, EventSource } from '../../core/events/types';
+import { N8nWebhookDispatcher } from '../../core/outbox/n8n-webhook-dispatcher';
 
 export interface OpenWAMessagePayload {
   id: string;
@@ -38,70 +41,112 @@ export class OpenWABridge {
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
   private defaultSession: string;
+  private n8nDispatcher: N8nWebhookDispatcher;
 
   constructor(
     prisma: PrismaClient,
     eventRouter: EventRouter,
     openWaUrl: string = process.env.OPENWA_URL || 'http://localhost:2785',
     aiServicesUrl: string = process.env.AI_SERVICES_URL || 'http://localhost:8000',
-    defaultSession: string = 'default'
+    defaultSession: string = 'default',
+    n8nDispatcher?: N8nWebhookDispatcher
   ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.openWaUrl = openWaUrl;
     this.aiServicesUrl = aiServicesUrl;
     this.defaultSession = validateOpenWaSession(defaultSession);
+    this.n8nDispatcher = n8nDispatcher || new N8nWebhookDispatcher(undefined, { maxAttempts: 1, httpTimeoutMs: 5000 });
   }
 
   /**
-   * Check connection status of the WhatsApp session
+   * Check connection status of the WhatsApp session via signed n8n workflow
    */
   async getSessionStatus(session: string = this.defaultSession): Promise<{
     status: 'CONNECTED' | 'SCAN_QR_CODE' | 'STARTING' | 'STOPPED' | 'FAILED';
     qrCode?: string;
   }> {
     const validSession = validateOpenWaSession(session);
-    const encodedSession = encodeURIComponent(validSession);
-    try {
-      const res = await axios.get(`${this.openWaUrl}/api/sessions/${encodedSession}`);
-      const status = res.data?.status || 'STOPPED';
-
-      if (status === 'SCAN_QR_CODE') {
-        const qrRes = await axios.get(`${this.openWaUrl}/api/${encodedSession}/auth/qr`, {
-          params: { format: 'image' },
-          responseType: 'arraybuffer',
-        });
-        const base64 = Buffer.from(qrRes.data, 'binary').toString('base64');
-        return {
-          status: 'SCAN_QR_CODE',
-          qrCode: `data:image/png;base64,${base64}`,
-        };
+    const result = await this.n8nDispatcher.dispatchWebhook(
+      'whatsapp-session-status',
+      {
+        eventType: 'whatsapp.session.status_requested',
+        payload: {
+          session: validSession,
+          openWaUrl: this.openWaUrl,
+        },
+      },
+      {
+        actor: { id: `openwa-bridge:${validSession}`, role: 'sales_rep' },
+        idempotencyKey: `openwa-status:${validSession}:${Date.now()}`,
+        maxAttempts: 1,
       }
+    );
 
-      return { status };
-    } catch (error: any) {
-      // Fallback if session is starting or endpoint differs
-      return { status: 'STOPPED' };
+    if (result.dispatched && result.data && typeof result.data.status === 'string') {
+      return {
+        status: result.data.status,
+        ...(result.data.qrCode ? { qrCode: result.data.qrCode } : {}),
+      };
     }
+
+    return { status: 'STOPPED' };
   }
 
   /**
-   * Send outbound text message to customer via OpenWA
+   * Emit outbound text message event to n8n whatsapp-outbound workflow
    */
   async sendText(to: string, message: string, session: string = this.defaultSession): Promise<boolean> {
     const validSession = validateOpenWaSession(session);
-    try {
-      const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
-      await axios.post(`${this.openWaUrl}/api/sendText`, {
-        chatId,
-        text: message,
-        session: validSession,
-      });
-      return true;
-    } catch (err: any) {
-      console.error(`[OpenWABridge] Failed to send WhatsApp message to ${to}:`, err.message);
+    const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
+    const idempotencyKey = `openwa-out:${validSession}:${chatId}:${crypto.createHash('sha256').update(message).digest('hex').slice(0, 16)}`;
+
+    if (this.eventRouter && typeof this.eventRouter.route === 'function') {
+      await this.eventRouter
+        .route({
+          type: EventType.OUTBOUND_MESSAGE_READY,
+          source: EventSource.WHATSAPP,
+          idempotencyKey,
+          payload: {
+            phone: to,
+            chatId,
+            message,
+            session: validSession,
+            channel: 'OPENWA',
+          },
+          metadata: {
+            actorId: `openwa-bridge:${validSession}`,
+            actorRole: 'sales_rep',
+            viaN8n: true,
+          },
+        })
+        .catch(() => {});
+    }
+
+    const result = await this.n8nDispatcher.dispatchWebhook(
+      'whatsapp-outbound',
+      {
+        eventType: EventType.OUTBOUND_MESSAGE_READY,
+        payload: {
+          chatId,
+          to,
+          text: message,
+          session: validSession,
+          channel: 'OPENWA',
+        },
+      },
+      {
+        actor: { id: `openwa-bridge:${validSession}`, role: 'sales_rep' },
+        idempotencyKey,
+      }
+    );
+
+    if (!result.dispatched) {
+      console.error(`[OpenWABridge] Failed to dispatch WhatsApp outbound event to n8n for ${to}:`, result.error);
       return false;
     }
+
+    return true;
   }
 
   /**
@@ -170,6 +215,30 @@ export class OpenWABridge {
       const amount = parseFloat(khataMatch[2]);
       const note = khataMatch[3] || 'General items';
 
+      if (this.eventRouter && typeof this.eventRouter.route === 'function') {
+        await this.eventRouter
+          .route({
+            type: EventType.KHATA_PARSED,
+            source: EventSource.WHATSAPP,
+            idempotencyKey: `openwa-khata:${session}:${fromPhone}:${person}:${amount}:${Date.now()}`,
+            payload: {
+              shopId: session,
+              entryId: `khata_${crypto.randomUUID()}`,
+              customerPhone: fromPhone,
+              customerName: person,
+              amount,
+              entryType: lower.includes('jama') ? 'payment' : 'credit',
+              item: note,
+              rawText: text,
+            },
+            metadata: {
+              actorId: `openwa:${fromPhone}`,
+              actorRole: 'finance',
+            },
+          })
+          .catch(() => {});
+      }
+
       const khataReply = `✅ *Khata Entry Recorded!*\n\n` +
         `👤 Customer: *${person}*\n` +
         `💰 Amount: *₹${amount}*\n` +
@@ -181,33 +250,44 @@ export class OpenWABridge {
       return { handled: true, reply: khataReply };
     }
 
-    // 3. Query AI Services NLP engine for natural language order extraction
-    try {
-      const aiRes = await axios.post(`${this.aiServicesUrl}/api/v1/interpret`, {
-        command: text,
-        context: { phone: fromPhone, channel: 'WHATSAPP_OPENWA' },
-      });
-
-      const parsed = aiRes.data;
-      if (parsed?.action === 'CREATE_ORDER' || parsed?.items?.length > 0) {
-        const itemsList = (parsed.items || [])
-          .map((it: any) => `• ${it.name} x ${it.quantity} (₹${it.price || '--'})`)
-          .join('\n');
-
-        const total = parsed.total || (parsed.items || []).reduce((acc: number, it: any) => acc + (it.price || 0) * (it.quantity || 1), 0);
-
-        const orderReply = `🛒 *Namaste ${customerName}! Order Draft Ban Gaya Hai:*\n\n` +
-          `${itemsList}\n\n` +
-          `💵 *Total Amount:* ₹${total}\n` +
-          `📍 *Delivery Mode:* Mowglai Hyperlocal Express (30 mins)\n\n` +
-          `*Order confirm karne ke liye reply karein:* "YES" ya UPI link se pay karein:\n` +
-          `🔗 https://dukaanmitra.in/pay?order=DM-${Date.now().toString().slice(-6)}`;
-
-        await this.sendText(fromPhone, orderReply, session);
-        return { handled: true, reply: orderReply };
+    // 3. Emit natural language order extraction event to n8n ingress workflow
+    const aiResult = await this.n8nDispatcher.dispatchWebhook(
+      'whatsapp-ingress',
+      {
+        eventType: EventType.WHATSAPP_MESSAGE_RECEIVED,
+        payload: {
+          command: text,
+          phone: fromPhone,
+          customerName,
+          channel: 'WHATSAPP_OPENWA',
+          session,
+          aiServicesUrl: this.aiServicesUrl,
+        },
+      },
+      {
+        actor: { id: `openwa:${fromPhone}`, role: 'client' },
+        idempotencyKey: `openwa-nlp:${session}:${fromPhone}:${crypto.createHash('sha256').update(text).digest('hex').slice(0, 16)}`,
+        maxAttempts: 1,
       }
-    } catch (err) {
-      // Fallback response if AI service is offline
+    );
+
+    const parsed = aiResult.dispatched ? aiResult.data : null;
+    if (parsed?.action === 'CREATE_ORDER' || parsed?.items?.length > 0) {
+      const itemsList = (parsed.items || [])
+        .map((it: any) => `• ${it.name} x ${it.quantity} (₹${it.price || '--'})`)
+        .join('\n');
+
+      const total = parsed.total || (parsed.items || []).reduce((acc: number, it: any) => acc + (it.price || 0) * (it.quantity || 1), 0);
+
+      const orderReply = `🛒 *Namaste ${customerName}! Order Draft Ban Gaya Hai:*\n\n` +
+        `${itemsList}\n\n` +
+        `💵 *Total Amount:* ₹${total}\n` +
+        `📍 *Delivery Mode:* Mowglai Hyperlocal Express (30 mins)\n\n` +
+        `*Order confirm karne ke liye reply karein:* "YES" ya UPI link se pay karein:\n` +
+        `🔗 https://dukaanmitra.in/pay?order=DM-${Date.now().toString().slice(-6)}`;
+
+      await this.sendText(fromPhone, orderReply, session);
+      return { handled: true, reply: orderReply };
     }
 
     // Default friendly assistant fallback
@@ -224,7 +304,7 @@ export class OpenWABridge {
   }
 
   /**
-   * Handle Voice Note Order (Whisper STT via AI Services)
+   * Handle Voice Note Order via signed n8n workflow event
    */
   private async handleVoiceOrder(
     fromPhone: string,
@@ -232,28 +312,39 @@ export class OpenWABridge {
     mediaUrl?: string,
     session?: string
   ): Promise<{ handled: boolean; reply?: string }> {
-    await this.sendText(fromPhone, `🎙️ *Voice Note Received!* AI Munim aapka order sun kar process kar raha hai...`, session);
+    const activeSession = session || this.defaultSession;
+    await this.sendText(fromPhone, `🎙️ *Voice Note Received!* AI Munim aapka order sun kar process kar raha hai...`, activeSession);
 
-    try {
-      let transcribedText = '2 packet doodh aur 1 kg cheeni'; // fallback demo
-      if (mediaUrl) {
-        const sttRes = await axios.post(`${this.aiServicesUrl}/api/v1/voice/transcribe`, {
-          media_url: mediaUrl,
-          language: 'hi',
-        });
-        transcribedText = sttRes.data?.text || transcribedText;
+    let transcribedText = '2 packet doodh aur 1 kg cheeni'; // fallback demo
+    if (mediaUrl) {
+      const sttResult = await this.n8nDispatcher.dispatchWebhook(
+        'whatsapp-ingress',
+        {
+          eventType: EventType.MEDIA_RECEIVED,
+          payload: {
+            kind: 'audio',
+            phone: fromPhone,
+            media_url: mediaUrl,
+            language: 'hi',
+            session: activeSession,
+          },
+        },
+        {
+          actor: { id: `openwa:${fromPhone}`, role: 'client' },
+          idempotencyKey: `openwa-voice:${activeSession}:${fromPhone}:${crypto.createHash('sha256').update(mediaUrl).digest('hex').slice(0, 16)}`,
+          maxAttempts: 1,
+        }
+      );
+      if (sttResult.dispatched && sttResult.data?.text) {
+        transcribedText = sttResult.data.text;
       }
-
-      return await this.handleTextCommerce(fromPhone, customerName, transcribedText, session || this.defaultSession);
-    } catch (err) {
-      const fallback = `✅ Aapka voice order record ho gaya hai. Dukaandar jald hi confirm karenge.`;
-      await this.sendText(fromPhone, fallback, session);
-      return { handled: true, reply: fallback };
     }
+
+    return await this.handleTextCommerce(fromPhone, customerName, transcribedText, activeSession);
   }
 
   /**
-   * Handle Photo Bill / Handwritten Slip (OCR via AI Services)
+   * Handle Photo Bill / Handwritten Slip via signed n8n workflow event
    */
   private async handleImageBill(
     fromPhone: string,
@@ -261,24 +352,39 @@ export class OpenWABridge {
     mediaUrl?: string,
     session?: string
   ): Promise<{ handled: boolean; reply?: string }> {
-    await this.sendText(fromPhone, `📸 *Parchi / Bill Photo Received!* AI Vision se items scan ho rahe hain...`, session);
+    const activeSession = session || this.defaultSession;
+    await this.sendText(fromPhone, `📸 *Parchi / Bill Photo Received!* AI Vision se items scan ho rahe hain...`, activeSession);
 
-    try {
-      const ocrRes = await axios.post(`${this.aiServicesUrl}/api/v1/ocr/parse-bill`, {
-        image_url: mediaUrl,
-      });
+    const ocrResult = await this.n8nDispatcher.dispatchWebhook(
+      'whatsapp-ingress',
+      {
+        eventType: EventType.MEDIA_RECEIVED,
+        payload: {
+          kind: 'image',
+          phone: fromPhone,
+          image_url: mediaUrl,
+          session: activeSession,
+        },
+      },
+      {
+        actor: { id: `openwa:${fromPhone}`, role: 'client' },
+        idempotencyKey: `openwa-ocr:${activeSession}:${fromPhone}:${crypto.createHash('sha256').update(mediaUrl || 'bill').digest('hex').slice(0, 16)}`,
+        maxAttempts: 1,
+      }
+    );
 
-      const items = ocrRes.data?.items || ['Item 1 - ₹50', 'Item 2 - ₹120'];
+    if (ocrResult.dispatched && Array.isArray(ocrResult.data?.items)) {
+      const items = ocrResult.data.items;
       const billReply = `🧾 *Digitized Bill Summary:*\n\n` +
         items.map((i: any) => `• ${typeof i === 'string' ? i : `${i.name} - ₹${i.price}`}`).join('\n') +
         `\n\n✅ *Khata and Inventory updated automatically!*`;
 
-      await this.sendText(fromPhone, billReply, session);
+      await this.sendText(fromPhone, billReply, activeSession);
       return { handled: true, reply: billReply };
-    } catch (err) {
-      const fallback = `📸 Bill save ho gaya hai aur merchant ledger me add ho gaya hai.`;
-      await this.sendText(fromPhone, fallback, session);
-      return { handled: true, reply: fallback };
     }
+
+    const fallback = `📸 Bill save ho gaya hai aur merchant ledger me add ho gaya hai.`;
+    await this.sendText(fromPhone, fallback, activeSession);
+    return { handled: true, reply: fallback };
   }
 }

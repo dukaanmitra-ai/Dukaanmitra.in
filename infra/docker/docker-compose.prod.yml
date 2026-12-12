@@ -51,10 +51,14 @@ services:
       - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-dukaanmitra_admin}:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/${POSTGRES_DB:-dukaanmitra_prod}?schema=public}
       - OPENWA_URL=http://whatsapp-gateway:2785
       - AI_SERVICES_URL=http://ai-services:8000
+      - N8N_WEBHOOK_BASE_URL=http://n8n:5678/webhook
+      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET:-change_me_in_prod}
     ports:
       - "3000:3000"
     depends_on:
       postgres:
+        condition: service_healthy
+      n8n:
         condition: service_healthy
 
   # 4. Python FastAPI Superintelligence & Sandbox Engine
@@ -69,10 +73,15 @@ services:
       - APP_SECRET=${APP_SECRET:-prod_super_secret_key_change_in_vault}
       - DUKAANMITRA_DB=/data/dukaanmitra_prod.db
       - ALLOW_DEMO_OWNER=false
+      - N8N_WEBHOOK_BASE_URL=http://n8n:5678/webhook
+      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET:-change_me_in_prod}
     volumes:
       - ai_prod_data:/data
     ports:
       - "8000:8000"
+    depends_on:
+      n8n:
+        condition: service_healthy
 
   # 5. OpenWA WhatsApp Gateway (Self-hosted WhatsApp Web session)
   whatsapp-gateway:
@@ -88,7 +97,41 @@ services:
     ports:
       - "2785:2785"
 
+  # 6. Self-Hosted n8n Workflow Orchestrator (Internal Network Only — No Public Editor Port)
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: dukaanmitra_prod_n8n
+    restart: always
+    expose:
+      - "5678"
+    environment:
+      - N8N_HOST=n8n
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=${N8N_PUBLIC_WEBHOOK_URL:-http://n8n:5678/}
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_BASIC_AUTH_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_BASIC_AUTH_PASSWORD:-change_me_in_prod}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-change_me_n8n_encryption_key}
+      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET:-change_me_in_prod}
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - CORE_ENGINE_URL=http://core-engine:3000
+      - AI_SERVICES_URL=http://ai-services:8000
+      - OPENWA_URL=http://whatsapp-gateway:2785
+    volumes:
+      - n8n_prod_data:/home/node/.n8n
+      - ../n8n/workflows:/home/node/.n8n/workflows:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
 volumes:
   postgres_prod_data:
   ai_prod_data:
   openwa_prod_sessions:
+  n8n_prod_data:

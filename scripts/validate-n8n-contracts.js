@@ -170,6 +170,34 @@ function main() {
   }
   console.log(`[PASS] HMAC-SHA256 webhook signature verified (${sig1.slice(0, 20)}...)`);
 
+  // 6. Validate canonical self-hosted n8n workflows under infra/n8n/workflows/
+  const infraWorkflowsDir = path.join(ROOT, 'infra', 'n8n', 'workflows');
+  if (!fs.existsSync(infraWorkflowsDir)) {
+    throw new Error(`Missing canonical infra/n8n/workflows directory at ${infraWorkflowsDir}`);
+  }
+  const requiredCanonicalWorkflows = [
+    'merchant-acquisition.workflow.json',
+    'delivery-operations.workflow.json',
+    'khata-reconciliation.workflow.json',
+    'founder-approvals.workflow.json',
+    'whatsapp-commerce-hub.workflow.json',
+  ];
+  for (const wfName of requiredCanonicalWorkflows) {
+    const wfPath = path.join(infraWorkflowsDir, wfName);
+    if (!fs.existsSync(wfPath)) {
+      throw new Error(`Missing canonical n8n workflow: infra/n8n/workflows/${wfName}`);
+    }
+    const wf = JSON.parse(fs.readFileSync(wfPath, 'utf8'));
+    const hasWebhook = Array.isArray(wf.nodes) && wf.nodes.some((n) => n.type === 'n8n-nodes-base.webhook');
+    const hasGuard = Array.isArray(wf.nodes) && wf.nodes.some((n) => n.id === 'node-security-guard');
+    const has401 = Array.isArray(wf.nodes) && wf.nodes.some((n) => n.parameters?.responseCode === 401);
+    const has403 = Array.isArray(wf.nodes) && wf.nodes.some((n) => n.parameters?.responseCode === 403);
+    if (!hasWebhook || !hasGuard || !has401 || !has403) {
+      throw new Error(`infra/n8n/workflows/${wfName} must define webhook trigger, HMAC/RBAC guard, and 401/403 responders`);
+    }
+    console.log(`[PASS] Verified canonical infra n8n workflow: infra/n8n/workflows/${wfName}`);
+  }
+
   console.log('\n✅ All n8n workflows, schemas, and HMAC webhook contracts passed!');
 }
 

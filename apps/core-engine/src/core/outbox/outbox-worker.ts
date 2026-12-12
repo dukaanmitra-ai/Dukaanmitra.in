@@ -2,7 +2,7 @@ import axios from 'axios';
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { EventSource, EventStatus, EventType } from '../events/types';
-import { signHmacSha256 } from './rbac';
+import { isValidActorRole, signHmacSha256 } from './rbac';
 import { resolveWorkflowRoute, WorkflowConfigOptions } from './workflow-config';
 
 export interface OutboxRow {
@@ -176,11 +176,20 @@ export class OutboxWorker {
    */
   async dispatchRow(row: OutboxRow): Promise<void> {
     const timestamp = new Date().toISOString();
+    const meta = row.payload?.metadata || {};
+    const actorRole = isValidActorRole(meta.actorRole) ? meta.actorRole : 'finance';
+    const actorId =
+      typeof meta.actorId === 'string' && meta.actorId.trim()
+        ? meta.actorId.trim()
+        : `outbox-worker:${this.workerId}`;
+    const actor = { id: actorId, role: actorRole };
+
     const rawBody = JSON.stringify({
       outboxId: row.id,
       eventId: row.eventId,
       workflowKey: row.workflowKey,
       idempotencyKey: row.idempotencyKey,
+      actor,
       timestamp,
       data: row.payload,
     });
@@ -192,6 +201,8 @@ export class OutboxWorker {
       'X-DukaanMitra-Signature': signature,
       'X-DukaanMitra-Timestamp': timestamp,
       'X-DukaanMitra-Workflow': row.workflowKey,
+      'X-Actor-Id': actor.id,
+      'X-Actor-Role': actor.role,
       ...(row.headers && typeof row.headers === 'object' ? row.headers : {}),
     };
 

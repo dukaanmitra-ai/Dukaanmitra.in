@@ -8,6 +8,7 @@ import { EventRouter } from './core/events/event-router';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
+import { N8nWebhookDispatcher } from './core/outbox/n8n-webhook-dispatcher';
 import { BillParserAgent } from './core/agents/bill-parser.agent';
 import { CustomerIntelligenceAgent } from './core/agents/customer-intelligence.agent';
 import { ReplyGeneratorAgent } from './core/agents/reply-generator.agent';
@@ -58,6 +59,7 @@ const eventRouter = new EventRouter(eventStore, runtimeConfig.redisUrl, {
 });
 const outboxService = new OutboxService(prisma);
 const outboxWorker = new OutboxWorker(prisma);
+const n8nDispatcher = new N8nWebhookDispatcher(eventStore);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -166,6 +168,11 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nDispatcherQueue) {
+  n8nDispatcherQueue.process(async (job) => { await n8nDispatcher.process(job); });
+}
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
@@ -201,4 +208,4 @@ process.on('SIGTERM', async () => {
   });
 });
 
-export { app, eventRouter, outboxService, outboxWorker, prisma };
+export { app, eventRouter, outboxService, outboxWorker, n8nDispatcher, prisma };

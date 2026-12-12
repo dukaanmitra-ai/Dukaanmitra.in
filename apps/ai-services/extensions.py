@@ -5,14 +5,52 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Model Context Protocol (MCP) Tool Gateway
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
-import json, uuid, sqlite3
-from datetime import datetime, timezone
-from typing import Optional, List
+import json, uuid, sqlite3, os, hmac, hashlib
+from datetime import datetime, timezone, timedelta
+from typing import Optional, List, Callable, Dict, Any
+import httpx
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
 from compliance_rules import get_compliance_calendar
 from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyException, get_db
+
+VALID_RBAC_ROLES = ("super_admin", "sales_rep", "delivery_lead", "finance", "client")
+
+N8N_EVENT_WORKFLOW_MAP = {
+    "sale.completed": "khata-parsed",
+    "khata.parsed": "khata-parsed",
+    "whatsapp.inbound.received": "whatsapp-ingress",
+    "whatsapp.outbound": "whatsapp-outbound",
+    "store.onboarded": "merchant-onboarding-handoff",
+    "delivery.status_updated": "delivery-status-updated",
+    "approval.required": "approval-required",
+}
+
+
+def normalize_rbac_role(role: Optional[str], default: str = "finance") -> str:
+    if role and role in VALID_RBAC_ROLES:
+        return role
+    return default
+
+
+def sign_n8n_payload(raw_body: str, secret: str) -> str:
+    digest = hmac.new(secret.encode("utf-8"), raw_body.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
+def _default_n8n_base_url() -> str:
+    return os.getenv("N8N_WEBHOOK_BASE_URL", "http://n8n:5678/webhook").rstrip("/")
+
+
+def _default_n8n_secret() -> str:
+    return (
+        os.getenv("N8N_WEBHOOK_SECRET")
+        or os.getenv("INTEGRATION_HMAC_SECRET")
+        or os.getenv("APP_SECRET")
+        or "dukaanmitra-dev-webhook-secret"
+    )
+
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -126,9 +164,28 @@ def init_extended_db(db_path: str):
         CREATE TABLE IF NOT EXISTS outbox_events(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, event_type TEXT NOT NULL,
           payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-          created_at TEXT NOT NULL, processed_at TEXT
+          created_at TEXT NOT NULL, processed_at TEXT,
+          idempotency_key TEXT, actor_id TEXT, actor_role TEXT NOT NULL DEFAULT 'finance',
+          attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 5,
+          next_attempt_at TEXT, last_error TEXT, last_status_code INTEGER
         );
         CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events(status);
+        """)
+        existing_outbox_cols = {row[1] for row in conn.execute("PRAGMA table_info(outbox_events)").fetchall()}
+        outbox_migrations = [
+            ("idempotency_key", "ALTER TABLE outbox_events ADD COLUMN idempotency_key TEXT"),
+            ("actor_id", "ALTER TABLE outbox_events ADD COLUMN actor_id TEXT"),
+            ("actor_role", "ALTER TABLE outbox_events ADD COLUMN actor_role TEXT NOT NULL DEFAULT 'finance'"),
+            ("attempts", "ALTER TABLE outbox_events ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"),
+            ("max_attempts", "ALTER TABLE outbox_events ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 5"),
+            ("next_attempt_at", "ALTER TABLE outbox_events ADD COLUMN next_attempt_at TEXT"),
+            ("last_error", "ALTER TABLE outbox_events ADD COLUMN last_error TEXT"),
+            ("last_status_code", "ALTER TABLE outbox_events ADD COLUMN last_status_code INTEGER"),
+        ]
+        for col_name, ddl in outbox_migrations:
+            if col_name not in existing_outbox_cols:
+                conn.execute(ddl)
+        conn.executescript("""
         CREATE TABLE IF NOT EXISTS purchase_orders(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, supplier_name TEXT NOT NULL,
           items_json TEXT NOT NULL, total_amount REAL NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
@@ -155,6 +212,7 @@ class SaleIn(BaseModel):
     customer_phone: Optional[str] = None
     payment_mode: str = 'cash'
     actor_id: Optional[str] = None
+    actor_role: Optional[str] = None
 
 class McpCallIn(BaseModel):
     tool: str
@@ -264,8 +322,33 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
             "timestamp": ts
         }
         outbox_id = "evt_" + str(uuid.uuid4())
-        conn.execute("INSERT INTO outbox_events VALUES(?,?,?,?,?,?,?)",
-            (outbox_id, business_id, "sale.completed", json.dumps(outbox_payload), "pending", ts, None))
+        event_idempotency_key = x_idempotency_key or f"sale:{business_id}:{sale_id}"
+        actor_id = body.actor_id or f"biz:{business_id}:pos"
+        actor_role = normalize_rbac_role(body.actor_role, default="finance")
+        max_attempts = int(os.getenv("OUTBOX_MAX_ATTEMPTS", "5"))
+        conn.execute(
+            """
+            INSERT INTO outbox_events(
+                id, business_id, event_type, payload_json, status, created_at, processed_at,
+                idempotency_key, actor_id, actor_role, attempts, max_attempts, next_attempt_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                outbox_id,
+                business_id,
+                "sale.completed",
+                json.dumps(outbox_payload),
+                "pending",
+                ts,
+                None,
+                event_idempotency_key,
+                actor_id,
+                actor_role,
+                0,
+                max_attempts,
+                ts,
+            ),
+        )
 
         conn.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), business_id, body.actor_id, "sale.completed", "sale", sale_id,
@@ -284,6 +367,138 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
     finally:
         if close_at_end:
             conn.close()
+
+def dispatch_pending_outbox_events(
+    conn: sqlite3.Connection,
+    business_id: str,
+    *,
+    webhook_base_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    http_post: Optional[Callable[[str, bytes, Dict[str, str], float], Any]] = None,
+    base_backoff_seconds: Optional[float] = None,
+    timeout_seconds: float = 10.0,
+) -> Dict[str, Any]:
+    """
+    Dispatches due pending outbox_events rows for a business to n8n webhooks using
+    HMAC-SHA256 signatures, 5-tier RBAC actor claims, and Idempotency-Key headers.
+    Marks rows 'processed' ONLY after HTTP 2xx acknowledgement; otherwise applies
+    bounded retries with exponential backoff and moves exhausted rows to 'failed'.
+    """
+    now_dt = datetime.now(timezone.utc)
+    ts = now_dt.isoformat()
+    base_url = (webhook_base_url or _default_n8n_base_url()).rstrip("/")
+    secret = webhook_secret if webhook_secret is not None else _default_n8n_secret()
+    backoff_base = (
+        base_backoff_seconds
+        if base_backoff_seconds is not None
+        else float(os.getenv("OUTBOX_BASE_BACKOFF_SECONDS", "2.0"))
+    )
+
+    rows = conn.execute(
+        """
+        SELECT * FROM outbox_events
+        WHERE business_id=? AND status='pending'
+          AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+        ORDER BY created_at ASC
+        """,
+        (business_id, ts),
+    ).fetchall()
+
+    dispatched: List[str] = []
+    retrying: List[str] = []
+    failed: List[str] = []
+
+    def _default_post(url: str, content: bytes, headers: Dict[str, str], timeout: float):
+        return httpx.post(url, content=content, headers=headers, timeout=timeout)
+
+    post_fn = http_post or _default_post
+
+    for r in rows:
+        row_dict = dict(r)
+        event_id = row_dict["id"]
+        event_type = row_dict["event_type"]
+        workflow_key = N8N_EVENT_WORKFLOW_MAP.get(event_type, event_type.replace(".", "-"))
+        target_url = f"{base_url}/{workflow_key}"
+        idempotency_key = row_dict.get("idempotency_key") or f"outbox:{event_id}"
+        actor_id = row_dict.get("actor_id") or f"biz:{business_id}:outbox"
+        actor_role = normalize_rbac_role(row_dict.get("actor_role"), default="finance")
+        attempts = int(row_dict.get("attempts") or 0)
+        max_attempts = int(row_dict.get("max_attempts") or int(os.getenv("OUTBOX_MAX_ATTEMPTS", "5")))
+
+        envelope = {
+            "eventId": event_id,
+            "eventType": event_type,
+            "businessId": business_id,
+            "workflowKey": workflow_key,
+            "idempotencyKey": idempotency_key,
+            "actor": {"id": actor_id, "role": actor_role},
+            "timestamp": ts,
+            "payload": json.loads(row_dict["payload_json"]),
+        }
+        raw_body = json.dumps(envelope, separators=(",", ":"), ensure_ascii=False)
+        signature = sign_n8n_payload(raw_body, secret)
+        headers = {
+            "Content-Type": "application/json",
+            "X-DukaanMitra-Signature": signature,
+            "X-DukaanMitra-Timestamp": ts,
+            "X-DukaanMitra-Workflow": workflow_key,
+            "Idempotency-Key": idempotency_key,
+            "X-Actor-Id": actor_id,
+            "X-Actor-Role": actor_role,
+        }
+
+        status_code: Optional[int] = None
+        error_msg: Optional[str] = None
+        try:
+            resp = post_fn(target_url, raw_body.encode("utf-8"), headers, timeout_seconds)
+            status_code = int(getattr(resp, "status_code", 0))
+            if 200 <= status_code < 300:
+                conn.execute(
+                    """
+                    UPDATE outbox_events
+                    SET status='processed', processed_at=?, attempts=?, last_status_code=?, last_error=NULL
+                    WHERE id=?
+                    """,
+                    (ts, attempts + 1, status_code, event_id),
+                )
+                dispatched.append(event_id)
+                continue
+            error_msg = f"n8n webhook returned HTTP {status_code}"
+        except Exception as exc:
+            error_msg = f"{type(exc).__name__}: {exc}"
+
+        new_attempts = attempts + 1
+        if new_attempts >= max_attempts:
+            conn.execute(
+                """
+                UPDATE outbox_events
+                SET status='failed', attempts=?, last_status_code=?, last_error=?
+                WHERE id=?
+                """,
+                (new_attempts, status_code, error_msg, event_id),
+            )
+            failed.append(event_id)
+        else:
+            delay_seconds = backoff_base * (2 ** max(0, new_attempts - 1))
+            next_attempt_at = (now_dt + timedelta(seconds=delay_seconds)).isoformat()
+            conn.execute(
+                """
+                UPDATE outbox_events
+                SET status='pending', attempts=?, next_attempt_at=?, last_status_code=?, last_error=?
+                WHERE id=?
+                """,
+                (new_attempts, next_attempt_at, status_code, error_msg, event_id),
+            )
+            retrying.append(event_id)
+
+    conn.commit()
+    return {
+        "dispatched_count": len(dispatched),
+        "event_ids": dispatched,
+        "retrying_ids": retrying,
+        "failed_ids": failed,
+    }
+
 
 def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_path: str):
     init_extended_db(db_path)
@@ -321,13 +536,7 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
     def dispatch_outbox_events(business_id: str):
         with db_getter() as c:
             get_biz_func(c, business_id)
-            rows = c.execute("SELECT * FROM outbox_events WHERE business_id=? AND status='pending' ORDER BY created_at ASC", (business_id,)).fetchall()
-            dispatched = []
-            ts = now()
-            for r in rows:
-                c.execute("UPDATE outbox_events SET status='processed', processed_at=? WHERE id=?", (ts, r["id"]))
-                dispatched.append(r["id"])
-            return {"dispatched_count": len(dispatched), "event_ids": dispatched}
+            return dispatch_pending_outbox_events(c, business_id)
 
     @app.get("/api/mcp/tools")
     def mcp_tools():
