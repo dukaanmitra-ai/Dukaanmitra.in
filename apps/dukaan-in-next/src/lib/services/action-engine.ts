@@ -26,6 +26,7 @@ interface ExecuteActionPayload {
 
 interface ExecuteActionInput {
     type?: string;
+    proposalId?: string;
     payload?: Partial<ExecuteActionPayload>;
 }
 
@@ -45,30 +46,97 @@ const ACTION_POLICIES: Record<string, ActionPolicy> = {
     'SEND_REMINDER': { risk: 'LOW', requiresApproval: false },
 };
 
+const APPROVER_ROLES = new Set(['owner', 'franchise_admin', 'super_admin']);
+
+export interface ExecuteActionResult {
+  success: boolean;
+  statusCode?: number;
+  proposalId?: string;
+  proposalCreated?: boolean;
+  message?: string;
+}
+
 export async function executeAction(
   action: ExecuteActionInput | null | undefined, 
   actor: Partial<ActionActor> | null | undefined,
   correlationId: string = crypto.randomUUID()
-): Promise<{ success: boolean; message?: string }> {
+): Promise<ExecuteActionResult> {
   try {
     if (!action?.type || !action?.payload?.shopId || !actor?.id || !actor?.role) {
-      return { success: false, message: "Malformed action." };
+      return { success: false, statusCode: 400, message: "Malformed action." };
     }
 
     const shopId = action.payload.shopId;
+
+    // Tenant isolation check
+    if (actor.role !== 'super_admin' && actor.shopId !== shopId) {
+      return { success: false, statusCode: 403, message: "Forbidden: tenant isolation violation." };
+    }
+
     const shopDoc = await adminDb.collection('shops').doc(shopId).get();
     const shopData = shopDoc.data();
 
     if (shopData?.status === 'locked' || shopData?.status === 'suspended') {
-        return { success: false, message: "Subscription required." };
+        return { success: false, statusCode: 403, message: "Subscription required." };
     }
 
     const policy = ACTION_POLICIES[action.type] || { risk: 'HIGH', requiresApproval: true };
+    const isHighRisk = policy.risk === 'HIGH' || policy.requiresApproval;
 
-    // Layer 1: Proposal Logic (System-generated proposals)
-    if (policy.requiresApproval && actor.role === 'system') {
-        await createProposal(action, correlationId);
-        return { success: true, message: "Aapka entry check ke liye dashboard par bhej diya gaya hai. 👍" };
+    // Layer 1: Human Approval Gate for HIGH risk actions
+    if (isHighRisk) {
+      // Automated workers must always create a proposal and never post directly
+      if (actor.role === 'system') {
+        const proposalId = await createProposal(action, correlationId);
+        return {
+          success: true,
+          statusCode: 202,
+          proposalId,
+          proposalCreated: true,
+          message: "Aapka entry check ke liye dashboard par bhej diya gaya hai. 👍",
+        };
+      }
+
+      // Non-approver human roles cannot execute HIGH risk actions directly
+      if (!APPROVER_ROLES.has(actor.role)) {
+        const proposalId = action.proposalId
+          ? undefined
+          : await createProposal(action, correlationId);
+        return {
+          success: false,
+          statusCode: 403,
+          proposalId,
+          proposalCreated: Boolean(proposalId),
+          message: "Forbidden: approver role required for high-risk action.",
+        };
+      }
+
+      // Approver roles may directly execute ONLY explicitly approved proposals
+      if (!action.proposalId) {
+        const proposalId = await createProposal(action, correlationId);
+        return {
+          success: true,
+          statusCode: 202,
+          proposalId,
+          proposalCreated: true,
+          message: "Proposal created. Explicit approval with proposalId is required before execution.",
+        };
+      }
+
+      const proposalRef = adminDb
+        .collection('shops')
+        .doc(shopId)
+        .collection('insights')
+        .doc(action.proposalId);
+      const proposalDoc = await proposalRef.get();
+      const proposalData = proposalDoc.data();
+      if (!proposalDoc.exists || proposalData?.type !== 'ACTION_REQUIRED') {
+        return {
+          success: false,
+          statusCode: 403,
+          message: "Forbidden: valid pending proposal is required for direct execution.",
+        };
+      }
     }
 
     // Layer 2: Domain Execution
@@ -77,7 +145,7 @@ export async function executeAction(
         const transactionType = transaction?.type;
         const safeAmount = typeof transaction?.amount === 'number' && Number.isFinite(transaction.amount) ? transaction.amount : 0;
         if (!customerPhone || !transaction || !transactionType || (transactionType !== 'credit' && transactionType !== 'payment')) {
-          return { success: false, message: 'Invalid ledger transaction payload.' };
+          return { success: false, statusCode: 400, message: 'Invalid ledger transaction payload.' };
         }
 
         await LedgerService.addEntry(actor as ActionActor, shopId, {
@@ -86,20 +154,20 @@ export async function executeAction(
             amount: safeAmount,
             item: transaction.items || undefined,
             type: transactionType,
-            source: actor.role === 'system' ? 'whatsapp-ai' : 'app-ai'
+            source: 'app-ai'
         }, correlationId);
     }
 
-    return { success: true };
+    return { success: true, statusCode: 200 };
 
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Execution error.";
     console.error('[API_ERROR] Action execution failed', { correlationId, message });
-    return { success: false, message };
+    return { success: false, statusCode: 500, message };
   }
 }
 
-async function createProposal(action: ExecuteActionInput, correlationId: string) {
+async function createProposal(action: ExecuteActionInput, correlationId: string): Promise<string> {
     try {
       const { shopId, customerPhone, transaction } = action.payload || {};
       if (!shopId) {
@@ -119,6 +187,7 @@ async function createProposal(action: ExecuteActionInput, correlationId: string)
           createdAt: FieldValue.serverTimestamp(),
           isRead: false
       });
+      return insightRef.id;
     } catch (error) {
       console.error('[API_ERROR] createProposal failed', { correlationId, error });
       throw error;

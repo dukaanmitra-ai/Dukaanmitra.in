@@ -3,13 +3,103 @@ DukaanMitra MCP Tool Gateway & Agent Interface
 Implements standard Model Context Protocol (MCP) typed tools with Zero Trust tenant scoping,
 policy checks, and maker-checker approval controls.
 """
-import json, sqlite3, os
+import json, sqlite3, os, hmac, hashlib, base64, time
+from dataclasses import dataclass
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone, timedelta
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
+APPROVER_ROLES = {"owner", "manager", "super_admin"}
+ALLOWED_MCP_ROLES = {"owner", "manager", "staff", "super_admin"}
+
+
+@dataclass(frozen=True)
+class McpPrincipal:
+    sub: str
+    tenant_id: str
+    role: str
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(segment: str) -> bytes:
+    padding = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + padding)
+
+
+def _get_mcp_auth_secret() -> str:
+    secret = os.getenv("MCP_AUTH_SECRET") or os.getenv("APP_SECRET") or ""
+    env = (os.getenv("ENV") or os.getenv("NODE_ENV") or "").lower()
+    if env == "production" and (not secret or secret == "dev-only-change-me"):
+        return ""
+    if not secret:
+        return "dev-only-change-me"
+    return secret
+
+
+def issue_mcp_token(
+    tenant_id: str,
+    role: str,
+    sub: str = "mcp-client",
+    secret: Optional[str] = None,
+    expires_in: int = 3600,
+) -> str:
+    signing_secret = secret or _get_mcp_auth_secret()
+    if not signing_secret:
+        raise ValueError("MCP_AUTH_SECRET is not configured")
+    header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload = _b64url_encode(
+        json.dumps(
+            {
+                "sub": sub,
+                "tenant_id": tenant_id,
+                "role": role,
+                "iat": int(time.time()),
+                "exp": int(time.time()) + expires_in,
+            },
+            separators=(",", ":"),
+        ).encode("utf-8")
+    )
+    signing_input = f"{header}.{payload}".encode("utf-8")
+    sig = _b64url_encode(hmac.new(signing_secret.encode("utf-8"), signing_input, hashlib.sha256).digest())
+    return f"{header}.{payload}.{sig}"
+
+
+def verify_mcp_token(token: str) -> McpPrincipal:
+    secret = _get_mcp_auth_secret()
+    if not secret:
+        raise RuntimeError("MCP_AUTH_SECRET is not configured")
+
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise SecurityPolicyException("Invalid token format")
+
+    header_b64, payload_b64, sig_b64 = parts
+    signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
+    expected_sig = _b64url_encode(hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest())
+    if not hmac.compare_digest(sig_b64, expected_sig):
+        raise SecurityPolicyException("Invalid token signature")
+
+    try:
+        claims = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except Exception as exc:
+        raise SecurityPolicyException("Invalid token payload") from exc
+
+    exp = claims.get("exp")
+    if isinstance(exp, (int, float)) and exp < time.time():
+        raise SecurityPolicyException("Token expired")
+
+    tenant_id = claims.get("tenant_id") or claims.get("shop_id") or claims.get("business_id")
+    role = claims.get("role")
+    sub = claims.get("sub") or "mcp-client"
+    if not tenant_id or not isinstance(tenant_id, str) or not role or not isinstance(role, str):
+        raise SecurityPolicyException("Token missing required tenant_id or role claims")
+
+    return McpPrincipal(sub=str(sub), tenant_id=tenant_id, role=role)
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -24,7 +114,7 @@ def verify_tenant_access(conn: sqlite3.Connection, tenant_id: str, actor_role: O
     row = conn.execute("SELECT id FROM businesses WHERE id=?", (tenant_id,)).fetchone()
     if not row:
         raise SecurityPolicyException(f"Tenant isolation error: Business '{tenant_id}' does not exist or access denied.")
-    if actor_role and actor_role not in ["owner", "manager", "staff"]:
+    if actor_role and actor_role not in ALLOWED_MCP_ROLES:
         raise SecurityPolicyException(f"Authorization error: Role '{actor_role}' does not have sufficient permissions.")
 
 # ==============================================================================
@@ -138,11 +228,24 @@ MCP_TOOL_DEFINITIONS = [
 # MCP Tool Execution Functions
 # ==============================================================================
 
-def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+def execute_mcp_tool(
+    tool_name: str,
+    arguments: Dict[str, Any],
+    principal: Optional[McpPrincipal] = None,
+) -> Dict[str, Any]:
     with get_db() as conn:
-        tenant_id = arguments.get("tenant_id")
+        if principal is not None:
+            requested_tenant = arguments.get("tenant_id")
+            if requested_tenant and requested_tenant != principal.tenant_id and principal.role != "super_admin":
+                raise SecurityPolicyException("Forbidden: cross-tenant access denied.")
+            tenant_id = principal.tenant_id if principal.role != "super_admin" else (requested_tenant or principal.tenant_id)
+            actor_role = principal.role
+        else:
+            tenant_id = arguments.get("tenant_id")
+            actor_role = None
+
         if tenant_id:
-            verify_tenant_access(conn, tenant_id)
+            verify_tenant_access(conn, tenant_id, actor_role)
 
         if tool_name == "get_inventory_summary":
             low_only = arguments.get("low_stock_only", False)
@@ -216,13 +319,20 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
         elif tool_name == "approve_purchase_order":
             order_id = arguments["order_id"]
             action = arguments["action"]
-            role = arguments.get("approver_role", "")
-
-            if role not in ["owner", "manager"]:
-                return {
-                    "success": False,
-                    "error": f"Security Policy Violation: Approvals require 'owner' or 'manager' role. Actor has '{role}'."
-                }
+            if principal is not None:
+                # Authenticated HTTP/MCP path: strictly derive role from verified token claims
+                role = principal.role
+                if role not in APPROVER_ROLES:
+                    raise SecurityPolicyException(
+                        f"Security Policy Violation: Approvals require an authorized approver role ('owner' or 'manager'). Actor has '{role}'."
+                    )
+            else:
+                role = arguments.get("approver_role", "")
+                if role not in APPROVER_ROLES:
+                    return {
+                        "success": False,
+                        "error": f"Security Policy Violation: Approvals require 'owner' or 'manager' role. Actor has '{role}'."
+                    }
 
             row = conn.execute("SELECT * FROM purchase_orders WHERE id=? AND business_id=?", (order_id, tenant_id)).fetchone()
             if not row:
@@ -283,10 +393,34 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
 # Model Context Protocol (MCP) Router & AI Plugin Gateway
 # ==============================================================================
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-mcp_router = APIRouter(tags=["Model Context Protocol (MCP) & External AI Integration"])
+
+def require_mcp_auth(authorization: Optional[str] = Header(default=None)) -> McpPrincipal:
+    if not _get_mcp_auth_secret():
+        raise HTTPException(status_code=503, detail="MCP authentication secret is not configured")
+
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Unauthorized: missing Bearer token")
+
+    token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Unauthorized: empty Bearer token")
+
+    try:
+        return verify_mcp_token(token)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except SecurityPolicyException as exc:
+        raise HTTPException(status_code=401, detail=f"Unauthorized: {exc}") from exc
+
+
+ai_plugin_router = APIRouter(tags=["AI Plugin Discovery"])
+mcp_router = APIRouter(
+    tags=["Model Context Protocol (MCP) & External AI Integration"],
+    dependencies=[Depends(require_mcp_auth)],
+)
 
 class McpToolCallRequest(BaseModel):
     tool_name: str
@@ -295,7 +429,7 @@ class McpToolCallRequest(BaseModel):
 class McpListToolsRequest(BaseModel):
     cursor: Optional[str] = None
 
-@mcp_router.get("/.well-known/ai-plugin.json")
+@ai_plugin_router.get("/.well-known/ai-plugin.json")
 def get_ai_plugin_manifest():
     """Manifest for ChatGPT Custom Actions, Gemini Extensions, and Claude MCP Connect."""
     return {
@@ -304,7 +438,10 @@ def get_ai_plugin_manifest():
         "name_for_model": "dukaanmitra_business_os",
         "description_for_human": "Manage retail store inventory, record Udhaar Khata, and run WhatsApp marketing using DukaanMitra.",
         "description_for_model": "Plugin and MCP toolset allowing users to manage MSME retail shops. Supports checking stockouts, recording voice/text Khata udhaar, running supplier Mandi price arbitrage, and sending WhatsApp offers via DukaanMitra.",
-        "auth": {"type": "none"},
+        "auth": {
+            "type": "user_http",
+            "authorization_type": "bearer"
+        },
         "api": {
             "type": "openapi",
             "url": "https://api.dukaanmitra.in/openapi.json"
@@ -365,17 +502,31 @@ def list_mcp_tools():
     }
 
 @mcp_router.post("/api/v1/mcp/tools/call")
-def call_mcp_tool(body: McpToolCallRequest):
+def call_mcp_tool(
+    body: McpToolCallRequest,
+    principal: McpPrincipal = Depends(require_mcp_auth),
+):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
     try:
+        requested_tenant = body.arguments.get("tenant_id")
+        if requested_tenant and requested_tenant != principal.tenant_id and principal.role != "super_admin":
+            raise HTTPException(
+                status_code=403,
+                detail="Forbidden: tenant_id does not match authenticated token claims.",
+            )
+        verified_tenant_id = (
+            requested_tenant
+            if (principal.role == "super_admin" and requested_tenant)
+            else principal.tenant_id
+        )
+
         # Check Core Brain tools
         if body.tool_name in ["get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"]:
             import core_brain
-            tenant_id = body.arguments.get("tenant_id", "default")
             with get_db() as conn:
                 if body.tool_name == "get_magic_insights":
-                    reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, tenant_id)
-                    freqs = core_brain.CoreBrainEngine.calculate_customer_frequencies(conn, tenant_id)
+                    reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, verified_tenant_id)
+                    freqs = core_brain.CoreBrainEngine.calculate_customer_frequencies(conn, verified_tenant_id)
                     missed = core_brain.CoreBrainEngine.detect_missed_customers(freqs)
                     offers = core_brain.CoreBrainEngine.generate_ready_offers(missed, "DukaanMitra Store")
                     return {
@@ -390,20 +541,24 @@ def call_mcp_tool(body: McpToolCallRequest):
                     }
                 elif body.tool_name == "record_voice_transaction":
                     voice_text = body.arguments.get("voice_text", "")
-                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(conn, tenant_id, voice_text)
+                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(conn, verified_tenant_id, voice_text)
                     conn.commit()
                     return {"content": [{"type": "text", "text": res["reply"], "details": res}]}
                 elif body.tool_name == "get_supplier_mandi_arbitrage":
-                    arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, tenant_id)
+                    arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, verified_tenant_id)
                     return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}
 
-        res = execute_mcp_tool(body.tool_name, body.arguments)
+        res = execute_mcp_tool(body.tool_name, body.arguments, principal=principal)
         return {
             "content": [{
                 "type": "text",
                 "text": json.dumps(res, ensure_ascii=False)
             }]
         }
+    except HTTPException:
+        raise
+    except SecurityPolicyException as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
     except Exception as e:
         return {
             "isError": True,

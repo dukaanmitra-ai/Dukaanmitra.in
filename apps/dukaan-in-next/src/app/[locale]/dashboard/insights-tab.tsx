@@ -76,15 +76,28 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
                 return;
               }
 
+              const { getAuth } = await import("firebase/auth");
+              const idToken = await getAuth().currentUser?.getIdToken();
+              if (!idToken) {
+                const errorMessage = "Please sign in again to approve this action.";
+                setClientError(errorMessage);
+                toast({ title: "Unauthorized", description: errorMessage, variant: "destructive" });
+                return;
+              }
+
               const response = await fetch('/api/execute-action', {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${idToken}`,
+                  },
                   body: JSON.stringify({
+                    proposalId: insight.id,
                     action: {
                       type: insight.action_type,
+                      proposalId: insight.id,
                       payload: { ...insight.action_payload, shopId }
                     },
-                    actor: { id: 'owner', role: 'owner', shopId }
                   })
               });
               const result: { success?: boolean; message?: string } = await response.json().catch(() => ({}));

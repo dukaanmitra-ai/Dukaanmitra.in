@@ -5,17 +5,58 @@ import { routing } from './i18n/routing';
 
 const intlMiddleware = createMiddleware(routing);
 
+const PUBLIC_API_ROUTES = new Set([
+  '/api/health',
+  '/api/whatsapp',
+  '/api/contact',
+  '/api/interactive-demo',
+  '/api/warmup',
+]);
+
+function isPublicApiPath(pathname: string): boolean {
+  if (PUBLIC_API_ROUTES.has(pathname)) {
+    return true;
+  }
+  return pathname.startsWith('/api/whatsapp/');
+}
+
+function hasAuthHeader(request: NextRequest): boolean {
+  const auth = request.headers.get('authorization');
+  if (auth && /^Bearer\s+\S+/i.test(auth.trim())) {
+    return true;
+  }
+  const serviceToken = request.headers.get('x-service-token') || request.headers.get('x-api-key');
+  return Boolean(serviceToken && serviceToken.trim().length > 0);
+}
+
 /**
  * MitraOS Production Security Middleware
- * 
- * Ensures Vercel/Production deployments ONLY serve public marketing pages.
- * SaaS logic (Dashboard, Admin, APIs) is locked and redirected to home.
+ *
+ * Enforces default-deny authentication header presence checks across /api/*
+ * (allowing signed public webhooks and health checks) and handles i18n routing.
  */
 export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (pathname.startsWith('/api/')) {
+    if (request.method === 'OPTIONS' || isPublicApiPath(pathname)) {
+      return NextResponse.next();
+    }
+
+    if (!hasAuthHeader(request)) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
+    return NextResponse.next();
+  }
+
   return intlMiddleware(request);
 }
 
 export const config = {
-  // Match only internationalized pathnames
-  matcher: ['/', '/(hi|en|mr)/:path*'],
+  // Match internationalized pathnames and all API endpoints
+  matcher: ['/', '/(hi|en|mr)/:path*', '/api/:path*'],
 };

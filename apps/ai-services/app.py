@@ -479,7 +479,9 @@ except Exception as _e:
 
 # Model Context Protocol (MCP) & ChatGPT/Gemini AI Plugin Router
 try:
-    from mcp_server import mcp_router
-    app.include_router(mcp_router)
+    from fastapi import Depends
+    from mcp_server import ai_plugin_router, mcp_router, require_mcp_auth
+    app.include_router(ai_plugin_router)
+    app.include_router(mcp_router, dependencies=[Depends(require_mcp_auth)])
 except Exception as _e:
     print(f"Warning: MCP Router could not be registered: {_e}")

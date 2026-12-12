@@ -19,13 +19,26 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import {
+  RawBodyRequest,
+  requireBearerAuth,
+  verifyBecknSignature,
+  verifyMetaWhatsAppSignature,
+  verifyOpenWaSignature,
+} from './api/middleware/auth.middleware';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as RawBodyRequest).rawBody = Buffer.from(buf);
+    },
+  })
+);
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -127,11 +140,42 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+// Route-level authentication & cryptographic webhook signature guards
+app.use('/whatsapp', (req, res, next) => {
+  if (req.method === 'GET' && (req.path === '/munim/health' || req.path === '/webhook')) {
+    return next();
+  }
+  if (req.method === 'POST' && req.path === '/webhook') {
+    return verifyMetaWhatsAppSignature(req as RawBodyRequest, res, next);
+  }
+  if (req.method === 'POST' && req.path === '/openwa/webhook') {
+    return verifyOpenWaSignature(req as RawBodyRequest, res, next);
+  }
+  return requireBearerAuth(req as RawBodyRequest, res, next);
+});
+
+app.use('/api', (req, res, next) => {
+  if (req.method === 'GET' && req.path === '/health') {
+    return next();
+  }
+  return requireBearerAuth(req as RawBodyRequest, res, next);
+});
+
+app.use('/ondc', (req, res, next) => {
+  if (req.method === 'GET' && req.path === '/health') {
+    return next();
+  }
+  if (req.path.startsWith('/catalog/')) {
+    return requireBearerAuth(req as RawBodyRequest, res, next);
+  }
+  return verifyBecknSignature(req as RawBodyRequest, res, next);
+});
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
-app.get('/api/info', (req, res) => {
+app.get('/api/info', requireBearerAuth, (req, res) => {
   res.json({
     name: 'DukaanMitra',
     version: '1.0.0',
@@ -139,19 +183,21 @@ app.get('/api/info', (req, res) => {
   });
 });
 
-const server = app.listen(PORT, () => {
-  console.log(`🚀 DukaanMitra server running on port ${PORT}`);
-  console.log(`📱 Web UI: http://localhost:${PORT}`);
-  console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
-  console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
-});
-
-process.on('SIGTERM', async () => {
-  console.log('Shutting down gracefully...');
-  server.close(async () => {
-    await prisma.$disconnect();
-    process.exit(0);
+if (require.main === module) {
+  const server = app.listen(PORT, () => {
+    console.log(`🚀 DukaanMitra server running on port ${PORT}`);
+    console.log(`📱 Web UI: http://localhost:${PORT}`);
+    console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
+    console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
   });
-});
+
+  process.on('SIGTERM', async () => {
+    console.log('Shutting down gracefully...');
+    server.close(async () => {
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  });
+}
 
 export { app, eventRouter, prisma };

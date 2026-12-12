@@ -44,6 +44,11 @@ export class OpenWABridge {
     this.defaultSession = defaultSession;
   }
 
+  private getGatewayHeaders(): Record<string, string> {
+    const apiKey = process.env.OPENWA_API_KEY || process.env.WHATSAPP_GATEWAY_API_KEY;
+    return apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+  }
+
   /**
    * Check connection status of the WhatsApp session
    */
@@ -52,13 +57,15 @@ export class OpenWABridge {
     qrCode?: string;
   }> {
     try {
-      const res = await axios.get(`${this.openWaUrl}/api/sessions/${session}`);
+      const headers = this.getGatewayHeaders();
+      const res = await axios.get(`${this.openWaUrl}/api/sessions/${session}`, { headers });
       const status = res.data?.status || 'STOPPED';
 
       if (status === 'SCAN_QR_CODE') {
         const qrRes = await axios.get(`${this.openWaUrl}/api/${session}/auth/qr`, {
           params: { format: 'image' },
           responseType: 'arraybuffer',
+          headers,
         });
         const base64 = Buffer.from(qrRes.data, 'binary').toString('base64');
         return {
@@ -80,11 +87,15 @@ export class OpenWABridge {
   async sendText(to: string, message: string, session: string = this.defaultSession): Promise<boolean> {
     try {
       const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
-      await axios.post(`${this.openWaUrl}/api/sendText`, {
-        chatId,
-        text: message,
-        session,
-      });
+      await axios.post(
+        `${this.openWaUrl}/api/sendText`,
+        {
+          chatId,
+          text: message,
+          session,
+        },
+        { headers: this.getGatewayHeaders() }
+      );
       return true;
     } catch (err: any) {
       console.error(`[OpenWABridge] Failed to send WhatsApp message to ${to}:`, err.message);

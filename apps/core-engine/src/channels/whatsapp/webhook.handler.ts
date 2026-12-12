@@ -2,6 +2,12 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { EventType, EventSource } from '../../core/events/types';
+import {
+  RawBodyRequest,
+  getRawBodyBuffer,
+  timingSafeEqualStrings,
+  verifyHmacSha256Signature,
+} from '../../api/middleware/auth.middleware';
 
 export class WhatsAppWebhookHandler {
   private prisma: PrismaClient;
@@ -16,10 +22,16 @@ export class WhatsAppWebhookHandler {
 
   async handleVerification(req: Request, res: Response): Promise<void> {
     const mode = req.query['hub.mode'];
-    const token = req.query['hub.verify_token'];
+    const token = typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : '';
     const challenge = req.query['hub.challenge'];
 
-    if (mode === 'subscribe' && token === this.verifyToken) {
+    const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || this.verifyToken;
+    if (!expectedToken) {
+      res.status(503).json({ error: 'Webhook verify token is not configured' });
+      return;
+    }
+
+    if (mode === 'subscribe' && token && timingSafeEqualStrings(token, expectedToken)) {
       console.log('Webhook verified successfully');
       res.status(200).send(challenge);
     } else {
@@ -28,7 +40,20 @@ export class WhatsAppWebhookHandler {
     }
   }
 
-  async handleIncoming(req: Request, res: Response): Promise<void> {
+  async handleIncoming(req: RawBodyRequest, res: Response): Promise<void> {
+    const secret = process.env.WHATSAPP_APP_SECRET || process.env.WHATSAPP_WEBHOOK_SECRET;
+    if (!secret) {
+      res.status(503).json({ error: 'Webhook verification secret is not configured' });
+      return;
+    }
+
+    const signature = req.header('x-hub-signature-256');
+    const rawBody = getRawBodyBuffer(req);
+    if (!signature || !verifyHmacSha256Signature(rawBody, signature, secret)) {
+      res.status(401).json({ error: 'Unauthorized: invalid Meta WhatsApp webhook signature' });
+      return;
+    }
+
     const body = req.body;
 
     if (body.object !== 'whatsapp_business_account') {

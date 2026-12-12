@@ -6,10 +6,19 @@ import { listTemplates, getTemplate } from '../../core/templates/business-templa
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
+import { requireBearerAuth } from '../middleware/auth.middleware';
 
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+
+  // Public health endpoint (must remain accessible without authentication)
+  router.get('/health', (_req: Request, res: Response) => {
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Require Bearer authentication on all operational /api/* routes
+  router.use(requireBearerAuth);
 
   router.post('/sales', async (req: Request, res: Response) => {
     try {
@@ -166,10 +175,6 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       orderBy: { createdAt: 'desc' },
     });
     res.json({ success: true, docs });
-  });
-
-  router.get('/health', (req: Request, res: Response) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
   return router;

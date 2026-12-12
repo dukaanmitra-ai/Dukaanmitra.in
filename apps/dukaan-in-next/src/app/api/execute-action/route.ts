@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { executeAction } from '@/lib/services/action-engine';
+import { verifyFirebaseActor } from '@/lib/auth/verify-request';
 
 type ExecuteActionBody = {
   action?: {
     type?: string;
+    proposalId?: string;
     payload?: {
       shopId?: string;
       customerPhone?: string;
@@ -15,10 +17,21 @@ type ExecuteActionBody = {
       };
     };
   };
-  actor?: {
-    id?: string;
-    role?: string;
-    shopId?: string;
+  proposalId?: string;
+};
+
+type NormalizedAction = {
+  type: string;
+  proposalId?: string;
+  payload: {
+    shopId: string;
+    customerPhone: string;
+    transaction: {
+      customer_name?: string;
+      amount: number;
+      items?: string;
+      type: 'credit' | 'payment';
+    };
   };
 };
 
@@ -38,24 +51,24 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
-function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
+function validateAndNormalizeBody(
+  body: unknown
+): { valid: true; action: NormalizedAction } | { valid: false; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
 
   const parsed = body as ExecuteActionBody;
-  if (!isPlainObject(parsed.action) || !isPlainObject(parsed.actor)) {
-    return { valid: false, message: 'Missing action or actor object.' };
+  if (!isPlainObject(parsed.action)) {
+    return { valid: false, message: 'Missing action object.' };
   }
 
   const actionType = sanitizeText(parsed.action.type);
-  const actorId = sanitizeText(parsed.actor.id);
-  const actorRole = sanitizeText(parsed.actor.role);
-  const actorShopId = sanitizeText(parsed.actor.shopId);
+  const proposalId = sanitizeText(parsed.action.proposalId ?? parsed.proposalId);
   const payload = parsed.action.payload;
 
-  if (!actionType || !actorId || !actorRole || !isPlainObject(payload)) {
-    return { valid: false, message: 'Invalid required fields in action or actor.' };
+  if (!actionType || !isPlainObject(payload)) {
+    return { valid: false, message: 'Invalid required fields in action.' };
   }
 
   const payloadShopId = sanitizeText(payload.shopId);
@@ -79,24 +92,18 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
 
   return {
     valid: true,
-    data: {
-      action: {
-        type: actionType,
-        payload: {
-          shopId: payloadShopId,
-          customerPhone,
-          transaction: {
-            customer_name: customerName ?? undefined,
-            amount,
-            items: items ?? undefined,
-            type: transactionType as 'credit' | 'payment',
-          },
+    action: {
+      type: actionType,
+      proposalId: proposalId ?? undefined,
+      payload: {
+        shopId: payloadShopId,
+        customerPhone,
+        transaction: {
+          customer_name: customerName ?? undefined,
+          amount,
+          items: items ?? undefined,
+          type: transactionType as 'credit' | 'payment',
         },
-      },
-      actor: {
-        id: actorId,
-        role: actorRole,
-        shopId: actorShopId ?? undefined,
       },
     },
   };
@@ -104,6 +111,14 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
 
 export async function POST(request: NextRequest) {
   try {
+    const authResult = await verifyFirebaseActor(request);
+    if (!authResult.ok) {
+      return NextResponse.json(
+        { success: false, message: authResult.message },
+        { status: authResult.status }
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const validated = validateAndNormalizeBody(body);
     if (!validated.valid) {
@@ -114,8 +129,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await executeAction(validated.data.action, validated.data.actor);
-    return NextResponse.json(result, { status: 200 });
+    // Derive actor strictly from verified Firebase token + Firestore user record
+    const verifiedActor = authResult.actor;
+
+    if (
+      verifiedActor.role !== 'super_admin' &&
+      verifiedActor.shopId !== validated.action.payload.shopId
+    ) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden: tenant isolation violation.' },
+        { status: 403 }
+      );
+    }
+
+    const result = await executeAction(validated.action, verifiedActor);
+    const status = result.statusCode ?? (result.success ? 200 : 400);
+    return NextResponse.json(result, { status });
   } catch (error) {
     console.error('[API_ERROR] /api/execute-action', error);
     return NextResponse.json(
