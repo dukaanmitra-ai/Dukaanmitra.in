@@ -24,43 +24,22 @@ android {
 
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
             val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            val kAlias = System.getenv("ANDROID_KEY_ALIAS")
-            val kPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")?.trim()
+            val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
 
-            val missingVars = listOf(
-                "ANDROID_KEYSTORE_PATH" to ksPath,
-                "ANDROID_KEYSTORE_PASSWORD" to ksPassword,
-                "ANDROID_KEY_ALIAS" to kAlias,
-                "ANDROID_KEY_PASSWORD" to kPassword
-            ).filter { (_, value) -> value.isNullOrBlank() }.map { (name, _) -> name }
-
-            val signingError = when {
-                missingVars.isNotEmpty() ->
-                    "Release signing requires environment variables: ${missingVars.joinToString(", ")}"
-                !file(ksPath!!).isFile ->
-                    "Release keystore file not found at ANDROID_KEYSTORE_PATH=$ksPath"
-                else -> null
-            }
-
-            if (signingError == null) {
-                storeFile = file(ksPath!!)
+            if (
+                !ksPath.isNullOrEmpty() &&
+                file(ksPath).isFile &&
+                !ksPassword.isNullOrEmpty() &&
+                !keyAliasVal.isNullOrEmpty() &&
+                !keyPasswordVal.isNullOrEmpty()
+            ) {
+                storeFile = file(ksPath)
                 storePassword = ksPassword
-                keyAlias = kAlias
-                keyPassword = kPassword
-            } else {
-                val isReleaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
-                    taskName.contains("release", ignoreCase = true)
-                }
-                if (isReleaseTaskRequested) {
-                    throw GradleException(signingError)
-                }
-                gradle.taskGraph.whenReady {
-                    if (allTasks.any { task -> task.name.contains("Release") }) {
-                        throw GradleException(signingError)
-                    }
-                }
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
             }
         }
     }
@@ -94,9 +73,50 @@ android {
     }
 }
 
+gradle.taskGraph.whenReady {
+    val releaseSigningTasks = setOf(
+        "assembleRelease",
+        "bundleRelease",
+        "packageRelease",
+        "validateSigningRelease",
+        "signReleaseBundle",
+        "installRelease"
+    )
+    val requireReleaseSigningEnv =
+        System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
+    val requiresReleaseSigning = requireReleaseSigningEnv || allTasks.any { task ->
+        task.project == project && task.name in releaseSigningTasks
+    }
+
+    if (requiresReleaseSigning) {
+        val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
+        val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")?.trim()
+        val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
+
+        val missing = mutableListOf<String>()
+        if (ksPath.isNullOrEmpty()) {
+            missing.add("ANDROID_KEYSTORE_PATH")
+        } else if (!file(ksPath).isFile) {
+            missing.add("ANDROID_KEYSTORE_PATH (file not found at $ksPath)")
+        }
+        if (ksPassword.isNullOrEmpty()) missing.add("ANDROID_KEYSTORE_PASSWORD")
+        if (keyAliasVal.isNullOrEmpty()) missing.add("ANDROID_KEY_ALIAS")
+        if (keyPasswordVal.isNullOrEmpty()) missing.add("ANDROID_KEY_PASSWORD")
+
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release builds require persistent release signing credentials. " +
+                    "Missing or invalid environment variables: ${missing.joinToString(", ")}"
+            )
+        }
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.webkit:webkit:1.12.1")
+    testImplementation("junit:junit:4.13.2")
 }

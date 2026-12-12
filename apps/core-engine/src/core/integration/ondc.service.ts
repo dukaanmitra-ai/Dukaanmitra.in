@@ -315,59 +315,64 @@ export class OndcService {
       },
     });
 
-    const orderId = `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderId = req.message.order.id || `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const grandTotal = parseFloat(initRes.message.order.quote.price.value);
     const buyerPhone = req.message.order.billing.phone || '+919999988888';
     const buyerName = req.message.order.billing.name || 'ONDC Buyer';
+    const paymentMode = req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH';
 
-    // Record sale in Prisma
+    // Delegate persistence to EventRouter -> CustomerIntelligenceAgent when attached;
+    // fall back to direct Prisma write only when eventRouter is omitted.
     try {
-      let customer = await this.prisma.customer.findUnique({ where: { phone: buyerPhone } });
-      if (!customer) {
-        customer = await this.prisma.customer.create({
-          data: {
-            phone: buyerPhone,
-            name: buyerName,
-            totalSales: grandTotal,
-            totalOrders: 1,
-            preferredMode: 'UPI',
-          },
-        });
-      } else {
-        await this.prisma.customer.update({
-          where: { id: customer.id },
-          data: {
-            totalSales: customer.totalSales + grandTotal,
-            totalOrders: customer.totalOrders + 1,
-          },
-        });
-      }
-
-      await this.prisma.sale.create({
-        data: {
-          customerId: customer.id,
-          amount: grandTotal,
-          mode: req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH',
-          source: 'ONDC',
-          confidence: 1.0,
-          metadata: {
-            ondc_order_id: orderId,
-            transaction_id: req.context.transaction_id,
-            items: req.message.order.items,
-          },
-        },
-      });
-
       if (this.eventRouter) {
         await this.eventRouter.route({
           type: EventType.SALE_ADD,
           source: EventSource.APP,
           payload: {
             amount: grandTotal,
-            mode: 'UPI',
+            mode: paymentMode,
             phone: buyerPhone,
+            buyerName,
             source: 'ONDC',
             orderId,
+            transactionId: req.context.transaction_id,
+            items: req.message.order.items,
+          },
+        });
+      } else {
+        let customer = await this.prisma.customer.findUnique({ where: { phone: buyerPhone } });
+        if (!customer) {
+          customer = await this.prisma.customer.create({
+            data: {
+              phone: buyerPhone,
+              name: buyerName,
+              totalSales: grandTotal,
+              totalOrders: 1,
+              preferredMode: paymentMode,
+            },
+          });
+        } else {
+          await this.prisma.customer.update({
+            where: { id: customer.id },
+            data: {
+              totalSales: customer.totalSales + grandTotal,
+              totalOrders: customer.totalOrders + 1,
+            },
+          });
+        }
+
+        await this.prisma.sale.create({
+          data: {
+            customerId: customer.id,
+            amount: grandTotal,
+            mode: paymentMode,
+            source: 'ONDC',
+            confidence: 1.0,
+            metadata: {
+              ondc_order_id: orderId,
+              transaction_id: req.context.transaction_id,
+              items: req.message.order.items,
+            },
           },
         });
       }

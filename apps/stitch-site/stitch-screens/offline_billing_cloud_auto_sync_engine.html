@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#faf8ff;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { colors: { "on-error-container": "#93000a", "on-tertiary-container": "#f7fff3", "on-secondary-fixed": "#2a1700", "tertiary-fixed-dim": "#3de273", "outline": "#6d7a77", "on-primary-fixed": "#00201c", "background": "#faf8ff", "secondary-fixed-dim": "#ffb95f", "on-surface-variant": "#3d4946", "inverse-on-surface": "#eef0ff", "surface-container-lowest": "#ffffff", "on-tertiary": "#ffffff", "on-secondary": "#ffffff", "primary": "#00685d", "tertiary-fixed": "#66ff8e", "surface-dim": "#d2d9f4", "surface-container-low": "#f2f3ff", "surface-container-highest": "#dae2fd", "secondary-fixed": "#ffddb8", "tertiary-container": "#00873c", "on-tertiary-fixed": "#002109", "on-error": "#ffffff", "on-background": "#131b2e", "error": "#ba1a1a", "on-secondary-container": "#684000", "on-tertiary-fixed-variant": "#005322", "primary-fixed-dim": "#72d8c8", "outline-variant": "#bdc9c5", "on-primary-fixed-variant": "#005047", "inverse-primary": "#72d8c8", "on-secondary-fixed-variant": "#653e00", "on-primary": "#ffffff", "inverse-surface": "#283044", "secondary": "#855300", "secondary-container": "#fea619", "on-surface": "#131b2e", "primary-container": "#008376", "tertiary": "#006b2e", "surface-container-high": "#e2e7ff", "surface-tint": "#006b5f", "surface": "#faf8ff", "error-container": "#ffdad6", "surface-bright": "#faf8ff", "surface-variant": "#dae2fd", "on-primary-container": "#f4fffb", "primary-fixed": "#8ff4e3", "surface-container": "#eaedff" }, borderRadius: { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, spacing: { "space-xl": "2rem", "space-sm": "0.5rem", "margin": "1rem", "space-md": "0.75rem", "space-lg": "1.25rem", "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "gutter": "1rem", "space-xs": "0.25rem", "gutter-tablet": "1.25rem", "margin-tablet": "1.5rem" }, fontFamily: { "headline-lg-mobile": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "display-lg-mobile": ["Plus Jakarta Sans"], "display-lg": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"], "currency-md": ["Space Grotesk"], "label-md": ["Space Grotesk"], "label-sm": ["Space Grotesk"], "headline-lg": ["Plus Jakarta Sans"], "currency-display": ["Space Grotesk"], "headline-sm": ["Plus Jakarta Sans"] }, fontSize: { "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "500" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "headline-md": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "currency-md": ["18px", { "lineHeight": "24px", "fontWeight": "700" }], "label-md": ["13px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "currency-display": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=add_shopping_cart,arrow_back,bolt,check_circle,cloud_done,drive_folder_upload,inventory_2,lock,lock_clock,network_check,offline_pin,person,print,refresh,shield,storage,sync,verified_user,wifi_find&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen selection:bg-primary-fixed selection:text-on-primary-fixed"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0 flex-1"><button aria-label="Go back" class="min-h-[44px] min-w-[44px] flex items-center justify-center -ml-2 rounded-full hover:bg-surface-container-high transition-colors active:scale-95" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px] text-on-surface">arrow_back</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface truncate">Active Pos Scanner</h1></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="Switch Language" class="min-h-[44px] min-w-[44px] px-2.5 py-1.5 flex items-center justify-center rounded-full bg-surface-container-high hover:bg-surface-container-highest transition-colors active:scale-95" type="button"><span class="font-label-md text-label-md text-on-surface font-bold tracking-wider">अ / EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-safe bg-surface min-h-screen"><div class="flex flex-col w-full pb-8">
+<!-- Top Offline Sync Notification Strip -->
+<div class="px-margin pt-space-sm pb-space-xs">
+<div class="bg-secondary-container text-on-secondary-container rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between gap-space-sm mb-1.5">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="relative flex h-3 w-3 flex-shrink-0">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-3 w-3 bg-secondary"></span>
+</span>
+<span class="font-headline-sm text-headline-sm truncate text-on-secondary-container">
+            इन्टरनेट बंद है • 100% ऑफ़लाइन सक्रिय
+          </span>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container-lowest text-secondary font-bold whitespace-nowrap shadow-xs">
+          OFFLINE POS
+        </span>
+</div>
+<div class="flex items-center justify-between bg-surface-container-lowest/80 rounded-lg px-space-sm py-1.5">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-secondary">storage</span>
+<p class="font-body-sm text-body-sm text-on-surface truncate">
+            लोकल SQLite वॉल्ट में <span class="font-bold text-secondary">3 बिल</span> सुरक्षित कतार में हैं
+          </p>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-bold flex-shrink-0">AES-256</span>
+</div>
+</div>
+</div>
+<!-- Hardware Peripheral Pulse & Quick Health Bar -->
+<div class="px-margin pt-space-xs pb-space-sm">
+<div class="grid grid-cols-2 gap-space-sm">
+<!-- Thermal Bluetooth Indicator -->
+<div class="bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex items-center gap-space-xs">
+<div class="w-9 h-9 rounded-lg bg-tertiary-container text-on-tertiary-container flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">print</span>
+</div>
+<div class="min-w-0">
+<p class="font-label-sm text-label-sm text-tertiary font-bold truncate">प्रिंटर कनेक्टेड</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Everycom-POS58</p>
+</div>
+</div>
+<!-- Local SLM Latency Badge -->
+<div class="bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex items-center gap-space-xs">
+<div class="w-9 h-9 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">bolt</span>
+</div>
+<div class="min-w-0">
+<p class="font-label-sm text-label-sm text-primary font-bold truncate">ऑन-डिवाइस इंजन</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">14ms जीरो-लैग बिलिंग</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Hero Quick Action Card: Fast Cash Billing (Level 1 Surface) -->
+<div class="px-margin py-space-xs">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-start justify-between mb-space-sm">
+<div>
+<span class="font-label-sm text-label-sm text-primary font-bold uppercase tracking-wider">
+            दुकानमित्र बिल काउंटर
+          </span>
+<h2 class="font-headline-md text-headline-md text-on-surface">
+            बिल #DKM-OFF-0843
+          </h2>
+</div>
+<div class="bg-primary-fixed text-on-primary-fixed px-2.5 py-1 rounded-full flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">offline_pin</span>
+<span class="font-label-sm text-label-sm font-bold">स्टोर रेडी</span>
+</div>
+</div>
+<!-- Live POS Counter Inputs Preview -->
+<div class="bg-surface-container-low rounded-xl p-space-sm mb-space-md">
+<div class="flex items-center justify-between text-on-surface mb-1">
+<span class="font-body-md text-body-md text-on-surface-variant">ग्राहक: <strong>रमेश जी (वार्ड 4)</strong></span>
+<span class="font-label-sm text-label-sm bg-tertiary/10 text-tertiary px-2 py-0.5 rounded font-bold">उधारी स्वीकृत</span>
+</div>
+<div class="flex items-baseline justify-between pt-1">
+<span class="font-body-sm text-body-sm text-on-surface-variant">2 उत्पाद जोड़े गए • टैक्स इनक्लूसिव</span>
+<span class="font-currency-display text-currency-display text-primary">₹420.00</span>
+</div>
+</div>
+<!-- Primary Action CTA for Offline Bill -->
+<button class="w-full bg-primary text-on-primary py-3.5 px-space-md rounded-xl font-headline-sm text-headline-sm flex items-center justify-center gap-space-xs active:scale-[0.98] transition-transform shadow-md" type="button">
+<span class="material-symbols-outlined text-[22px]">add_shopping_cart</span>
+<span>नया ऑफ़लाइन बिल बनाएं (प्रिंट पर्ची)</span>
+</button>
+<!-- Instant Print Status Notice -->
+<div class="flex items-center justify-center gap-1.5 mt-2.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-tertiary">check_circle</span>
+<span class="font-body-sm text-body-sm">बिना इंटरनेट के ब्लूटूथ प्रिंटर तुरंत पर्ची निकालेगा</span>
+</div>
+</div>
+</div>
+<!-- Realtime Guardrails & Local Intelligence (Level 1 Surface) -->
+<div class="px-margin pt-space-md">
+<div class="flex items-center justify-between mb-space-xs">
+<h3 class="font-headline-sm text-headline-sm text-on-surface flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary text-[20px]">shield</span>
+        स्थानीय सुरक्षा जांच (Smart Guardrails)
+      </h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant">लोकल कैश्ड डेटा</span>
+</div>
+<div class="space-y-space-xs">
+<!-- Guardrail 1: Low Stock Detection -->
+<div class="bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px]">inventory_2</span>
+</div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center justify-between">
+<p class="font-body-lg text-body-lg text-on-surface font-semibold truncate">फॉर्च्यून सोया तेल 1L</p>
+<span class="font-label-sm text-label-sm bg-error-container text-on-error-container px-2 py-0.5 rounded-full font-bold">केवल 2 शेष</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            लोकल कैश के अनुसार स्टॉक न्यूनतम सीमा पर है। बिलिंग जारी रख सकते हैं।
+          </p>
+</div>
+</div>
+<!-- Guardrail 2: Credit Limit Verification -->
+<div class="bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-tertiary-container text-on-tertiary-container flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px]">verified_user</span>
+</div>
+<div class="min-w-0 flex-1">
+<div class="flex items-center justify-between">
+<p class="font-body-lg text-body-lg text-on-surface font-semibold truncate">उधारी मर्यादा जांच (Credit Limit)</p>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">₹5,000 सुरक्षित</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            रमेश जी का खाता: ₹3,120 प्रयुक्त • ऑन-डिवाइस सत्यापन सफल
+          </p>
+</div>
+</div>
+</div>
+</div>
+<!-- Interactive 3-Stage Visual Sync Engine Pipeline -->
+<div class="px-margin pt-space-lg">
+<div class="flex items-center justify-between mb-space-sm">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">ऑटो-सिंक कतार (Sync Pipeline)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">नेटवर्क मिलते ही बैकग्राउंड में शून्य डेटा हानि के साथ सिंक</p>
+</div>
+<div class="flex items-center gap-1 bg-surface-container-high px-2 py-1 rounded-full">
+<span class="material-symbols-outlined text-primary text-[16px] animate-spin">sync</span>
+<span class="font-label-sm text-label-sm text-primary font-bold">Auto-Listening</span>
+</div>
+</div>
+<!-- Pipeline Stages Cards -->
+<div class="space-y-space-sm">
+<!-- STAGE 1: Queued Locally -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm relative overflow-hidden">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-2">
+<span class="w-6 h-6 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm font-bold flex items-center justify-center">1</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">कतार में स्थानीय बिल (3 सुरक्षित)</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-bold bg-secondary-fixed/50 px-2 py-0.5 rounded">लोकल एन्क्रिप्टेड</span>
+</div>
+<!-- Queued Item Detail Row -->
+<div class="bg-surface-container-low rounded-lg p-space-sm space-y-2 mt-2">
+<div class="flex items-center justify-between">
+<div>
+<p class="font-body-md text-body-md text-on-surface font-bold">बिल #DKM-OFF-0843 (रमेश जी)</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">आशीर्वाद आटा 5kg + 1L तेल • 11:02 AM</p>
+</div>
+<span class="font-currency-md text-currency-md text-on-surface">₹420</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant pt-1">
+<span class="font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-tertiary">lock</span> SQLite Local Vault: Block #8432
+            </span>
+<span class="font-label-sm text-label-sm font-semibold text-secondary">सिंक हेतु तैयार</span>
+</div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant pt-space-xs px-1">
+<span class="font-body-sm text-body-sm">अन्य: #0841 (₹180 - चायपत्ती), #0842 (₹1,250 - दाल चावल)</span>
+</div>
+</div>
+<!-- STAGE 2: Network Detection & Auto-Sync Trigger -->
+<div class="bg-surface-container-high rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-2">
+<span class="w-6 h-6 rounded-full bg-primary text-on-primary font-label-sm text-label-sm font-bold flex items-center justify-center">2</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">नेटवर्क डिटेक्शन और ऑटो-सिंक</span>
+</div>
+<span class="font-label-sm text-label-sm bg-primary/10 text-primary font-bold px-2 py-0.5 rounded">0.4s लेटेंसी लक्ष्य</span>
+</div>
+<div class="p-space-sm bg-surface-container-lowest rounded-lg flex items-center gap-space-sm mt-2">
+<div class="relative flex items-center justify-center w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">wifi_find</span>
+</div>
+<div class="min-w-0">
+<p class="font-body-md text-body-md text-on-surface font-semibold">नेटवर्क पिंग मॉनिटर सक्रिय</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">नेटवर्क आते ही क्लाउड सर्वर पर 0.4 सेकंड में ऑटो-सिंक होगा</p>
+</div>
+</div>
+<!-- Simulated Sync Progress Bar -->
+<div class="w-full bg-surface-container-lowest rounded-full h-2 mt-space-sm overflow-hidden">
+<div class="bg-primary h-2 rounded-full w-2/3 animate-pulse"></div>
+</div>
+</div>
+<!-- STAGE 3: Synced History Status -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-2">
+<span class="w-6 h-6 rounded-full bg-tertiary text-on-tertiary font-label-sm text-label-sm font-bold flex items-center justify-center">3</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">सफलतापूर्वक सिंक हुए बिल</span>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary font-bold bg-tertiary-fixed/60 px-2 py-0.5 rounded">अप-टू-डेट</span>
+</div>
+<div class="flex items-center justify-between pt-1">
+<div>
+<p class="font-headline-md text-headline-md text-on-surface font-bold">18 बिल आज सिंक हुए</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Tally, e-Way बिल और GST लेजर में प्रविष्टियां दर्ज</p>
+</div>
+<div class="w-10 h-10 rounded-full bg-tertiary-container text-on-tertiary-container flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">cloud_done</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Manual Rescue & Emergency Safeguard CTAs -->
+<div class="px-margin pt-space-lg space-y-space-sm">
+<button class="w-full bg-surface-container-highest hover:bg-surface-container-high text-on-surface py-3.5 px-space-md rounded-xl font-headline-sm text-headline-sm flex items-center justify-center gap-space-xs active:scale-[0.98] transition-transform" id="simulateSyncBtn" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">network_check</span>
+<span>फोर्स सिंक टेस्ट (Simulate Network Reconnect)</span>
+</button>
+<button class="w-full bg-surface-container-lowest text-on-surface py-3 px-space-md rounded-xl font-body-lg text-body-lg flex items-center justify-center gap-space-xs shadow-sm active:scale-[0.98] transition-transform" type="button">
+<span class="material-symbols-outlined text-[18px] text-secondary">drive_folder_upload</span>
+<span>ऑफ़लाइन डेटा .dmvault बैकअप फाइल शेयर करें</span>
+</button>
+</div>
+<!-- Trust Footer Assurance Card -->
+<div class="px-margin pt-space-md">
+<div class="bg-surface-container-low rounded-xl p-space-sm text-center">
+<p class="font-label-sm text-label-sm text-on-surface-variant flex items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[15px] text-primary">lock_clock</span>
+        दुकानमित्र ज़ीरो-डेटा-लॉस गारंटी • लोकल हार्डवेयर एन्क्रिप्शन सक्रिय
+      </p>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    const syncBtn = document.getElementById('simulateSyncBtn');
+    if (syncBtn) {
+      syncBtn.addEventListener('click', function() {
+        const originalContent = syncBtn.innerHTML;
+        syncBtn.innerHTML = '<span class="material-symbols-outlined text-[20px] text-primary animate-spin">refresh</span><span>क्लाउड कनेक्शन जाँचा जा रहा है...</span>';
+        syncBtn.classList.add('opacity-75');
+        
+        setTimeout(() => {
+          syncBtn.innerHTML = '<span class="material-symbols-outlined text-[20px] text-tertiary">cloud_done</span><span class="text-tertiary font-bold">नेटवर्क उपलब्ध! 3 बिल क्लाउड पर सिंक हो गए</span>';
+          syncBtn.classList.remove('opacity-75');
+          
+          setTimeout(() => {
+            syncBtn.innerHTML = originalContent;
+          }, 3500);
+        }, 1200);
+      });
+    }
+  })();
+</script></main></body></html>
