@@ -43,6 +43,7 @@ COPY --from=core-builder /app/node_modules ./node_modules
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/ai-services ./apps/ai-services
+COPY sdks/agent-development-kit ./sdks/agent-development-kit
 COPY scripts ./scripts
 COPY package.json ./
 

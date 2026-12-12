@@ -3,6 +3,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
+COPY packages/workflow-guard ./packages/workflow-guard
 COPY apps/core-engine/package.json ./apps/core-engine/
 RUN npm ci --workspace=apps/core-engine --include=dev
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
@@ -17,6 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
     && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
+COPY --from=build /app/packages/workflow-guard ./packages/workflow-guard
 COPY apps/core-engine/package.json ./apps/core-engine/
 RUN npm ci --workspace=apps/core-engine --omit=dev && npm cache clean --force
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
