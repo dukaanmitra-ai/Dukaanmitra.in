@@ -19,7 +19,6 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/dukaan-in-next/package-lock.json
 
       - name: Setup Python 3.11
         uses: actions/setup-python@v5
@@ -37,7 +36,7 @@ jobs:
 
       - name: Install dukaan-in-next Dependencies
         run: |
-          npm --prefix apps/dukaan-in-next ci --legacy-peer-deps
+          npm ci --workspace=apps/dukaan-in-next
 
       - name: Run Python Golden-Dataset Eval against Live Groq Llama-3.3-70b
         env:
@@ -55,7 +54,7 @@ jobs:
           GROQ_EVAL_MODE: live
           GROQ_SCORECARD_PATH: ../../eval-artifacts/vitest-groq-scorecard.json
         run: |
-          npm --prefix apps/dukaan-in-next test -- src/ai/__tests__/golden-dataset-eval.test.ts
+          npm --prefix apps/dukaan-in-next run test:vitest -- src/ai/__tests__/golden-dataset-eval.test.ts
 
       - name: Upload Nightly JSON Scorecard Artifacts
         if: always()

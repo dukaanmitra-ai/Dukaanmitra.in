@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "DukaanMitra-OS: Universal Business Management & Multi-Modal AI Operating System for MSMEs",
   "scripts": {
-    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git'))cp.execSync('lefthook install',{stdio:'inherit'})\"",
+    "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git')&&fs.existsSync('node_modules/.bin/lefthook'))cp.execSync('lefthook install',{stdio:'inherit'})\"",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
@@ -15,9 +15,9 @@
     "dev:mitraos": "npm --prefix apps/mitra-os-web run dev",
     "dev:dukaanin": "npm --prefix apps/dukaan-in-next run dev",
     "dev:whatsapp": "npm --prefix apps/whatsapp-gateway run dev",
-    "build": "npm --prefix apps/mitra-os-web install && npm --prefix apps/mitra-os-web run build",
+    "build": "npm --prefix apps/mitra-os-web run build",
     "build:all": "npm --prefix apps/core-engine run build && npm --prefix apps/mitra-os-web run build",
-    "build:mitraos": "npm --prefix apps/mitra-os-web install && npm --prefix apps/mitra-os-web run build",
+    "build:mitraos": "npm --prefix apps/mitra-os-web run build",
     "build:dukaanin": "npm --prefix apps/dukaan-in-next run build",
     "build:whatsapp": "npm --prefix apps/whatsapp-gateway run build",
     "build:stitch": "node scripts/optimize-stitch-fonts.js",
@@ -61,6 +61,8 @@
   "workspaces": [
     "apps/mitra-os-web",
     "apps/core-engine",
+    "apps/dukaan-in-next",
+    "apps/whatsapp-gateway",
     "packages/*",
     "sdks/*"
   ],

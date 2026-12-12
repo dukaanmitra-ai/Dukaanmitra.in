@@ -7,8 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:security && npm run test:ingest",
+    "test:vitest": "vitest run",
     "test:security": "node --test tests/execute-action.security.test.ts",
+    "test:ingest": "rm -rf .test-dist && tsc --module commonjs --moduleResolution node --esModuleInterop --target ES2020 --skipLibCheck --outDir .test-dist tests/supabase-ingest.test.ts && node --test .test-dist/tests/supabase-ingest.test.js && rm -rf .test-dist",
     "test:rules": "firebase emulators:exec --project dukaanmitra-rules-test --only firestore \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
@@ -52,7 +54,7 @@
     "lucide-react": "^0.441.0",
     "mailgun.js": "^10.2.3",
     "next": "14.2.35",
-    "next-intl": "^4.9.1",
+    "next-intl": "4.9.1",
     "next-themes": "^0.3.0",
     "posthog-js": "^1.372.1",
     "razorpay": "^2.9.4",

@@ -1,5 +1,10 @@
 import path from 'path';
+import { createRequire } from 'module';
 import { defineConfig, loadEnv } from 'vite';
+
+const require = createRequire(import.meta.url);
+const reactDir = path.dirname(require.resolve('react/package.json'));
+const reactDomDir = path.dirname(require.resolve('react-dom/package.json'));
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { validateAnalyticsEnv, validateEnv } from './lib/env';
@@ -73,6 +78,29 @@ export default defineConfig(({ mode }) => {
         globals: true,
         environment: 'jsdom',
         setupFiles: './src/test/setup.ts',
+        deps: {
+          optimizer: {
+            client: {
+              enabled: true,
+              include: [
+                'react',
+                'react-dom',
+                'react-dom/client',
+                '@testing-library/react',
+                '@radix-ui/react-dialog',
+                'react-router',
+                'react-router-dom',
+                'react-error-boundary',
+                'react-helmet-async',
+              ],
+            },
+          },
+        },
+        server: {
+          deps: {
+            inline: [/@testing-library\/react/],
+          },
+        },
       },
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
@@ -81,6 +109,8 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
+          react: reactDir,
+          'react-dom': reactDomDir,
         },
         dedupe: [
           'react',
