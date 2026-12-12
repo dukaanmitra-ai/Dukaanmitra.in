@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import {
   processMunimChat,
@@ -10,6 +10,7 @@ import {
 } from "../../server/munimChat";
 import { WhatsAppSimulation } from "../../components/WhatsAppSimulation";
 import { StoreDashboard } from "../../components/StoreDashboard";
+import { OverviewModule } from "../../components/dashboard/OverviewModule";
 import {
   getDemoLedgerSnapshot,
   resetDemoLedger,
@@ -138,10 +139,19 @@ describe("WhatsAppSimulation & StoreDashboard end-to-end flow", () => {
     const beforeSales = getDemoLedgerSnapshot().store.totalSales;
 
     render(
-      <div>
-        <WhatsAppSimulation storeId="sharma-kirana-demo" />
-        <StoreDashboard storeId="sharma-kirana-demo" />
-      </div>,
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <div>
+          <WhatsAppSimulation storeId="sharma-kirana-demo" />
+          <Routes>
+            <Route
+              path="/dashboard"
+              element={<StoreDashboard storeId="sharma-kirana-demo" />}
+            >
+              <Route index element={<OverviewModule />} />
+            </Route>
+          </Routes>
+        </div>
+      </MemoryRouter>,
     );
 
     const input = screen.getByPlaceholderText(/Type your command/i);
@@ -174,7 +184,7 @@ describe("WhatsAppSimulation & StoreDashboard end-to-end flow", () => {
     expect(getDemoLedgerSnapshot().store.totalSales).toBe(beforeSales + 120);
     await waitFor(() => {
       expect(screen.getByText("+₹120")).toBeInTheDocument();
-      expect(screen.getByText(/sale · Ramesh/i)).toBeInTheDocument();
+      expect(screen.getByText(/sale [·•] Ramesh/i)).toBeInTheDocument();
     });
   });
 

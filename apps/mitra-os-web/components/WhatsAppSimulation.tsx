@@ -22,6 +22,7 @@ import {
 } from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { Button } from "./ui/Button";
 
 type ConfirmationState = "pending" | "saving" | "confirmed" | "error";
 
@@ -93,8 +94,8 @@ function buildHistoryFromMessages(msgs: Message[]): ChatHistoryMessage[] {
     }));
 }
 
-export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
-  storeId,
+export const WhatsAppSimulation: React.FC<{ storeId?: string }> = ({
+  storeId = "demo-mode",
 }) => {
   const { trackEvent } = useAnalyticsEvent();
   const [messages, setMessages] = useState<Message[]>([
@@ -724,18 +725,21 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
           placeholder="Type your command (e.g. Sales, Udhaar, Query)..."
           className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
         />
-        <button
-          type="submit"
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon"
           aria-label="Send message"
+          onClick={handleSend}
           disabled={isTyping || !input.trim()}
-          className="w-10 h-10 shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-10 h-10 shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed p-0"
         >
           {isTyping ? (
-            <Loader2 size={16} className="animate-spin" />
+            <Loader2 size={16} aria-hidden="true" className="animate-spin" />
           ) : (
-            <Send size={16} />
+            <Send size={16} aria-hidden="true" />
           )}
-        </button>
+        </Button>
       </form>
     </div>
   );

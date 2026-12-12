@@ -49,6 +49,25 @@ export interface StoreTransaction {
 
 export type TransactionType = 'sale' | 'udhaar' | 'payment';
 
+export interface Customer {
+  id?: string;
+  phone: string;
+  name: string;
+  totalLTV: number;
+  balance: number;
+  lastSeen?: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  price: number;
+  lowStockThreshold: number;
+  updatedAt?: string;
+}
+
 export interface Transaction {
   id?: string;
   transId?: string;
@@ -56,24 +75,15 @@ export interface Transaction {
   phone?: string;
   customerPhone?: string;
   amount: number;
-  items: string;
+  items?: string;
   description?: string;
-  date: string;
-  timestamp?: number;
-  customerName: string;
+  date?: string;
+  timestamp?: number | Timestamp | FieldValue;
+  customerName?: string;
   type: TransactionType;
   customerId?: string;
   intent?: 'NEW_BILL' | 'PAYMENT_RECEIVED' | 'SKIP' | 'ADD_ENTRY' | 'RECOVERY_NUDGE';
   runId?: string;
-}
-
-export interface Customer {
-  id?: string;
-  phone: string;
-  name: string;
-  totalLTV: number;
-  balance: number;
-  lastSeen: string;
 }
 
 export type ParsedTransaction =
