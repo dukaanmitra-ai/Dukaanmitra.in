@@ -52,7 +52,7 @@ const Pricing: React.FC = () => {
                   {p.badge || "Popular"}
                 </span>
               )}
-              <h3 className="text-2xl font-black mb-2">{p.name}</h3>
+              <h2 className="text-2xl font-black mb-2">{p.name}</h2>
               <div className="text-4xl font-black mb-3 italic">{p.priceLabel}</div>
               <p className="text-xs font-medium opacity-80 mb-6">{p.description}</p>
               <ul className="space-y-4 mb-10 flex-1">

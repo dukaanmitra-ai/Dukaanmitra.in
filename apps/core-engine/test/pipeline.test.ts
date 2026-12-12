@@ -148,7 +148,7 @@ async function runAsyncPipelineRegressions() {
 
   // 7. Audio vs Image MEDIA_RECEIVED Routing
   console.log('\n7️⃣ Testing EventRouter Audio vs Image MEDIA_RECEIVED Routing...');
-  const eventStore = new EventStore();
+  const eventStore = new EventStore(undefined, { allowMemory: true });
   const router = new EventRouter(eventStore, 'memory');
   const receivedQueues: Record<string, any[]> = {
     voice_agent: [],

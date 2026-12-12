@@ -324,7 +324,7 @@ export const LoginPage: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••"
-                className="w-full bg-[#070b17] border border-[#1a243d] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-[#4f3dff]"
+                className="w-full bg-[#070b17] border border-[#1a243d] rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-[#4f3dff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
               />
             </div>
 

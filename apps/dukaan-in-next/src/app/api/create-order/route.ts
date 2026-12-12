@@ -18,16 +18,12 @@ const requestBodySchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const firestore = adminDb;
-    const razorpay = new Razorpay({
-      key_id: RAZORPAY_KEY_ID!,
-      key_secret: RAZORPAY_KEY_SECRET!,
-    });
-
     const idToken = request.headers.get('Authorization')?.split('Bearer ')[1];
     if (!idToken) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
+
+    const firestore = adminDb;
     const decodedToken = await auth().verifyIdToken(idToken);
     const userId = decodedToken.uid;
 
@@ -54,6 +50,18 @@ export async function POST(request: Request) {
         { status: planResult.status }
       );
     }
+
+    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+      return NextResponse.json(
+        { message: 'Payment gateway is not configured.' },
+        { status: 503 }
+      );
+    }
+
+    const razorpay = new Razorpay({
+      key_id: RAZORPAY_KEY_ID,
+      key_secret: RAZORPAY_KEY_SECRET,
+    });
 
     const { plan, version } = planResult;
     const amount = plan.priceInr;

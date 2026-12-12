@@ -3,7 +3,7 @@ import { Check, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import Link from 'next/link';
+import { Link } from '@/i18n/routing';
 import { getCatalogForStorefront } from '@/lib/catalog';
 
 export default async function PricingPage() {

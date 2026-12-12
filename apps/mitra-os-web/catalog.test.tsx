@@ -67,6 +67,7 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
   });
 
   it("sends planId (not client amount) to /api/create-order in RazorpayCheckoutButton", async () => {
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_test_catalog");
     (window as any).Razorpay = vi.fn();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ error: "Unable to verify live plan pricing" }), {
@@ -74,7 +75,6 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
         headers: { "Content-Type": "application/json" },
       })
     );
-    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
 
     try {
       render(
@@ -100,8 +100,10 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
       const parsedBody = JSON.parse(String(init?.body));
       expect(parsedBody.planId).toBe("merchant-pro");
       expect(parsedBody.amount).toBeUndefined();
-      expect(alertSpy).toHaveBeenCalled();
+      const alertNode = await screen.findByRole("alert");
+      expect(alertNode.textContent).toMatch(/Unable to verify live plan pricing/i);
     } finally {
+      vi.unstubAllEnvs();
       delete (window as any).Razorpay;
     }
   });

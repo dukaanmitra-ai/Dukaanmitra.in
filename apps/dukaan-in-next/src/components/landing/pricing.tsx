@@ -3,8 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { Check } from 'lucide-react';
-import Link from 'next/link';
+import { Check, Loader2 } from 'lucide-react';
+import { useRouter } from '@/i18n/routing';
+import { useAuth, useUser } from '@/firebase';
+import { useToast } from '@/hooks/use-toast';
+import { startRazorpayCheckout } from '@/lib/razorpay-checkout';
 import {
   CatalogPlan,
   FALLBACK_PLANS_CATALOG,
@@ -12,6 +15,11 @@ import {
 } from '@/lib/catalog';
 
 export function Pricing() {
+  const router = useRouter();
+  const { user } = useUser();
+  const auth = useAuth();
+  const { toast } = useToast();
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
   const [plans, setPlans] = useState<CatalogPlan[]>(FALLBACK_PLANS_CATALOG.plans);
 
   useEffect(() => {
@@ -31,6 +39,43 @@ export function Pricing() {
       active = false;
     };
   }, []);
+
+  const handleChoosePlan = async (plan: CatalogPlan) => {
+    if (!user) {
+      router.push(`/login?plan=${plan.id}`);
+      return;
+    }
+
+    if (plan.isFree || !user.shopId) {
+      router.push('/dashboard');
+      return;
+    }
+
+    setLoadingPlan(plan.id);
+    try {
+      await startRazorpayCheckout({
+        auth,
+        shopId: user.shopId,
+        planId: plan.id,
+        planLabel: plan.name,
+        onSuccess: () => {
+          toast({
+            title: "Payment Successful!",
+            description: `${plan.name} has been activated for your shop.`,
+          });
+          router.push('/dashboard');
+        },
+      });
+    } catch (error: any) {
+      toast({
+        title: "Checkout Error",
+        description: error.message || "Could not initiate payment. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingPlan(null);
+    }
+  };
 
   return (
     <section className="py-32 container px-6">
@@ -91,11 +136,19 @@ export function Pricing() {
                 <p className="text-xs font-medium tracking-tight leading-relaxed">{p.description}</p>
               </div>
               <Button
-                asChild
-                variant={p.isPopular ? 'default' : 'outline'}
+                variant={p.isPopular ? "default" : "outline"}
                 className={`w-full h-16 rounded-2xl font-black uppercase text-lg italic ${p.isPopular ? 'glow-primary' : ''}`}
+                onClick={() => handleChoosePlan(p)}
+                disabled={loadingPlan === p.id}
               >
-                <Link href={`/pricing`}>{p.ctaLabel || 'CHOOSE PLAN'}</Link>
+                {loadingPlan === p.id ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    Processing...
+                  </span>
+                ) : (
+                  p.ctaLabel || "CHOOSE PLAN"
+                )}
               </Button>
             </div>
           </motion.div>
