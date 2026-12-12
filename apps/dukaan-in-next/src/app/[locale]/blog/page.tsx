@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import Link from 'next/link';
+import { Link } from '@/i18n/routing';
 import { collection, query, orderBy, doc, updateDoc, increment } from 'firebase/firestore';
 import { Loader2, ThumbsUp, Eye } from 'lucide-react';
 import { format } from 'date-fns';
@@ -21,6 +21,7 @@ export default function BlogPage() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const postsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
     return query(collection(firestore, 'posts'), orderBy('createdAt', 'desc'));
   }, [firestore]);
 

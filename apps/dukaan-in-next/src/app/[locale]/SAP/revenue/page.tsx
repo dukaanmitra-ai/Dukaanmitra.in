@@ -34,10 +34,15 @@ export default function RevenuePage() {
     );
   }
 
+  const totalShops = metrics.totalShops || 0;
+  const activePercentage = totalShops > 0 ? ((metrics.activeSubscriptions || 0) / totalShops) * 100 : 0;
+  const trialPercentage = totalShops > 0 ? ((metrics.activeTrials || 0) / totalShops) * 100 : 0;
+  const churnPercentage = totalShops > 0 ? ((metrics.churnedShops || 0) / totalShops) * 100 : 0;
+
   const stats = [
     {
       title: "Monthly Recurring Revenue (MRR)",
-      value: `₹${metrics.mrr?.toLocaleString('en-IN')}`,
+      value: `₹${(metrics.mrr ?? 0).toLocaleString('en-IN')}`,
       description: "Total subscription value of active shops.",
       icon: <DollarSign className="text-success" />,
       trend: "up"
@@ -51,7 +56,7 @@ export default function RevenuePage() {
     },
     {
       title: "Conversion Rate",
-      value: `${metrics.trialToPaidConversionRate?.toFixed(1)}%`,
+      value: `${(metrics.trialToPaidConversionRate ?? 0).toFixed(1)}%`,
       description: "Trials successfully converted to paid plans.",
       icon: <TrendingUp className="text-accent" />,
       trend: "stable"
@@ -114,7 +119,7 @@ export default function RevenuePage() {
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                 <div 
                   className="h-full bg-primary" 
-                  style={{ width: `${(metrics.activeSubscriptions / metrics.totalShops) * 100}%` }}
+                  style={{ width: `${activePercentage}%` }}
                 />
               </div>
             </div>
@@ -126,7 +131,7 @@ export default function RevenuePage() {
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                 <div 
                   className="h-full bg-accent" 
-                  style={{ width: `${(metrics.activeTrials / metrics.totalShops) * 100}%` }}
+                  style={{ width: `${trialPercentage}%` }}
                 />
               </div>
             </div>
@@ -155,7 +160,7 @@ export default function RevenuePage() {
               <p className="font-bold text-accent flex items-center gap-2">
                 <CreditCard size={16}/> Churn Alert
               </p>
-              <p className="text-muted-foreground mt-1">Churned shops represent {((metrics.churnedShops / metrics.totalShops) * 100).toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.</p>
+              <p className="text-muted-foreground mt-1">Churned shops represent {churnPercentage.toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.</p>
             </div>
           </CardContent>
         </Card>

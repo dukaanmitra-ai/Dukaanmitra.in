@@ -50,10 +50,39 @@ export interface BulkImportResult {
   errors: BulkImportRowError[];
 }
 
+export const LEAN_PRODUCT_SELECT = {
+  id: true,
+  sku: true,
+  name: true,
+  currentStock: true,
+  lowStockAlert: true,
+  isService: true,
+} as const;
+
+export interface ResolvedProduct {
+  id: string;
+  sku: string;
+  name: string;
+  currentStock: number;
+  lowStockAlert: number;
+  isService: boolean;
+}
+
+export interface ActiveCatalog {
+  match(skuOrName: string): ResolvedProduct | null;
+  updateStock(productId: string, newBalance: number): void;
+  add(product: ResolvedProduct): void;
+}
+
+function normalizeSku(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 export interface StockOpInput {
   storeId: string;
   productId?: string;
   sku?: string;               // alternative lookup key
+  resolvedProduct?: ResolvedProduct; // pre-resolved product to skip redundant lookup
   quantity: number;           // signed: + in, - out
   type: 'PURCHASE_IN' | 'SALE_OUT' | 'ADJUSTMENT' | 'RETURN' | 'OPENING';
   source?: string;            // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
@@ -93,58 +122,64 @@ export class InventoryService {
     const template = getTemplate(templateKey);
     if (!template) throw new Error(`Unknown template: ${templateKey}`);
 
-    let created = 0;
-    let skipped = 0;
+    const skus = template.skus.map((s) => s.sku);
+    const existing = await this.prisma.product.findMany({
+      where: { storeId, sku: { in: skus } },
+      select: { sku: true },
+    });
+    const existingSkus = new Set(existing.map((p) => p.sku));
+    const missing = template.skus.filter((s) => !existingSkus.has(s.sku));
 
-    for (const sku of template.skus) {
-      const existing = await this.prisma.product.findUnique({
-        where: { storeId_sku: { storeId, sku: sku.sku } },
-      });
-      if (existing) { skipped++; continue; }
-
-      const product = await this.prisma.product.create({
-        data: {
-          storeId,
-          sku: sku.sku,
-          name: sku.name,
-          category: sku.category,
-          unit: sku.unit,
-          costPrice: sku.costPrice,
-          sellPrice: sku.sellPrice,
-          taxRate: sku.taxRate,
-          openingStock: sku.openingStock,
-          currentStock: sku.openingStock,
-          lowStockAlert: sku.lowStockAlert,
-          isService: sku.isService ?? false,
-          source: 'TEMPLATE',
-          metadata: { templateKey: template.key, editable: true },
-        },
-      });
-
-      if (sku.openingStock > 0) {
-        await this.prisma.stockMovement.create({
-          data: {
-            storeId,
-            productId: product.id,
-            type: 'OPENING',
-            quantity: sku.openingStock,
-            balance: sku.openingStock,
-            source: 'SYSTEM',
-            note: `Opening stock from template "${template.name}"`,
-          },
-        });
-      }
-      created++;
+    if (missing.length === 0) {
+      return { created: 0, skipped: template.skus.length };
     }
 
-    return { created, skipped };
+    const createdProducts = await this.prisma.product.createManyAndReturn({
+      data: missing.map((sku) => ({
+        storeId,
+        sku: sku.sku,
+        name: sku.name,
+        category: sku.category,
+        unit: sku.unit,
+        costPrice: sku.costPrice,
+        sellPrice: sku.sellPrice,
+        taxRate: sku.taxRate,
+        openingStock: sku.openingStock,
+        currentStock: sku.openingStock,
+        lowStockAlert: sku.lowStockAlert,
+        isService: sku.isService ?? false,
+        source: 'TEMPLATE',
+        metadata: { templateKey: template.key, editable: true },
+      })),
+      skipDuplicates: true,
+      select: { id: true, sku: true, openingStock: true },
+    });
+
+    const openingMovements = createdProducts
+      .filter((p) => p.openingStock > 0)
+      .map((p) => ({
+        storeId,
+        productId: p.id,
+        type: 'OPENING',
+        quantity: p.openingStock,
+        balance: p.openingStock,
+        source: 'SYSTEM',
+        note: `Opening stock from template "${template.name}"`,
+      }));
+
+    if (openingMovements.length > 0) {
+      await this.prisma.stockMovement.createMany({ data: openingMovements });
+    }
+
+    const created = createdProducts.length;
+    return { created, skipped: template.skus.length - created };
   }
 
   /** Apply one stock operation atomically and record the movement. */
-  async applyStockOp(input: StockOpInput): Promise<{ productId: string; balance: number; lowStock: boolean }> {
+  async applyStockOp(input: StockOpInput): Promise<{ productId: string; sku: string; name: string; balance: number; lowStock: boolean }> {
     if (!input.quantity || input.quantity === 0) throw new Error('quantity must be non-zero');
 
-    const product = await this.resolveProduct(input.storeId, input.productId, input.sku);
+    const product = input.resolvedProduct ?? await this.resolveProduct(input.storeId, input.productId, input.sku);
     if (!product) throw new Error(`Product not found (storeId=${input.storeId}, sku=${input.sku ?? input.productId})`);
 
     const delta = input.type === 'SALE_OUT' ? -Math.abs(input.quantity) : input.quantity;
@@ -158,7 +193,7 @@ export class InventoryService {
       data: {
         storeId: input.storeId,
         productId: product.id,
-                type: input.type,
+        type: input.type,
         quantity: delta,
         balance: updated.currentStock,
         source: input.source ?? 'SYSTEM',
@@ -170,7 +205,13 @@ export class InventoryService {
       },
     });
 
-    return { productId: product.id, balance: updated.currentStock, lowStock: updated.currentStock <= updated.lowStockAlert && !updated.isService };
+    return {
+      productId: product.id,
+      sku: updated.sku ?? product.sku,
+      name: updated.name ?? product.name,
+      balance: updated.currentStock,
+      lowStock: updated.currentStock <= updated.lowStockAlert && !updated.isService,
+    };
   }
 
   /** Create a product from any channel (merchant form, voice note, OCR line item). */
@@ -230,21 +271,99 @@ export class InventoryService {
   }
 
   /** Fuzzy SKU/name match so voice & OCR channels can reference products loosely. */
-  async resolveProduct(storeId: string, productId?: string, sku?: string) {
+  async resolveProduct(storeId: string, productId?: string, sku?: string): Promise<ResolvedProduct | null> {
     if (productId) {
-      return this.prisma.product.findFirst({ where: { id: productId, storeId } });
+      return this.prisma.product.findFirst({
+        where: { id: productId, storeId },
+        select: LEAN_PRODUCT_SELECT,
+      });
     }
     if (sku) {
-      const exact = await this.prisma.product.findUnique({ where: { storeId_sku: { storeId, sku } } });
+      const exact = await this.prisma.product.findUnique({
+        where: { storeId_sku: { storeId, sku } },
+        select: LEAN_PRODUCT_SELECT,
+      });
       if (exact) return exact;
-      const normalized = sku.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const candidates = await this.prisma.product.findMany({ where: { storeId, isActive: true } });
-      return candidates.find(
-        (p) => p.sku.toLowerCase().replace(/[^a-z0-9]/g, '') === normalized ||
-               p.name.toLowerCase().includes(sku.toLowerCase())
-      ) ?? null;
+      const normalized = normalizeSku(sku);
+      const candidates = await this.prisma.product.findMany({
+        where: { storeId, isActive: true },
+        select: LEAN_PRODUCT_SELECT,
+      });
+      const byNormalized = candidates.find((p) => normalizeSku(p.sku) === normalized);
+      if (byNormalized) return byNormalized;
+      const lower = sku.toLowerCase();
+      return candidates.find((p) => p.name.toLowerCase().includes(lower)) ?? null;
     }
     return null;
+  }
+
+  /**
+   * Load all active products for a store once using a lean 6-column projection
+   * and return an in-memory matcher preserving resolveProduct precedence:
+   * exact SKU -> normalized alphanumeric SKU -> case-insensitive name substring.
+   */
+  async loadActiveCatalog(storeId: string): Promise<ActiveCatalog> {
+    const rows = await this.prisma.product.findMany({
+      where: { storeId, isActive: true },
+      select: LEAN_PRODUCT_SELECT,
+    });
+
+    const products: ResolvedProduct[] = [];
+    const byId = new Map<string, ResolvedProduct>();
+    const bySku = new Map<string, ResolvedProduct>();
+    const byNormalizedSku = new Map<string, ResolvedProduct>();
+
+    const indexProduct = (p: ResolvedProduct): void => {
+      const existing = byId.get(p.id);
+      if (existing) {
+        existing.sku = p.sku;
+        existing.name = p.name;
+        existing.currentStock = p.currentStock;
+        existing.lowStockAlert = p.lowStockAlert;
+        existing.isService = p.isService;
+        bySku.set(existing.sku, existing);
+        const norm = normalizeSku(existing.sku);
+        if (!byNormalizedSku.has(norm)) byNormalizedSku.set(norm, existing);
+        return;
+      }
+
+      const entry: ResolvedProduct = {
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        currentStock: p.currentStock,
+        lowStockAlert: p.lowStockAlert,
+        isService: p.isService,
+      };
+      products.push(entry);
+      byId.set(entry.id, entry);
+      bySku.set(entry.sku, entry);
+      const norm = normalizeSku(entry.sku);
+      if (!byNormalizedSku.has(norm)) byNormalizedSku.set(norm, entry);
+    };
+
+    for (const row of rows) {
+      indexProduct(row);
+    }
+
+    return {
+      match(skuOrName: string): ResolvedProduct | null {
+        if (!skuOrName) return null;
+        const exact = bySku.get(skuOrName);
+        if (exact) return exact;
+        const byNorm = byNormalizedSku.get(normalizeSku(skuOrName));
+        if (byNorm) return byNorm;
+        const lower = skuOrName.toLowerCase();
+        return products.find((p) => p.name.toLowerCase().includes(lower)) ?? null;
+      },
+      updateStock(productId: string, newBalance: number): void {
+        const entry = byId.get(productId);
+        if (entry) entry.currentStock = newBalance;
+      },
+      add(product: ResolvedProduct): void {
+        indexProduct(product);
+      },
+    };
   }
 
   /** Low-stock report used by alerts agent. */
