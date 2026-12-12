@@ -95,10 +95,12 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
                     'Authorization': `Bearer ${idToken}`,
                   },
                   body: JSON.stringify({
+                    proposalId: insight.id,
                     action: {
                       type: insight.action_type,
+                      proposalId: insight.id,
                       payload: { ...insight.action_payload, shopId }
-                    }
+                    },
                   })
               });
               const result: { success?: boolean; message?: string } = await response.json().catch(() => ({}));

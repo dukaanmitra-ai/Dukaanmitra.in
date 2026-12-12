@@ -206,26 +206,28 @@ app.get('/api/info', (req, res) => {
   });
 });
 
-if (!runtimeConfig.useMemoryStore) {
-  outboxWorker.start();
-}
+if (require.main === module) {
+  if (!runtimeConfig.useMemoryStore) {
+    outboxWorker.start();
+  }
 
-const server = app.listen(PORT, () => {
-  console.log(`🚀 DukaanMitra server running on port ${PORT}`);
-  console.log(`📱 Web UI: http://localhost:${PORT}`);
-  console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
-  console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
-  console.log(`🔁 Integrations endpoint: http://localhost:${PORT}/integrations`);
-});
-
-process.on('SIGTERM', async () => {
-  console.log('Shutting down gracefully...');
-  outboxWorker.stop();
-  server.close(async () => {
-    await eventRouter.close();
-    await prisma.$disconnect();
-    process.exit(0);
+  const server = app.listen(PORT, () => {
+    console.log(`🚀 DukaanMitra server running on port ${PORT}`);
+    console.log(`📱 Web UI: http://localhost:${PORT}`);
+    console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
+    console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
+    console.log(`🔁 Integrations endpoint: http://localhost:${PORT}/integrations`);
   });
-});
+
+  process.on('SIGTERM', async () => {
+    console.log('Shutting down gracefully...');
+    outboxWorker.stop();
+    server.close(async () => {
+      await eventRouter.close();
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  });
+}
 
 export { app, eventRouter, outboxService, outboxWorker, prisma };

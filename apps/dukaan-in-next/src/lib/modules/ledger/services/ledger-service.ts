@@ -26,8 +26,8 @@ export class LedgerService {
     },
     correlationId: string = crypto.randomUUID()
   ) {
-    // Permission check
-    if (actor.role !== 'super_admin' && actor.shopId !== shopId && actor.role !== 'system') {
+    // Permission check: only verified super_admin may operate across shops
+    if (actor.role !== 'super_admin' && actor.shopId !== shopId) {
       throw new Error('[LedgerService] Tenant isolation violation.');
     }
 

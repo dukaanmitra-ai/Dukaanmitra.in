@@ -10,7 +10,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
-    "test": "tsx test/smoke.ts && tsx test/pipeline.test.ts && tsx test/ondc-munim.test.ts && tsx test/auth-webhook.test.ts && tsx test/inventory-waterfall.test.ts && tsx test/outbox.test.ts && tsx test/bulk-import.test.ts && tsx test/n8n-bridge.test.ts && tsx test/rbac-subscriptions.test.ts && tsx test/openwa-bridge.test.ts && tsx test/recursion-guard.test.ts"
+    "test": "tsx test/smoke.ts && tsx test/pipeline.test.ts && tsx test/ondc-munim.test.ts && tsx test/auth-webhook.test.ts && tsx test/security-auth.test.ts && tsx test/inventory-waterfall.test.ts && tsx test/outbox.test.ts && tsx test/bulk-import.test.ts && tsx test/n8n-bridge.test.ts && tsx test/rbac-subscriptions.test.ts && tsx test/openwa-bridge.test.ts && tsx test/recursion-guard.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
