@@ -26,12 +26,13 @@ import {
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { updateBusinessDetails } from '@/firebase/admin-actions';
+import { ALL_PLAN_IDS, CANONICAL_PLANS, PLAN_LIST } from '@/lib/plans';
 
 const formSchema = z.object({
   name: z.string().min(2, 'Shop name must be at least 2 characters.'),
   owner_name: z.string().optional(),
   phone: z.string().min(10, 'Please enter a valid phone number.'),
-  plan: z.enum(['khata_basic', 'merchant_pro', 'growth_supply', 'free', 'basic', 'pro', 'enterprise']),
+  plan: z.enum(ALL_PLAN_IDS),
   mrr: z.coerce.number().min(0, 'MRR must be a positive number.'),
 });
 
@@ -137,10 +138,16 @@ export default function EditBusinessForm({ shop, onFinished }: EditBusinessFormP
                     </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                        <SelectItem value="free">Free</SelectItem>
-                        <SelectItem value="basic">Basic</SelectItem>
-                        <SelectItem value="pro">Pro</SelectItem>
-                        <SelectItem value="enterprise">Enterprise</SelectItem>
+                        {CANONICAL_PLANS.map((plan) => (
+                          <SelectItem key={plan.id} value={plan.id}>
+                            {plan.name} (₹{plan.monthlyPriceInr.toLocaleString('en-IN')}/mo)
+                          </SelectItem>
+                        ))}
+                        {PLAN_LIST.map((plan) => (
+                          <SelectItem key={plan.id} value={plan.id}>
+                            {plan.label} (₹{plan.monthlyFeeInr.toLocaleString('en-IN')}/mo)
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                 </Select>
                 <FormMessage />

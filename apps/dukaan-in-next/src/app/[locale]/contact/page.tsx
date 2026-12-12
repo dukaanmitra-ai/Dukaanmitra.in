@@ -2,6 +2,7 @@
 import ContactForm from '@/components/landing/contact-form';
 import { Card, CardContent } from '@/components/ui/card';
 import { Phone, MessageSquare, Mail } from 'lucide-react';
+import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from '@/lib/support-config';
 
 export default function ContactPage() {
   return (
@@ -21,10 +22,10 @@ export default function ContactPage() {
             <Phone className="mx-auto mb-2 h-8 w-8 text-primary" />
             <h3 className="text-lg font-bold">Call Us</h3>
             <a
-              href="tel:+916393741171"
-              className="text-muted-foreground hover:text-primary transition-colors"
+              href={SUPPORT_CONFIG.phoneHref}
+              className="text-muted-foreground hover:text-primary transition-colors font-medium"
             >
-              +91 63937 41171
+              {SUPPORT_CONFIG.phoneDisplay}
             </a>
           </CardContent>
         </Card>
@@ -33,12 +34,12 @@ export default function ContactPage() {
             <MessageSquare className="mx-auto mb-2 h-8 w-8 text-primary" />
             <h3 className="text-lg font-bold">WhatsApp</h3>
             <a
-              href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
+              href={getWhatsAppSupportUrl('Hi DukaanMitra Support, I would like to connect regarding my shop.')}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-primary transition-colors"
+              className="text-muted-foreground hover:text-primary transition-colors font-medium"
             >
-              +91 63937 41171
+              {SUPPORT_CONFIG.phoneDisplay}
             </a>
           </CardContent>
         </Card>
@@ -47,10 +48,10 @@ export default function ContactPage() {
             <Mail className="mx-auto mb-2 h-8 w-8 text-primary" />
             <h3 className="text-lg font-bold">Email</h3>
             <a
-              href="mailto:amitsharma99976@gmail.com"
-              className="text-muted-foreground hover:text-primary transition-colors"
+              href={SUPPORT_CONFIG.emailHref}
+              className="text-muted-foreground hover:text-primary transition-colors font-medium"
             >
-              amitsharma99976@gmail.com
+              {SUPPORT_CONFIG.email}
             </a>
           </CardContent>
         </Card>

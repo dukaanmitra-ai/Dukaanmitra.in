@@ -3,6 +3,7 @@ import { auth } from 'firebase-admin';
 import { adminDb } from '@/lib/firebase-admin';
 import { format } from 'date-fns';
 import { sendWhatsAppMessage } from '@/lib/services/whatsapp';
+import { signInternalRequest } from '@/lib/internal-auth';
 import {
   computeRazorpayCheckoutSignature,
   computeRazorpayWebhookSignature,
@@ -11,6 +12,42 @@ import {
 } from '@/lib/billing-service';
 
 export const dynamic = 'force-dynamic';
+
+async function notifyAiServiceSubscriptionSync(
+  shopId: string,
+  planTier: string,
+  monthlyFee: number,
+  expiresAt: Date
+): Promise<void> {
+  const aiServiceUrl = process.env.AI_SERVICE_URL?.replace(/\/+$/, '');
+  const internalSecret = process.env.INTERNAL_SYNC_SECRET;
+  if (!aiServiceUrl || !internalSecret) {
+    return;
+  }
+
+  const path = `/api/v1/core-brain/subscription/${encodeURIComponent(shopId)}/upgrade`;
+  const body = JSON.stringify({
+    target_tier: planTier,
+    status: 'active',
+    monthly_fee: monthlyFee,
+    expires_at: expiresAt.toISOString(),
+  });
+  const { timestamp, signature } = signInternalRequest(internalSecret, 'POST', path, body);
+
+  try {
+    await fetch(`${aiServiceUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-internal-timestamp': timestamp,
+        'x-internal-signature': signature,
+      },
+      body,
+    });
+  } catch (err) {
+    console.warn('[/api/verify-payment] Best-effort AI service subscription sync failed:', err);
+  }
+}
 
 async function notifyMerchantWhatsApp(
   phone: string,
@@ -38,7 +75,7 @@ export async function POST(request: NextRequest) {
     if (!webhookSecret) {
       return NextResponse.json(
         { message: 'RAZORPAY_WEBHOOK_SECRET is not configured' },
-        { status: 500 }
+        { status: 503 }
       );
     }
 
@@ -79,14 +116,23 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        if (!result.alreadyProcessed && result.shopOwnerPhone) {
-          await notifyMerchantWhatsApp(
-            result.shopOwnerPhone,
-            result.shopName,
-            result.planName,
+        if (!result.alreadyProcessed) {
+          await notifyAiServiceSubscriptionSync(
+            result.shopId,
+            result.planId,
             result.amountInr,
             result.paidTill
           );
+
+          if (result.shopOwnerPhone) {
+            await notifyMerchantWhatsApp(
+              result.shopOwnerPhone,
+              result.shopName,
+              result.planName,
+              result.amountInr,
+              result.paidTill
+            );
+          }
         }
 
         return NextResponse.json(
@@ -179,14 +225,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!result.alreadyProcessed && result.shopOwnerPhone) {
-      await notifyMerchantWhatsApp(
-        result.shopOwnerPhone,
-        result.shopName,
-        result.planName,
+    if (!result.alreadyProcessed) {
+      await notifyAiServiceSubscriptionSync(
+        result.shopId,
+        result.planId,
         result.amountInr,
         result.paidTill
       );
+
+      if (result.shopOwnerPhone) {
+        await notifyMerchantWhatsApp(
+          result.shopOwnerPhone,
+          result.shopName,
+          result.planName,
+          result.amountInr,
+          result.paidTill
+        );
+      }
     }
 
     return NextResponse.json(

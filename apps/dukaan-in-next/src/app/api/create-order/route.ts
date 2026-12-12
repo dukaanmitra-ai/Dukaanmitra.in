@@ -77,7 +77,6 @@ export async function POST(request: Request) {
     if (!shopDoc.exists || shopDoc.data()?.owner_id !== userId) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
-
     // Server-computed amount strictly from canonical plan catalog; client-supplied amount is ignored.
     const amountInr = canonicalPlan.monthlyPriceInr;
     const amountInPaise = canonicalPlan.monthlyPricePaise;

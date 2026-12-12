@@ -4,8 +4,13 @@ import {
   computePaidTillDate,
   getPlanById,
   normalizePlanId,
-  type PlanId,
+  type CanonicalPlanId as PlanId,
 } from '@/lib/plans';
+import {
+  applyMetricsDeltaInTransaction,
+  computeShopMetricsDelta,
+  normalizeMrr,
+} from '@/lib/metrics';
 
 export function timingSafeHexEqual(expectedHex: string, providedHex: string): boolean {
   if (!expectedHex || !providedHex || expectedHex.length !== providedHex.length) {
@@ -131,7 +136,11 @@ export async function provisionShopOrderAtomically(
     }
 
     const shopRef = firestore.collection('shops').doc(shopId);
-    const shopDoc = await transaction.get(shopRef);
+    const metricsRef = firestore.collection('metrics').doc('global');
+    const [shopDoc, metricsSnap] = await Promise.all([
+      transaction.get(shopRef),
+      transaction.get(metricsRef),
+    ]);
     if (!shopDoc.exists) {
       return {
         ok: false as const,
@@ -143,6 +152,13 @@ export async function provisionShopOrderAtomically(
     const shopData = shopDoc.data() || {};
     const canonicalPlanId = normalizePlanId(orderData.planId || orderData.plan);
     const plan = getPlanById(canonicalPlanId);
+    const verifiedMrr = normalizeMrr(
+      typeof orderData.amount === 'number' &&
+        Number.isFinite(orderData.amount) &&
+        orderData.amount >= 0
+        ? orderData.amount
+        : plan.monthlyPriceInr
+    );
 
     if (orderData.status === 'paid') {
       const existingPaidTill = orderData.paidTill ?? shopData.paid_till;
@@ -164,11 +180,15 @@ export async function provisionShopOrderAtomically(
         shopOwnerPhone: shopData.phone || '',
         paidTill: existingDate,
         receipt: orderData.receipt || params.razorpayOrderId,
-        amountInr: orderData.amount ?? plan.monthlyPriceInr,
+        amountInr: verifiedMrr,
       };
     }
 
     const newExpiryDate = computePaidTillDate(now);
+    const metricsDelta = computeShopMetricsDelta(
+      { status: shopData.status, mrr: shopData.mrr },
+      { status: 'active', mrr: verifiedMrr }
+    );
 
     transaction.update(orderRef, {
       status: 'paid',
@@ -180,9 +200,18 @@ export async function provisionShopOrderAtomically(
     transaction.update(shopRef, {
       status: 'active',
       plan: canonicalPlanId,
+      mrr: verifiedMrr,
       paid_till: newExpiryDate,
       updated_at: now,
     });
+
+    applyMetricsDeltaInTransaction(
+      transaction,
+      metricsRef,
+      metricsSnap,
+      metricsDelta,
+      { status: 'active', mrr: verifiedMrr }
+    );
 
     return {
       ok: true as const,
@@ -195,7 +224,7 @@ export async function provisionShopOrderAtomically(
       shopOwnerPhone: shopData.phone || '',
       paidTill: newExpiryDate,
       receipt: orderData.receipt || params.razorpayOrderId,
-      amountInr: orderData.amount ?? plan.monthlyPriceInr,
+      amountInr: verifiedMrr,
     };
   });
 }

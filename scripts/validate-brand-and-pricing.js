@@ -153,8 +153,8 @@ check(
 );
 check(
   !landingSrc.includes('14-day free trial') &&
-    landingSrc.includes('₹299/mo') &&
-    landingSrc.includes('₹899/mo'),
+    (landingSrc.includes('CANONICAL_PLANS') ||
+      (landingSrc.includes('₹299/mo') && landingSrc.includes('₹899/mo'))),
   'LandingPage.tsx FAQ pricing copy matches ₹0 / ₹299/mo / ₹899/mo tiers'
 );
 

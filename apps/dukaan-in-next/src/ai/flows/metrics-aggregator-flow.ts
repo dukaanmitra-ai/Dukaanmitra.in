@@ -6,6 +6,9 @@ import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
 import { AggregateField, FieldValue } from 'firebase-admin/firestore';
 import { aggregateGlobalMetrics, type FirestoreDbLike } from './metrics-aggregator-core';
+import { reconcileGlobalMetrics, type ReconcileMetricsResult } from '@/lib/metrics';
+
+export { reconcileGlobalMetrics, type ReconcileMetricsResult };
 
 export interface MrrSnapshotRecord {
   id: string;
