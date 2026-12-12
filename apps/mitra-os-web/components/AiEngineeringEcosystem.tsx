@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import {
   Sparkles,
@@ -72,6 +73,7 @@ interface ArbitrageItem {
 }
 
 export const AiEngineeringEcosystem: React.FC = () => {
+  const navigate = useNavigate();
   const [activePhase, setActivePhase] = useState<"phase1" | "phase2" | "phase3" | "phase4" | "ai_gateway">("ai_gateway");
 
   // External AI Gateway (ChatGPT / Gemini / MCP Simulator) States
@@ -1023,17 +1025,25 @@ export const AiEngineeringEcosystem: React.FC = () => {
                     <FileSpreadsheet className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-black text-white text-base">Import Existing Sales Data (Vyapar / Khatabook)</h3>
-                    <p className="text-xs text-slate-400">Upload your CSV or Excel export to instantly train the AI Core Brain.</p>
+                    <h3 className="font-black text-white text-base">Bulk Catalog Import (Vyapar / myBillBook / Excel / CSV)</h3>
+                    <p className="text-xs text-slate-400">Upload your CSV or Excel item catalog with auto-mapped columns, inline validation, and idempotent batch import.</p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <label className="cursor-pointer px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 border border-slate-700 transition-all">
-                    <Upload className="w-4 h-4 text-emerald-400" />
-                    <span>Upload Vyapar CSV</span>
-                    <input type="file" accept=".csv" className="hidden" onChange={() => alert("CSV Uploaded! Ingested 45 sales, created 12 customers, and updated product levels.")} />
-                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const hasDemoAuth =
+                        typeof window !== "undefined" && Boolean(localStorage.getItem("dm_demo_auth"));
+                      navigate(hasDemoAuth ? "/dashboard?tab=inventory" : "/demo?tab=inventory");
+                    }}
+                    className="cursor-pointer px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 border border-indigo-500 transition-all"
+                  >
+                    <Upload className="w-4 h-4 text-emerald-300" />
+                    <span>Open Bulk Catalog Importer</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
