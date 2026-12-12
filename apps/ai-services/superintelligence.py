@@ -7,9 +7,9 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
+import os, json, re, sqlite3, uuid, hmac, hashlib, logging, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any, Callable
+from typing import Optional, List, Dict, Any, Tuple, Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
@@ -23,6 +23,109 @@ from sandbox.security.rbac import (
 )
 from hinglish_parser import parse_hinglish_command
 from shared_runtime import SecurityPolicyException, ensure_role_allowed, open_db, utc_now, verify_hmac_sha256_signature
+
+logger = logging.getLogger(__name__)
+
+FIVE_TIER_ROLES = ("super_admin", "finance", "delivery_lead", "sales_rep", "client")
+FORBIDDEN_APPROVER_ROLES = frozenset({"bot", "ai", "system", "sales_rep", "client", "viewer", "staff"})
+
+TIER_ALLOWED_ROLES: Dict[str, set] = {
+    "super_admin": {"super_admin"},
+    "finance": {"super_admin", "finance", "owner", "merchant"},
+    "delivery_lead": {"super_admin", "finance", "delivery_lead", "owner", "manager", "merchant"},
+}
+
+ACTION_REQUIRED_TIER: Dict[str, str] = {
+    "ledger.debit": "finance",
+    "ledger.credit": "finance",
+    "ADD_LEDGER_ENTRY": "finance",
+    "stock_change": "delivery_lead",
+    "inventory.stock_change": "delivery_lead",
+    "website.launch_handover": "super_admin",
+    "mowglai.launch": "super_admin",
+    "sandbox.procurement": "finance",
+    "sandbox.pricing": "finance",
+    "sandbox.credit_recovery": "finance",
+}
+
+def resolve_required_tier(action_type: str, explicit_tier: Optional[str] = None) -> str:
+    if explicit_tier and explicit_tier in TIER_ALLOWED_ROLES:
+        return explicit_tier
+    if action_type in ACTION_REQUIRED_TIER:
+        return ACTION_REQUIRED_TIER[action_type]
+    if action_type.startswith("ledger."):
+        return "finance"
+    if action_type.startswith("stock") or action_type.startswith("inventory."):
+        return "delivery_lead"
+    if action_type.startswith("website.") or action_type.startswith("mowglai."):
+        return "super_admin"
+    if action_type.startswith("sandbox."):
+        return "super_admin"
+    return "finance"
+
+def emit_approval_webhook(
+    event_type: str,
+    proposal_data: Dict[str, Any],
+    transition_data: Optional[Dict[str, Any]] = None,
+    webhook_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    timeout: float = 5.0,
+) -> Tuple[bool, Optional[str]]:
+    """
+    Emits a standardized HMAC-SHA256 signed webhook event to n8n after a committed transition.
+    Supported event types: approval.created, approval.approved, approval.rejected, approval.expired.
+    """
+    allowed_events = {
+        "approval.created",
+        "approval.approved",
+        "approval.rejected",
+        "approval.expired",
+    }
+    if event_type not in allowed_events:
+        return False, f"Unsupported approval event type: {event_type}"
+
+    target_url = (
+        webhook_url
+        if webhook_url is not None
+        else (os.getenv("N8N_APPROVAL_WEBHOOK_URL") or "")
+    ).strip()
+    if not target_url:
+        return False, "N8N_APPROVAL_WEBHOOK_URL not configured"
+
+    payload = {
+        "schema_version": "1.0.0",
+        "event_type": event_type,
+        "proposal": proposal_data,
+        "transition": transition_data or {},
+        "emitted_at": utc_now(),
+    }
+    body_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    secret = (
+        webhook_secret
+        if webhook_secret is not None
+        else (os.getenv("N8N_WEBHOOK_SECRET") or "")
+    ).strip()
+
+    headers = {
+        "Content-Type": "application/json",
+        "X-DukaanMitra-Event": event_type,
+        "X-DukaanMitra-Tenant-Id": str(proposal_data.get("business_id", "")),
+        "X-DukaanMitra-Schema-Version": "1.0.0",
+    }
+    if secret:
+        sig = hmac.new(secret.encode("utf-8"), body_bytes, hashlib.sha256).hexdigest()
+        headers["X-DukaanMitra-Signature"] = f"sha256={sig}"
+
+    try:
+        req = urllib.request.Request(target_url, data=body_bytes, headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status_code = getattr(resp, "status", 200)
+            if 200 <= status_code < 300:
+                return True, None
+            return False, f"n8n webhook returned HTTP {status_code}"
+    except Exception as exc:
+        logger.warning("Failed to dispatch n8n approval webhook (%s): %s", event_type, exc)
+        return False, str(exc)
 
 def parse_iso(ts_str: str) -> datetime:
     return datetime.fromisoformat(ts_str)
@@ -58,9 +161,28 @@ def init_superintelligence_db(db_path: str):
           status TEXT NOT NULL DEFAULT 'pending_approval' CHECK(status IN ('pending_approval', 'approved', 'rejected', 'expired')),
           expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
           resolved_at TEXT, resolved_by TEXT,
+          source_system TEXT NOT NULL DEFAULT 'proposal_engine',
+          required_tier TEXT NOT NULL DEFAULT 'finance',
+          decision_notes TEXT,
           FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
         CREATE INDEX IF NOT EXISTS idx_proposals_biz ON proposals(business_id, status);
+
+        CREATE TABLE IF NOT EXISTS approval_transitions(
+          id TEXT PRIMARY KEY,
+          proposal_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          from_status TEXT,
+          to_status TEXT NOT NULL,
+          actor_id TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          notes TEXT,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY(proposal_id) REFERENCES proposals(id) ON DELETE CASCADE,
+          FOREIGN KEY(business_id) REFERENCES businesses(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_approval_transitions_proposal ON approval_transitions(proposal_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_approval_transitions_biz ON approval_transitions(business_id, created_at);
 
         CREATE TABLE IF NOT EXISTS auth_tokens(
           token TEXT PRIMARY KEY, user_id TEXT NOT NULL, business_id TEXT NOT NULL,
@@ -101,6 +223,15 @@ def init_superintelligence_db(db_path: str):
         );
         CREATE INDEX IF NOT EXISTS idx_mrr_snapshots_biz_date ON mrr_daily_snapshots(business_id, snapshot_date);
         """)
+        existing_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(proposals)").fetchall()
+        }
+        if "source_system" not in existing_cols:
+            conn.execute("ALTER TABLE proposals ADD COLUMN source_system TEXT NOT NULL DEFAULT 'proposal_engine'")
+        if "required_tier" not in existing_cols:
+            conn.execute("ALTER TABLE proposals ADD COLUMN required_tier TEXT NOT NULL DEFAULT 'finance'")
+        if "decision_notes" not in existing_cols:
+            conn.execute("ALTER TABLE proposals ADD COLUMN decision_notes TEXT")
     conn.close()
 
 MAX_FEEDBACK_CONTEXT_ITEMS = 5
@@ -260,10 +391,10 @@ def require_role(auth_ctx: AuthContext, allowed_roles: set):
 # (plus legacy shop roles: owner, manager, staff, viewer)
 COPILOT_RBAC_PERMISSIONS: Dict[str, set] = {
     "mrr_forecast": {"owner", "manager", "merchant", "finance", "super_admin"},
-    "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin"},
-    "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin"},
-    "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
-    "create_proposal": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
+    "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "delivery_lead", "super_admin"},
+    "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "sales_rep", "super_admin"},
+    "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "sales_rep", "super_admin"},
+    "create_proposal": {"owner", "manager", "staff", "merchant", "finance", "ops", "sales_rep", "delivery_lead", "super_admin"},
     "approve_proposal": {"owner", "manager", "merchant", "finance", "super_admin"},
 }
 
@@ -1176,11 +1307,20 @@ class SharedAIBrain:
             "parsed_via": parsed_via,
         }
 
-        conn.execute(
-            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (proposal_id, business_id, actor_id, f"ledger.{payload['entry_type']}", json.dumps(payload),
-             "pending_approval", expires_at, ts, None, None)
+        created = ProposalEngine.create_proposal(
+            conn=conn,
+            business_id=business_id,
+            actor_id=actor_id,
+            action_type=f"ledger.{payload['entry_type']}",
+            payload=payload,
+            source_system="whatsapp_ai",
+            required_tier="finance",
+            expires_in_minutes=60,
+            proposal_id=proposal_id,
+            actor_role="system",
+            creation_note=f"AI command ({parsed_via}): {message}",
         )
+        expires_at = created["expires_at"]
 
         delta = amount if payload["entry_type"] == "debit" else -amount
         return {
@@ -1574,6 +1714,210 @@ class ProposalEngine:
         return feedback_id
 
     @staticmethod
+    def record_transition(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        business_id: str,
+        from_status: Optional[str],
+        to_status: str,
+        actor_id: str,
+        actor_role: str,
+        notes: Optional[str] = None,
+        created_at: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        transition_id = "tr_" + str(uuid.uuid4())
+        ts = created_at or utc_now()
+        conn.execute(
+            """
+            INSERT INTO approval_transitions (
+                id, proposal_id, business_id, from_status, to_status,
+                actor_id, actor_role, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (transition_id, proposal_id, business_id, from_status, to_status, actor_id, actor_role, notes, ts),
+        )
+        return {
+            "id": transition_id,
+            "proposal_id": proposal_id,
+            "business_id": business_id,
+            "from_status": from_status,
+            "to_status": to_status,
+            "actor_id": actor_id,
+            "actor_role": actor_role,
+            "notes": notes,
+            "created_at": ts,
+        }
+
+    @staticmethod
+    def _enforce_approver_rbac(
+        conn: sqlite3.Connection,
+        proposal_row: sqlite3.Row,
+        actor_ctx: AuthContext,
+        disallow_self_approval: bool = False,
+    ) -> None:
+        role = (actor_ctx.role or "").strip().lower()
+        required_tier = proposal_row["required_tier"] if "required_tier" in proposal_row.keys() and proposal_row["required_tier"] else resolve_required_tier(proposal_row["action_type"])
+        allowed_roles = TIER_ALLOWED_ROLES.get(required_tier, {"super_admin"})
+
+        if role in ("bot", "ai", "system"):
+            ts_deny = utc_now()
+            details = {
+                "proposal_id": proposal_row["id"],
+                "role": actor_ctx.role,
+                "required_tier": required_tier,
+                "reason": f"Blocked self-approval attempt by {role} role",
+            }
+            ProposalEngine.record_transition(
+                conn, proposal_row["id"], proposal_row["business_id"],
+                proposal_row["status"], "blocked_unauthorized",
+                actor_ctx.user_id, actor_ctx.role,
+                notes=details["reason"],
+                created_at=ts_deny,
+            )
+            conn.execute(
+                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    proposal_row["business_id"],
+                    actor_ctx.user_id,
+                    "proposal.approval_denied",
+                    "proposal",
+                    proposal_row["id"],
+                    json.dumps(details, ensure_ascii=False),
+                    ts_deny,
+                ),
+            )
+            audit_store.record(
+                tenant_id=proposal_row["business_id"],
+                actor_id=actor_ctx.user_id,
+                role=normalize_role(actor_ctx.role),
+                action="proposal.approve",
+                outcome="DENIED",
+                details=details,
+            )
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to approve proposals")
+
+        if role in FORBIDDEN_APPROVER_ROLES or role not in allowed_roles:
+            ts_deny = utc_now()
+            details = {
+                "proposal_id": proposal_row["id"],
+                "role": actor_ctx.role,
+                "required_tier": required_tier,
+                "reason": f"Blocked unauthorized role '{actor_ctx.role}' for required tier '{required_tier}'",
+            }
+            ProposalEngine.record_transition(
+                conn, proposal_row["id"], proposal_row["business_id"],
+                proposal_row["status"], "blocked_unauthorized",
+                actor_ctx.user_id, actor_ctx.role,
+                notes=details["reason"],
+                created_at=ts_deny,
+            )
+            conn.execute(
+                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    proposal_row["business_id"],
+                    actor_ctx.user_id,
+                    "proposal.approval_denied",
+                    "proposal",
+                    proposal_row["id"],
+                    json.dumps(details, ensure_ascii=False),
+                    ts_deny,
+                ),
+            )
+            audit_store.record(
+                tenant_id=proposal_row["business_id"],
+                actor_id=actor_ctx.user_id,
+                role=normalize_role(actor_ctx.role),
+                action="proposal.approve",
+                outcome="DENIED",
+                details=details,
+            )
+            raise SecurityPolicyException(
+                403,
+                f"Role '{actor_ctx.role}' is not authorized for required tier '{required_tier}'. Allowed: {sorted(allowed_roles)}",
+            )
+
+        if disallow_self_approval and proposal_row["actor_id"] == actor_ctx.user_id:
+            ProposalEngine.record_transition(
+                conn, proposal_row["id"], proposal_row["business_id"],
+                proposal_row["status"], "blocked_self_approval",
+                actor_ctx.user_id, actor_ctx.role,
+                notes="Blocked maker-checker self-approval attempt",
+            )
+            raise SecurityPolicyException(
+                403,
+                "Maker-checker violation: Requester cannot approve or reject their own proposal",
+            )
+
+    @staticmethod
+    def create_proposal(
+        conn: sqlite3.Connection,
+        *,
+        business_id: str,
+        actor_id: str,
+        action_type: str,
+        payload: Dict[str, Any],
+        source_system: str = "proposal_engine",
+        required_tier: Optional[str] = None,
+        expires_in_minutes: int = 60,
+        proposal_id: Optional[str] = None,
+        actor_role: str = "system",
+        creation_note: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        pid = proposal_id or ("prop_" + str(uuid.uuid4()))
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=expires_in_minutes)).isoformat()
+        tier = resolve_required_tier(action_type, explicit_tier=required_tier)
+
+        conn.execute(
+            """
+            INSERT INTO proposals (
+                id, business_id, actor_id, action_type, payload_json,
+                status, expires_at, created_at, resolved_at, resolved_by,
+                source_system, required_tier, decision_notes
+            ) VALUES (?, ?, ?, ?, ?, 'pending_approval', ?, ?, NULL, NULL, ?, ?, NULL)
+            """,
+            (
+                pid,
+                business_id,
+                actor_id,
+                action_type,
+                json.dumps(payload, ensure_ascii=False, default=str),
+                expires_at,
+                ts,
+                source_system,
+                tier,
+            ),
+        )
+        transition = ProposalEngine.record_transition(
+            conn=conn,
+            proposal_id=pid,
+            business_id=business_id,
+            from_status=None,
+            to_status="pending_approval",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            notes=creation_note or f"Created by {source_system}; routed to {tier} tier for maker-checker review",
+            created_at=ts,
+        )
+        return {
+            "id": pid,
+            "proposal_id": pid,
+            "business_id": business_id,
+            "actor_id": actor_id,
+            "action_type": action_type,
+            "payload": payload,
+            "status": "pending_approval",
+            "expires_at": expires_at,
+            "created_at": ts,
+            "source_system": source_system,
+            "required_tier": tier,
+            "decision_notes": None,
+            "transition": transition,
+        }
+
+    @staticmethod
     def create_ledger_proposal(
         conn: sqlite3.Connection,
         business_id: str,
@@ -1599,7 +1943,6 @@ class ProposalEngine:
 
         proposal_id = "prop_" + str(uuid.uuid4())
         ts = utc_now()
-        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         action_type = f"ledger.{entry_type}"
         action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
         balance_delta = amount if entry_type == "debit" else -amount
@@ -1613,6 +1956,8 @@ class ProposalEngine:
             "customer_name": customer_name,
             "entry_type": entry_type,
             "amount": amount,
+            "current_balance": current_balance,
+            "new_balance": new_balance,
             "notes": notes,
             "source": source,
             "idempotency_key": idempotency_key,
@@ -1626,21 +1971,21 @@ class ProposalEngine:
             if item_recorded:
                 payload["item_recorded"] = item_recorded
 
-        conn.execute(
-            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (
-                proposal_id,
-                business_id,
-                actor_id,
-                action_type,
-                json.dumps(payload, ensure_ascii=False),
-                "pending_approval",
-                expires_at,
-                ts,
-                None,
-                None,
-            ),
+        source_sys = "whatsapp_ai" if source in ("whatsapp", "whatsapp-ai", "whatsapp_ai") else (source or "proposal_engine")
+        created = ProposalEngine.create_proposal(
+            conn=conn,
+            business_id=business_id,
+            actor_id=actor_id,
+            action_type=action_type,
+            payload=payload,
+            source_system=source_sys,
+            required_tier="finance",
+            expires_in_minutes=60,
+            proposal_id=proposal_id,
+            actor_role="ai",
+            creation_note=f"Created by Munim AI ({source_sys}); routed to finance tier for maker-checker review",
         )
+        expires_at = created["expires_at"]
 
         label = "udhaari" if entry_type == "debit" else "jama (payment)"
         msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
@@ -1656,6 +2001,8 @@ class ProposalEngine:
             "new_balance": new_balance,
             "idempotency_key": idempotency_key,
             "expires_at": expires_at,
+            "source_system": source_sys,
+            "required_tier": "finance",
         }
         if item_recorded:
             proposal_summary["item_recorded"] = item_recorded
@@ -1667,6 +2014,8 @@ class ProposalEngine:
             "action_type": action_type,
             "entry_type": entry_type,
             "requires_approval": True,
+            "required_tier": "finance",
+            "source_system": source_sys,
             "message": msg,
             "reply": msg,
             "proposal": proposal_summary,
@@ -1678,81 +2027,116 @@ class ProposalEngine:
         conn: sqlite3.Connection,
         proposal_id: str,
         approver_ctx: AuthContext,
+        decision_notes: Optional[str] = None,
+        disallow_self_approval: bool = False,
         reason: str = "Approved by authorized reviewer",
         channel: str = "web",
     ) -> Dict[str, Any]:
-        # Enforce 5-tier RBAC + zero autonomous/bot self-approval (MAX_UNAPPROVED_SPENDING = 0)
-        if approver_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(approver_ctx.role):
-            ts = utc_now()
-            details = {
-                "proposal_id": proposal_id,
-                "role": approver_ctx.role,
-                "reason": "Role not authorized to approve financial proposals (requires super_admin, finance, merchant, owner, or manager)",
-            }
-            conn.execute(
-                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-                (
-                    str(uuid.uuid4()),
-                    approver_ctx.business_id,
-                    approver_ctx.user_id,
-                    "proposal.approval_denied",
-                    "proposal",
-                    proposal_id,
-                    json.dumps(details, ensure_ascii=False),
-                    ts,
-                ),
-            )
-            conn.commit()
-            audit_store.record(
-                tenant_id=approver_ctx.business_id,
-                actor_id=approver_ctx.user_id,
-                role=normalize_role(approver_ctx.role),
-                action="proposal.approve",
-                outcome="DENIED",
-                details=details,
-            )
-            raise SecurityPolicyException(
-                403,
-                f"Security Policy Violation: Role '{approver_ctx.role}' is not authorized to approve financial proposals. Required: super_admin or finance",
-            )
-
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
+            role = (approver_ctx.role or "").strip().lower()
+            if role in ("bot", "ai", "system"):
+                ts_deny = utc_now()
+                details = {
+                    "proposal_id": proposal_id,
+                    "role": approver_ctx.role,
+                    "reason": f"Blocked self-approval attempt by {role} role",
+                }
+                conn.execute(
+                    "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                    (
+                        str(uuid.uuid4()),
+                        approver_ctx.business_id,
+                        approver_ctx.user_id,
+                        "proposal.approval_denied",
+                        "proposal",
+                        proposal_id,
+                        json.dumps(details, ensure_ascii=False),
+                        ts_deny,
+                    ),
+                )
+                audit_store.record(
+                    tenant_id=approver_ctx.business_id,
+                    actor_id=approver_ctx.user_id,
+                    role=normalize_role(approver_ctx.role),
+                    action="proposal.approve",
+                    outcome="DENIED",
+                    details=details,
+                )
+                raise SecurityPolicyException(
+                    403,
+                    "Security Policy Violation: System or AI bot role is not authorized to approve proposals",
+                )
             raise SecurityPolicyException(404, "Proposal not found")
 
         # Tenant isolation
-        if p["business_id"] != approver_ctx.business_id:
+        if approver_ctx.business_id != "*" and p["business_id"] != approver_ctx.business_id:
+            ProposalEngine.record_transition(
+                conn, p["id"], p["business_id"], p["status"], "blocked_tenant_mismatch",
+                approver_ctx.user_id, approver_ctx.role,
+                notes=f"Blocked cross-tenant approval attempt from shop '{approver_ctx.business_id}'",
+            )
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
+
+        # 5-tier RBAC enforcement (never trusts requester or bot roles)
+        ProposalEngine._enforce_approver_rbac(conn, p, approver_ctx, disallow_self_approval=disallow_self_approval)
 
         # Expiry check
         if datetime.now(timezone.utc) > parse_iso(p["expires_at"]):
-            conn.execute("UPDATE proposals SET status='expired' WHERE id=?", (proposal_id,))
+            ts_exp = utc_now()
+            cur_exp = conn.execute(
+                "UPDATE proposals SET status='expired', resolved_at=? WHERE id=? AND status='pending_approval'",
+                (ts_exp, proposal_id),
+            )
+            if cur_exp.rowcount > 0:
+                ProposalEngine.record_transition(
+                    conn, p["id"], p["business_id"], "pending_approval", "expired",
+                    approver_ctx.user_id, approver_ctx.role,
+                    notes="Proposal expired prior to approval attempt",
+                    created_at=ts_exp,
+                )
             raise SecurityPolicyException(400, "Proposal has expired and cannot be approved")
 
-        ts = utc_now()
         # Atomic concurrency lock: status must be 'pending_approval'
+        ts = utc_now()
         cur = conn.cursor()
         cur.execute(
-            "UPDATE proposals SET status='approved', resolved_at=?, resolved_by=? WHERE id=? AND status='pending_approval'",
-            (ts, approver_ctx.user_id, proposal_id)
+            "UPDATE proposals SET status='approved', resolved_at=?, resolved_by=?, decision_notes=? WHERE id=? AND status='pending_approval'",
+            (ts, approver_ctx.user_id, decision_notes, proposal_id),
         )
         if cur.rowcount == 0:
             raise SecurityPolicyException(409, "Conflict: Proposal has already been resolved or processed concurrently")
+
+        transition = ProposalEngine.record_transition(
+            conn=conn,
+            proposal_id=proposal_id,
+            business_id=p["business_id"],
+            from_status="pending_approval",
+            to_status="approved",
+            actor_id=approver_ctx.user_id,
+            actor_role=approver_ctx.role,
+            notes=decision_notes or f"Approved by {approver_ctx.role}",
+            created_at=ts,
+        )
 
         feedback_id = ProposalEngine._record_feedback(
             conn=conn,
             proposal_row=p,
             actor_id=approver_ctx.user_id,
             decision="approved",
-            reason=reason,
+            reason=decision_notes or reason,
             channel=channel,
             ts=ts,
         )
 
-        # Execute write through DatabaseWriteGateway
+        # Execute domain write through authoritative gateway
         payload = json.loads(p["payload_json"])
-        if payload.get("action") == "record_ledger_entry":
+        action_type = p["action_type"]
+        source_system = p["source_system"] if "source_system" in p.keys() else "proposal_engine"
+        required_tier = p["required_tier"] if "required_tier" in p.keys() else resolve_required_tier(action_type)
+
+        if payload.get("action") == "record_ledger_entry" or action_type in ("ledger.debit", "ledger.credit"):
             customer_id = payload.get("customer_id")
             customer_name = payload.get("customer_name")
             if not customer_id and customer_name:
@@ -1761,7 +2145,6 @@ class ProposalEngine:
                     customer_id = existing_cust["id"]
                     customer_name = existing_cust["name"]
                 else:
-                    ts = utc_now()
                     customer_id = "cst_" + str(uuid.uuid4())
                     conn.execute(
                         "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
@@ -1777,7 +2160,7 @@ class ProposalEngine:
                 amount=payload["amount"],
                 notes=payload.get("notes", "Approved via proposal"),
                 actor_id=approver_ctx.user_id,
-                idempotency_key=idempotency_key
+                idempotency_key=idempotency_key,
             )
 
             sale_result = None
@@ -1848,9 +2231,15 @@ class ProposalEngine:
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
+                "action_type": action_type,
+                "source_system": source_system,
+                "required_tier": required_tier,
+                "resolved_by": approver_ctx.user_id,
+                "resolved_at": ts,
+                "decision_notes": decision_notes,
+                "transition": transition,
                 "feedback_id": feedback_id,
                 "sandbox_feedback_id": feedback_entry["id"],
-                "action_type": p["action_type"],
                 "execution_result": result,
                 "n8n_dispatch": n8n_dispatch,
             }
@@ -1858,7 +2247,117 @@ class ProposalEngine:
                 response["sale_result"] = sale_result
             return response
 
-        return {"success": True, "proposal_id": proposal_id, "status": "approved", "feedback_id": feedback_id}
+        if action_type in ("stock_change", "inventory.stock_change"):
+            product_id = payload["product_id"]
+            delta = float(payload["delta"])
+            stock_reason = payload.get("reason", "Approved stock change")
+            prod = conn.execute(
+                "SELECT * FROM products WHERE id=? AND business_id=?",
+                (product_id, p["business_id"]),
+            ).fetchone()
+            if not prod:
+                raise SecurityPolicyException(404, "Product no longer exists")
+            newq = prod["quantity"] + delta
+            if newq < 0:
+                raise SecurityPolicyException(400, "Stock cannot become negative")
+            conn.execute("UPDATE products SET quantity=?, updated_at=? WHERE id=?", (newq, ts, product_id))
+            conn.execute(
+                "INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",
+                (str(uuid.uuid4()), p["business_id"], product_id, delta, stock_reason, approver_ctx.user_id, ts),
+            )
+            conn.execute(
+                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    p["business_id"],
+                    approver_ctx.user_id,
+                    "agent.action.approved",
+                    "product",
+                    product_id,
+                    json.dumps({"delta": delta, "new_quantity": newq, "proposal_id": proposal_id}, ensure_ascii=False),
+                    ts,
+                ),
+            )
+            return {
+                "success": True,
+                "proposal_id": proposal_id,
+                "status": "approved",
+                "action_type": action_type,
+                "source_system": source_system,
+                "required_tier": required_tier,
+                "resolved_by": approver_ctx.user_id,
+                "resolved_at": ts,
+                "decision_notes": decision_notes,
+                "transition": transition,
+                "feedback_id": feedback_id,
+                "quantity": newq,
+                "execution_result": {"product_id": product_id, "delta": delta, "quantity": newq},
+            }
+
+        if action_type in ("website.launch_handover", "mowglai.launch"):
+            project_id = payload.get("project_id", "")
+            cert_id = f"CERT-{uuid.uuid4().hex[:12].upper()}"
+            handover_url = payload.get("handover_url") or f"/api/v1/mowglai/preview/{project_id}"
+            exec_res = {
+                "project_id": project_id,
+                "certificate_id": cert_id,
+                "handover_url": handover_url,
+                "status": "approved_for_launch",
+            }
+            conn.execute(
+                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    p["business_id"],
+                    approver_ctx.user_id,
+                    "website.launch.approved",
+                    "mowglai_project",
+                    project_id,
+                    json.dumps(exec_res, ensure_ascii=False),
+                    ts,
+                ),
+            )
+            return {
+                "success": True,
+                "proposal_id": proposal_id,
+                "status": "approved",
+                "action_type": action_type,
+                "source_system": source_system,
+                "required_tier": required_tier,
+                "resolved_by": approver_ctx.user_id,
+                "resolved_at": ts,
+                "decision_notes": decision_notes,
+                "transition": transition,
+                "feedback_id": feedback_id,
+                "execution_result": exec_res,
+            }
+
+        conn.execute(
+            "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+            (
+                str(uuid.uuid4()),
+                p["business_id"],
+                approver_ctx.user_id,
+                "proposal.approved",
+                "proposal",
+                proposal_id,
+                json.dumps({"action_type": action_type, "decision_notes": decision_notes}, ensure_ascii=False),
+                ts,
+            ),
+        )
+        return {
+            "success": True,
+            "proposal_id": proposal_id,
+            "status": "approved",
+            "action_type": action_type,
+            "source_system": source_system,
+            "required_tier": required_tier,
+            "resolved_by": approver_ctx.user_id,
+            "resolved_at": ts,
+            "decision_notes": decision_notes,
+            "transition": transition,
+            "feedback_id": feedback_id,
+        }
 
     @staticmethod
     def reject(
@@ -1866,44 +2365,76 @@ class ProposalEngine:
         proposal_id: str,
         actor_ctx: AuthContext,
         reason: str = "User rejected",
+        decision_notes: Optional[str] = None,
+        disallow_self_approval: bool = False,
         channel: str = "web",
     ) -> Dict[str, Any]:
-        if actor_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(actor_ctx.role):
-            raise SecurityPolicyException(
-                403,
-                f"Security Policy Violation: Role '{actor_ctx.role}' is not authorized to reject financial proposals. Required: super_admin or finance",
-            )
-
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        if p["business_id"] != actor_ctx.business_id:
+        if actor_ctx.business_id != "*" and p["business_id"] != actor_ctx.business_id:
+            ProposalEngine.record_transition(
+                conn, p["id"], p["business_id"], p["status"], "blocked_tenant_mismatch",
+                actor_ctx.user_id, actor_ctx.role,
+                notes=f"Blocked cross-tenant rejection attempt from shop '{actor_ctx.business_id}'",
+            )
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
-        if p["status"] != "pending_approval":
-            raise SecurityPolicyException(409, f"Proposal is already {p['status']}")
+        ProposalEngine._enforce_approver_rbac(conn, p, actor_ctx, disallow_self_approval=disallow_self_approval)
 
         ts = utc_now()
-        conn.execute(
-            "UPDATE proposals SET status='rejected', resolved_at=?, resolved_by=? WHERE id=?",
-            (ts, actor_ctx.user_id, proposal_id)
+        final_notes = decision_notes if decision_notes is not None else reason
+        cur = conn.execute(
+            "UPDATE proposals SET status='rejected', resolved_at=?, resolved_by=?, decision_notes=? WHERE id=? AND status='pending_approval'",
+            (ts, actor_ctx.user_id, final_notes, proposal_id),
+        )
+        if cur.rowcount == 0:
+            raise SecurityPolicyException(409, f"Proposal is already {p['status']}")
+
+        transition = ProposalEngine.record_transition(
+            conn=conn,
+            proposal_id=proposal_id,
+            business_id=p["business_id"],
+            from_status="pending_approval",
+            to_status="rejected",
+            actor_id=actor_ctx.user_id,
+            actor_role=actor_ctx.role,
+            notes=final_notes,
+            created_at=ts,
         )
         conn.execute(
             "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-            (str(uuid.uuid4()), p["business_id"], actor_ctx.user_id, "proposal.rejected", "proposal",
-             proposal_id, json.dumps({"reason": reason, "channel": channel}, ensure_ascii=False), ts)
+            (
+                str(uuid.uuid4()),
+                p["business_id"],
+                actor_ctx.user_id,
+                "proposal.rejected",
+                "proposal",
+                proposal_id,
+                json.dumps({"reason": final_notes, "channel": channel}, ensure_ascii=False),
+                ts,
+            ),
         )
         feedback_id = ProposalEngine._record_feedback(
             conn=conn,
             proposal_row=p,
             actor_id=actor_ctx.user_id,
             decision="rejected",
-            reason=reason,
+            reason=final_notes,
             channel=channel,
             ts=ts,
         )
-        return {"success": True, "proposal_id": proposal_id, "status": "rejected", "feedback_id": feedback_id}
+        return {
+            "success": True,
+            "proposal_id": proposal_id,
+            "status": "rejected",
+            "resolved_by": actor_ctx.user_id,
+            "resolved_at": ts,
+            "decision_notes": final_notes,
+            "transition": transition,
+            "feedback_id": feedback_id,
+        }
 
 # ==============================================================================
 # 6. FASTAPI PRODUCTION ROUTE REGISTRATION (/api/v1/ai/*)
@@ -1915,8 +2446,35 @@ class AiCommandIn(BaseModel):
     channel: str = "web"
     shopId: Optional[str] = None
 
+class ProposalCreateIn(BaseModel):
+    action_type: str = Field(min_length=1)
+    payload: Dict[str, Any] = Field(default_factory=dict)
+    source_system: str = "proposal_engine"
+    required_tier: Optional[str] = None
+    expires_in_minutes: int = 60
+    shopId: Optional[str] = None
+    creation_note: Optional[str] = None
+
+class ProposalApproveIn(BaseModel):
+    decision_notes: Optional[str] = None
+
 class ProposalRejectIn(BaseModel):
-    reason: Optional[str] = "Rejected by authorized manager"
+    reason: Optional[str] = "Rejected by authorized reviewer"
+    decision_notes: Optional[str] = None
+
+def _matches_domain(action_type: str, source_system: str, domain: str) -> bool:
+    d = (domain or "all").strip().lower()
+    if d in ("", "all"):
+        return True
+    if d == "khata":
+        return action_type.startswith("ledger.") or action_type == "ADD_LEDGER_ENTRY" or source_system in ("whatsapp_ai", "dukaan_in_next")
+    if d == "stock":
+        return action_type in ("stock_change", "inventory.stock_change") or source_system == "inventory_agent"
+    if d == "sandbox":
+        return action_type.startswith("sandbox.") or source_system == "agent_sandbox"
+    if d == "website":
+        return action_type in ("website.launch_handover", "mowglai.launch") or source_system == "mowglai_agent"
+    return True
 
 def register_superintelligence_routes(app: FastAPI, db_path: str):
     init_superintelligence_db(db_path)
@@ -1951,59 +2509,209 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                     actor_role=auth_ctx.role,
                 )
                 conn.commit()
+                if res.get("type") == "proposal_created":
+                    emit_approval_webhook(
+                        "approval.created",
+                        {
+                            "proposal_id": res["proposal_id"],
+                            "business_id": target_shop,
+                            "action_type": res["action_type"],
+                            "source_system": res.get("source_system", body.channel),
+                            "required_tier": res.get("required_tier", "finance"),
+                            "status": "pending_approval",
+                        },
+                    )
                 return res
             except SecurityPolicyException as spe:
                 raise HTTPException(status_code=spe.code, detail=spe.message)
 
-    # 3. Pending Proposals List
-    @app.get("/api/v1/ai/proposals")
-    def list_proposals(shopId: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    # 3. Unified Proposal Submission Endpoint
+    @app.post("/api/v1/ai/proposals")
+    def create_proposal_endpoint(body: ProposalCreateIn, authorization: Optional[str] = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
-                target_shop = verify_shop_membership(conn, auth_ctx, shopId)
+                target_shop = verify_shop_membership(conn, auth_ctx, body.shopId)
+                created = ProposalEngine.create_proposal(
+                    conn=conn,
+                    business_id=target_shop,
+                    actor_id=auth_ctx.user_id,
+                    action_type=body.action_type,
+                    payload=body.payload,
+                    source_system=body.source_system,
+                    required_tier=body.required_tier,
+                    expires_in_minutes=body.expires_in_minutes,
+                    actor_role=auth_ctx.role,
+                    creation_note=body.creation_note,
+                )
+                conn.commit()
+                emit_approval_webhook("approval.created", created, created.get("transition"))
+                return created
+            except SecurityPolicyException as spe:
+                raise HTTPException(status_code=spe.code, detail=spe.message)
+
+    # 4. Unified Proposals Queue List
+    @app.get("/api/v1/ai/proposals")
+    def list_proposals(
+        shopId: Optional[str] = None,
+        status: str = "pending_approval",
+        domain: str = "all",
+        authorization: Optional[str] = Header(default=None),
+    ):
+        with get_conn() as conn:
+            try:
+                auth_ctx = verify_token(conn, authorization)
                 require_copilot_permission(auth_ctx.role, "pending_approvals")
-                rows = conn.execute(
-                    "SELECT * FROM proposals WHERE business_id=? AND status='pending_approval' ORDER BY created_at DESC",
-                    (target_shop,)
-                ).fetchall()
+                if auth_ctx.role == "super_admin" and not shopId:
+                    where_clauses = []
+                    params: List[Any] = []
+                    if status and status != "all":
+                        where_clauses.append("p.status = ?")
+                        params.append(status)
+                    where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+                    rows = conn.execute(
+                        f"""
+                        SELECT p.*, b.name AS store_name, u.display_name AS requester_name
+                        FROM proposals p
+                        LEFT JOIN businesses b ON b.id = p.business_id
+                        LEFT JOIN users u ON u.id = p.actor_id
+                        {where_sql}
+                        ORDER BY p.created_at DESC
+                        """,
+                        tuple(params),
+                    ).fetchall()
+                    pending_count = conn.execute(
+                        "SELECT COUNT(*) AS c FROM proposals WHERE status='pending_approval'"
+                    ).fetchone()["c"]
+                else:
+                    target_shop = verify_shop_membership(conn, auth_ctx, shopId)
+                    if status and status != "all":
+                        rows = conn.execute(
+                            """
+                            SELECT p.*, b.name AS store_name, u.display_name AS requester_name
+                            FROM proposals p
+                            LEFT JOIN businesses b ON b.id = p.business_id
+                            LEFT JOIN users u ON u.id = p.actor_id
+                            WHERE p.business_id=? AND p.status=?
+                            ORDER BY p.created_at DESC
+                            """,
+                            (target_shop, status),
+                        ).fetchall()
+                    else:
+                        rows = conn.execute(
+                            """
+                            SELECT p.*, b.name AS store_name, u.display_name AS requester_name
+                            FROM proposals p
+                            LEFT JOIN businesses b ON b.id = p.business_id
+                            LEFT JOIN users u ON u.id = p.actor_id
+                            WHERE p.business_id=?
+                            ORDER BY p.created_at DESC
+                            """,
+                            (target_shop,),
+                        ).fetchall()
+                    pending_count = conn.execute(
+                        "SELECT COUNT(*) AS c FROM proposals WHERE business_id=? AND status='pending_approval'",
+                        (target_shop,),
+                    ).fetchone()["c"]
                 result = []
                 for r in rows:
+                    source_sys = r["source_system"] if "source_system" in r.keys() else "proposal_engine"
+                    if not _matches_domain(r["action_type"], source_sys, domain):
+                        continue
+                    transitions = conn.execute(
+                        "SELECT id, from_status, to_status, actor_id, actor_role, notes, created_at FROM approval_transitions WHERE proposal_id=? ORDER BY created_at ASC",
+                        (r["id"],),
+                    ).fetchall()
                     result.append({
                         "id": r["id"],
                         "business_id": r["business_id"],
+                        "store_name": r["store_name"] or r["business_id"],
                         "actor_id": r["actor_id"],
+                        "requester_name": r["requester_name"] or r["actor_id"],
                         "action_type": r["action_type"],
+                        "source_system": source_sys,
+                        "required_tier": r["required_tier"] if "required_tier" in r.keys() else resolve_required_tier(r["action_type"]),
                         "payload": json.loads(r["payload_json"]),
                         "status": r["status"],
                         "expires_at": r["expires_at"],
-                        "created_at": r["created_at"]
+                        "created_at": r["created_at"],
+                        "resolved_at": r["resolved_at"],
+                        "resolved_by": r["resolved_by"],
+                        "decision_notes": r["decision_notes"] if "decision_notes" in r.keys() else None,
+                        "transitions": [dict(t) for t in transitions],
                     })
-                return {"proposals": result}
+                return {"proposals": result, "pending_count": pending_count}
             except SecurityPolicyException as spe:
                 raise HTTPException(status_code=spe.code, detail=spe.message)
 
-    # 4. Proposal Approval Endpoint
+    # 5. Proposal Approval Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/approve")
-    def approve_proposal(proposal_id: str, authorization: Optional[str] = Header(default=None)):
+    def approve_proposal(
+        proposal_id: str,
+        body: Optional[ProposalApproveIn] = None,
+        authorization: Optional[str] = Header(default=None),
+    ):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
-                res = ProposalEngine.approve(conn, proposal_id, auth_ctx)
+                notes = body.decision_notes if body else None
+                res = ProposalEngine.approve(conn, proposal_id, auth_ctx, decision_notes=notes)
                 conn.commit()
+                emit_approval_webhook(
+                    "approval.approved",
+                    {
+                        "proposal_id": proposal_id,
+                        "business_id": auth_ctx.business_id,
+                        "action_type": res.get("action_type"),
+                        "source_system": res.get("source_system"),
+                        "required_tier": res.get("required_tier"),
+                        "status": "approved",
+                        "resolved_by": auth_ctx.user_id,
+                        "decision_notes": notes,
+                    },
+                    res.get("transition"),
+                )
                 return res
             except SecurityPolicyException as spe:
+                conn.commit()
+                if spe.code == 400 and "expired" in spe.message.lower():
+                    emit_approval_webhook(
+                        "approval.expired",
+                        {"proposal_id": proposal_id, "status": "expired"},
+                    )
                 raise HTTPException(status_code=spe.code, detail=spe.message)
 
-    # 5. Proposal Rejection Endpoint
+    # 6. Proposal Rejection Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/reject")
-    def reject_proposal(proposal_id: str, body: Optional[ProposalRejectIn] = None, authorization: Optional[str] = Header(default=None)):
+    def reject_proposal(
+        proposal_id: str,
+        body: Optional[ProposalRejectIn] = None,
+        authorization: Optional[str] = Header(default=None),
+    ):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
-                reason = body.reason if body else "Rejected by user"
-                res = ProposalEngine.reject(conn, proposal_id, auth_ctx, reason=reason)
+                reason = (body.decision_notes or body.reason) if body else "Rejected by user"
+                res = ProposalEngine.reject(
+                    conn,
+                    proposal_id,
+                    auth_ctx,
+                    reason=reason or "Rejected by user",
+                    decision_notes=reason,
+                )
                 conn.commit()
+                emit_approval_webhook(
+                    "approval.rejected",
+                    {
+                        "proposal_id": proposal_id,
+                        "business_id": auth_ctx.business_id,
+                        "status": "rejected",
+                        "resolved_by": auth_ctx.user_id,
+                        "decision_notes": reason,
+                    },
+                    res.get("transition"),
+                )
                 return res
             except SecurityPolicyException as spe:
+                conn.commit()
                 raise HTTPException(status_code=spe.code, detail=spe.message)

@@ -389,7 +389,11 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         prop_b_id = "prop_b_" + uuid.uuid4().hex[:6]
         exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
         self.conn.execute(
-            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            """
+            INSERT INTO proposals
+            (id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at, resolved_at, resolved_by)
+            VALUES(?,?,?,?,?,?,?,?,?,?)
+            """,
             (
                 prop_b_id,
                 self.biz_b,

@@ -85,13 +85,17 @@ def _seed_tenant_users():
 def _cleanup_tenants(ctx):
     conn = sandbox_store.get_connection()
     biz_a, biz_b = ctx["biz_a"], ctx["biz_b"]
-    conn.execute("DELETE FROM sandbox_audit_events WHERE tenant_id IN (?, ?)", (biz_a, biz_b))
-    conn.execute("DELETE FROM sandbox_approvals WHERE tenant_id IN (?, ?)", (biz_a, biz_b))
-    conn.execute("DELETE FROM auth_tokens WHERE business_id IN (?, ?)", (biz_a, biz_b))
-    conn.execute("DELETE FROM users WHERE business_id IN (?, ?)", (biz_a, biz_b))
-    conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", (biz_a, biz_b))
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("DELETE FROM approval_transitions WHERE business_id IN (?, ?)", (biz_a, biz_b))
+        conn.execute("DELETE FROM proposals WHERE business_id IN (?, ?)", (biz_a, biz_b))
+        conn.execute("DELETE FROM sandbox_audit_events WHERE tenant_id IN (?, ?)", (biz_a, biz_b))
+        conn.execute("DELETE FROM sandbox_approvals WHERE tenant_id IN (?, ?)", (biz_a, biz_b))
+        conn.execute("DELETE FROM auth_tokens WHERE business_id IN (?, ?)", (biz_a, biz_b))
+        conn.execute("DELETE FROM users WHERE business_id IN (?, ?)", (biz_a, biz_b))
+        conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", (biz_a, biz_b))
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def _auth_header(token: str):

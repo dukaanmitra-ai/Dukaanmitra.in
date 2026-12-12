@@ -129,13 +129,17 @@ def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
         yield AuthContext(user_id=user_id, business_id=tenant_id, role=role)
     finally:
         cleanup_conn = sandbox_store.get_connection()
-        cleanup_conn.execute("DELETE FROM sandbox_audit_events WHERE actor_id = ?", (user_id,))
-        cleanup_conn.execute("DELETE FROM sandbox_approvals WHERE requested_by_user = ?", (user_id,))
-        cleanup_conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
-        if not existed:
-            cleanup_conn.execute("DELETE FROM businesses WHERE id = ?", (tenant_id,))
-        cleanup_conn.commit()
-        cleanup_conn.close()
+        try:
+            cleanup_conn.execute("DELETE FROM approval_transitions WHERE business_id = ?", (tenant_id,))
+            cleanup_conn.execute("DELETE FROM proposals WHERE business_id = ?", (tenant_id,))
+            cleanup_conn.execute("DELETE FROM sandbox_audit_events WHERE actor_id = ?", (user_id,))
+            cleanup_conn.execute("DELETE FROM sandbox_approvals WHERE requested_by_user = ?", (user_id,))
+            cleanup_conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+            if not existed:
+                cleanup_conn.execute("DELETE FROM businesses WHERE id = ?", (tenant_id,))
+            cleanup_conn.commit()
+        finally:
+            cleanup_conn.close()
 
 
 def test_groq_provider_registration_and_default_model():

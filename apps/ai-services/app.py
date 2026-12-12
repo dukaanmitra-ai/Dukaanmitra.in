@@ -138,6 +138,7 @@ class CommandIn(BaseModel):
 
 class ConfirmIn(BaseModel):
     approve: bool
+    decision_notes: Optional[str] = None
 
 def audit(c, business_id, action, entity_type, entity_id=None, actor_id=None, details=None):
     c.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
@@ -293,14 +294,41 @@ def interpret_command(c,bid,command,actor_id):
         items=", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
         return {"reply":"Low-stock items: "+items,"type":"answer"}
     if parsed.intent=="stock_update" and parsed.product_name and parsed.delta is not None:
+        from superintelligence import ProposalEngine
         pname=parsed.product_name; delta=float(parsed.delta)
         p=find_product(c,bid,pname)
         if not p:
             return {"reply":f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.',"type":"clarification"}
-        action={"product_id":p["id"],"delta":delta,"reason":"AI command: "+text,"actor_id":actor_id}
-        aid=str(uuid.uuid4())
-        c.execute("INSERT INTO pending_actions VALUES(?,?,?,?,?,?,?)",(aid,bid,actor_id,"stock_change",json.dumps(action),"pending",now()))
-        return {"reply":f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?',"type":"confirmation_required","pending_action_id":aid}
+        action={
+            "product_id":p["id"],
+            "product_name":p["name"],
+            "unit":p["unit"],
+            "current_quantity":p["quantity"],
+            "proposed_quantity":p["quantity"]+delta,
+            "delta":delta,
+            "reason":"AI command: "+text,
+            "actor_id":actor_id or "inventory_agent",
+        }
+        created=ProposalEngine.create_proposal(
+            conn=c,
+            business_id=bid,
+            actor_id=actor_id or "inventory_agent",
+            action_type="stock_change",
+            payload=action,
+            source_system="inventory_agent",
+            required_tier="delivery_lead",
+            actor_role="ai",
+            creation_note=f"Inventory Agent proposed stock change ({delta:+.2f} {p['unit']}) for {p['name']}",
+        )
+        aid=created["proposal_id"]
+        return {
+            "reply":f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?',
+            "type":"confirmation_required",
+            "pending_action_id":aid,
+            "proposal_id":aid,
+            "required_tier":created["required_tier"],
+            "expires_at":created["expires_at"],
+        }
     if parsed.intent=="stock_query":
         p=find_product(c,bid,text)
         if p: return {"reply":f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.',"type":"answer"}
@@ -308,35 +336,77 @@ def interpret_command(c,bid,command,actor_id):
 
 @app.post("/api/agent/command")
 def agent_command(body: CommandIn):
+    from superintelligence import emit_approval_webhook
     with db() as c:
         get_business(c,body.business_id)
         role_for(c,body.business_id,body.actor_id)
         result=interpret_command(c,body.business_id,body.command,body.actor_id)
         audit(c,body.business_id,"agent.command","agent",None,body.actor_id,{"command":body.command,"result_type":result["type"]})
-        return result
+    if result.get("type") == "confirmation_required" and result.get("proposal_id"):
+        emit_approval_webhook(
+            "approval.created",
+            {
+                "proposal_id": result["proposal_id"],
+                "business_id": body.business_id,
+                "action_type": "stock_change",
+                "source_system": "inventory_agent",
+                "required_tier": result.get("required_tier", "delivery_lead"),
+                "status": "pending_approval",
+            },
+        )
+    return result
 
 @app.post("/api/agent/actions/{action_id}/confirm")
-def confirm_action(action_id: str, body: ConfirmIn):
+def confirm_action(action_id: str, body: ConfirmIn, authorization: Optional[str] = Header(default=None)):
+    from superintelligence import ProposalEngine, SecurityPolicyException, emit_approval_webhook, verify_token
     with db() as c:
-        a=c.execute("SELECT * FROM pending_actions WHERE id=?",(action_id,)).fetchone()
-        if not a: raise HTTPException(404,"Pending action not found")
-        if a["status"]!="pending": raise HTTPException(409,"Action is no longer pending")
-        require_role(role_for(c,a["business_id"],a["actor_id"]),{"owner","manager"})
-        if not body.approve:
-            c.execute("UPDATE pending_actions SET status='rejected' WHERE id=?",(action_id,))
-            audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,a["actor_id"])
-            return {"status":"rejected"}
-        p=json.loads(a["payload_json"])
-        prod=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(p["product_id"],a["business_id"])).fetchone()
-        if not prod: raise HTTPException(404,"Product no longer exists")
-        newq=prod["quantity"]+p["delta"]
-        if newq<0: raise HTTPException(400,"Stock cannot become negative")
-        ts=now()
-        c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,p["product_id"]))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),a["business_id"],p["product_id"],p["delta"],p["reason"],a["actor_id"],ts))
-        c.execute("UPDATE pending_actions SET status='approved' WHERE id=?",(action_id,))
-        audit(c,a["business_id"],"agent.action.approved","product",p["product_id"],a["actor_id"],{"delta":p["delta"],"new_quantity":newq})
-        return {"status":"approved","quantity":newq}
+        try:
+            auth_ctx = verify_token(c, authorization)
+            if body.approve:
+                res = ProposalEngine.approve(c, action_id, auth_ctx, decision_notes=body.decision_notes)
+                c.commit()
+                emit_approval_webhook(
+                    "approval.approved",
+                    {
+                        "proposal_id": action_id,
+                        "business_id": auth_ctx.business_id,
+                        "action_type": res.get("action_type", "stock_change"),
+                        "source_system": res.get("source_system", "inventory_agent"),
+                        "required_tier": res.get("required_tier", "delivery_lead"),
+                        "status": "approved",
+                        "resolved_by": auth_ctx.user_id,
+                        "decision_notes": body.decision_notes,
+                    },
+                    res.get("transition"),
+                )
+                return res
+            else:
+                reason = body.decision_notes or "Rejected via agent action confirmation"
+                res = ProposalEngine.reject(
+                    c,
+                    action_id,
+                    auth_ctx,
+                    reason=reason,
+                    decision_notes=reason,
+                )
+                c.commit()
+                emit_approval_webhook(
+                    "approval.rejected",
+                    {
+                        "proposal_id": action_id,
+                        "business_id": auth_ctx.business_id,
+                        "status": "rejected",
+                        "resolved_by": auth_ctx.user_id,
+                        "decision_notes": reason,
+                    },
+                    res.get("transition"),
+                )
+                return res
+        except SecurityPolicyException as spe:
+            c.commit()
+            if spe.code == 400 and "expired" in spe.message.lower():
+                emit_approval_webhook("approval.expired", {"proposal_id": action_id, "status": "expired"})
+            raise HTTPException(status_code=spe.code, detail=spe.message)
 
 @app.get("/api/businesses/{business_id}/audit")
 def audit_history(business_id: str, limit: int = 100):
@@ -467,7 +537,7 @@ except Exception as _e:
 # Mowglai Website Delivery Agent v0.1 Integration
 try:
     import mowglai_delivery_agent
-    mowglai_delivery_agent.register_mowglai_routes(app)
+    mowglai_delivery_agent.register_mowglai_routes(app, DB_PATH)
 except Exception as _e:
     print(f"Warning: Mowglai Delivery Agent could not be registered: {_e}")
 

@@ -14,7 +14,6 @@ import {
   type DocumentData,
 } from "firebase/firestore";
 import {
-  LayoutDashboard,
   Store,
   TrendingUp,
   Search,
@@ -27,6 +26,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { BarChart, Bar, Tooltip, ResponsiveContainer } from "recharts";
+import { ApprovalQueuePanel } from "./ApprovalQueuePanel";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -114,6 +114,8 @@ export const AdminDashboard: React.FC = () => {
   >([]);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [activeTab, setActiveTab] = useState<"overview" | "approvals">("overview");
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(4);
 
   const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
     null,
@@ -306,7 +308,7 @@ export const AdminDashboard: React.FC = () => {
         />
       )}
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200">
             <ShieldCheck size={28} />
@@ -320,15 +322,52 @@ export const AdminDashboard: React.FC = () => {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
-          <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
-            <LayoutDashboard size={20} />
-          </div>
-          <span className="font-bold text-gray-700 pr-4">Dashboard</span>
-        </div>
+        <nav
+          aria-label="Admin Dashboard Sections"
+          className="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200 shadow-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab("overview")}
+            aria-current={activeTab === "overview" ? "page" : undefined}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              activeTab === "overview"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Platform Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("approvals")}
+            aria-current={activeTab === "approvals" ? "page" : undefined}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors inline-flex items-center gap-2 ${
+              activeTab === "approvals"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <span>Approval Queue</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
+                activeTab === "approvals"
+                  ? "bg-white/20 text-white"
+                  : "bg-amber-100 text-amber-900"
+              }`}
+              data-testid="tab-pending-count"
+            >
+              {pendingApprovalsCount} pending
+            </span>
+          </button>
+        </nav>
       </div>
 
-      {/* Stats Grid */}
+      {activeTab === "approvals" ? (
+        <ApprovalQueuePanel onPendingCountChange={setPendingApprovalsCount} />
+      ) : (
+        <>
+          {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <StatWidget
           label="Total Stores"
@@ -543,6 +582,8 @@ export const AdminDashboard: React.FC = () => {
           </Card>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

@@ -19,6 +19,10 @@ type NormalizedExecuteAction = {
 };
 
 type ExecuteActionBody = {
+  proposalId?: string;
+  insightId?: string;
+  decision?: 'approve' | 'reject';
+  decisionNotes?: string;
   action?: {
     type?: string;
     payload?: {
@@ -34,10 +38,11 @@ type ExecuteActionBody = {
   };
 };
 
-type AllowedHttpActorRole = 'super_admin' | 'owner' | 'staff';
+type AllowedHttpActorRole = 'super_admin' | 'finance' | 'owner' | 'staff';
 
 const ALLOWED_HTTP_ACTOR_ROLES = new Set<AllowedHttpActorRole>([
   'super_admin',
+  'finance',
   'owner',
   'staff',
 ]);
@@ -71,7 +76,18 @@ function isAllowedHttpActorRole(role: unknown): role is AllowedHttpActorRole {
 
 function validateAndNormalizeBody(
   body: unknown
-): { valid: true; data: { action: NormalizedExecuteAction } } | { valid: false; message: string } {
+):
+  | {
+      valid: true;
+      data: {
+        action: NormalizedExecuteAction;
+        proposalId?: string;
+        insightId?: string;
+        decision: 'approve' | 'reject';
+        decisionNotes?: string;
+      };
+    }
+  | { valid: false; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
@@ -107,9 +123,19 @@ function validateAndNormalizeBody(
     return { valid: false, message: 'Invalid action payload fields.' };
   }
 
+  const rawDecision = sanitizeText(parsed.decision);
+  const decision: 'approve' | 'reject' = rawDecision === 'reject' ? 'reject' : 'approve';
+  const proposalId = sanitizeText(parsed.proposalId) ?? undefined;
+  const insightId = sanitizeText(parsed.insightId) ?? undefined;
+  const decisionNotes = sanitizeText(parsed.decisionNotes) ?? undefined;
+
   return {
     valid: true,
     data: {
+      proposalId,
+      insightId,
+      decision,
+      decisionNotes,
       action: {
         type: actionType,
         payload: {
@@ -179,6 +205,7 @@ export async function POST(request: NextRequest) {
     const profileShopId = typeof profile.shopId === 'string' ? profile.shopId : undefined;
     const isAuthorizedForShop =
       profile.role === 'super_admin' ||
+      (profile.role === 'finance' && (!profileShopId || profileShopId === targetShopId)) ||
       ((profile.role === 'owner' || profile.role === 'staff') && profileShopId === targetShopId);
 
     if (!isAuthorizedForShop) {
@@ -194,7 +221,78 @@ export async function POST(request: NextRequest) {
       shopId: profileShopId,
     };
 
+    const { proposalId, insightId, decision, decisionNotes } = validated.data;
+    const resolvedAt = new Date().toISOString();
+    const aiServicesUrl = (
+      process.env.AI_SERVICES_URL ||
+      process.env.NEXT_PUBLIC_AI_SERVICES_URL ||
+      ''
+    ).replace(/\/$/, '');
+    const aiServiceToken = process.env.AI_SERVICES_TOKEN || '';
+
+    if (decision === 'reject') {
+      if (proposalId && aiServicesUrl && aiServiceToken) {
+        await fetch(`${aiServicesUrl}/api/v1/ai/proposals/${encodeURIComponent(proposalId)}/reject`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${aiServiceToken}`,
+          },
+          body: JSON.stringify({ decision_notes: decisionNotes || 'Rejected by reviewer' }),
+        }).catch(() => undefined);
+      }
+
+      if (insightId) {
+        await adminDb
+          .collection('shops')
+          .doc(targetShopId)
+          .collection('insights')
+          .doc(insightId)
+          .update({
+            status: 'rejected',
+            isRead: true,
+            resolved_by: actor.id,
+            resolved_at: resolvedAt,
+            decision_notes: decisionNotes || 'Rejected by reviewer',
+          });
+      }
+
+      return NextResponse.json(
+        { success: true, status: 'rejected', resolved_by: actor.id, resolved_at: resolvedAt },
+        { status: 200 }
+      );
+    }
+
     const result = await executeAction(validated.data.action, actor);
+
+    if (result.success) {
+      if (proposalId && aiServicesUrl && aiServiceToken) {
+        await fetch(`${aiServicesUrl}/api/v1/ai/proposals/${encodeURIComponent(proposalId)}/approve`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${aiServiceToken}`,
+          },
+          body: JSON.stringify({ decision_notes: decisionNotes || 'Approved via Next.js dashboard' }),
+        }).catch(() => undefined);
+      }
+
+      if (insightId) {
+        await adminDb
+          .collection('shops')
+          .doc(targetShopId)
+          .collection('insights')
+          .doc(insightId)
+          .update({
+            status: 'approved',
+            isRead: true,
+            resolved_by: actor.id,
+            resolved_at: resolvedAt,
+            decision_notes: decisionNotes || null,
+          });
+      }
+    }
+
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     console.error('[API_ERROR] /api/execute-action', error);
