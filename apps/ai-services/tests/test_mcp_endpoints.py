@@ -5,20 +5,26 @@ Unit tests for DukaanMitra MCP (Model Context Protocol) & External AI Integratio
 import unittest
 import os
 import sys
-import json
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
 
 from fastapi.testclient import TestClient
-from app import app, init_db, DB_PATH
-from mcp_server import mcp_router, list_mcp_tools, call_mcp_tool, McpToolCallRequest
+from app import app, init_db
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         init_db()
         cls.client = TestClient(app)
+        import sqlite3
+        from datetime import datetime, timezone
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("test_store_mcp", "MCP Test Store", "retail", "INR", datetime.now(timezone.utc).isoformat()),
+            )
+            conn.commit()
 
     def test_01_ai_plugin_manifest(self):
         """Verifies /.well-known/ai-plugin.json for ChatGPT & Gemini Extensions."""
