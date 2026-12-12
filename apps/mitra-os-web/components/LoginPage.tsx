@@ -400,7 +400,7 @@ export const LoginPage: React.FC = () => {
           className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400"
         >
           <Link to="/pricing" className="hover:text-white transition-colors">
-            Plans (₹0 / ₹299 / ₹599)
+            Plans (₹0 / ₹299 / ₹899)
           </Link>
           <span aria-hidden="true" className="text-slate-700">
             •

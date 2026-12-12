@@ -358,7 +358,7 @@ export const InventoryModule: React.FC = () => {
         </Card.Content>
       </Card>
 
-      {/* ODIN Edge-AI Visual Shelf Scanner */}
+      {/* Shelf Photo Scanner */}
       <div className="grid lg:grid-cols-2 gap-8">
         <Card className="p-8 sm:p-10 space-y-6 bg-slate-900 border-none shadow-2xl relative overflow-hidden">
           <div className="relative z-10 space-y-5">
@@ -367,12 +367,12 @@ export const InventoryModule: React.FC = () => {
                 <Sparkles />
               </div>
               <h3 className="text-2xl sm:text-3xl font-black text-white italic tracking-tighter uppercase">
-                ODIN Edge-AI Scanner
+                Shelf Photo Scanner
               </h3>
             </div>
             <p className="text-indigo-200 text-sm font-medium opacity-80 leading-relaxed italic">
-              Snap a photo of your shelves. DukaanMitra v2.0 uses Visual
-              Inventory logic to auto-detect SKUs and stock-outs.
+              Snap a photo of your shelves. DukaanMitra scans your shelf photo to
+              detect products and spot low-stock items automatically.
             </p>
 
             <div className="aspect-video bg-slate-800 rounded-[2rem] border-4 border-dashed border-slate-700 flex flex-col items-center justify-center gap-4 relative overflow-hidden group">
