@@ -75,6 +75,27 @@ service cloud.firestore {
       allow update, delete: if isSuperAdmin();
     }
 
+    function isValidWaitlistLead(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'shopName']) &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+             data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120;
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['name', 'phone']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 2000));
+    }
+
+    function isValidStandeeOrder(data) {
+      return data.keys().hasAll(['shopName', 'upiId', 'phone']) &&
+             data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 120 &&
+             data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20;
+    }
+
     function isValidSupportTicket(data) {
       return data.keys().hasAll(['name', 'phone', 'message', 'status']) &&
              data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
@@ -87,6 +108,24 @@ service cloud.firestore {
     match /contactFormSubmissions/{submissionId} {
       allow create: if true;
       allow read, update, delete: if isSuperAdmin();
+    }
+
+    // Waitlist Leads (public validated create, super_admin-only read/manage)
+    match /waitlist_leads/{leadId} {
+      allow read, update, delete: if isSuperAdmin();
+      allow create: if isValidWaitlistLead(request.resource.data);
+    }
+
+    // Contact Inquiries (public validated create, super_admin-only read/manage)
+    match /contact_inquiries/{inquiryId} {
+      allow read, update, delete: if isSuperAdmin();
+      allow create: if isValidContactInquiry(request.resource.data);
+    }
+
+    // Acrylic Standee Orders (validated create, super_admin-only read/manage)
+    match /standee_orders/{orderId} {
+      allow read, update, delete: if isSuperAdmin();
+      allow create: if isValidStandeeOrder(request.resource.data);
     }
 
     match /support_tickets/{ticketId} {

@@ -231,7 +231,7 @@ describe("StoreDashboard", () => {
     });
   });
 
-  it("renders guided EmptyState cards when transactions and customers are empty and switches to Live Desk", async () => {
+  it("renders guided EmptyState cards when transactions and customers are empty", async () => {
     mockOnSnapshot.mockImplementation(
       (target: { type: string }, onNext: (snap: unknown) => void) => {
         if (target.type === "document") {
@@ -270,7 +270,6 @@ describe("StoreDashboard", () => {
       expect(screen.getByText("No transactions recorded yet")).toBeInTheDocument();
       expect(screen.getByText("No pending udhaar balances")).toBeInTheDocument();
     });
-
     fireEvent.click(screen.getByRole("button", { name: "Open Live Desk" }));
 
     await waitFor(() => {
@@ -278,7 +277,103 @@ describe("StoreDashboard", () => {
     });
   });
 
-  it("resets spinners and shows retryable inline errors when AI generators reject", async () => {
+  it("resets loading state and shows retryable inline errors when acrylic standee order fails", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Standee service unavailable" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "ord_retry_1",
+            status: "created",
+            message: "Acrylic standee order request submitted!",
+          }),
+          {
+            status: 201,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+      );
+
+    try {
+      mockOnSnapshot.mockImplementation(
+        (target: { type: string }, onNext: (snap: unknown) => void) => {
+          if (target.type === "document") {
+            onNext({
+              exists: () => true,
+              id: "store-qr",
+              data: () => ({ name: "AI Kirana", totalSales: 5000, totalUdhaar: 500 }),
+            });
+          } else {
+            onNext({ docs: [] });
+          }
+          return vi.fn();
+        },
+      );
+
+      const { unmount } = renderWithToast(
+        <MemoryRouter initialEntries={["/dashboard/marketing"]}>
+          <Routes>
+            <Route path="/dashboard" element={<StoreDashboard storeId="store-qr" />}>
+              <Route path="marketing" element={<MarketingQrModule />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole("heading", { name: "AI Kirana" }),
+        ).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: /Order Acrylic/i }));
+      fireEvent.change(screen.getByPlaceholderText("9876543210"), {
+        target: { value: "9876543210" },
+      });
+
+      // First attempt fails with inline alert banner
+      fireEvent.click(
+        screen.getByRole("button", { name: /Submit Order Request/i }),
+      );
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          /Standee service unavailable/i,
+        );
+      });
+
+      // Retry succeeds with inline confirmation banner
+      fireEvent.click(
+        screen.getByRole("button", { name: /Submit Order Request/i }),
+      );
+      await waitFor(() => {
+        expect(screen.getByRole("status")).toHaveTextContent(
+          /Acrylic standee order request submitted!/i,
+        );
+      });
+      unmount();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it("resets loading state and shows retryable ErrorBanner when Gemini AI actions fail", async () => {
+    mockGenerateAlertAction
+      .mockRejectedValueOnce(new Error("Gemini quota exceeded"))
+      .mockResolvedValueOnce("Namaste! Kripya udhaar clear karein.");
+    mockGenerateMarketingContent
+      .mockRejectedValueOnce(new Error("Marketing API offline"))
+      .mockResolvedValueOnce("Diwali Dhamaka 20% Off!");
+    mockGenerateMarketingPoster.mockRejectedValueOnce(
+      new Error("Poster render failed"),
+    );
+
     mockOnSnapshot.mockImplementation(
       (target: { type: string }, onNext: (snap: unknown) => void) => {
         if (target.type === "document") {
@@ -294,18 +389,6 @@ describe("StoreDashboard", () => {
       },
     );
 
-    mockGenerateAlertAction
-      .mockRejectedValueOnce(new Error("Gemini quota exceeded"))
-      .mockResolvedValueOnce("Namaste! Kripya udhaar clear karein.");
-
-    mockGenerateMarketingContent
-      .mockRejectedValueOnce(new Error("Marketing API offline"))
-      .mockResolvedValueOnce("Diwali Dhamaka 20% Off!");
-
-    mockGenerateMarketingPoster.mockRejectedValueOnce(
-      new Error("Poster render failed"),
-    );
-
     // 1. Smart Alerts modal error & retry on /dashboard/alerts
     const { unmount } = renderWithToast(
       <MemoryRouter initialEntries={["/dashboard/alerts"]}>
@@ -317,10 +400,6 @@ describe("StoreDashboard", () => {
         </Routes>
       </MemoryRouter>,
     );
-
-    await waitFor(() => {
-      expect(screen.getByText("AI Kirana")).toBeInTheDocument();
-    });
 
     const resolveButtons = screen.getAllByRole("button", {
       name: /RESOLVE & SEND/i,

@@ -275,17 +275,26 @@ describe("AdminDashboard cursor pagination and server-side KPI aggregations", ()
     expect(mockState.getDocsCalls.length).toBe(initialReads);
   });
 
-  it("preserves fallback dummy data when the stores collection is empty", async () => {
+  it("renders an explicit empty state when the stores collection is empty and supports optional demo preview", async () => {
     mockState.stores = [];
 
     render(<AdminDashboard />);
 
     await waitFor(() => {
-      expect(screen.getByText("Ramesh Inventory Business")).toBeInTheDocument();
+      expect(screen.getByTestId("admin-empty-state")).toBeInTheDocument();
     });
-    expect(screen.getByText("Gupta General Store")).toBeInTheDocument();
-    expect(screen.getByText("4")).toBeInTheDocument();
+    expect(screen.getByText(/no stores registered yet/i)).toBeInTheDocument();
+    expect(
+      screen.queryByText("Ramesh Inventory Business"),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /next/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /previous/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /load demo preview/i }));
+    expect(
+      screen.getByText("Sharma Kirana & General Store"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Gupta General Store")).toBeInTheDocument();
+    expect(screen.getByText("3")).toBeInTheDocument();
   });
 });

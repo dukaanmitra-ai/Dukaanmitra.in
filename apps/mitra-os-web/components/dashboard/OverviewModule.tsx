@@ -77,37 +77,6 @@ export const OverviewModule: React.FC = () => {
         />
       </section>
 
-      {/* July 2025 Pricing Guard Banner */}
-      <section
-        aria-label="July 2025 Pricing Guard"
-        className="rounded-[26px] bg-gradient-to-r from-[#EEF4FF] to-[#F3F7FF] border border-[#DCE7FE] p-5 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-      >
-        <div className="flex items-start sm:items-center gap-4">
-          <div className="w-10 h-10 rounded-full bg-[#1D4ED8] text-white flex items-center justify-center shrink-0 font-bold text-base shadow-sm">
-            ₹
-          </div>
-          <div>
-            <h2 className="text-xs font-extrabold tracking-wider text-[#1E3A8A] uppercase">
-              July 2025 Pricing Guard
-            </h2>
-            <p className="text-xs sm:text-[13px] text-[#1E40AF] mt-0.5 leading-relaxed">
-              92% of your messages are categorized as{" "}
-              <span className="underline font-semibold">Utility</span> (Free
-              within 24hr window). Smart logic saved you{" "}
-              <span className="font-bold">₹420</span> this week.
-            </p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => navigate(`${basePath}/alerts`)}
-          className="shrink-0 bg-white border-blue-200 text-[#1D4ED8] hover:bg-blue-50 h-10 px-5 text-[11px] font-extrabold tracking-wider"
-        >
-          OPTIMIZE ➔
-        </Button>
-      </section>
-
       {/* Two-Column Bottom Section */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Recent Transactions */}

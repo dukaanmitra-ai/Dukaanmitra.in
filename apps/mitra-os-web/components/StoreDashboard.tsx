@@ -41,6 +41,33 @@ import {
 } from "./dashboard/StoreDashboardContext";
 import { ReminderModal } from "./dashboard/ReminderModal";
 
+export function buildUpiUri(upiId: string, shopName: string): string {
+  const cleanUpi = upiId.trim();
+  const cleanName = shopName.trim() || "DukaanMitra Merchant";
+  return `upi://pay?pa=${encodeURIComponent(cleanUpi)}&pn=${encodeURIComponent(cleanName)}&cu=INR`;
+}
+
+export function buildWhatsAppReminderUrl(
+  customer: Pick<CustomerType, "name" | "phone" | "balance"> & {
+    totalLTV?: number;
+    whatsappNumber?: string;
+  },
+  storeName: string,
+): string {
+  const rawPhone = customer.whatsappNumber || customer.phone || "";
+  const digits = rawPhone.replace(/\D/g, "");
+  const waPhone =
+    digits.length === 10
+      ? `91${digits}`
+      : digits.startsWith("91")
+        ? digits
+        : digits;
+  const amount = customer.balance || customer.totalLTV || 0;
+  const cleanStore = storeName.replace(/\s*\(Live Demo\)\s*$/i, "");
+  const message = `Namaste ${customer.name}, this is a gentle reminder from ${cleanStore} regarding your pending udhaar balance of ₹${amount.toLocaleString("en-IN")}. Please settle at your convenience. Thank you!`;
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
+}
+
 const INITIAL_DEMO_STORE: StoreData = {
   id: "sharma-kirana-demo",
   name: "Sharma Kirana & General Store (Live Demo)",

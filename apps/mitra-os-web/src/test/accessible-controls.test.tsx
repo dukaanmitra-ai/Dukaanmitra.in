@@ -287,9 +287,13 @@ describe("Migrated icon controls across Mitra OS Web", () => {
   it("exposes merchant context accessible names for AdminDashboard row action buttons", async () => {
     render(<AdminDashboard />);
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Load Demo Preview/i }),
+    );
+
     expect(
       await screen.findByRole("button", {
-        name: "More actions for Ramesh Inventory Business",
+        name: "More actions for Sharma Kirana & General Store",
       }),
     ).toBeInTheDocument();
     expect(
