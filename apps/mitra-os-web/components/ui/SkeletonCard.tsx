@@ -19,7 +19,7 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
         aria-label="Loading metric"
         className={cn(
           "bg-white rounded-[2rem] md:rounded-[3rem] p-6 md:p-10 border border-slate-100 shadow-sm min-h-[144px] flex items-center gap-6 animate-pulse",
-          className,
+          className
         )}
         {...props}
       >
@@ -40,7 +40,7 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
         aria-label="Loading banner"
         className={cn(
           "bg-slate-50 rounded-[2rem] md:rounded-[3rem] px-6 py-5 border border-slate-100 min-h-[88px] flex items-center justify-between gap-4 animate-pulse",
-          className,
+          className
         )}
         {...props}
       >
@@ -63,7 +63,7 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
         aria-label="Loading table"
         className={cn(
           "bg-white rounded-[2rem] md:rounded-[3rem] border border-slate-100 shadow-sm overflow-hidden min-h-[420px] animate-pulse",
-          className,
+          className
         )}
         {...props}
       >
@@ -73,10 +73,7 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
         </div>
         <div className="p-8 space-y-5">
           {Array.from({ length: rows }).map((_, idx) => (
-            <div
-              key={idx}
-              className="flex items-center justify-between gap-4 py-2"
-            >
+            <div key={idx} className="flex items-center justify-between gap-4 py-2">
               <div className="flex items-center gap-4 flex-1">
                 <div className="w-12 h-12 rounded-2xl bg-slate-200 shrink-0" />
                 <div className="space-y-2 flex-1 max-w-xs">
@@ -100,7 +97,7 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
         aria-label="Loading insights"
         className={cn(
           "bg-white rounded-[2rem] md:rounded-[3rem] p-6 md:p-10 border border-slate-100 shadow-sm min-h-[420px] flex flex-col justify-between space-y-8 animate-pulse",
-          className,
+          className
         )}
         {...props}
       >
@@ -127,7 +124,7 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({
       aria-label="Loading section"
       className={cn(
         "bg-white rounded-[2rem] md:rounded-[3rem] p-6 md:p-10 border border-slate-100 shadow-sm min-h-[340px] flex flex-col animate-pulse",
-        className,
+        className
       )}
       {...props}
     >

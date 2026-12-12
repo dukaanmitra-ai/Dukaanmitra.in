@@ -15,10 +15,8 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
 
   beforeEach(() => {
     resetRazorpayScriptLoader();
-    document
-      .querySelectorAll(`script[src="${RAZORPAY_URL}"]`)
-      .forEach((el) => el.remove());
-    delete (window as any).Razorpay;
+    document.querySelectorAll(`script[src="${RAZORPAY_URL}"]`).forEach((el) => el.remove());
+    delete (window as unknown as { Razorpay?: unknown }).Razorpay;
     window.gtag = vi.fn();
     window.alert = vi.fn();
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_test_configured");
@@ -48,13 +46,11 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
         currency: "INR",
       }),
     });
-    globalThis.fetch = fetchMock as any;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     render(<RazorpayCheckoutButton amount={999} planName="Pro Plan" />);
 
-    expect(
-      document.querySelector(`script[src="${RAZORPAY_URL}"]`),
-    ).toBeNull();
+    expect(document.querySelector(`script[src="${RAZORPAY_URL}"]`)).toBeNull();
 
     const button = screen.getByRole("button", { name: "Pay ₹999" });
     fireEvent.click(button);
@@ -65,7 +61,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     expect((scripts[0] as HTMLScriptElement).async).toBe(true);
 
     // Simulate script finishing load and registering window.Razorpay
-    (window as any).Razorpay = RazorpayCtor;
+    (window as unknown as { Razorpay?: unknown }).Razorpay = RazorpayCtor;
     scripts[0].dispatchEvent(new Event("load"));
 
     await waitFor(() => {
@@ -74,7 +70,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/create-order",
-      expect.objectContaining({ method: "POST" }),
+      expect.objectContaining({ method: "POST" })
     );
     expect(RazorpayCtor).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -82,7 +78,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
         amount: 99900,
         currency: "INR",
         description: "Subscription for Pro Plan",
-      }),
+      })
     );
     expect(onMock).toHaveBeenCalledWith("payment.failed", expect.any(Function));
     expect(window.gtag).toHaveBeenCalledWith("event", "payment_initiated", {
@@ -100,13 +96,10 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     const scripts = document.querySelectorAll(`script[src="${RAZORPAY_URL}"]`);
     expect(scripts).toHaveLength(1);
 
-    (window as any).Razorpay = vi.fn();
+    (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn();
     scripts[0].dispatchEvent(new Event("load"));
 
-    await expect(Promise.all([p1, p2])).resolves.toEqual([
-      undefined,
-      undefined,
-    ]);
+    await expect(Promise.all([p1, p2])).resolves.toEqual([undefined, undefined]);
   });
 
   it("alerts, tracks error, resets button state on script load failure, and allows retry", async () => {
@@ -118,7 +111,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
         currency: "INR",
       }),
     });
-    globalThis.fetch = fetchMock as any;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     render(<RazorpayCheckoutButton amount={499} planName="Starter Plan" />);
 
@@ -131,7 +124,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(
-        /Failed to load Razorpay checkout script/i,
+        /Failed to load Razorpay checkout script/i
       );
     });
     expect(window.alert).not.toHaveBeenCalled();
@@ -143,14 +136,12 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
         plan_name: "Starter Plan",
         amount: 499,
         error: expect.stringContaining("Failed to load Razorpay checkout script"),
-      }),
+      })
     );
     expect(fetchMock).not.toHaveBeenCalled();
     expect(button).not.toBeDisabled();
     // Failed script tag is cleaned up so retry can inject a fresh one
-    expect(
-      document.querySelector(`script[src="${RAZORPAY_URL}"]`),
-    ).toBeNull();
+    expect(document.querySelector(`script[src="${RAZORPAY_URL}"]`)).toBeNull();
 
     // Retry should succeed
     const openMock = vi.fn();
@@ -161,7 +152,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     fireEvent.click(button);
     const retryScript = document.querySelector(`script[src="${RAZORPAY_URL}"]`);
     expect(retryScript).not.toBeNull();
-    (window as any).Razorpay = RazorpayCtor;
+    (window as unknown as { Razorpay?: unknown }).Razorpay = RazorpayCtor;
     retryScript!.dispatchEvent(new Event("load"));
 
     await waitFor(() => {
@@ -175,8 +166,6 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     vi.advanceTimersByTime(500);
 
     await expect(loadPromise).rejects.toThrow(/Timed out while loading Razorpay/);
-    expect(
-      document.querySelector(`script[src="${RAZORPAY_URL}"]`),
-    ).toBeNull();
+    expect(document.querySelector(`script[src="${RAZORPAY_URL}"]`)).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 import os
 import sqlite3
 import uuid
-from typing import Optional
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from superintelligence import (
     AuthContext,
@@ -14,6 +14,11 @@ from superintelligence import (
     verify_shop_membership,
     verify_token,
 )
+
+from . import store
+from .agents.registry import AGENTS, list_registered_agents
+from .config import config
+from .providers.factory import get_model
 from .schemas import (
     AgentRecommendation,
     AgentRunRequest,
@@ -23,17 +28,13 @@ from .schemas import (
     EvidenceItem,
     HealthStatus,
 )
-from .config import config
-from .agents.registry import AGENTS, list_registered_agents
 from .security.policy import APPROVER_ROLES, evaluate_request
-from .providers.factory import get_model
-from . import store
 from .webhooks import emit_n8n_recommendation_webhook
 
 router = APIRouter()
 
 
-def get_sandbox_auth(authorization: Optional[str] = Header(default=None)) -> AuthContext:
+def get_sandbox_auth(authorization: str | None = Header(default=None)) -> AuthContext:
     """Verifies Bearer token and shop membership for authenticated sandbox routes."""
     conn = store.get_connection()
     try:
@@ -41,7 +42,7 @@ def get_sandbox_auth(authorization: Optional[str] = Header(default=None)) -> Aut
         verify_shop_membership(conn, auth_ctx, None)
         return auth_ctx
     except SecurityPolicyException as spe:
-        raise HTTPException(status_code=spe.code, detail=spe.message)
+        raise HTTPException(status_code=spe.code, detail=spe.message) from spe
     finally:
         conn.close()
 
@@ -54,18 +55,14 @@ def sandbox_health():
         status="ok",
         execution_mode=config.EXECUTION_MODE,
         provider=active_provider,
-        registered_agents=list_registered_agents()
+        registered_agents=list_registered_agents(),
     )
 
 
 @router.get("/v1/agents/list")
 def list_agents():
     """Returns all registered agents, capabilities, and permission constraints."""
-    return {
-        "execution_mode": config.EXECUTION_MODE,
-        "count": len(AGENTS),
-        "agents": AGENTS
-    }
+    return {"execution_mode": config.EXECUTION_MODE, "count": len(AGENTS), "agents": AGENTS}
 
 
 @router.post("/v1/agents/run", response_model=AgentRunResponse)
@@ -85,7 +82,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
         try:
             tenant_id = verify_shop_membership(conn, auth_ctx, req.tenant_id)
         except SecurityPolicyException as spe:
-            raise HTTPException(status_code=spe.code, detail=spe.message)
+            raise HTTPException(status_code=spe.code, detail=spe.message) from spe
 
         user_id = auth_ctx.user_id
         role = auth_ctx.role
@@ -96,12 +93,17 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
         if agent_id not in AGENTS:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unknown agent '{req.agent}'. Available: {list_registered_agents()}"
+                detail=f"Unknown agent '{req.agent}'. Available: {list_registered_agents()}",
             )
 
         # 1 & 2. Retrieve Evidence & Context
         evidence = [
-            {"source": "local_pos_snapshot", "key": "query", "value": req.question, "confidence": 1.0},
+            {
+                "source": "local_pos_snapshot",
+                "key": "query",
+                "value": req.question,
+                "confidence": 1.0,
+            },
             {"source": "tenant_context", "key": "tenant_id", "value": tenant_id, "confidence": 1.0},
         ]
 
@@ -110,7 +112,9 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
 
         # 4. Check whether action is rejected or blocked pending approval
         if not policy_result.allowed:
-            approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if policy_result.approval_required else None
+            approval_ticket = (
+                f"ticket_{uuid.uuid4().hex[:8]}" if policy_result.approval_required else None
+            )
             status_str = "APPROVAL_REQUIRED" if policy_result.approval_required else "REJECTED"
             audit_logged = False
             try:
@@ -150,12 +154,12 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 )
                 conn.commit()
                 audit_logged = True
-            except sqlite3.Error:
+            except sqlite3.Error as err:
                 conn.rollback()
                 raise HTTPException(
                     status_code=500,
                     detail="Failed to persist sandbox audit or approval record",
-                )
+                ) from err
 
             return AgentRunResponse(
                 run_id=run_id,
@@ -179,7 +183,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             action_type=raw_rec.get("action_type", "RECOMMENDATION_ONLY"),
             structured_payload=raw_rec.get("structured_payload", {}),
             evidence=[EvidenceItem(**e) for e in raw_rec.get("evidence", [])],
-            confidence_score=raw_rec.get("confidence_score", 0.95)
+            confidence_score=raw_rec.get("confidence_score", 0.95),
         )
 
         # 6 & 7. Execution status, approval ticket persistence, and immutable audit record
@@ -227,12 +231,12 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             )
             conn.commit()
             audit_logged = True
-        except sqlite3.Error:
+        except sqlite3.Error as err:
             conn.rollback()
             raise HTTPException(
                 status_code=500,
                 detail="Failed to persist sandbox audit or approval record",
-            )
+            ) from err
 
         active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
         webhook_dispatched = False
@@ -270,13 +274,16 @@ def decide_approval_ticket(
 ):
     """
     Records a maker-checker approval or rejection decision for a persisted sandbox approval ticket.
-    Restricted to super_admin, finance, and owner roles; rejects self-approval and duplicate decisions.
+    Restricted to super_admin, finance, and owner roles; rejects self-approval and duplicates.
     """
     caller_role = (auth_ctx.role or "").strip().lower()
     if caller_role not in APPROVER_ROLES:
         raise HTTPException(
             status_code=403,
-            detail=f"Role '{auth_ctx.role}' is not authorized to decide approval tickets. Required: {sorted(APPROVER_ROLES)}",
+            detail=(
+                f"Role '{auth_ctx.role}' is not authorized to decide approval tickets. "
+                f"Required: {sorted(APPROVER_ROLES)}"
+            ),
         )
 
     normalized_decision = (req.decision or "").strip().upper()
@@ -295,8 +302,10 @@ def decide_approval_ticket(
         try:
             store.init_sandbox_db(conn)
             ticket = store.get_approval_ticket(conn, ticket_id)
-        except sqlite3.Error:
-            raise HTTPException(status_code=500, detail="Failed to query sandbox approval ticket")
+        except sqlite3.Error as err:
+            raise HTTPException(
+                status_code=500, detail="Failed to query sandbox approval ticket"
+            ) from err
 
         if not ticket:
             raise HTTPException(status_code=404, detail=f"Approval ticket '{ticket_id}' not found")
@@ -310,13 +319,18 @@ def decide_approval_ticket(
         if ticket["requested_by_user"] == auth_ctx.user_id:
             raise HTTPException(
                 status_code=403,
-                detail="Maker-checker violation: Requester cannot approve or decide their own ticket",
+                detail=(
+                    "Maker-checker violation: Requester cannot approve or decide their own ticket"
+                ),
             )
 
         if ticket["status"] != "PENDING":
             raise HTTPException(
                 status_code=409,
-                detail=f"Approval ticket '{ticket_id}' has already been resolved with status '{ticket['status']}'",
+                detail=(
+                    f"Approval ticket '{ticket_id}' has already been resolved "
+                    f"with status '{ticket['status']}'"
+                ),
             )
 
         audit_logged = False
@@ -357,12 +371,12 @@ def decide_approval_ticket(
             audit_logged = True
         except HTTPException:
             raise
-        except sqlite3.Error:
+        except sqlite3.Error as err:
             conn.rollback()
             raise HTTPException(
                 status_code=500,
                 detail="Failed to persist approval decision and audit event",
-            )
+            ) from err
 
         return ApprovalDecisionResponse(
             ticket_id=ticket_id,

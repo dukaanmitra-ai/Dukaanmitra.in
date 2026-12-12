@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { captureAttribution, getAnalyticsUtmParams, type UtmParams } from './utm';
+import { captureAttribution, getAnalyticsUtmParams, type UtmParams } from "./utm";
 
 export type AnalyticsPrimitive = string | number | boolean;
 
@@ -27,11 +27,11 @@ export interface AnalyticsEventMap {
     plan?: string;
   };
   auth_login: {
-    method: 'google_popup' | 'google_redirect' | 'email';
+    method: "google_popup" | "google_redirect" | "email";
     source: string;
   };
   auth_signup: {
-    method: 'google_popup' | 'email';
+    method: "google_popup" | "email";
     source: string;
   };
 }
@@ -39,13 +39,13 @@ export interface AnalyticsEventMap {
 export type AnalyticsEventName = keyof AnalyticsEventMap;
 
 export type GtagFn = (
-  command: 'js' | 'config' | 'event' | 'set' | 'consent',
+  command: "js" | "config" | "event" | "set" | "consent",
   targetOrEvent: string | Date,
-  params?: Record<string, unknown>,
+  params?: Record<string, unknown>
 ) => void;
 
 export interface LinkedInTrackFn {
-  (action: 'track', payload: { conversion_id: number }): void;
+  (action: "track", payload: { conversion_id: number }): void;
   q?: Array<[string, { conversion_id: number }]>;
 }
 
@@ -67,7 +67,7 @@ export interface AnalyticsConfig {
 
 const GA4_SCRIPT_SELECTOR = 'script[data-analytics-loader="ga4"]';
 const LINKEDIN_SCRIPT_SELECTOR = 'script[data-analytics-loader="linkedin"]';
-const LINKEDIN_INSIGHT_SRC = 'https://snap.licdn.com/li.lms-analytics/insight.min.js';
+const LINKEDIN_INSIGHT_SRC = "https://snap.licdn.com/li.lms-analytics/insight.min.js";
 
 let activeConfig: AnalyticsConfig | null = null;
 let ga4Initialized = false;
@@ -89,12 +89,12 @@ function getConfig(): AnalyticsConfig {
 }
 
 export function ensureGtagQueue(): GtagFn | null {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return null;
   }
 
   window.dataLayer = window.dataLayer || [];
-  if (typeof window.gtag !== 'function') {
+  if (typeof window.gtag !== "function") {
     window.gtag = function gtag() {
       // eslint-disable-next-line prefer-rest-params
       window.dataLayer?.push(arguments);
@@ -105,11 +105,11 @@ export function ensureGtagQueue(): GtagFn | null {
 }
 
 export function ensureLinkedInQueue(): LinkedInTrackFn | null {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return null;
   }
 
-  if (typeof window.lintrk !== 'function') {
+  if (typeof window.lintrk !== "function") {
     const queueFn: LinkedInTrackFn = (action, payload) => {
       queueFn.q = queueFn.q || [];
       queueFn.q.push([action, payload]);
@@ -122,7 +122,7 @@ export function ensureLinkedInQueue(): LinkedInTrackFn | null {
 }
 
 function injectGa4Script(measurementId: string): void {
-  if (typeof document === 'undefined' || ga4Initialized) {
+  if (typeof document === "undefined" || ga4Initialized) {
     return;
   }
 
@@ -132,23 +132,23 @@ function injectGa4Script(measurementId: string): void {
     document.querySelector(`script[src*="googletagmanager.com/gtag/js?id=${measurementId}"]`);
 
   if (!existing) {
-    const script = document.createElement('script');
+    const script = document.createElement("script");
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
-    script.setAttribute('data-analytics-loader', 'ga4');
+    script.setAttribute("data-analytics-loader", "ga4");
     script.onerror = () => {
       // Gracefully ignore ad-blocker or offline script failures
     };
     document.head.appendChild(script);
   }
 
-  gtag?.('js', new Date());
-  gtag?.('config', measurementId, { send_page_view: false });
+  gtag?.("js", new Date());
+  gtag?.("config", measurementId, { send_page_view: false });
   ga4Initialized = true;
 }
 
 function injectLinkedInScript(partnerId: string): void {
-  if (typeof document === 'undefined' || typeof window === 'undefined' || linkedinInitialized) {
+  if (typeof document === "undefined" || typeof window === "undefined" || linkedinInitialized) {
     return;
   }
 
@@ -164,10 +164,10 @@ function injectLinkedInScript(partnerId: string): void {
     document.querySelector(`script[src="${LINKEDIN_INSIGHT_SRC}"]`);
 
   if (!existing) {
-    const script = document.createElement('script');
+    const script = document.createElement("script");
     script.async = true;
     script.src = LINKEDIN_INSIGHT_SRC;
-    script.setAttribute('data-analytics-loader', 'linkedin');
+    script.setAttribute("data-analytics-loader", "linkedin");
     script.onerror = () => {
       // Gracefully ignore ad-blocker or offline script failures
     };
@@ -178,7 +178,7 @@ function injectLinkedInScript(partnerId: string): void {
 }
 
 export function initAnalytics(overrideConfig?: AnalyticsConfig): void {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return;
   }
 
@@ -199,13 +199,13 @@ export function initAnalytics(overrideConfig?: AnalyticsConfig): void {
 
 function resolveLinkedInConversionId(
   eventName: AnalyticsEventName,
-  config: AnalyticsConfig,
+  config: AnalyticsConfig
 ): number | null {
   let rawId: string | undefined;
 
-  if (eventName === 'form_submission' || eventName === 'whatsapp_contact') {
+  if (eventName === "form_submission" || eventName === "whatsapp_contact") {
     rawId = config.linkedinConversionIdLead;
-  } else if (eventName === 'auth_signup') {
+  } else if (eventName === "auth_signup") {
     rawId = config.linkedinConversionIdSignup;
   }
 
@@ -216,9 +216,7 @@ function resolveLinkedInConversionId(
   return Number(rawId);
 }
 
-function buildEnrichedParams(
-  params?: AnalyticsEventParams,
-): Record<string, AnalyticsPrimitive> {
+function buildEnrichedParams(params?: AnalyticsEventParams): Record<string, AnalyticsPrimitive> {
   const utmParams: UtmParams = getAnalyticsUtmParams();
   const merged: Record<string, AnalyticsPrimitive> = {};
 
@@ -241,9 +239,9 @@ function buildEnrichedParams(
 
 export function trackAnalyticsEvent<E extends AnalyticsEventName>(
   eventName: E,
-  params?: AnalyticsEventMap[E],
+  params?: AnalyticsEventMap[E]
 ): void {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return;
   }
 
@@ -252,7 +250,7 @@ export function trackAnalyticsEvent<E extends AnalyticsEventName>(
 
   try {
     const gtag = ensureGtagQueue();
-    gtag?.('event', eventName, enrichedParams);
+    gtag?.("event", eventName, enrichedParams);
   } catch {
     // Analytics errors must never disrupt user flows
   }
@@ -261,7 +259,7 @@ export function trackAnalyticsEvent<E extends AnalyticsEventName>(
     const conversionId = resolveLinkedInConversionId(eventName, config);
     if (conversionId !== null) {
       const lintrk = window.lintrk ?? (config.linkedinPartnerId ? ensureLinkedInQueue() : null);
-      lintrk?.('track', { conversion_id: conversionId });
+      lintrk?.("track", { conversion_id: conversionId });
     }
   } catch {
     // LinkedIn pixel errors must never disrupt user flows
@@ -269,15 +267,15 @@ export function trackAnalyticsEvent<E extends AnalyticsEventName>(
 }
 
 export function trackPageView(pathname: string, search: string, title?: string): void {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return;
   }
 
   captureAttribution({ pathname, search });
 
   const config = getConfig();
-  const pagePath = `${pathname}${search || ''}`;
-  const pageTitle = title ?? (typeof document !== 'undefined' ? document.title : '');
+  const pagePath = `${pathname}${search || ""}`;
+  const pageTitle = title ?? (typeof document !== "undefined" ? document.title : "");
   const enrichedParams = buildEnrichedParams({
     page_path: pagePath,
     page_location: window.location.href,
@@ -287,7 +285,7 @@ export function trackPageView(pathname: string, search: string, title?: string):
   try {
     const gtag = ensureGtagQueue();
     if (config.gaMeasurementId) {
-      gtag?.('event', 'page_view', {
+      gtag?.("event", "page_view", {
         ...enrichedParams,
         send_to: config.gaMeasurementId,
       });

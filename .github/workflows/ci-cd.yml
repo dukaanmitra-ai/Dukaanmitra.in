@@ -230,7 +230,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: "npm"
           cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Mitra OS Web Dependencies
@@ -260,7 +260,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+          cache: "npm"
           cache-dependency-path: apps/dukaan-in-next/package-lock.json
 
       - name: Install Dukaan.in Next.js Dependencies
@@ -341,8 +341,8 @@ jobs:
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: "temurin"
+          java-version: "17"
 
       - name: Install Android SDK 35 & Build Tools
         shell: bash
@@ -354,7 +354,7 @@ jobs:
       - name: Setup Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: "8.10.2"
 
       - name: Assemble Debug APK
         run: gradle -p android assembleDebug --no-daemon
@@ -535,7 +535,7 @@ jobs:
       - name: Generate Production Sitemap & Submit IndexNow
         env:
           SITE_URL: https://dukaanmitra.in
-          INDEXNOW_ENABLED: 'true'
+          INDEXNOW_ENABLED: "true"
         run: |
           npm --prefix apps/mitra-os-web run prebuild
           npm --prefix apps/mitra-os-web run indexnow:submit

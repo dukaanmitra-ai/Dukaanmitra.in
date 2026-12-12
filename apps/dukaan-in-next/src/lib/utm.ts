@@ -1,10 +1,10 @@
 export const UTM_PARAM_KEYS = [
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_content',
-  'utm_term',
-  'li_fat_id',
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "li_fat_id",
 ] as const;
 
 export type UtmParamKey = (typeof UTM_PARAM_KEYS)[number];
@@ -34,16 +34,16 @@ interface StoredFirstTouch {
   expiresAt: number;
 }
 
-export const FIRST_TOUCH_STORAGE_KEY = 'dm_attribution_first_touch';
-export const LAST_TOUCH_STORAGE_KEY = 'dm_attribution_last_touch';
+export const FIRST_TOUCH_STORAGE_KEY = "dm_attribution_first_touch";
+export const LAST_TOUCH_STORAGE_KEY = "dm_attribution_last_touch";
 export const FIRST_TOUCH_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
-function safeGetStorage(type: 'local' | 'session'): Storage | null {
-  if (typeof window === 'undefined') {
+function safeGetStorage(type: "local" | "session"): Storage | null {
+  if (typeof window === "undefined") {
     return null;
   }
   try {
-    return type === 'local' ? window.localStorage : window.sessionStorage;
+    return type === "local" ? window.localStorage : window.sessionStorage;
   } catch {
     return null;
   }
@@ -97,7 +97,7 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): T {
 }
 
 export function parseUtmParams(search: string): UtmParams {
-  const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
+  const params = new URLSearchParams(search.startsWith("?") ? search : `?${search}`);
   const result: UtmParams = {};
 
   for (const key of UTM_PARAM_KEYS) {
@@ -115,9 +115,9 @@ export function hasUtmParams(params: UtmParams): boolean {
 }
 
 export function getFirstTouchAttribution(now: number = Date.now()): AttributionTouch | null {
-  const storage = safeGetStorage('local');
+  const storage = safeGetStorage("local");
   const stored = safeReadJson<StoredFirstTouch>(storage, FIRST_TOUCH_STORAGE_KEY);
-  if (!stored || !stored.data || typeof stored.expiresAt !== 'number') {
+  if (!stored || !stored.data || typeof stored.expiresAt !== "number") {
     return null;
   }
   if (now > stored.expiresAt) {
@@ -128,7 +128,7 @@ export function getFirstTouchAttribution(now: number = Date.now()): AttributionT
 }
 
 export function getLastTouchAttribution(): AttributionTouch | null {
-  const storage = safeGetStorage('session');
+  const storage = safeGetStorage("session");
   return safeReadJson<AttributionTouch>(storage, LAST_TOUCH_STORAGE_KEY);
 }
 
@@ -140,19 +140,20 @@ export interface CaptureAttributionOptions {
 }
 
 export function captureAttribution(options: CaptureAttributionOptions = {}): AttributionSnapshot {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return { firstTouch: null, lastTouch: null };
   }
 
   const now = options.now ?? Date.now();
   const search = options.search ?? window.location.search;
   const pathname = options.pathname ?? window.location.pathname;
-  const rawReferrer = options.referrer ?? (typeof document !== 'undefined' ? document.referrer : '');
+  const rawReferrer =
+    options.referrer ?? (typeof document !== "undefined" ? document.referrer : "");
   const referrer = rawReferrer.trim() ? rawReferrer.trim() : undefined;
 
   const currentUtms = parseUtmParams(search);
   const hasNewUtms = hasUtmParams(currentUtms);
-  const landingPath = `${pathname}${search || ''}` || '/';
+  const landingPath = `${pathname}${search || ""}` || "/";
 
   const touch: AttributionTouch = stripUndefined({
     ...currentUtms,
@@ -161,8 +162,8 @@ export function captureAttribution(options: CaptureAttributionOptions = {}): Att
     captured_at: new Date(now).toISOString(),
   });
 
-  const localStore = safeGetStorage('local');
-  const sessionStore = safeGetStorage('session');
+  const localStore = safeGetStorage("local");
+  const sessionStore = safeGetStorage("session");
 
   let firstTouch = getFirstTouchAttribution(now);
   if (!firstTouch) {

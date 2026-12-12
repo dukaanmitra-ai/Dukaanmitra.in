@@ -33,21 +33,19 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     <div
       className={cn(
         "flex-1 flex flex-col items-center justify-center text-center py-8 px-4 min-h-[220px]",
-        className,
+        className
       )}
     >
       <div
         className={cn(
           "w-12 h-12 rounded-full flex items-center justify-center mb-4 shrink-0",
-          TONE_CLASSES[iconTone],
+          TONE_CLASSES[iconTone]
         )}
       >
         {icon}
       </div>
       <h4 className="text-sm font-bold text-slate-900">{title}</h4>
-      <p className="text-xs text-slate-500 mt-1.5 max-w-xs leading-relaxed">
-        {description}
-      </p>
+      <p className="text-xs text-slate-500 mt-1.5 max-w-xs leading-relaxed">{description}</p>
       {actionLabel && onAction && (
         <button
           type="button"
@@ -56,7 +54,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
             "mt-5 px-5 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer",
             actionVariant === "primary"
               ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
-              : "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700",
+              : "bg-white border border-slate-200 hover:bg-slate-50 text-slate-700"
           )}
         >
           {actionLabel}

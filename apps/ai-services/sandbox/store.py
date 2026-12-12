@@ -8,14 +8,14 @@ import json
 import os
 import sqlite3
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def get_db_path() -> str:
@@ -29,7 +29,7 @@ def get_connection() -> sqlite3.Connection:
     return conn
 
 
-def init_sandbox_db(conn: Optional[sqlite3.Connection] = None) -> None:
+def init_sandbox_db(conn: sqlite3.Connection | None = None) -> None:
     """Initializes sandbox_audit_events and sandbox_approvals tables in SQLite."""
     owns_conn = conn is None
     if owns_conn:
@@ -42,10 +42,17 @@ def init_sandbox_db(conn: Optional[sqlite3.Connection] = None) -> None:
                 tenant_id TEXT NOT NULL,
                 run_id TEXT,
                 actor_id TEXT NOT NULL,
-                actor_type TEXT NOT NULL CHECK (actor_type IN ('human', 'ai_agent', 'system', 'webhook')),
+                actor_type TEXT NOT NULL CHECK (
+                    actor_type IN ('human', 'ai_agent', 'system', 'webhook')
+                ),
                 event_type TEXT NOT NULL,
                 action TEXT NOT NULL,
-                status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'COMPLETED', 'APPROVAL_REQUIRED', 'REJECTED', 'APPROVED', 'FAILED')),
+                status TEXT NOT NULL CHECK (
+                    status IN (
+                        'SUCCESS', 'COMPLETED', 'APPROVAL_REQUIRED',
+                        'REJECTED', 'APPROVED', 'FAILED'
+                    )
+                ),
                 payload_json TEXT NOT NULL DEFAULT '{}',
                 reasoning_json TEXT NOT NULL DEFAULT '[]',
                 ip_address TEXT,
@@ -62,7 +69,9 @@ def init_sandbox_db(conn: Optional[sqlite3.Connection] = None) -> None:
                 requested_by_user TEXT NOT NULL,
                 action_proposed TEXT NOT NULL,
                 payload_json TEXT NOT NULL DEFAULT '{}',
-                status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED')),
+                status TEXT NOT NULL DEFAULT 'PENDING' CHECK (
+                    status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED')
+                ),
                 approved_by_user TEXT,
                 decision_notes TEXT,
                 created_at TEXT NOT NULL,
@@ -88,10 +97,10 @@ def record_audit_event(
     event_type: str,
     action: str,
     status: str,
-    payload: Optional[Dict[str, Any]] = None,
-    reasoning: Optional[List[Any]] = None,
-    run_id: Optional[str] = None,
-    ip_address: Optional[str] = None,
+    payload: dict[str, Any] | None = None,
+    reasoning: list[Any] | None = None,
+    run_id: str | None = None,
+    ip_address: str | None = None,
 ) -> str:
     """Inserts an audit event into sandbox_audit_events (caller commits)."""
     event_id = f"aud_{uuid.uuid4().hex[:12]}"
@@ -129,7 +138,7 @@ def create_approval_ticket(
     requested_by_agent: str,
     requested_by_user: str,
     action_proposed: str,
-    payload: Optional[Dict[str, Any]] = None,
+    payload: dict[str, Any] | None = None,
 ) -> str:
     """Persists a pending approval ticket into sandbox_approvals (caller commits)."""
     conn.execute(
@@ -153,7 +162,7 @@ def create_approval_ticket(
     return ticket_id
 
 
-def get_approval_ticket(conn: sqlite3.Connection, ticket_id: str) -> Optional[Dict[str, Any]]:
+def get_approval_ticket(conn: sqlite3.Connection, ticket_id: str) -> dict[str, Any] | None:
     row = conn.execute(
         "SELECT * FROM sandbox_approvals WHERE id = ?",
         (ticket_id,),
@@ -167,8 +176,8 @@ def resolve_approval_ticket(
     ticket_id: str,
     status: str,
     approved_by_user: str,
-    decision_notes: Optional[str] = None,
-) -> Optional[str]:
+    decision_notes: str | None = None,
+) -> str | None:
     """
     Atomically resolves a PENDING approval ticket.
     Returns the resolved_at timestamp if updated, or None if already resolved.

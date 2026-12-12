@@ -32,9 +32,7 @@ vi.mock("firebase/auth", () => ({
 }));
 
 vi.mock("../../components/HybridMovieWrapper", () => ({
-  HybridMovieWrapper: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
+  HybridMovieWrapper: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
 describe("Static OG metadata and default raster preview card", () => {
@@ -45,14 +43,10 @@ describe("Static OG metadata and default raster preview card", () => {
     expect(html).toContain('<link rel="canonical" href="https://dukaanmitra.in/" />');
     expect(html).toContain('<meta property="og:url" content="https://dukaanmitra.in/" />');
     expect(html).toContain('<meta property="og:site_name" content="DukaanMitra" />');
-    expect(html).toContain(
-      `<meta property="og:image" content="${DEFAULT_OG_IMAGE_URL}" />`
-    );
+    expect(html).toContain(`<meta property="og:image" content="${DEFAULT_OG_IMAGE_URL}" />`);
     expect(html).toContain('<meta property="og:image:width" content="1200" />');
     expect(html).toContain('<meta property="og:image:height" content="630" />');
-    expect(html).toContain(
-      `<meta name="twitter:image" content="${DEFAULT_OG_IMAGE_URL}" />`
-    );
+    expect(html).toContain(`<meta name="twitter:image" content="${DEFAULT_OG_IMAGE_URL}" />`);
   });
 
   it("public/og-default.png exists and is a 1200x630 PNG", () => {
@@ -60,7 +54,9 @@ describe("Static OG metadata and default raster preview card", () => {
     const buf = fs.readFileSync(pngPath);
 
     // PNG magic bytes: 89 50 4E 47 0D 0A 1A 0A
-    expect(buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(true);
+    expect(
+      buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    ).toBe(true);
     const width = buf.readUInt32BE(16);
     const height = buf.readUInt32BE(20);
     expect(width).toBe(1200);
@@ -144,15 +140,9 @@ describe("BlogPost social share intents", () => {
       expect(openSpy).toHaveBeenCalledTimes(1);
       const [openedUrl, target, features] = openSpy.mock.calls[0];
       expect(String(openedUrl).startsWith(prefix)).toBe(true);
-      expect(decodeURIComponent(String(openedUrl))).toContain(
-        `utm_source=${source}`
-      );
-      expect(decodeURIComponent(String(openedUrl))).toContain(
-        "utm_medium=social"
-      );
-      expect(decodeURIComponent(String(openedUrl))).toContain(
-        "utm_campaign=blog_share"
-      );
+      expect(decodeURIComponent(String(openedUrl))).toContain(`utm_source=${source}`);
+      expect(decodeURIComponent(String(openedUrl))).toContain("utm_medium=social");
+      expect(decodeURIComponent(String(openedUrl))).toContain("utm_campaign=blog_share");
       expect(target).toBe("_blank");
       expect(features).toBe("noopener,noreferrer");
 
@@ -228,10 +218,7 @@ describe("Unified brand links across public pages", () => {
       <HelmetProvider>
         <MemoryRouter initialEntries={["/solutions/india/uttar-pradesh/kanpur"]}>
           <Routes>
-            <Route
-              path="/solutions/:country/:state/:city"
-              element={<GlobalCityPage />}
-            />
+            <Route path="/solutions/:country/:state/:city" element={<GlobalCityPage />} />
           </Routes>
         </MemoryRouter>
       </HelmetProvider>
@@ -255,9 +242,7 @@ describe("Unified brand links across public pages", () => {
       </HelmetProvider>
     );
 
-    const companyLinkedIn = container.querySelector(
-      `a[href="${COMPANY_LINKEDIN_URL}"]`
-    );
+    const companyLinkedIn = container.querySelector(`a[href="${COMPANY_LINKEDIN_URL}"]`);
     expect(companyLinkedIn).not.toBeNull();
   });
 });

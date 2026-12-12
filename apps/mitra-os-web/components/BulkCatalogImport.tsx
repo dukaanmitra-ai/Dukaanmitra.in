@@ -60,7 +60,9 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
   const [page, setPage] = useState(1);
 
   const [isImporting, setIsImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<{
     created: number;
@@ -74,8 +76,7 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
   const [inventory, setInventory] = useState<InventoryProductRecord[]>([]);
   const [isLoadingInventory, setIsLoadingInventory] = useState(false);
 
-  const isDemoStore =
-    !storeId || storeId === "demo-mode" || storeId === "sharma-kirana-demo";
+  const isDemoStore = !storeId || storeId === "demo-mode" || storeId === "sharma-kirana-demo";
 
   const loadInventory = useCallback(async () => {
     setIsLoadingInventory(true);
@@ -90,7 +91,15 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
   }, [storeId]);
 
   useEffect(() => {
-    loadInventory();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        void loadInventory();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [loadInventory]);
 
   const validation = useMemo(() => {
@@ -294,9 +303,7 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
           usedDemoFallback: true,
         });
       } else {
-        setImportError(
-          err instanceof Error ? err.message : "Failed to import catalog batch.",
-        );
+        setImportError(err instanceof Error ? err.message : "Failed to import catalog batch.");
       }
     } finally {
       setIsImporting(false);
@@ -419,7 +426,8 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                 {importResult.errors.length > 0 && (
                   <>
                     {" "}
-                    · <strong className="text-rose-700">{importResult.errors.length}</strong> server errors
+                    · <strong className="text-rose-700">{importResult.errors.length}</strong> server
+                    errors
                   </>
                 )}
               </p>
@@ -564,7 +572,10 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                   {(
                     [
                       { key: "all", label: `All (${validation.rows.length})` },
-                      { key: "valid", label: `Ready (${validation.validCount - validation.warningCount})` },
+                      {
+                        key: "valid",
+                        label: `Ready (${validation.validCount - validation.warningCount})`,
+                      },
                       { key: "warning", label: `Warnings (${validation.warningCount})` },
                       { key: "invalid", label: `Needs Attention (${validation.invalidCount})` },
                     ] as const
@@ -675,7 +686,9 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                               aria-label={`Enter SKU for row ${row.rowNumber}`}
                               type="text"
                               value={inlineOverrides[row.rowNumber]?.sku ?? row.values.sku}
-                              onChange={(e) => handleInlineEdit(row.rowNumber, "sku", e.target.value)}
+                              onChange={(e) =>
+                                handleInlineEdit(row.rowNumber, "sku", e.target.value)
+                              }
                               placeholder="SKU-001"
                               className="w-28 bg-white border border-rose-500 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             />
@@ -697,7 +710,9 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                               aria-label={`Enter Item Name for row ${row.rowNumber}`}
                               type="text"
                               value={inlineOverrides[row.rowNumber]?.name ?? row.values.name}
-                              onChange={(e) => handleInlineEdit(row.rowNumber, "name", e.target.value)}
+                              onChange={(e) =>
+                                handleInlineEdit(row.rowNumber, "name", e.target.value)
+                              }
                               placeholder="Item name"
                               className="w-44 bg-white border border-rose-500 rounded-lg px-2.5 py-1 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             />
@@ -783,7 +798,9 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                             />
                           ) : (
                             <span className="text-slate-900">
-                              {row.normalized ? row.normalized.openingStock : row.values.openingStock || "0"}
+                              {row.normalized
+                                ? row.normalized.openingStock
+                                : row.values.openingStock || "0"}
                             </span>
                           )}
                         </td>
@@ -819,13 +836,15 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
               <div className="flex flex-wrap items-center gap-5">
                 <p className="text-sm text-slate-900 tabular-nums">
                   <span className="font-semibold text-emerald-700">
-                    {validation.validCount} valid {validation.validCount === 1 ? "row" : "rows"} ready
+                    {validation.validCount} valid {validation.validCount === 1 ? "row" : "rows"}{" "}
+                    ready
                   </span>
                   {validation.warningCount > 0 && (
                     <>
                       <span className="text-slate-400 mx-1.5">·</span>
                       <span className="font-semibold text-amber-700">
-                        {validation.warningCount} {validation.warningCount === 1 ? "warning" : "warnings"}
+                        {validation.warningCount}{" "}
+                        {validation.warningCount === 1 ? "warning" : "warnings"}
                       </span>
                     </>
                   )}
@@ -860,7 +879,9 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                     onChange={(e) => setOverwriteStock(e.target.checked)}
                     className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4"
                   />
-                  <span className="text-sm font-medium text-slate-600">Overwrite existing stock</span>
+                  <span className="text-sm font-medium text-slate-600">
+                    Overwrite existing stock
+                  </span>
                 </label>
               </div>
 
@@ -883,7 +904,10 @@ export const BulkCatalogImport: React.FC<BulkCatalogImportProps> = ({
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
                       <span>
-                        Importing{importProgress ? ` (${importProgress.done}/${importProgress.total})` : "..."}
+                        Importing
+                        {importProgress
+                          ? ` (${importProgress.done}/${importProgress.total})`
+                          : "..."}
                       </span>
                     </>
                   ) : (

@@ -8,20 +8,37 @@ Verifies:
 5. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker Flow
 6. Nginx Reverse Proxy Architecture
 """
-import unittest, os, sys, sqlite3, json, uuid
+
+import json
+import os
+import sqlite3
+import sys
+import unittest
+import uuid
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
-from datetime import datetime, timezone, timedelta
+
 from fastapi import HTTPException
 from starlette.requests import Request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence, dukaanmitra_platform
+import app
+import dukaanmitra_platform
+import superintelligence
 from dukaanmitra_platform import (
-    PublicVerificationService, AccessService, WhatsAppAiBotGateway,
-    MerchantProvisionIn, OtpRequestIn, OtpVerifyIn, init_platform_db, utc_now,
-    WhatsAppAdminDevConsoleService, otp_rate_limiter
+    AccessService,
+    MerchantProvisionIn,
+    OtpRequestIn,
+    OtpVerifyIn,
+    PublicVerificationService,
+    WhatsAppAdminDevConsoleService,
+    WhatsAppAiBotGateway,
+    init_platform_db,
+    otp_rate_limiter,
+    utc_now,
 )
+
 
 class TestDukaanMitraInPlatform(unittest.TestCase):
     @classmethod
@@ -41,10 +58,12 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     def _request_otp_oob(self, phone: str):
         captured = {}
+
         def _fake_send(target_phone: str, otp_code: str) -> str:
             captured["phone"] = target_phone
             captured["otp"] = otp_code
             return "mock_sms"
+
         with patch.object(AccessService, "send_otp", side_effect=_fake_send):
             res = AccessService.request_otp(self.conn, phone)
         self.assertNotIn("dev_otp", res)
@@ -70,7 +89,11 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     # 2. Public Merchant Verification
     def test_02_public_merchant_verification(self):
         # Ensure at least one verified shop
-        self.conn.execute("INSERT OR REPLACE INTO businesses VALUES ('biz_test_verify', 'Kirana Central', 'kirana', 'INR', ?)", (utc_now(),))
+        self.conn.execute(
+            "INSERT OR REPLACE INTO businesses "
+            "VALUES ('biz_test_verify', 'Kirana Central', 'kirana', 'INR', ?)",
+            (utc_now(),),
+        )
         self.conn.commit()
 
         res = PublicVerificationService.verify_merchant(self.conn, "Kirana Central")
@@ -114,32 +137,36 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
             verification_token=verification_token,
         )
         prov_res = AccessService.provision_merchant_shop(self.conn, prov_req)
-        
+
         self.assertTrue(prov_res["success"])
         self.assertTrue(prov_res["business_id"].startswith("biz_"))
         self.assertTrue(prov_res["api_key"].startswith("dm_live_"))
         self.assertIn("dukaanmitra.in", prov_res["app_url"])
 
         cur = self.conn.cursor()
-        products = cur.execute("SELECT * FROM products WHERE business_id=?", (prov_res["business_id"],)).fetchall()
+        products = cur.execute(
+            "SELECT * FROM products WHERE business_id=?", (prov_res["business_id"],)
+        ).fetchall()
         self.assertGreaterEqual(len(products), 2)
 
     # 4. PWA Assets (manifest.json & sw.js)
     def test_05_pwa_assets_and_manifest(self):
-        static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+        static_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static"
+        )
         manifest_path = os.path.join(static_dir, "manifest.json")
         sw_path = os.path.join(static_dir, "sw.js")
 
         self.assertTrue(os.path.exists(manifest_path), "manifest.json must exist")
         self.assertTrue(os.path.exists(sw_path), "sw.js must exist")
 
-        with open(manifest_path, "r", encoding="utf-8-sig") as f:
+        with open(manifest_path, encoding="utf-8-sig") as f:
             manifest = json.load(f)
         self.assertEqual(manifest["display"], "standalone")
         self.assertEqual(manifest["theme_color"], "#1068eb")
         self.assertIn("DukaanMitra", manifest["short_name"])
 
-        with open(sw_path, "r", encoding="utf-8-sig") as f:
+        with open(sw_path, encoding="utf-8-sig") as f:
             sw_code = f.read()
         self.assertIn("addEventListener('install'", sw_code)
         self.assertIn("addEventListener('fetch'", sw_code)
@@ -148,24 +175,31 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     def test_06_whatsapp_ai_bot_interactive_ledger_write(self):
         phone = f"+91985{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone,
-            shop_name="Kisan Kirana WhatsApp",
-            owner_name="Kisan Lal",
-            business_kind="kirana",
-            verification_token=verification_token,
-        ))
+        prov = AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="Kisan Kirana WhatsApp",
+                owner_name="Kisan Lal",
+                business_kind="kirana",
+                verification_token=verification_token,
+            ),
+        )
         biz_id = prov["business_id"]
 
         # Seed customer
-        self.conn.execute("INSERT OR REPLACE INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES ('cust_wa_1', ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)",
-                          (biz_id, utc_now(), utc_now()))
+        self.conn.execute(
+            "INSERT OR REPLACE INTO customers "
+            "(id, business_id, name, phone, current_balance, created_at, updated_at) "
+            "VALUES ('cust_wa_1', ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)",
+            (biz_id, utc_now(), utc_now()),
+        )
         self.conn.commit()
 
         # Step A: Inbound natural language command via WhatsApp
         msg1 = "Ramesh Kumar ki 500 udhari likho"
         res1 = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, msg1)
-        
+
         self.assertEqual(res1["status"], "proposal_created")
         self.assertIn("500", res1["whatsapp_reply"])
         self.assertIn("1", res1["whatsapp_reply"])
@@ -182,7 +216,9 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("500", res2["whatsapp_reply"])
 
         # Verify ledger updated atomically
-        updated_prop = cur.execute("SELECT status FROM proposals WHERE id=?", (res1["proposal_id"],)).fetchone()
+        updated_prop = cur.execute(
+            "SELECT status FROM proposals WHERE id=?", (res1["proposal_id"],)
+        ).fetchone()
         self.assertEqual(updated_prop["status"], "approved")
 
         cust = cur.execute("SELECT current_balance FROM customers WHERE id='cust_wa_1'").fetchone()
@@ -191,27 +227,38 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     def test_07_whatsapp_ai_bot_query_and_rejection(self):
         phone = f"+91984{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone,
-            shop_name="Ganesh Store WhatsApp",
-            owner_name="Ganesh",
-            business_kind="kirana",
-            verification_token=verification_token,
-        ))
+        prov = AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="Ganesh Store WhatsApp",
+                owner_name="Ganesh",
+                business_kind="kirana",
+                verification_token=verification_token,
+            ),
+        )
         biz_id = prov["business_id"]
 
-        self.conn.execute("INSERT OR REPLACE INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES ('cust_wa_2', ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)",
-                          (biz_id, utc_now(), utc_now()))
+        self.conn.execute(
+            "INSERT OR REPLACE INTO customers "
+            "(id, business_id, name, phone, current_balance, created_at, updated_at) "
+            "VALUES ('cust_wa_2', ?, 'Ramesh Kumar', '9876500000', 0.0, ?, ?)",
+            (biz_id, utc_now(), utc_now()),
+        )
         self.conn.commit()
 
         # 1. Total sales report query
-        res_query = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, "aaj ki total sales batao")
+        res_query = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
+            self.conn, phone, "aaj ki total sales batao"
+        )
         self.assertEqual(res_query["status"], "answered")
         self.assertIn("sales", res_query["whatsapp_reply"].lower())
 
         # 2. Proposal rejection test
         msg_prop = "Ramesh Kumar ki 200 udhari likho"
-        res_prop = WhatsAppAiBotGateway.process_incoming_whatsapp_message(self.conn, phone, msg_prop)
+        res_prop = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
+            self.conn, phone, msg_prop
+        )
         self.assertEqual(res_prop["status"], "proposal_created")
 
         # Merchant cancels by replying "2"
@@ -220,11 +267,15 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     # 6. Nginx Configuration Integrity
     def test_08_nginx_configuration_integrity(self):
-        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        repo_root = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        )
         nginx_conf = os.path.join(repo_root, "nginx", "dukaanmitra.in.conf")
-        self.assertTrue(os.path.exists(nginx_conf), f"nginx/dukaanmitra.in.conf must exist at {nginx_conf}")
+        self.assertTrue(
+            os.path.exists(nginx_conf), f"nginx/dukaanmitra.in.conf must exist at {nginx_conf}"
+        )
 
-        with open(nginx_conf, "r", encoding="utf-8-sig") as f:
+        with open(nginx_conf, encoding="utf-8-sig") as f:
             conf = f.read()
 
         self.assertIn("server_name api.dukaanmitra.in;", conf)
@@ -233,7 +284,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("proxy_pass http://dukaanmitra_core_engine;", conf)
         self.assertIn("Strict-Transport-Security", conf)
 
-# 7. WhatsApp Admin Testing Dev Console & Telemetry
+    # 7. WhatsApp Admin Testing Dev Console & Telemetry
     def test_09_whatsapp_admin_dev_console_presets(self):
         presets = WhatsAppAdminDevConsoleService.get_presets()
         self.assertGreaterEqual(len(presets), 5)
@@ -246,19 +297,26 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         phone = f"+91983{uuid.uuid4().int % 10**7:07d}"
         # Seed merchant
         verification_token = self._verify_phone_for_provision(phone)
-        AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone, shop_name="DevConsole Shop", owner_name="Dev Tester", business_kind="kirana",
-            verification_token=verification_token,
-        ))
-        
+        AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="DevConsole Shop",
+                owner_name="Dev Tester",
+                business_kind="kirana",
+                verification_token=verification_token,
+            ),
+        )
+
         # Test simulate inbound
-        sim_res = WhatsAppAdminDevConsoleService.simulate_inbound(self.conn, {
-            "phone": phone,
-            "message": "10 packet bread stock mein daal do"
-        })
+        sim_res = WhatsAppAdminDevConsoleService.simulate_inbound(
+            self.conn, {"phone": phone, "message": "10 packet bread stock mein daal do"}
+        )
         self.assertIn("gateway_result", sim_res)
         self.assertIn("meta_cloud_webhook_payload", sim_res)
-        self.assertEqual(sim_res["meta_cloud_webhook_payload"]["object"], "whatsapp_business_account")
+        self.assertEqual(
+            sim_res["meta_cloud_webhook_payload"]["object"], "whatsapp_business_account"
+        )
         self.assertIn("entry", sim_res["meta_cloud_webhook_payload"])
 
         # Test session reset
@@ -278,14 +336,16 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     # 8. Security Hardening Regression Tests
     def test_12_otp_never_disclosed_and_stored_as_salted_hash(self):
-        # Even phones ending in 0000 or containing 998877 must get random 6-digit OTPs and no dev_otp
+        # Even phones ending in 0000 or containing 998877 must get random 6-digit OTPs, no dev_otp
         phone = "+919988770000"
         req_res, otp_code = self._request_otp_oob(phone)
         self.assertTrue(req_res["success"])
         self.assertNotIn("dev_otp", req_res)
         self.assertRegex(otp_code, r"^\d{6}$")
 
-        row = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (phone,)).fetchone()
+        row = self.conn.execute(
+            "SELECT otp_code FROM otp_verifications WHERE phone=?", (phone,)
+        ).fetchone()
         self.assertIsNotNone(row)
         self.assertIn("$", row["otp_code"])
         self.assertNotIn(otp_code, row["otp_code"])
@@ -295,7 +355,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         _, otp_code = self._request_otp_oob(phone)
         wrong_otp = "000000" if otp_code != "000000" else "111111"
 
-        for attempt in range(1, 5):
+        for _attempt in range(1, 5):
             with self.assertRaises(HTTPException) as ctx:
                 AccessService.verify_otp(self.conn, phone, wrong_otp)
             self.assertEqual(ctx.exception.status_code, 400)
@@ -319,7 +379,9 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertTrue(first["verified"])
 
         # Row must be deleted immediately after verification
-        row = self.conn.execute("SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)).fetchone()
+        row = self.conn.execute(
+            "SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)
+        ).fetchone()
         self.assertIsNone(row)
 
         # Replaying the same OTP must fail
@@ -332,8 +394,10 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         req_res, otp_code = self._request_otp_oob(phone)
         clean_phone = req_res["phone"]
 
-        expired_ts = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
-        self.conn.execute("UPDATE otp_verifications SET expires_at=? WHERE phone=?", (expired_ts, clean_phone))
+        expired_ts = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+        self.conn.execute(
+            "UPDATE otp_verifications SET expires_at=? WHERE phone=?", (expired_ts, clean_phone)
+        )
         self.conn.commit()
 
         with self.assertRaises(HTTPException) as ctx:
@@ -342,19 +406,24 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("expired", ctx.exception.detail.lower())
 
         # Expired row should be cleaned up
-        row = self.conn.execute("SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)).fetchone()
+        row = self.conn.execute(
+            "SELECT * FROM otp_verifications WHERE phone=?", (clean_phone,)
+        ).fetchone()
         self.assertIsNone(row)
 
     def test_16_existing_merchant_receives_short_lived_session_token(self):
         phone = f"+91978{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone,
-            shop_name="Secure Session Store",
-            owner_name="Asha Devi",
-            business_kind="kirana",
-            verification_token=verification_token,
-        ))
+        prov = AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="Secure Session Store",
+                owner_name="Asha Devi",
+                business_kind="kirana",
+                verification_token=verification_token,
+            ),
+        )
 
         cred = self.conn.execute(
             "SELECT secret_token FROM merchant_access_credentials WHERE business_id=?",
@@ -373,15 +442,19 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertNotEqual(session["token"], cred["secret_token"])
         self.assertTrue(session["token"].startswith("sess_"))
 
-        # Verify token is accepted by superintelligence.verify_token and is short-lived (<= 48h, not 365d)
+        # Verify token is accepted by superintelligence.verify_token and is short-lived (<= 48h)
         auth_ctx = superintelligence.verify_token(self.conn, f"Bearer {session['token']}")
         self.assertEqual(auth_ctx.business_id, prov["business_id"])
         self.assertEqual(auth_ctx.role, "owner")
 
-        tok_row = self.conn.execute("SELECT expires_at FROM auth_tokens WHERE token=?", (session["token"],)).fetchone()
+        tok_row = self.conn.execute(
+            "SELECT expires_at FROM auth_tokens WHERE token=?", (session["token"],)
+        ).fetchone()
         exp_dt = datetime.fromisoformat(tok_row["expires_at"])
-        remaining = exp_dt - datetime.now(timezone.utc)
-        self.assertLessEqual(remaining, timedelta(hours=dukaanmitra_platform.OTP_SESSION_TTL_HOURS + 1))
+        remaining = exp_dt - datetime.now(UTC)
+        self.assertLessEqual(
+            remaining, timedelta(hours=dukaanmitra_platform.OTP_SESSION_TTL_HOURS + 1)
+        )
 
     def test_17_provisioning_requires_valid_single_use_verification_token(self):
         phone = f"+91977{uuid.uuid4().int % 10**7:07d}"
@@ -389,38 +462,64 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
         # Missing token rejected
         with self.assertRaises(HTTPException) as ctx:
-            AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-                phone=phone, shop_name="No Token Shop", owner_name="Test", business_kind="kirana"
-            ))
+            AccessService.provision_merchant_shop(
+                self.conn,
+                MerchantProvisionIn(
+                    phone=phone,
+                    shop_name="No Token Shop",
+                    owner_name="Test",
+                    business_kind="kirana",
+                ),
+            )
         self.assertEqual(ctx.exception.status_code, 400)
 
         # Token for different phone rejected
         other_token = self._verify_phone_for_provision(other_phone)
         with self.assertRaises(HTTPException) as ctx:
-            AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-                phone=phone, shop_name="Wrong Phone Shop", owner_name="Test",
-                business_kind="kirana", verification_token=other_token
-            ))
+            AccessService.provision_merchant_shop(
+                self.conn,
+                MerchantProvisionIn(
+                    phone=phone,
+                    shop_name="Wrong Phone Shop",
+                    owner_name="Test",
+                    business_kind="kirana",
+                    verification_token=other_token,
+                ),
+            )
         self.assertEqual(ctx.exception.status_code, 400)
 
         # Valid token works once, then replay is rejected
         valid_token = self._verify_phone_for_provision(phone)
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone, shop_name="Valid Token Shop", owner_name="Test",
-            business_kind="kirana", verification_token=valid_token
-        ))
+        prov = AccessService.provision_merchant_shop(
+            self.conn,
+            MerchantProvisionIn(
+                phone=phone,
+                shop_name="Valid Token Shop",
+                owner_name="Test",
+                business_kind="kirana",
+                verification_token=valid_token,
+            ),
+        )
         self.assertTrue(prov["success"])
 
         with self.assertRaises(HTTPException) as ctx:
-            AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-                phone=phone, shop_name="Replay Token Shop", owner_name="Test",
-                business_kind="kirana", verification_token=valid_token
-            ))
+            AccessService.provision_merchant_shop(
+                self.conn,
+                MerchantProvisionIn(
+                    phone=phone,
+                    shop_name="Replay Token Shop",
+                    owner_name="Test",
+                    business_kind="kirana",
+                    verification_token=valid_token,
+                ),
+            )
         self.assertEqual(ctx.exception.status_code, 400)
 
     def test_18_otp_rate_limiting_per_phone_and_per_ip(self):
         # Find registered route handlers directly to test per-phone and per-IP rate limiting
-        routes_by_path = {getattr(r, "path", None): getattr(r, "endpoint", None) for r in app.app.routes}
+        routes_by_path = {
+            getattr(r, "path", None): getattr(r, "endpoint", None) for r in app.app.routes
+        }
         otp_req_endpoint = routes_by_path["/api/v1/access/otp-request"]
         otp_verify_endpoint = routes_by_path["/api/v1/access/otp-verify"]
 
@@ -462,11 +561,16 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         verify_phone = f"+91973{uuid.uuid4().int % 10**7:07d}"
         for i in range(dukaanmitra_platform.OTP_VERIFY_PHONE_LIMIT):
             with self.assertRaises(HTTPException) as ctx:
-                otp_verify_endpoint(OtpVerifyIn(phone=verify_phone, otp="123456"), _make_request(f"10.1.0.{i + 1}"))
+                otp_verify_endpoint(
+                    OtpVerifyIn(phone=verify_phone, otp="123456"), _make_request(f"10.1.0.{i + 1}")
+                )
             self.assertEqual(ctx.exception.status_code, 400)
         with self.assertRaises(HTTPException) as ctx:
-            otp_verify_endpoint(OtpVerifyIn(phone=verify_phone, otp="123456"), _make_request("10.1.0.99"))
+            otp_verify_endpoint(
+                OtpVerifyIn(phone=verify_phone, otp="123456"), _make_request("10.1.0.99")
+            )
         self.assertEqual(ctx.exception.status_code, 429)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     unittest.main()

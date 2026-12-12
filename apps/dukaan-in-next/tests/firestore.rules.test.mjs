@@ -119,28 +119,20 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
     it("denies userB updating /users/userB to set shopId to another merchant's shopA", async () => {
       await seedShopAAndUsers();
       const dbB = testEnv.authenticatedContext("userB").firestore();
-      await assertFails(
-        updateDoc(doc(dbB, "users", "userB"), { shopId: "shopA" })
-      );
+      await assertFails(updateDoc(doc(dbB, "users", "userB"), { shopId: "shopA" }));
     });
 
     it("denies userB updating /users/userB to set shopId to a non-existent shop", async () => {
       await seedShopAAndUsers();
       const dbB = testEnv.authenticatedContext("userB").firestore();
-      await assertFails(
-        updateDoc(doc(dbB, "users", "userB"), { shopId: "nonexistentShop" })
-      );
+      await assertFails(updateDoc(doc(dbB, "users", "userB"), { shopId: "nonexistentShop" }));
     });
 
     it("denies userB updating role or status on /users/userB", async () => {
       await seedShopAAndUsers();
       const dbB = testEnv.authenticatedContext("userB").firestore();
-      await assertFails(
-        updateDoc(doc(dbB, "users", "userB"), { role: "super_admin" })
-      );
-      await assertFails(
-        updateDoc(doc(dbB, "users", "userB"), { status: "suspended" })
-      );
+      await assertFails(updateDoc(doc(dbB, "users", "userB"), { role: "super_admin" }));
+      await assertFails(updateDoc(doc(dbB, "users", "userB"), { status: "suspended" }));
     });
 
     it("allows userB to update non-sensitive profile fields like lastLogin", async () => {
@@ -162,12 +154,8 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       });
 
       const dbA = testEnv.authenticatedContext("userA").firestore();
-      await assertFails(
-        updateDoc(doc(dbA, "users", "userA"), { shopId: "shopA2" })
-      );
-      await assertFails(
-        updateDoc(doc(dbA, "users", "userA"), { shopId: null })
-      );
+      await assertFails(updateDoc(doc(dbA, "users", "userA"), { shopId: "shopA2" }));
+      await assertFails(updateDoc(doc(dbA, "users", "userA"), { shopId: null }));
     });
   });
 
@@ -246,11 +234,7 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
         plan: "free",
         status: "trial",
       });
-      batch.set(
-        doc(dbA, "users", "userA"),
-        { shopId: "shopA" },
-        { merge: true }
-      );
+      batch.set(doc(dbA, "users", "userA"), { shopId: "shopA" }, { merge: true });
       await assertSucceeds(batch.commit());
 
       // Seed a ledger entry, insight, and notification as system/backend for shopA
@@ -279,9 +263,7 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
           phone: "9111111111",
         })
       );
-      await assertSucceeds(
-        getDoc(doc(dbA, "shops", "shopA", "customers", "c1"))
-      );
+      await assertSucceeds(getDoc(doc(dbA, "shops", "shopA", "customers", "c1")));
 
       // Direct client ledger creation is blocked; reads of server-created entries succeed
       await assertFails(
@@ -292,12 +274,8 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       );
       await assertSucceeds(getDoc(doc(dbA, "shops", "shopA", "ledger", "l1")));
 
-      await assertSucceeds(
-        getDoc(doc(dbA, "shops", "shopA", "insights", "ins1"))
-      );
-      await assertSucceeds(
-        deleteDoc(doc(dbA, "shops", "shopA", "insights", "ins1"))
-      );
+      await assertSucceeds(getDoc(doc(dbA, "shops", "shopA", "insights", "ins1")));
+      await assertSucceeds(deleteDoc(doc(dbA, "shops", "shopA", "insights", "ins1")));
 
       await assertSucceeds(getDoc(doc(dbA, "notifications", "notifA")));
     });
@@ -348,31 +326,21 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       // Active member can read shop, access subcollections, and read notifications,
       // but cannot update/delete the shop itself (owner-only).
       await assertSucceeds(getDoc(doc(dbStaff, "shops", "shopA")));
-      await assertSucceeds(
-        getDoc(doc(dbStaff, "shops", "shopA", "customers", "cust1"))
-      );
+      await assertSucceeds(getDoc(doc(dbStaff, "shops", "shopA", "customers", "cust1")));
       await assertFails(
         setDoc(doc(dbStaff, "shops", "shopA", "ledger", "lStaff"), {
           shop_id: "shopA",
           amount: 50,
         })
       );
-      await assertSucceeds(
-        getDoc(doc(dbStaff, "shops", "shopA", "ledger", "entry1"))
-      );
-      await assertSucceeds(
-        getDoc(doc(dbStaff, "shops", "shopA", "insights", "insight1"))
-      );
+      await assertSucceeds(getDoc(doc(dbStaff, "shops", "shopA", "ledger", "entry1")));
+      await assertSucceeds(getDoc(doc(dbStaff, "shops", "shopA", "insights", "insight1")));
       await assertSucceeds(getDoc(doc(dbStaff, "notifications", "notifA")));
-      await assertFails(
-        updateDoc(doc(dbStaff, "shops", "shopA"), { name: "Staff Rename" })
-      );
+      await assertFails(updateDoc(doc(dbStaff, "shops", "shopA"), { name: "Staff Rename" }));
 
       // Inactive member is denied
       await assertFails(getDoc(doc(dbInactive, "shops", "shopA")));
-      await assertFails(
-        getDoc(doc(dbInactive, "shops", "shopA", "customers", "cust1"))
-      );
+      await assertFails(getDoc(doc(dbInactive, "shops", "shopA", "customers", "cust1")));
       await assertFails(getDoc(doc(dbInactive, "notifications", "notifA")));
     });
   });
@@ -395,15 +363,11 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
       });
 
       const dbSuper = testEnv.authenticatedContext("superAdmin").firestore();
-      const dbFranchise = testEnv
-        .authenticatedContext("franchiseAdmin")
-        .firestore();
+      const dbFranchise = testEnv.authenticatedContext("franchiseAdmin").firestore();
 
       // Super admin can read/update shops, users, and read notifications
       await assertSucceeds(getDoc(doc(dbSuper, "shops", "shopA")));
-      await assertSucceeds(
-        updateDoc(doc(dbSuper, "shops", "shopA"), { name: "Admin Updated" })
-      );
+      await assertSucceeds(updateDoc(doc(dbSuper, "shops", "shopA"), { name: "Admin Updated" }));
       await assertSucceeds(
         updateDoc(doc(dbSuper, "users", "userB"), {
           role: "franchise_admin",
@@ -414,16 +378,10 @@ describe("Firestore Security Rules - Shop Ownership & Multi-Tenant Isolation", (
 
       // Franchise admin can read shops, customers, ledger, and users, but cannot mutate shops
       await assertSucceeds(getDoc(doc(dbFranchise, "shops", "shopA")));
-      await assertSucceeds(
-        getDoc(doc(dbFranchise, "shops", "shopA", "customers", "cust1"))
-      );
-      await assertSucceeds(
-        getDoc(doc(dbFranchise, "shops", "shopA", "ledger", "entry1"))
-      );
+      await assertSucceeds(getDoc(doc(dbFranchise, "shops", "shopA", "customers", "cust1")));
+      await assertSucceeds(getDoc(doc(dbFranchise, "shops", "shopA", "ledger", "entry1")));
       await assertSucceeds(getDoc(doc(dbFranchise, "users", "userA")));
-      await assertFails(
-        updateDoc(doc(dbFranchise, "shops", "shopA"), { name: "No Write" })
-      );
+      await assertFails(updateDoc(doc(dbFranchise, "shops", "shopA"), { name: "No Write" }));
     });
   });
 });

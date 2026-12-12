@@ -196,30 +196,14 @@ export const CATALOG_FIELDS: CatalogFieldDef[] = [
     label: "HSN",
     templateHeader: "HSN",
     required: false,
-    aliases: [
-      "hsn",
-      "hsn code",
-      "hsn_code",
-      "hsn/sac",
-      "hsn/sac code",
-      "sac",
-      "sac code",
-    ],
+    aliases: ["hsn", "hsn code", "hsn_code", "hsn/sac", "hsn/sac code", "sac", "sac code"],
   },
   {
     key: "barcode",
     label: "Barcode",
     templateHeader: "Barcode",
     required: false,
-    aliases: [
-      "barcode",
-      "bar code",
-      "bar_code",
-      "ean",
-      "upc",
-      "gtin",
-      "barcode number",
-    ],
+    aliases: ["barcode", "bar code", "bar_code", "ean", "upc", "gtin", "barcode number"],
   },
 ];
 
@@ -368,7 +352,10 @@ export function autoMapColumns(headers: string[]): ColumnMapping {
 }
 
 /** RFC-4180 compliant CSV parser handling quoted fields, escaped quotes, and CRLF/LF. */
-export function parseCsvText(csvText: string): { headers: string[]; rows: Record<string, string>[] } {
+export function parseCsvText(csvText: string): {
+  headers: string[];
+  rows: Record<string, string>[];
+} {
   const cleanText = csvText.replace(/^\uFEFF/, "");
   const matrix: string[][] = [];
   let row: string[] = [];
@@ -429,7 +416,7 @@ export function parseCsvText(csvText: string): { headers: string[]; rows: Record
   const dataRows = nonEmptyRows.slice(1);
   if (dataRows.length > MAX_IMPORT_ROWS) {
     throw new Error(
-      `File contains ${dataRows.length.toLocaleString()} rows, which exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row single-file limit.`,
+      `File contains ${dataRows.length.toLocaleString()} rows, which exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row single-file limit.`
     );
   }
 
@@ -445,7 +432,10 @@ export function parseCsvText(csvText: string): { headers: string[]; rows: Record
 }
 
 /** Parse an Excel (.xlsx/.xls) ArrayBuffer using SheetJS. */
-export function parseWorkbookBuffer(buffer: ArrayBuffer): { headers: string[]; rows: Record<string, string>[] } {
+export function parseWorkbookBuffer(buffer: ArrayBuffer): {
+  headers: string[];
+  rows: Record<string, string>[];
+} {
   const workbook = XLSX.read(buffer, { type: "array" });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
@@ -460,7 +450,7 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer): { headers: string[]; r
   });
 
   const nonEmptyRows = matrix.filter(
-    (r) => Array.isArray(r) && r.some((c) => String(c ?? "").trim() !== ""),
+    (r) => Array.isArray(r) && r.some((c) => String(c ?? "").trim() !== "")
   );
 
   if (nonEmptyRows.length === 0) {
@@ -475,7 +465,7 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer): { headers: string[]; r
   const dataRows = nonEmptyRows.slice(1);
   if (dataRows.length > MAX_IMPORT_ROWS) {
     throw new Error(
-      `File contains ${dataRows.length.toLocaleString()} rows, which exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row single-file limit.`,
+      `File contains ${dataRows.length.toLocaleString()} rows, which exceeds the ${MAX_IMPORT_ROWS.toLocaleString()}-row single-file limit.`
     );
   }
 
@@ -495,7 +485,7 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer): { headers: string[]; r
 export async function parseCatalogFile(file: File): Promise<ParsedSpreadsheet> {
   if (file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error(
-      `File size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the 5 MB limit.`,
+      `File size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the 5 MB limit.`
     );
   }
 
@@ -535,7 +525,7 @@ function parseNumericInput(raw: string): number | null {
 export function validateCatalogRows(
   rawRows: Record<string, string>[],
   mapping: ColumnMapping,
-  inlineOverrides: Record<number, Partial<Record<CatalogFieldKey, string>>> = {},
+  inlineOverrides: Record<number, Partial<Record<CatalogFieldKey, string>>> = {}
 ): ValidationSummary {
   const reverseMap: Partial<Record<CatalogFieldKey, string>> = {};
   for (const [sourceCol, targetField] of Object.entries(mapping)) {
@@ -715,7 +705,7 @@ function escapeCsvCell(value: unknown): string {
 export function buildCsvTemplateContent(): string {
   const headerLine = TEMPLATE_HEADERS.map(escapeCsvCell).join(",");
   const rowLines = SAMPLE_TEMPLATE_ROWS.map((row) =>
-    TEMPLATE_HEADERS.map((h) => escapeCsvCell(row[h] ?? "")).join(","),
+    TEMPLATE_HEADERS.map((h) => escapeCsvCell(row[h] ?? "")).join(",")
   );
   return [headerLine, ...rowLines].join("\n");
 }
@@ -733,7 +723,10 @@ function triggerFileDownload(blob: Blob, fileName: string) {
 
 export function downloadCsvTemplate() {
   const csv = buildCsvTemplateContent();
-  triggerFileDownload(new Blob([csv], { type: "text/csv;charset=utf-8;" }), "dukaanmitra-catalog-template.csv");
+  triggerFileDownload(
+    new Blob([csv], { type: "text/csv;charset=utf-8;" }),
+    "dukaanmitra-catalog-template.csv"
+  );
 }
 
 export function downloadXlsxTemplate() {
@@ -747,7 +740,7 @@ export function downloadXlsxTemplate() {
     new Blob([arrayBuffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }),
-    "dukaanmitra-catalog-template.xlsx",
+    "dukaanmitra-catalog-template.xlsx"
   );
 }
 
@@ -756,7 +749,8 @@ export function buildSkippedRowsCsv(skippedRows: ValidatedCatalogRow[]): string 
   const lines = [
     headers.map(escapeCsvCell).join(","),
     ...skippedRows.map((row) => {
-      const reason = Object.values(row.errors).filter(Boolean).join("; ") || row.primaryIssue || "Skipped";
+      const reason =
+        Object.values(row.errors).filter(Boolean).join("; ") || row.primaryIssue || "Skipped";
       return [
         row.rowNumber,
         row.values.sku,
@@ -781,7 +775,10 @@ export function buildSkippedRowsCsv(skippedRows: ValidatedCatalogRow[]): string 
 
 export function downloadSkippedRowsCsv(skippedRows: ValidatedCatalogRow[]) {
   const csv = buildSkippedRowsCsv(skippedRows);
-  triggerFileDownload(new Blob([csv], { type: "text/csv;charset=utf-8;" }), "dukaanmitra-skipped-rows.csv");
+  triggerFileDownload(
+    new Blob([csv], { type: "text/csv;charset=utf-8;" }),
+    "dukaanmitra-skipped-rows.csv"
+  );
 }
 
 /** Split an array into fixed-size chunks (default 200 items per API batch). */
@@ -794,7 +791,8 @@ export function chunkItems<T>(items: T[], batchSize: number = IMPORT_BATCH_SIZE)
 }
 
 export function getCoreEngineApiBase(): string {
-  const envUrl = (import.meta as any)?.env?.VITE_CORE_ENGINE_URL;
+  const envUrl = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env
+    ?.VITE_CORE_ENGINE_URL;
   if (typeof envUrl === "string" && envUrl.trim()) {
     return envUrl.replace(/\/+$/, "");
   }
@@ -803,7 +801,7 @@ export function getCoreEngineApiBase(): string {
 
 export async function fetchStoreInventory(
   storeId: string,
-  apiBase: string = getCoreEngineApiBase(),
+  apiBase: string = getCoreEngineApiBase()
 ): Promise<InventoryProductRecord[]> {
   const res = await fetch(`${apiBase}/stores/${encodeURIComponent(storeId)}/inventory`);
   if (!res.ok) {
@@ -841,7 +839,7 @@ export async function uploadCatalogBatches(params: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: batch, overwriteStock }),
-      },
+      }
     );
 
     const payload = await response.json().catch(() => ({}));

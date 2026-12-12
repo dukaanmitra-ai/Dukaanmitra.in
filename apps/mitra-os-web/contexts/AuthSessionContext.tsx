@@ -1,11 +1,4 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -31,18 +24,12 @@ export interface AuthSessionContextValue {
   logout: () => Promise<void>;
 }
 
-const AuthSessionContext = createContext<AuthSessionContextValue | undefined>(
-  undefined
-);
+const AuthSessionContext = createContext<AuthSessionContextValue | undefined>(undefined);
 
-export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [firebaseRole, setFirebaseRole] = useState<UserRole | null>(null);
-  const [demoSession, setDemoSession] = useState<DemoSession | null>(() =>
-    readDemoSession()
-  );
+  const [demoSession, setDemoSession] = useState<DemoSession | null>(() => readDemoSession());
   const [loading, setLoading] = useState<boolean>(true);
 
   const syncDemoSession = useCallback((): DemoSession | null => {
@@ -177,19 +164,13 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     ]
   );
 
-  return (
-    <AuthSessionContext.Provider value={value}>
-      {children}
-    </AuthSessionContext.Provider>
-  );
+  return <AuthSessionContext.Provider value={value}>{children}</AuthSessionContext.Provider>;
 };
 
 export function useAuthSession(): AuthSessionContextValue {
   const context = useContext(AuthSessionContext);
   if (!context) {
-    throw new Error(
-      "useAuthSession must be used within an AuthSessionProvider"
-    );
+    throw new Error("useAuthSession must be used within an AuthSessionProvider");
   }
   return context;
 }

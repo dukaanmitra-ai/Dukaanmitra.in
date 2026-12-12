@@ -27,7 +27,10 @@ const formSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters."),
   email: z.string().email("Please enter a valid email address."),
   subject: z.string().min(5, "Subject must be at least 5 characters."),
-  message: z.string().min(10, "Message must be at least 10 characters.").max(500, "Message must be less than 500 characters."),
+  message: z
+    .string()
+    .min(10, "Message must be at least 10 characters.")
+    .max(500, "Message must be less than 500 characters."),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -67,20 +70,20 @@ export default function ContactForm() {
             }
           : values;
 
-        const response = await fetch('/api/contact', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const response = await fetch("/api/contact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
 
         if (!response.ok) {
-          throw new Error('An error occurred while sending the message.');
+          throw new Error("An error occurred while sending the message.");
         }
 
-        trackAnalyticsEvent('form_submission', {
-          form_id: 'contact_form',
+        trackAnalyticsEvent("form_submission", {
+          form_id: "contact_form",
           has_message: Boolean(values.message.trim()),
-          source: 'dukaan_in_next_contact',
+          source: "dukaan_in_next_contact",
         });
 
         // Email sent successfully, now save to Firestore for records
@@ -90,7 +93,7 @@ export default function ContactForm() {
           ...(hasAttribution ? { attribution } : {}),
           submittedAt: serverTimestamp(),
         };
-        addDoc(submissionsCollection, submissionData).catch(error => {
+        addDoc(submissionsCollection, submissionData).catch((error) => {
           console.error("Failed to save contact submission to Firestore:", error);
           // Don't bother user if this part fails, email is the priority
         });
@@ -170,7 +173,11 @@ export default function ContactForm() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="w-full bg-accent hover:bg-accent/90 text-accent-foreground" disabled={isPending}>
+            <Button
+              type="submit"
+              className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
+              disabled={isPending}
+            >
               {isPending ? "Sending..." : "Send Message"}
             </Button>
           </form>

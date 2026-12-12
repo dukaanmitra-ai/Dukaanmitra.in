@@ -7,13 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Info,
-  X,
-  XCircle,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 export type ToastVariant = "info" | "success" | "warning" | "error";
@@ -55,10 +49,7 @@ const defaultContextValue: ToastContextValue = {
 
 const ToastContext = createContext<ToastContextValue>(defaultContextValue);
 
-const VARIANT_STYLES: Record<
-  ToastVariant,
-  { badge: string; icon: React.ReactNode }
-> = {
+const VARIANT_STYLES: Record<ToastVariant, { badge: string; icon: React.ReactNode }> = {
   info: {
     badge: "bg-indigo-50 border-indigo-200/70 text-indigo-600",
     icon: <Info className="w-4 h-4" aria-hidden="true" />,
@@ -77,13 +68,9 @@ const VARIANT_STYLES: Record<
   },
 };
 
-export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
-    new Map(),
-  );
+  const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const dismissToast = useCallback((id: string) => {
     const existingTimer = timersRef.current.get(id);
@@ -107,16 +94,10 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const toast = useCallback(
     (options: ToastOptions): string => {
-      const id =
-        options.id ||
-        `toast_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const id = options.id || `toast_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const variant: ToastVariant = options.variant || "info";
       const duration =
-        options.duration !== undefined
-          ? options.duration
-          : options.action
-            ? 8000
-            : 5000;
+        options.duration !== undefined ? options.duration : options.action ? 8000 : 5000;
 
       const existingTimer = timersRef.current.get(id);
       if (existingTimer) {
@@ -147,7 +128,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
 
       return id;
     },
-    [dismissToast],
+    [dismissToast]
   );
 
   useEffect(() => {
@@ -160,7 +141,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const value = useMemo(
     () => ({ toast, dismissToast, clearToasts }),
-    [toast, dismissToast, clearToasts],
+    [toast, dismissToast, clearToasts]
   );
 
   return (
@@ -176,26 +157,20 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({
           return (
             <div
               key={item.id}
-              role={
-                item.variant === "error" || item.variant === "warning"
-                  ? "alert"
-                  : "status"
-              }
+              role={item.variant === "error" || item.variant === "warning" ? "alert" : "status"}
               className="pointer-events-auto bg-white border border-slate-200 rounded-2xl shadow-lg shadow-slate-200/70 p-3.5 flex items-start gap-3"
             >
               <div
                 className={cn(
                   "w-8 h-8 rounded-full border flex items-center justify-center shrink-0 mt-0.5",
-                  style.badge,
+                  style.badge
                 )}
               >
                 {style.icon}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-bold text-slate-900 leading-snug">
-                    {item.title}
-                  </p>
+                  <p className="text-xs font-bold text-slate-900 leading-snug">{item.title}</p>
                   <button
                     type="button"
                     aria-label="Dismiss notification"

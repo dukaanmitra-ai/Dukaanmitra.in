@@ -9,10 +9,7 @@ import {
   onSnapshot,
 } from "firebase/firestore";
 
-export type FirestoreTarget =
-  | DocumentReference<DocumentData>
-  | Query<DocumentData>
-  | null;
+export type FirestoreTarget = DocumentReference<DocumentData> | Query<DocumentData> | null;
 
 export interface UseFirestoreSubscriptionOptions<T> {
   /** Whether the subscription should be active. Defaults to true. */
@@ -20,9 +17,7 @@ export interface UseFirestoreSubscriptionOptions<T> {
   /** Initial value before the first snapshot resolves. */
   initialData: T;
   /** Maps a Firestore DocumentSnapshot or QuerySnapshot into domain data. */
-  transform: (
-    snapshot: DocumentSnapshot<DocumentData> | QuerySnapshot<DocumentData>,
-  ) => T;
+  transform: (snapshot: DocumentSnapshot<DocumentData> | QuerySnapshot<DocumentData>) => T;
   /** Optional dependency key so callers can pass memoized or freshly constructed refs/queries safely. */
   key?: string;
 }
@@ -35,7 +30,7 @@ export interface UseFirestoreSubscriptionResult<T> {
 }
 
 function isDocumentReference(
-  target: DocumentReference<DocumentData> | Query<DocumentData>,
+  target: DocumentReference<DocumentData> | Query<DocumentData>
 ): target is DocumentReference<DocumentData> {
   return target.type === "document";
 }
@@ -45,9 +40,7 @@ function normalizeFirestoreError(err: unknown): Error {
     return err;
   }
   return new Error(
-    typeof err === "string"
-      ? err
-      : "Unable to sync live data from Firestore. Please try again.",
+    typeof err === "string" ? err : "Unable to sync live data from Firestore. Please try again."
   );
 }
 
@@ -57,7 +50,7 @@ function normalizeFirestoreError(err: unknown): Error {
  */
 export function useFirestoreSubscription<T>(
   getTarget: () => FirestoreTarget,
-  options: UseFirestoreSubscriptionOptions<T>,
+  options: UseFirestoreSubscriptionOptions<T>
 ): UseFirestoreSubscriptionResult<T> {
   const { enabled = true, initialData, transform, key } = options;
 
@@ -67,10 +60,12 @@ export function useFirestoreSubscription<T>(
   const [retryCount, setRetryCount] = useState<number>(0);
 
   const getTargetRef = useRef(getTarget);
-  getTargetRef.current = getTarget;
-
   const transformRef = useRef(transform);
-  transformRef.current = transform;
+
+  useEffect(() => {
+    getTargetRef.current = getTarget;
+    transformRef.current = transform;
+  });
 
   const retry = useCallback(() => {
     setError(null);
@@ -79,34 +74,53 @@ export function useFirestoreSubscription<T>(
   }, []);
 
   useEffect(() => {
+    let isActive = true;
+
     if (!enabled) {
-      setLoading(false);
-      setError(null);
-      return;
+      queueMicrotask(() => {
+        if (!isActive) return;
+        setLoading(false);
+        setError(null);
+      });
+      return () => {
+        isActive = false;
+      };
     }
 
     let target: FirestoreTarget = null;
     try {
       target = getTargetRef.current();
     } catch (err) {
-      setError(normalizeFirestoreError(err));
-      setLoading(false);
-      return;
+      queueMicrotask(() => {
+        if (!isActive) return;
+        setError(normalizeFirestoreError(err));
+        setLoading(false);
+      });
+      return () => {
+        isActive = false;
+      };
     }
 
     if (!target) {
-      setLoading(false);
-      setError(null);
-      return;
+      queueMicrotask(() => {
+        if (!isActive) return;
+        setLoading(false);
+        setError(null);
+      });
+      return () => {
+        isActive = false;
+      };
     }
 
-    let isActive = true;
-    setLoading(true);
-    setError(null);
+    let settled = false;
+    queueMicrotask(() => {
+      if (!isActive || settled) return;
+      setLoading(true);
+      setError(null);
+    });
 
-    const handleNext = (
-      snapshot: DocumentSnapshot<DocumentData> | QuerySnapshot<DocumentData>,
-    ) => {
+    const handleNext = (snapshot: DocumentSnapshot<DocumentData> | QuerySnapshot<DocumentData>) => {
+      settled = true;
       if (!isActive) return;
       try {
         const mapped = transformRef.current(snapshot);
@@ -120,6 +134,7 @@ export function useFirestoreSubscription<T>(
     };
 
     const handleError = (err: FirestoreError) => {
+      settled = true;
       if (!isActive) return;
       setError(normalizeFirestoreError(err));
       setLoading(false);

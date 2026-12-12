@@ -26,14 +26,7 @@ import {
 import { LocaleSegmentedSwitcher } from "@/components/dashboard/locale-segmented-switcher";
 import { useToast } from "@/hooks/use-toast";
 
-type DemoTab =
-  | "overview"
-  | "live-desk"
-  | "inventory"
-  | "alerts"
-  | "marketing"
-  | "qr"
-  | "billing";
+type DemoTab = "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr" | "billing";
 
 interface DemoTransaction {
   id: string;
@@ -151,8 +144,7 @@ export default function DemoLedgerPage() {
   const copy = LOCALE_COPY[locale] || LOCALE_COPY.en;
 
   const [activeTab, setActiveTab] = useState<DemoTab>("overview");
-  const [transactions, setTransactions] =
-    useState<DemoTransaction[]>(INITIAL_TRANSACTIONS);
+  const [transactions, setTransactions] = useState<DemoTransaction[]>(INITIAL_TRANSACTIONS);
   const [customers] = useState<DemoCustomer[]>(INITIAL_CUSTOMERS);
   const [quickInput, setQuickInput] = useState("");
   const [showAllTx, setShowAllTx] = useState(false);
@@ -280,9 +272,7 @@ export default function DemoLedgerPage() {
                 <span className="w-8 h-8 rounded-xl bg-white/5 flex items-center justify-center shrink-0">
                   <Star className="w-4 h-4" />
                 </span>
-                <span className="text-xs font-bold tracking-wider uppercase italic">
-                  Features
-                </span>
+                <span className="text-xs font-bold tracking-wider uppercase italic">Features</span>
               </Link>
 
               <Link
@@ -292,9 +282,7 @@ export default function DemoLedgerPage() {
                 <span className="w-8 h-8 rounded-xl bg-white/5 flex items-center justify-center shrink-0">
                   <Star className="w-4 h-4" />
                 </span>
-                <span className="text-xs font-bold tracking-wider uppercase italic">
-                  Services
-                </span>
+                <span className="text-xs font-bold tracking-wider uppercase italic">Services</span>
               </Link>
 
               <Link
@@ -345,9 +333,7 @@ export default function DemoLedgerPage() {
             <h1 className="text-[22px] font-extrabold tracking-tight text-slate-900">
               Sharma Kirana &amp; General Store (Live Demo)
             </h1>
-            <p className="text-sm text-slate-500 font-medium mt-0.5">
-              {copy.subtitle}
-            </p>
+            <p className="text-sm text-slate-500 font-medium mt-0.5">{copy.subtitle}</p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0 flex-wrap">
@@ -392,10 +378,7 @@ export default function DemoLedgerPage() {
         {activeTab === "overview" && (
           <>
             {/* Top Summary Cards */}
-            <section
-              aria-label="Key Metrics"
-              className="grid grid-cols-1 md:grid-cols-3 gap-6"
-            >
+            <section aria-label="Key Metrics" className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Total Sales */}
               <article className="bg-white rounded-3xl border border-slate-200/70 shadow-[0_4px_20px_-2px_rgba(15,23,42,0.04)] p-6 flex items-center gap-5">
                 <div className="w-16 h-16 rounded-2xl bg-emerald-100/80 text-emerald-600 flex items-center justify-center shrink-0">
@@ -457,19 +440,12 @@ export default function DemoLedgerPage() {
                   <span className="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
                     <Clock className="w-4 h-4" />
                   </span>
-                  <span className="text-sm font-bold text-slate-900">
-                    {copy.trialStatus}
-                  </span>
+                  <span className="text-sm font-bold text-slate-900">{copy.trialStatus}</span>
                 </div>
-                <span
-                  aria-hidden="true"
-                  className="hidden sm:block h-4 w-px bg-indigo-200"
-                />
+                <span aria-hidden="true" className="hidden sm:block h-4 w-px bg-indigo-200" />
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  <span className="text-sm font-semibold text-slate-700">
-                    {copy.syncStatus}
-                  </span>
+                  <span className="text-sm font-semibold text-slate-700">{copy.syncStatus}</span>
                 </div>
               </div>
               <button
@@ -514,10 +490,7 @@ export default function DemoLedgerPage() {
 
                 <div className="mt-auto divide-y divide-slate-100">
                   {visibleTransactions.map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between py-3"
-                    >
+                    <div key={tx.id} className="flex items-center justify-between py-3">
                       <div className="flex items-center gap-3.5">
                         <span
                           className={
@@ -529,9 +502,7 @@ export default function DemoLedgerPage() {
                           <ArrowUpRight className="w-4 h-4" />
                         </span>
                         <div>
-                          <p className="text-sm font-bold text-slate-900">
-                            {tx.title}
-                          </p>
+                          <p className="text-sm font-bold text-slate-900">{tx.title}</p>
                           <p className="text-xs text-slate-500">{tx.items}</p>
                         </div>
                       </div>
@@ -543,8 +514,7 @@ export default function DemoLedgerPage() {
                               : "text-sm font-extrabold text-emerald-600 whitespace-nowrap"
                           }
                         >
-                          {tx.type === "udhaar" ? "-" : "+"}₹
-                          {tx.amount.toLocaleString("en-IN")}
+                          {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount.toLocaleString("en-IN")}
                         </p>
                         <p className="text-[11px] text-slate-400">{tx.time}</p>
                       </div>
@@ -588,12 +558,8 @@ export default function DemoLedgerPage() {
                           {customer.initial}
                         </span>
                         <div>
-                          <p className="text-sm font-bold text-slate-900">
-                            {customer.name}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {customer.lastSeen}
-                          </p>
+                          <p className="text-sm font-bold text-slate-900">{customer.name}</p>
+                          <p className="text-xs text-slate-500">{customer.lastSeen}</p>
                         </div>
                       </div>
                       <div className="text-right flex flex-col items-end gap-1.5">
@@ -602,9 +568,7 @@ export default function DemoLedgerPage() {
                         </p>
                         <button
                           type="button"
-                          onClick={() =>
-                            handleSendReminder(customer.name, customer.balance)
-                          }
+                          onClick={() => handleSendReminder(customer.name, customer.balance)}
                           className="px-3.5 py-1 rounded-full bg-[#5B45FF] hover:bg-[#4A35E0] text-white text-[10px] font-bold tracking-wider uppercase transition-colors"
                         >
                           Send Reminder
@@ -622,11 +586,10 @@ export default function DemoLedgerPage() {
         {activeTab === "live-desk" && (
           <section className="bg-white rounded-3xl border border-slate-200/70 shadow-sm p-6 space-y-6">
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">
-                WhatsApp Munim Live Sandbox
-              </h2>
+              <h2 className="text-lg font-extrabold text-slate-900">WhatsApp Munim Live Sandbox</h2>
               <p className="text-sm text-slate-500">
-                Type a sale or udhaar message in English or Hinglish to test instant ledger extraction.
+                Type a sale or udhaar message in English or Hinglish to test instant ledger
+                extraction.
               </p>
             </div>
             <form onSubmit={handleQuickAdd} className="flex gap-3">
@@ -647,10 +610,7 @@ export default function DemoLedgerPage() {
             </form>
             <div className="divide-y divide-slate-100">
               {transactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between py-3"
-                >
+                <div key={tx.id} className="flex items-center justify-between py-3">
                   <div>
                     <p className="text-sm font-bold text-slate-900">
                       {tx.title} — {tx.items}
@@ -664,8 +624,7 @@ export default function DemoLedgerPage() {
                         : "text-sm font-extrabold text-emerald-600"
                     }
                   >
-                    {tx.type === "udhaar" ? "-" : "+"}₹
-                    {tx.amount.toLocaleString("en-IN")}
+                    {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount.toLocaleString("en-IN")}
                   </p>
                 </div>
               ))}
@@ -728,9 +687,7 @@ export default function DemoLedgerPage() {
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <h3 className="text-lg font-extrabold text-slate-900">
-                        {plan.name}
-                      </h3>
+                      <h3 className="text-lg font-extrabold text-slate-900">{plan.name}</h3>
                       {plan.highlighted && (
                         <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-[#5B45FF] text-[10px] font-bold uppercase">
                           Recommended
@@ -741,9 +698,7 @@ export default function DemoLedgerPage() {
                       <span className="text-3xl font-extrabold text-slate-900 whitespace-nowrap">
                         {plan.price}
                       </span>
-                      <span className="text-xs text-slate-500">
-                        {plan.period}
-                      </span>
+                      <span className="text-xs text-slate-500">{plan.period}</span>
                     </div>
                     <ul className="space-y-2.5 mb-6">
                       {plan.features.map((f) => (
@@ -790,7 +745,8 @@ export default function DemoLedgerPage() {
               Sign in to unlock live store automation
             </h2>
             <p className="text-sm text-slate-500 max-w-md">
-              Connect your real Kirana shop on DukaanMitra to sync WhatsApp bills, automated udhaar alerts, and UPI QR assets directly to your unified ledger.
+              Connect your real Kirana shop on DukaanMitra to sync WhatsApp bills, automated udhaar
+              alerts, and UPI QR assets directly to your unified ledger.
             </p>
             <button
               type="button"

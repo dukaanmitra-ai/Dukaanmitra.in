@@ -40,87 +40,94 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
     startTransition(async () => {
       try {
         // 1. Parse the natural language query
-        const parseResponse = await fetch('/api/parse-transaction', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const parseResponse = await fetch("/api/parse-transaction", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: values.query }),
         });
 
         if (!parseResponse.ok) {
-          throw new Error('Failed to parse transaction');
+          throw new Error("Failed to parse transaction");
         }
 
-        const parsed = await parseResponse.json() as {
+        const parsed = (await parseResponse.json()) as {
           phone?: string;
           customer_name: string;
           amount: number;
           items: string;
-          type: 'credit' | 'payment';
+          type: "credit" | "payment";
           confidence_score: number;
         };
-        
+
         if (parsed.confidence_score < 0.7) {
-            toast({
-                title: "Low Confidence",
-                description: "The AI wasn't sure about that. Please try rephrasing or add the entry manually.",
-                variant: "destructive"
-            });
-            return;
+          toast({
+            title: "Low Confidence",
+            description:
+              "The AI wasn't sure about that. Please try rephrasing or add the entry manually.",
+            variant: "destructive",
+          });
+          return;
         }
 
-        if (!parsed.phone && parsed.customer_name.toLowerCase() === 'customer') {
-            toast({
-                title: "Customer Not Found",
-                description: "Please include the customer's name or 10-digit phone number in the query.",
-                variant: "destructive"
-            });
-            return;
+        if (!parsed.phone && parsed.customer_name.toLowerCase() === "customer") {
+          toast({
+            title: "Customer Not Found",
+            description:
+              "Please include the customer's name or 10-digit phone number in the query.",
+            variant: "destructive",
+          });
+          return;
         }
 
         // 2. Resolve customer phone number if not provided directly in query
         let customerPhone = parsed.phone;
         if (!customerPhone) {
-            const customersCollection = collection(firestore, "shops", shopId, "customers");
-            const customerRef = doc(customersCollection, parsed.customer_name.toLowerCase().replace(/ /g, '-'));
-            const customerDoc = await getDoc(customerRef);
+          const customersCollection = collection(firestore, "shops", shopId, "customers");
+          const customerRef = doc(
+            customersCollection,
+            parsed.customer_name.toLowerCase().replace(/ /g, "-")
+          );
+          const customerDoc = await getDoc(customerRef);
 
-            if (!customerDoc.exists() || !customerDoc.data()?.phone) {
-                toast({
-                    title: "Phone Number Required",
-                    description: `To create a new customer '${parsed.customer_name}', please include their 10-digit phone number.`,
-                    variant: "destructive"
-                });
-                return;
-            }
-            customerPhone = customerDoc.data()?.phone;
+          if (!customerDoc.exists() || !customerDoc.data()?.phone) {
+            toast({
+              title: "Phone Number Required",
+              description: `To create a new customer '${parsed.customer_name}', please include their 10-digit phone number.`,
+              variant: "destructive",
+            });
+            return;
+          }
+          customerPhone = customerDoc.data()?.phone;
         }
 
         const idToken = await auth.currentUser?.getIdToken();
         if (!idToken) {
-            throw new Error("Authentication required. Please sign in again.");
+          throw new Error("Authentication required. Please sign in again.");
         }
 
         // 3. Submit through authenticated server boundary (LedgerService)
-        const response = await fetch('/api/ledger', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${idToken}`,
-            },
-            body: JSON.stringify({
-                shopId,
-                customerPhone,
-                customerName: parsed.customer_name,
-                amount: parsed.amount,
-                item: parsed.items,
-                type: parsed.type,
-                source: 'app-ai',
-            }),
+        const response = await fetch("/api/ledger", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            shopId,
+            customerPhone,
+            customerName: parsed.customer_name,
+            amount: parsed.amount,
+            item: parsed.items,
+            type: parsed.type,
+            source: "app-ai",
+          }),
         });
 
         if (!response.ok) {
-            const errorData = await response.json().catch(() => null);
-            throw new Error(errorData?.message || "Failed to add ledger entry with AI. Please try again.");
+          const errorData = await response.json().catch(() => null);
+          throw new Error(
+            errorData?.message || "Failed to add ledger entry with AI. Please try again."
+          );
         }
 
         toast({
@@ -130,7 +137,6 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
         form.reset();
         onEntryAdded();
-
       } catch (error: any) {
         console.error("Error with AI ledger add: ", error);
         toast({
@@ -144,36 +150,37 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
   return (
     <Card className="mb-6 bg-gradient-to-br from-primary/10 via-card to-primary/5 border-primary/20">
-        <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-                <Bot className="text-primary"/>
-                Quick Add with AI
-            </CardTitle>
-            <CardDescription>
-                Type a transaction in plain English or Hinglish. Try "9876543210 Ravi 150 udhaar" or "Sunita paid 500".
-            </CardDescription>
-        </CardHeader>
-        <CardContent>
-            <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="flex items-start gap-2">
-                    <FormField
-                      control={form.control}
-                      name="query"
-                      render={({ field }) => (
-                        <FormItem className="flex-1">
-                          <FormControl>
-                            <Input placeholder="Enter transaction..." {...field} disabled={isPending} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <Button type="submit" disabled={isPending}>
-                        {isPending ? <Loader2 className="animate-spin" /> : "Add"}
-                    </Button>
-                </form>
-            </Form>
-        </CardContent>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bot className="text-primary" />
+          Quick Add with AI
+        </CardTitle>
+        <CardDescription>
+          Type a transaction in plain English or Hinglish. Try &quot;9876543210 Ravi 150
+          udhaar&quot; or &quot;Sunita paid 500&quot;.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex items-start gap-2">
+            <FormField
+              control={form.control}
+              name="query"
+              render={({ field }) => (
+                <FormItem className="flex-1">
+                  <FormControl>
+                    <Input placeholder="Enter transaction..." {...field} disabled={isPending} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <Button type="submit" disabled={isPending}>
+              {isPending ? <Loader2 className="animate-spin" /> : "Add"}
+            </Button>
+          </form>
+        </Form>
+      </CardContent>
     </Card>
   );
 }

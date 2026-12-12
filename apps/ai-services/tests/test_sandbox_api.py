@@ -10,13 +10,13 @@ import os
 import sqlite3
 import sys
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from fastapi.testclient import TestClient
 import app as app_module
+from fastapi.testclient import TestClient
 from sandbox import store as sandbox_store
 from superintelligence import init_superintelligence_db, utc_now
 
@@ -31,8 +31,8 @@ def _seed_tenant_users():
     sandbox_store.init_sandbox_db(conn)
 
     now_ts = utc_now()
-    exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
-    exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    exp_future = (datetime.now(UTC) + timedelta(hours=2)).isoformat()
+    exp_past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
 
     biz_a = f"shop_sbx_a_{uuid.uuid4().hex[:6]}"
     biz_b = f"shop_sbx_b_{uuid.uuid4().hex[:6]}"
@@ -43,14 +43,30 @@ def _seed_tenant_users():
     user_viewer = f"usr_viewer_{uuid.uuid4().hex[:6]}"
     user_other = f"usr_other_{uuid.uuid4().hex[:6]}"
 
-    conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_a, "Sandbox Shop A", "retail", "INR", now_ts))
-    conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_b, "Sandbox Shop B", "retail", "INR", now_ts))
+    conn.execute(
+        "INSERT INTO businesses VALUES(?,?,?,?,?)",
+        (biz_a, "Sandbox Shop A", "retail", "INR", now_ts),
+    )
+    conn.execute(
+        "INSERT INTO businesses VALUES(?,?,?,?,?)",
+        (biz_b, "Sandbox Shop B", "retail", "INR", now_ts),
+    )
 
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_owner, biz_a, "Owner A", "owner", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_finance, biz_a, "Finance A", "manager", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_staff, biz_a, "Staff A", "staff", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_viewer, biz_a, "Viewer A", "viewer", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_other, biz_b, "Owner B", "owner", now_ts))
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)", (user_owner, biz_a, "Owner A", "owner", now_ts)
+    )
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)", (user_finance, biz_a, "Finance A", "manager", now_ts)
+    )
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)", (user_staff, biz_a, "Staff A", "staff", now_ts)
+    )
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)", (user_viewer, biz_a, "Viewer A", "viewer", now_ts)
+    )
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)", (user_other, biz_b, "Owner B", "owner", now_ts)
+    )
 
     tokens = {
         "owner": f"tok_owner_{uuid.uuid4().hex}",
@@ -61,12 +77,30 @@ def _seed_tenant_users():
         "expired": f"tok_exp_{uuid.uuid4().hex}",
     }
 
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["owner"], user_owner, biz_a, "owner", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["finance"], user_finance, biz_a, "finance", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["staff"], user_staff, biz_a, "staff", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["viewer"], user_viewer, biz_a, "viewer", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["other_owner"], user_other, biz_b, "owner", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["expired"], user_owner, biz_a, "owner", exp_past, now_ts))
+    conn.execute(
+        "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
+        (tokens["owner"], user_owner, biz_a, "owner", exp_future, now_ts),
+    )
+    conn.execute(
+        "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
+        (tokens["finance"], user_finance, biz_a, "finance", exp_future, now_ts),
+    )
+    conn.execute(
+        "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
+        (tokens["staff"], user_staff, biz_a, "staff", exp_future, now_ts),
+    )
+    conn.execute(
+        "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
+        (tokens["viewer"], user_viewer, biz_a, "viewer", exp_future, now_ts),
+    )
+    conn.execute(
+        "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
+        (tokens["other_owner"], user_other, biz_b, "owner", exp_future, now_ts),
+    )
+    conn.execute(
+        "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
+        (tokens["expired"], user_owner, biz_a, "owner", exp_past, now_ts),
+    )
     conn.commit()
     conn.close()
 
@@ -128,7 +162,9 @@ def test_run_requires_bearer_token_401():
         assert res_invalid.status_code == 401
 
         # Expired token -> 401
-        res_expired = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["expired"]))
+        res_expired = client.post(
+            "/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["expired"])
+        )
         assert res_expired.status_code == 401
     finally:
         _cleanup_tenants(ctx)
@@ -155,7 +191,9 @@ def test_run_inventory_agent_and_audit_persistence():
             "agent": "inventory",
             "question": "How should I identify slow moving stock?",
         }
-        response = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"]))
+        response = client.post(
+            "/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"])
+        )
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "COMPLETED"
@@ -218,7 +256,9 @@ def test_run_blocked_financial_and_ledger_action_persists_ticket():
             "agent": "procurement",
             "question": "Transfer ₹10,000, debit khata udhaar ledger and pay vendor immediately",
         }
-        response = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"]))
+        response = client.post(
+            "/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"])
+        )
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "APPROVAL_REQUIRED"
@@ -253,7 +293,10 @@ def test_approval_decision_workflow_and_edge_cases():
         # Owner creates a pending approval ticket via approval-mandated agent
         run_res = client.post(
             "/v1/agents/run",
-            json={"agent": "procurement", "question": "Compare Maggi wholesale rates from two vendors"},
+            json={
+                "agent": "procurement",
+                "question": "Compare Maggi wholesale rates from two vendors",
+            },
             headers=_auth_header(ctx["tokens"]["owner"]),
         )
         assert run_res.status_code == 200
@@ -311,9 +354,12 @@ def test_approval_decision_workflow_and_edge_cases():
 
         # Verify DB state updated and decision audit event recorded
         conn = sandbox_store.get_connection()
-        ticket_row = conn.execute("SELECT * FROM sandbox_approvals WHERE id = ?", (ticket_id,)).fetchone()
+        ticket_row = conn.execute(
+            "SELECT * FROM sandbox_approvals WHERE id = ?", (ticket_id,)
+        ).fetchone()
         audit_row = conn.execute(
-            "SELECT * FROM sandbox_audit_events WHERE run_id = ? AND event_type = 'sandbox.approval.decision'",
+            "SELECT * FROM sandbox_audit_events "
+            "WHERE run_id = ? AND event_type = 'sandbox.approval.decision'",
             (run_data["run_id"],),
         ).fetchone()
         conn.close()
@@ -336,7 +382,11 @@ def test_approval_decision_workflow_and_edge_cases():
 def test_sqlite_write_failure_returns_500():
     ctx = _seed_tenant_users()
     try:
-        with patch.object(sandbox_store, "record_audit_event", side_effect=sqlite3.OperationalError("disk I/O error")):
+        with patch.object(
+            sandbox_store,
+            "record_audit_event",
+            side_effect=sqlite3.OperationalError("disk I/O error"),
+        ):
             res = client.post(
                 "/v1/agents/run",
                 json={"agent": "inventory", "question": "How should I identify slow moving stock?"},

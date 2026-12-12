@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useForm } from "react-hook-form";
@@ -22,7 +21,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase";
@@ -54,7 +53,8 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
     return collection(firestore, "shops", shopId, "customers");
   }, [firestore, shopId]);
 
-  const { data: customers, isLoading: isLoadingCustomers } = useCollection<Customer>(customersQuery);
+  const { data: customers, isLoading: isLoadingCustomers } =
+    useCollection<Customer>(customersQuery);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -67,7 +67,7 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
     if (!customers) return;
 
     startTransition(async () => {
-      const customer = customers.find(c => c.phone === values.customer_phone);
+      const customer = customers.find((c) => c.phone === values.customer_phone);
       if (!customer) {
         toast({ title: "Error", description: "Customer not found.", variant: "destructive" });
         return;
@@ -79,11 +79,11 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
           throw new Error("Authentication required. Please sign in again.");
         }
 
-        const response = await fetch('/api/ledger', {
-          method: 'POST',
+        const response = await fetch("/api/ledger", {
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`,
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
           },
           body: JSON.stringify({
             shopId,
@@ -92,7 +92,7 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
             amount: values.amount,
             item: values.item,
             type: values.type,
-            source: 'app',
+            source: "app",
           }),
         });
 
@@ -102,8 +102,8 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
         }
 
         toast({
-            title: "Ledger Entry Added!",
-            description: `A new transaction for ${customer.name} has been recorded.`,
+          title: "Ledger Entry Added!",
+          description: `A new transaction for ${customer.name} has been recorded.`,
         });
         onFinished();
       } catch (serverError: any) {
@@ -117,11 +117,19 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
   };
 
   if (isLoadingCustomers) {
-    return <div className="flex justify-center items-center p-8"><Loader2 className="animate-spin" /></div>
+    return (
+      <div className="flex justify-center items-center p-8">
+        <Loader2 className="animate-spin" />
+      </div>
+    );
   }
-  
+
   if (!customers || customers.length === 0) {
-    return <p className="text-center text-muted-foreground p-8">Add a customer before recording a transaction.</p>
+    return (
+      <p className="text-center text-muted-foreground p-8">
+        Add a customer before recording a transaction.
+      </p>
+    );
   }
 
   return (
@@ -140,8 +148,10 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {customers.map(customer => (
-                    <SelectItem key={customer.phone} value={customer.phone}>{customer.name} ({customer.phone})</SelectItem>
+                  {customers.map((customer) => (
+                    <SelectItem key={customer.phone} value={customer.phone}>
+                      {customer.name} ({customer.phone})
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -167,25 +177,25 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
             control={form.control}
             name="type"
             render={({ field }) => (
-                <FormItem>
+              <FormItem>
                 <FormLabel>Transaction Type</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
+                  <FormControl>
                     <SelectTrigger>
-                        <SelectValue placeholder="Select type" />
+                      <SelectValue placeholder="Select type" />
                     </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                        <SelectItem value="credit">Credit (Udhaar)</SelectItem>
-                        <SelectItem value="payment">Payment (Jama)</SelectItem>
-                    </SelectContent>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="credit">Credit (Udhaar)</SelectItem>
+                    <SelectItem value="payment">Payment (Jama)</SelectItem>
+                  </SelectContent>
                 </Select>
                 <FormMessage />
-                </FormItem>
+              </FormItem>
             )}
-            />
+          />
         </div>
-         <FormField
+        <FormField
           control={form.control}
           name="item"
           render={({ field }) => (
@@ -199,9 +209,9 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
           )}
         />
         <div className="flex justify-end pt-4">
-            <Button type="submit" disabled={isPending}>
-                {isPending ? "Adding..." : "Add Entry"}
-            </Button>
+          <Button type="submit" disabled={isPending}>
+            {isPending ? "Adding..." : "Add Entry"}
+          </Button>
         </div>
       </form>
     </Form>

@@ -12,22 +12,30 @@ import { getTemplate } from "../templates/business-templates";
 
 export const BulkImportItemSchema = z.object({
   rowNumber: z.number().int().positive().optional(),
-  sku: z.string().trim().min(1, 'SKU is required').max(120),
-  name: z.string().trim().min(1, 'Item Name is required').max(255),
+  sku: z.string().trim().min(1, "SKU is required").max(120),
+  name: z.string().trim().min(1, "Item Name is required").max(255),
   category: z.string().trim().max(120).optional(),
   unit: z.string().trim().min(1).max(40).optional(),
-  costPrice: z.number().finite().min(0, 'Cost Price must be >= 0').optional(),
-  sellPrice: z.number().finite().min(0, 'Sell Price must be >= 0').optional(),
-  taxRate: z.number().finite().min(0, 'Tax Rate must be >= 0').max(100, 'Tax Rate must be <= 100').optional(),
-  openingStock: z.number().finite().min(0, 'Opening Stock must be >= 0').optional(),
-  lowStockAlert: z.number().finite().min(0, 'Low Stock Alert must be >= 0').optional(),
+  costPrice: z.number().finite().min(0, "Cost Price must be >= 0").optional(),
+  sellPrice: z.number().finite().min(0, "Sell Price must be >= 0").optional(),
+  taxRate: z
+    .number()
+    .finite()
+    .min(0, "Tax Rate must be >= 0")
+    .max(100, "Tax Rate must be <= 100")
+    .optional(),
+  openingStock: z.number().finite().min(0, "Opening Stock must be >= 0").optional(),
+  lowStockAlert: z.number().finite().min(0, "Low Stock Alert must be >= 0").optional(),
   hsn: z.string().trim().max(40).optional(),
   barcode: z.string().trim().max(120).optional(),
   isService: z.boolean().optional(),
 });
 
 export const BulkImportRequestSchema = z.object({
-  items: z.array(BulkImportItemSchema).min(1, 'At least one item is required').max(500, 'Maximum 500 items per batch'),
+  items: z
+    .array(BulkImportItemSchema)
+    .min(1, "At least one item is required")
+    .max(500, "Maximum 500 items per batch"),
   overwriteStock: z.boolean().optional().default(false),
 });
 
@@ -415,10 +423,10 @@ export class InventoryService {
   async bulkImportProducts(
     storeId: string,
     items: BulkImportItemInput[],
-    options: BulkImportOptions = {},
+    options: BulkImportOptions = {}
   ): Promise<BulkImportResult> {
     if (!storeId || !storeId.trim()) {
-      throw new Error('storeId is required');
+      throw new Error("storeId is required");
     }
 
     const parsed = BulkImportRequestSchema.parse({
@@ -437,7 +445,7 @@ export class InventoryService {
       for (const item of parsed.items) {
         const sku = item.sku.trim();
         const name = item.name.trim();
-        const unit = item.unit?.trim() || 'pcs';
+        const unit = item.unit?.trim() || "pcs";
         const category = item.category?.trim() || null;
         const hsn = item.hsn?.trim() || null;
         const barcode = item.barcode?.trim() || null;
@@ -470,7 +478,7 @@ export class InventoryService {
               hsn,
               barcode,
               isService,
-              source: 'IMPORT',
+              source: "IMPORT",
               isActive: true,
             },
             update: {
@@ -493,12 +501,12 @@ export class InventoryService {
               data: {
                 storeId,
                 productId: product.id,
-                type: 'OPENING',
+                type: "OPENING",
                 quantity: openingStock,
                 balance: openingStock,
-                refType: 'MANUAL',
-                source: 'APP',
-                note: 'Opening stock from bulk catalog import',
+                refType: "MANUAL",
+                source: "APP",
+                note: "Opening stock from bulk catalog import",
               },
             });
           }
@@ -512,12 +520,15 @@ export class InventoryService {
         const nextCostPrice = item.costPrice !== undefined ? costPrice : existing.costPrice;
         const nextSellPrice = item.sellPrice !== undefined ? sellPrice : existing.sellPrice;
         const nextTaxRate = item.taxRate !== undefined ? taxRate : existing.taxRate;
-        const nextLowStockAlert = item.lowStockAlert !== undefined ? lowStockAlert : existing.lowStockAlert;
+        const nextLowStockAlert =
+          item.lowStockAlert !== undefined ? lowStockAlert : existing.lowStockAlert;
         const nextHsn = item.hsn !== undefined ? hsn : existing.hsn;
         const nextBarcode = item.barcode !== undefined ? barcode : existing.barcode;
         const nextIsService = item.isService !== undefined ? isService : existing.isService;
         const stockShouldChange =
-          overwriteStock && item.openingStock !== undefined && item.openingStock !== existing.currentStock;
+          overwriteStock &&
+          item.openingStock !== undefined &&
+          item.openingStock !== existing.currentStock;
 
         const hasFieldChanges =
           existing.name !== name ||
@@ -573,10 +584,10 @@ export class InventoryService {
             hsn: nextHsn,
             barcode: nextBarcode,
             isService: nextIsService,
-            source: 'IMPORT',
+            source: "IMPORT",
             isActive: true,
           },
-          update: updateData as any,
+          update: updateData as never,
         });
 
         if (stockShouldChange) {
@@ -585,12 +596,12 @@ export class InventoryService {
             data: {
               storeId,
               productId: updatedProduct.id,
-              type: 'ADJUSTMENT',
+              type: "ADJUSTMENT",
               quantity: delta,
               balance: openingStock,
-              refType: 'MANUAL',
-              source: 'APP',
-              note: 'Stock overwritten via bulk catalog import',
+              refType: "MANUAL",
+              source: "APP",
+              note: "Stock overwritten via bulk catalog import",
             },
           });
         }

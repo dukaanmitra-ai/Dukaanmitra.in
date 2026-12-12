@@ -3,7 +3,6 @@ DukaanMitra AI Engineering Sandbox - Groq Llama-3.3-70b & n8n HMAC Webhook Contr
 Runs deterministically without live Groq API keys or live n8n servers using HTTP replay fixtures.
 """
 
-import io
 import json
 import os
 import sys
@@ -17,22 +16,28 @@ AI_SERVICES_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = AI_SERVICES_DIR.parent.parent
 sys.path.insert(0, str(AI_SERVICES_DIR))
 
-import app as app_module
-from sandbox import store as sandbox_store
-from sandbox.api import run_agent, sandbox_health
-from sandbox.config import config
-from sandbox.providers.factory import get_model
-from sandbox.providers.groq import GroqModel
-from sandbox.schemas import AgentRecommendation, AgentRunRequest, PolicyEvaluationResult
-from sandbox.webhooks import (
+import app as app_module  # noqa: E402
+from sandbox import store as sandbox_store  # noqa: E402
+from sandbox.api import run_agent, sandbox_health  # noqa: E402
+from sandbox.config import config  # noqa: E402
+from sandbox.providers.factory import get_model  # noqa: E402
+from sandbox.providers.groq import GroqModel  # noqa: E402
+from sandbox.schemas import (  # noqa: E402
+    AgentRecommendation,
+    AgentRunRequest,
+    PolicyEvaluationResult,
+)
+from sandbox.webhooks import (  # noqa: E402
     build_n8n_webhook_payload,
     canonical_json_bytes,
     emit_n8n_recommendation_webhook,
     verify_signature,
 )
-from superintelligence import AuthContext, init_superintelligence_db, utc_now
+from superintelligence import AuthContext, init_superintelligence_db, utc_now  # noqa: E402
 
-SCHEMA_PATH = REPO_ROOT / "workflows" / "n8n" / "schemas" / "ai-recommendation-webhook.v1.schema.json"
+SCHEMA_PATH = (
+    REPO_ROOT / "workflows" / "n8n" / "schemas" / "ai-recommendation-webhook.v1.schema.json"
+)
 FIXTURE_PATH = REPO_ROOT / "workflows" / "n8n" / "fixtures" / "groq-recommendation-replay.json"
 
 
@@ -68,7 +73,11 @@ def _validate_against_schema(data, schema, field_path="$"):
             or (expected_type == "string" and isinstance(data, str))
             or (expected_type == "boolean" and isinstance(data, bool))
             or (expected_type == "integer" and isinstance(data, int) and not isinstance(data, bool))
-            or (expected_type == "number" and isinstance(data, (int, float)) and not isinstance(data, bool))
+            or (
+                expected_type == "number"
+                and isinstance(data, (int, float))
+                and not isinstance(data, bool)
+            )
         )
         if not type_ok:
             errors.append(f"{field_path}: expected type {expected_type}, got {type(data).__name__}")
@@ -94,7 +103,9 @@ def _validate_against_schema(data, schema, field_path="$"):
                     errors.append(f"{field_path}: unexpected key '{key}'")
         for key, sub_schema in props.items():
             if key in data:
-                errors.extend(_validate_against_schema(data[key], sub_schema, f"{field_path}.{key}"))
+                errors.extend(
+                    _validate_against_schema(data[key], sub_schema, f"{field_path}.{key}")
+                )
 
     return errors
 
@@ -113,7 +124,9 @@ def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
     sandbox_store.init_sandbox_db(conn)
     now_ts = utc_now()
     user_id = f"usr_groq_{uuid.uuid4().hex[:8]}"
-    existed = conn.execute("SELECT 1 FROM businesses WHERE id = ?", (tenant_id,)).fetchone() is not None
+    existed = (
+        conn.execute("SELECT 1 FROM businesses WHERE id = ?", (tenant_id,)).fetchone() is not None
+    )
     if not existed:
         conn.execute(
             "INSERT INTO businesses VALUES(?,?,?,?,?)",
@@ -130,7 +143,9 @@ def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
     finally:
         cleanup_conn = sandbox_store.get_connection()
         cleanup_conn.execute("DELETE FROM sandbox_audit_events WHERE actor_id = ?", (user_id,))
-        cleanup_conn.execute("DELETE FROM sandbox_approvals WHERE requested_by_user = ?", (user_id,))
+        cleanup_conn.execute(
+            "DELETE FROM sandbox_approvals WHERE requested_by_user = ?", (user_id,)
+        )
         cleanup_conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
         if not existed:
             cleanup_conn.execute("DELETE FROM businesses WHERE id = ?", (tenant_id,))
@@ -238,7 +253,7 @@ def test_max_unapproved_spending_guardrail_blocks_webhook_emission():
     assert resp.webhook_dispatched is False
     assert len(called) == 0
 
-    # 2. Recommendation containing unapproved spending > 0 must be blocked by MAX_UNAPPROVED_SPENDING=0
+    # 2. Recommendation with unapproved spending > 0 must be blocked by MAX_UNAPPROVED_SPENDING=0
     rec_with_spend = AgentRecommendation(
         agent="inventory",
         summary="Auto-purchase stock",

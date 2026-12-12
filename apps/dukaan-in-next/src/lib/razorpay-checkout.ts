@@ -2,13 +2,7 @@
 
 import type { Auth } from "firebase/auth";
 
-export type CheckoutPlanId =
-  | "mitra"
-  | "vyapari_pro"
-  | "merchant_pro"
-  | "growth"
-  | "basic"
-  | "pro";
+export type CheckoutPlanId = "mitra" | "vyapari_pro" | "merchant_pro" | "growth" | "basic" | "pro";
 
 declare global {
   interface Window {
@@ -64,9 +58,7 @@ export async function startRazorpayCheckout({
 }: StartRazorpayCheckoutParams): Promise<void> {
   const hasLoaded = await loadRazorpayScript();
   if (!hasLoaded) {
-    throw new Error(
-      "Could not load payment gateway. Please check your connection."
-    );
+    throw new Error("Could not load payment gateway. Please check your connection.");
   }
 
   const idToken = await auth?.currentUser?.getIdToken();

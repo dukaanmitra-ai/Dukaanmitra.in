@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -25,22 +24,22 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!isUserLoading && !user) {
-      router.replace('/login');
+      router.replace("/login");
     }
   }, [isUserLoading, user, router]);
 
   const handleSignOut = async () => {
     if (auth) {
-        await auth.signOut();
-        router.push('/');
+      await auth.signOut();
+      router.push("/");
     }
   };
 
   const handleReferral = () => {
-      toast({
-          title: "Referral Link Copied!",
-          description: "Apne dost ko bhejien. Unke signup par aapko 1 mahina free milega! 🎁"
-      });
+    toast({
+      title: "Referral Link Copied!",
+      description: "Apne dost ko bhejien. Unke signup par aapko 1 mahina free milega! 🎁",
+    });
   };
 
   const handleGetAiAdvice = async () => {
@@ -49,7 +48,7 @@ export default function DashboardPage() {
     try {
       const result = await orchestrateAI({
         userId: user.uid,
-        message: "Analyze my recent sales and give me 3 growth tips."
+        message: "Analyze my recent sales and give me 3 growth tips.",
       });
       const previewText =
         typeof (result as any)?.final_answer === "string"
@@ -63,7 +62,7 @@ export default function DashboardPage() {
       toast({
         title: "Error",
         description: "Could not fetch AI advice. Please try again.",
-        variant: "destructive"
+        variant: "destructive",
       });
     } finally {
       setIsAiLoading(false);
@@ -87,32 +86,43 @@ export default function DashboardPage() {
               DukaanMitra <span className="text-[#5B45FF]">Munim</span>
             </h1>
             <p className="text-sm text-slate-500 font-medium mt-0.5">
-              Namaste, {user?.displayName || user.email?.split('@')[0]}! Aapka Digital Munim Dashboard
+              Namaste, {user?.displayName || user.email?.split("@")[0]}! Aapka Digital Munim
+              Dashboard
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-              <LocaleSegmentedSwitcher />
-              <Button 
-                onClick={handleReferral}
-                variant="outline"
-                className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 rounded-full font-bold text-xs h-9 px-4"
-              >
-                <Gift className="mr-1.5 h-3.5 w-3.5" />
-                Earn Free Months
-              </Button>
-              
-              <Button 
-                onClick={handleGetAiAdvice} 
-                disabled={isAiLoading}
-                className="rounded-full bg-[#5B45FF] hover:bg-[#4A35E0] text-white font-bold text-xs h-9 px-4 shadow-sm shadow-indigo-500/25"
-              >
-                {isAiLoading ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1.5 h-3.5 w-3.5" />}
-                AI Tips
-              </Button>
+            <LocaleSegmentedSwitcher />
+            <Button
+              onClick={handleReferral}
+              variant="outline"
+              className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 rounded-full font-bold text-xs h-9 px-4"
+            >
+              <Gift className="mr-1.5 h-3.5 w-3.5" />
+              Earn Free Months
+            </Button>
 
-              <Button onClick={handleSignOut} variant="ghost" size="icon" className="rounded-full text-slate-500 hover:text-slate-900" aria-label="Sign out">
-                  <LogOut size={18} />
-              </Button>
+            <Button
+              onClick={handleGetAiAdvice}
+              disabled={isAiLoading}
+              className="rounded-full bg-[#5B45FF] hover:bg-[#4A35E0] text-white font-bold text-xs h-9 px-4 shadow-sm shadow-indigo-500/25"
+            >
+              {isAiLoading ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              AI Tips
+            </Button>
+
+            <Button
+              onClick={handleSignOut}
+              variant="ghost"
+              size="icon"
+              className="rounded-full text-slate-500 hover:text-slate-900"
+              aria-label="Sign out"
+            >
+              <LogOut size={18} />
+            </Button>
           </div>
         </div>
 
@@ -120,7 +130,7 @@ export default function DashboardPage() {
           <ShopDashboard shopId={user.shopId} />
         ) : (
           <div className="py-12">
-              <CreateShopForm onShopCreated={() => {}} />
+            <CreateShopForm onShopCreated={() => {}} />
           </div>
         )}
       </div>

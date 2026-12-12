@@ -97,8 +97,7 @@ import {
 } from "../../components/RazorpayCheckoutButton";
 import { useFirestoreSubscription } from "../../hooks/useFirestoreSubscription";
 
-const renderWithToast = (ui: React.ReactElement) =>
-  render(<ToastProvider>{ui}</ToastProvider>);
+const renderWithToast = (ui: React.ReactElement) => render(<ToastProvider>{ui}</ToastProvider>);
 
 describe("useFirestoreSubscription", () => {
   beforeEach(() => {
@@ -118,18 +117,17 @@ describe("useFirestoreSubscription", () => {
           setTimeout(() => onNext({ docs: [{ id: "1", data: () => ({ name: "Ok" }) }] }), 0);
         }
         return unsubscribe;
-      },
+      }
     );
 
     const Harness = () => {
       const { data, loading, error, retry } = useFirestoreSubscription<string[]>(
-        () => ({ type: "query" } as never),
+        () => ({ type: "query" }) as never,
         {
           initialData: [],
           key: "test-sub",
-          transform: (snap) =>
-            (snap as { docs: Array<{ id: string }> }).docs.map((d) => d.id),
-        },
+          transform: (snap) => (snap as { docs: Array<{ id: string }> }).docs.map((d) => d.id),
+        }
       );
       return (
         <div>
@@ -145,9 +143,7 @@ describe("useFirestoreSubscription", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("loading").textContent).toBe("false");
-      expect(screen.getByTestId("error").textContent).toBe(
-        "Missing or insufficient permissions",
-      );
+      expect(screen.getByTestId("error").textContent).toBe("Missing or insufficient permissions");
     });
 
     fireEvent.click(screen.getByText("Retry"));
@@ -167,9 +163,7 @@ describe("StoreDashboard", () => {
 
   it("preserves demo mode without attaching Firestore listeners", () => {
     renderWithToast(<StoreDashboard storeId="demo-mode" />);
-    expect(
-      screen.getByText("Sharma Kirana & General Store (Live Demo)"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Sharma Kirana & General Store (Live Demo)")).toBeInTheDocument();
     expect(mockOnSnapshot).not.toHaveBeenCalled();
   });
 
@@ -179,7 +173,7 @@ describe("StoreDashboard", () => {
       (
         target: { type: string; path?: string },
         onNext: (snap: unknown) => void,
-        onError: (err: Error) => void,
+        onError: (err: Error) => void
       ) => {
         attempt += 1;
         if (attempt <= 3) {
@@ -196,13 +190,13 @@ describe("StoreDashboard", () => {
                   totalUdhaar: 1500,
                 }),
               }),
-            0,
+            0
           );
         } else {
           setTimeout(() => onNext({ docs: [] }), 0);
         }
         return vi.fn();
-      },
+      }
     );
 
     renderWithToast(<StoreDashboard storeId="store-1" />);
@@ -221,9 +215,7 @@ describe("StoreDashboard", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Gupta Kirana")).toBeInTheDocument();
-      expect(
-        screen.queryByText("Unable to sync live store data"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Unable to sync live store data")).not.toBeInTheDocument();
     });
   });
 
@@ -242,13 +234,13 @@ describe("StoreDashboard", () => {
                   totalUdhaar: 0,
                 }),
               }),
-            0,
+            0
           );
         } else {
           setTimeout(() => onNext({ docs: [] }), 0);
         }
         return vi.fn();
-      },
+      }
     );
 
     renderWithToast(<StoreDashboard storeId="store-empty" />);
@@ -278,7 +270,7 @@ describe("StoreDashboard", () => {
           onNext({ docs: [] });
         }
         return vi.fn();
-      },
+      }
     );
 
     mockGenerateAlertAction
@@ -289,9 +281,7 @@ describe("StoreDashboard", () => {
       .mockRejectedValueOnce(new Error("Marketing API offline"))
       .mockResolvedValueOnce("Diwali Dhamaka 20% Off!");
 
-    mockGenerateMarketingPoster.mockRejectedValueOnce(
-      new Error("Poster render failed"),
-    );
+    mockGenerateMarketingPoster.mockRejectedValueOnce(new Error("Poster render failed"));
 
     renderWithToast(<StoreDashboard storeId="store-ai" />);
 
@@ -314,9 +304,7 @@ describe("StoreDashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
 
     await waitFor(() => {
-      expect(
-        screen.getByText('"Namaste! Kripya udhaar clear karein."'),
-      ).toBeInTheDocument();
+      expect(screen.getByText('"Namaste! Kripya udhaar clear karein."')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Reject & Close" }));
@@ -374,9 +362,7 @@ describe("AdminDashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry Sync" }));
 
     await waitFor(() => {
-      expect(
-        screen.queryByText("Unable to sync platform stores"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Unable to sync platform stores")).not.toBeInTheDocument();
       expect(screen.getByText("Super Admin")).toBeInTheDocument();
     });
   });
@@ -423,7 +409,7 @@ describe("RazorpayCheckoutButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
 
     const script = document.querySelector(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
     );
     expect(script).not.toBeNull();
     // Script loads without initializing window.Razorpay
@@ -432,7 +418,7 @@ describe("RazorpayCheckoutButton", () => {
     await waitFor(() => {
       expect(screen.getByText("Checkout failed")).toBeInTheDocument();
       expect(
-        screen.getAllByText(/Razorpay checkout SDK failed to initialize/i).length,
+        screen.getAllByText(/Razorpay checkout SDK failed to initialize/i).length
       ).toBeGreaterThan(0);
     });
     expect(alertSpy).not.toHaveBeenCalled();
@@ -446,7 +432,7 @@ describe("RazorpayCheckoutButton", () => {
       new Response("<html><body>502 Bad Gateway</body></html>", {
         status: 502,
         headers: { "content-type": "text/html" },
-      }),
+      })
     );
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
@@ -454,9 +440,7 @@ describe("RazorpayCheckoutButton", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Checkout failed")).toBeInTheDocument();
-      expect(
-        screen.getAllByText(/Order creation failed \(HTTP 502\)/i).length,
-      ).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Order creation failed \(HTTP 502\)/i).length).toBeGreaterThan(0);
     });
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -468,34 +452,33 @@ describe("RazorpayCheckoutButton", () => {
     const openMock = vi.fn();
     const onMock = vi.fn();
 
-    (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn(
-      function (this: unknown, opts: Record<string, unknown>) {
-        capturedOptions.push(opts);
-        return { open: openMock, on: onMock };
-      },
-    );
+    (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn(function (
+      this: unknown,
+      opts: Record<string, unknown>
+    ) {
+      capturedOptions.push(opts);
+      return { open: openMock, on: onMock };
+    });
 
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url === "/api/create-order") {
         return Promise.resolve(
-          new Response(
-            JSON.stringify({ order_id: "order_123", amount: 99900, currency: "INR" }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
+          new Response(JSON.stringify({ order_id: "order_123", amount: 99900, currency: "INR" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
         );
       }
       return Promise.resolve(
         new Response(JSON.stringify({ success: true }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        }),
+        })
       );
     });
 
     // 1. Unauthenticated: prefill should be omitted (no Demo Merchant)
-    const { unmount } = renderWithToast(
-      <RazorpayCheckoutButton amount={999} planName="Pro" />,
-    );
+    const { unmount } = renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
 
     await waitFor(() => {

@@ -252,9 +252,7 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     renderApp(["/bible"]);
 
-    expect(
-      await screen.findByTestId("unified-next-redirect")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("unified-next-redirect")).toBeInTheDocument();
     expect(screen.queryByTestId("engineering-bible")).not.toBeInTheDocument();
   });
 });

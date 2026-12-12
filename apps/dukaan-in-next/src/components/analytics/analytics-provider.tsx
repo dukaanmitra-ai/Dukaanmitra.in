@@ -1,13 +1,13 @@
-'use client';
+"use client";
 
-import { Suspense, useEffect } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { initAnalytics, trackPageView } from '@/lib/analytics';
+import { Suspense, useEffect } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { initAnalytics, trackPageView } from "@/lib/analytics";
 
 function AnalyticsTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const search = searchParams?.toString() ? `?${searchParams.toString()}` : '';
+  const search = searchParams?.toString() ? `?${searchParams.toString()}` : "";
 
   useEffect(() => {
     initAnalytics();

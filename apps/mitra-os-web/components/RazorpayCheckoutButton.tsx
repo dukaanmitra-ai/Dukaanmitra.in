@@ -12,9 +12,7 @@ export function resetRazorpayScriptLoader(): void {
   razorpayScriptPromise = null;
 }
 
-export function loadRazorpayScript(
-  timeoutMs: number = RAZORPAY_LOAD_TIMEOUT_MS,
-): Promise<void> {
+export function loadRazorpayScript(timeoutMs: number = RAZORPAY_LOAD_TIMEOUT_MS): Promise<void> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return Promise.reject(new Error("Razorpay checkout requires a browser environment."));
   }
@@ -29,7 +27,7 @@ export function loadRazorpayScript(
 
   razorpayScriptPromise = new Promise<void>((resolve, reject) => {
     const existingScript = document.querySelector<HTMLScriptElement>(
-      `script[src="${RAZORPAY_SCRIPT_URL}"]`,
+      `script[src="${RAZORPAY_SCRIPT_URL}"]`
     );
     const script = existingScript ?? document.createElement("script");
     let settled = false;
@@ -106,10 +104,7 @@ interface RazorpayFailedResponse {
 }
 
 interface RazorpayInstance {
-  on: (
-    event: "payment.failed",
-    handler: (response: RazorpayFailedResponse) => void,
-  ) => void;
+  on: (event: "payment.failed", handler: (response: RazorpayFailedResponse) => void) => void;
   open: () => void;
 }
 
@@ -122,9 +117,7 @@ type CheckoutStatus = {
   message: string;
 } | null;
 
-async function parseJsonSafely<T = Record<string, unknown>>(
-  res: Response,
-): Promise<T | null> {
+async function parseJsonSafely<T = Record<string, unknown>>(res: Response): Promise<T | null> {
   const contentType = res.headers?.get?.("content-type") || "";
   if (contentType && !contentType.toLowerCase().includes("application/json")) {
     return null;
@@ -206,9 +199,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       await loadRazorpayScript();
 
       const RazorpayConstructor =
-        typeof window !== "undefined"
-          ? (window as WindowWithRazorpay).Razorpay
-          : undefined;
+        typeof window !== "undefined" ? (window as WindowWithRazorpay).Razorpay : undefined;
       if (typeof RazorpayConstructor !== "function") {
         const msg =
           "Payment SDK is still loading or blocked. Please refresh the page and try again.";
@@ -241,15 +232,12 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
 
       if (!res.ok) {
         const errMsg =
-          order?.error ||
-          `Order creation failed (HTTP ${res.status}). Please try again.`;
+          order?.error || `Order creation failed (HTTP ${res.status}). Please try again.`;
         throw new Error(errMsg);
       }
 
       if (!order || !order.order_id) {
-        throw new Error(
-          "Order creation failed: invalid response from payment server.",
-        );
+        throw new Error("Order creation failed: invalid response from payment server.");
       }
 
       // 2. Open Razorpay checkout modal
@@ -285,8 +273,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
 
             if (!verifyRes.ok) {
               const errMsg =
-                verifyData?.error ||
-                `Payment verification failed (HTTP ${verifyRes.status}).`;
+                verifyData?.error || `Payment verification failed (HTTP ${verifyRes.status}).`;
               trackEvent("payment_verification_failed", {
                 plan_name: planName,
                 amount,
@@ -303,14 +290,10 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
                 order_id: response.razorpay_order_id,
                 payment_id: response.razorpay_payment_id,
               });
-              reportSuccess(
-                "Payment successful",
-                `Your ${planName} subscription is now active.`,
-              );
+              reportSuccess("Payment successful", `Your ${planName} subscription is now active.`);
             } else {
               const errMsg =
-                verifyData?.error ||
-                "Unable to confirm payment signature. Please contact support.";
+                verifyData?.error || "Unable to confirm payment signature. Please contact support.";
               trackEvent("payment_verification_failed", {
                 plan_name: planName,
                 amount,
@@ -320,9 +303,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
             }
           } catch (e: unknown) {
             const errMsg =
-              e instanceof Error
-                ? e.message
-                : "Unexpected error during payment verification.";
+              e instanceof Error ? e.message : "Unexpected error during payment verification.";
             trackEvent("payment_verification_error", {
               plan_name: planName,
               amount,
@@ -340,8 +321,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       const rzp = new RazorpayConstructor(options);
       rzp.on("payment.failed", function (response: RazorpayFailedResponse) {
         const description =
-          response?.error?.description ||
-          "Your payment could not be completed. Please try again.";
+          response?.error?.description || "Your payment could not be completed. Please try again.";
         trackEvent("payment_failed", {
           plan_name: planName,
           amount,

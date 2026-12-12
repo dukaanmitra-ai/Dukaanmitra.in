@@ -1,12 +1,19 @@
+"use client";
 
-'use client';
-
-import React, { DependencyList, createContext, useContext, ReactNode, useMemo, useState, useEffect } from 'react';
-import { FirebaseApp } from 'firebase/app';
-import { Firestore, doc, onSnapshot } from 'firebase/firestore';
-import { Auth, User, onAuthStateChanged } from 'firebase/auth';
-import { FirebaseErrorListener } from '@/components/FirebaseErrorListener';
-import type { UserProfile } from '@/docs/backend-types';
+import React, {
+  DependencyList,
+  createContext,
+  useContext,
+  ReactNode,
+  useMemo,
+  useState,
+  useEffect,
+} from "react";
+import { FirebaseApp } from "firebase/app";
+import { Firestore, doc, onSnapshot } from "firebase/firestore";
+import { Auth, User, onAuthStateChanged } from "firebase/auth";
+import { FirebaseErrorListener } from "@/components/FirebaseErrorListener";
+import type { UserProfile } from "@/docs/backend-types";
 
 // The new combined user type, including Auth data and Firestore profile data.
 export type AppUser = User & Partial<UserProfile>;
@@ -46,7 +53,6 @@ interface FirebaseProviderProps {
   firestore: Firestore | null;
   auth: Auth | null;
 }
-
 
 /**
  * FirebaseProvider manages and provides Firebase services and user authentication state.
@@ -96,9 +102,10 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     }
 
     setProfileLoading(true);
-    const profileRef = doc(firestore, 'users', authUserState.authUser.uid);
+    const profileRef = doc(firestore, "users", authUserState.authUser.uid);
 
-    const unsubscribe = onSnapshot(profileRef, 
+    const unsubscribe = onSnapshot(
+      profileRef,
       (docSnap) => {
         if (docSnap.exists()) {
           setUserProfile(docSnap.data() as UserProfile);
@@ -124,10 +131,11 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
   const contextValue = useMemo((): FirebaseContextState => {
     const servicesAvailable = !!(firebaseApp && firestore && auth);
     const combinedUser = authUserState.authUser
-      ? { ...authUserState.authUser, ...(userProfile || {}) } as AppUser
+      ? ({ ...authUserState.authUser, ...(userProfile || {}) } as AppUser)
       : null;
-    
-    const isUserLoading = authUserState.isAuthLoading || (!!authUserState.authUser && isProfileLoading);
+
+    const isUserLoading =
+      authUserState.isAuthLoading || (!!authUserState.authUser && isProfileLoading);
 
     return {
       areServicesAvailable: servicesAvailable,
@@ -148,16 +156,15 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
   );
 };
 
-
 /**
  * Raw hook to access the entire Firebase context state.
  */
 export const useFirebase = (): FirebaseContextState => {
-    const context = useContext(FirebaseContext);
-    if (context === undefined) {
-        throw new Error('useFirebase must be used within a FirebaseProvider.');
-    }
-    return context;
+  const context = useContext(FirebaseContext);
+  if (context === undefined) {
+    throw new Error("useFirebase must be used within a FirebaseProvider.");
+  }
+  return context;
 };
 
 /** Hook to access Firebase Auth instance. Returns null safely if unavailable during SSR/demo. */
@@ -182,19 +189,19 @@ export const useFirestore = (): Firestore => {
 export const useFirebaseApp = (): FirebaseApp => {
   const { firebaseApp, areServicesAvailable } = useFirebase();
   if (!areServicesAvailable || !firebaseApp) {
-    throw new Error('Firebase App is not available in the current context.');
+    throw new Error("Firebase App is not available in the current context.");
   }
   return firebaseApp;
 };
 
-type MemoFirebase <T> = T & {__memo?: boolean};
+type MemoFirebase<T> = T & { __memo?: boolean };
 
-export function useMemoFirebase<T>(factory: () => T, deps: DependencyList): T | (MemoFirebase<T>) {
+export function useMemoFirebase<T>(factory: () => T, deps: DependencyList): T | MemoFirebase<T> {
   const memoized = useMemo(factory, deps);
-  
-  if(typeof memoized !== 'object' || memoized === null) return memoized;
+
+  if (typeof memoized !== "object" || memoized === null) return memoized;
   (memoized as MemoFirebase<T>).__memo = true;
-  
+
   return memoized;
 }
 
@@ -205,7 +212,7 @@ export function useMemoFirebase<T>(factory: () => T, deps: DependencyList): T | 
 export const useUser = (): UserHookResult => {
   const { user, isUserLoading, userError, areServicesAvailable } = useFirebase();
   if (!areServicesAvailable) {
-      return { user: null, isUserLoading: false, userError: null };
+    return { user: null, isUserLoading: false, userError: null };
   }
   return { user, isUserLoading, userError };
 };

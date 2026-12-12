@@ -36,7 +36,7 @@ export default function Header() {
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
 
-  if (pathname?.startsWith('/dashboard') || pathname?.startsWith('/demo')) {
+  if (pathname?.startsWith("/dashboard") || pathname?.startsWith("/demo")) {
     return null;
   }
 

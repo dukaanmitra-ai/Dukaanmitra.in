@@ -1,34 +1,33 @@
+import { NextResponse } from "next/server";
+import { adminDb } from "@/lib/firebase-admin";
+import Razorpay from "razorpay";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { auth } from "firebase-admin";
 
-import { NextResponse } from 'next/server';
-import { adminDb } from '@/lib/firebase-admin';
-import Razorpay from 'razorpay';
-import { randomBytes } from 'node:crypto';
-import { z } from 'zod';
-import { auth } from 'firebase-admin';
-
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 
 const planDetails: Record<string, { amount: number; name: string }> = {
-  mitra: { amount: 499, name: 'Mitra Plan' },
-  vyapari_pro: { amount: 999, name: 'Vyapari Pro' },
-  merchant_pro: { amount: 299, name: 'Merchant Pro' },
-  growth: { amount: 899, name: 'Growth + Supply' },
-  basic: { amount: 1999, name: 'Basic Plan' },
-  pro: { amount: 4999, name: 'Pro Plan' },
+  mitra: { amount: 499, name: "Mitra Plan" },
+  vyapari_pro: { amount: 999, name: "Vyapari Pro" },
+  merchant_pro: { amount: 299, name: "Merchant Pro" },
+  growth: { amount: 899, name: "Growth + Supply" },
+  basic: { amount: 1999, name: "Basic Plan" },
+  pro: { amount: 4999, name: "Pro Plan" },
 };
 
 const requestBodySchema = z.object({
   shopId: z.string().min(1),
-  plan: z.enum(['mitra', 'vyapari_pro', 'merchant_pro', 'growth', 'basic', 'pro']),
+  plan: z.enum(["mitra", "vyapari_pro", "merchant_pro", "growth", "basic", "pro"]),
 });
 
 export async function POST(request: Request) {
   try {
-    const idToken = request.headers.get('Authorization')?.split('Bearer ')[1];
+    const idToken = request.headers.get("Authorization")?.split("Bearer ")[1];
     if (!idToken) {
-      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+      return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 
     const firestore = adminDb;
@@ -38,20 +37,17 @@ export async function POST(request: Request) {
     const body = await request.json();
     const validation = requestBodySchema.safeParse(body);
     if (!validation.success) {
-      return NextResponse.json({ message: 'Invalid request' }, { status: 400 });
+      return NextResponse.json({ message: "Invalid request" }, { status: 400 });
     }
     const { shopId, plan } = validation.data;
 
-    const shopDoc = await firestore.collection('shops').doc(shopId).get();
+    const shopDoc = await firestore.collection("shops").doc(shopId).get();
     if (!shopDoc.exists || shopDoc.data()?.owner_id !== userId) {
-      return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ message: "Forbidden" }, { status: 403 });
     }
 
     if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
-      return NextResponse.json(
-        { message: 'Payment gateway is not configured.' },
-        { status: 503 }
-      );
+      return NextResponse.json({ message: "Payment gateway is not configured." }, { status: 503 });
     }
 
     const razorpay = new Razorpay({
@@ -64,28 +60,27 @@ export async function POST(request: Request) {
 
     const razorpayOrder = await razorpay.orders.create({
       amount: amountInPaise,
-      currency: 'INR',
-      receipt: `receipt_${randomBytes(12).toString('base64url')}`,
-      notes: { shopId, userId, plan }
+      currency: "INR",
+      receipt: `receipt_${randomBytes(12).toString("base64url")}`,
+      notes: { shopId, userId, plan },
     });
 
-    const orderRef = firestore.collection('orders').doc();
+    const orderRef = firestore.collection("orders").doc();
     await orderRef.set({
       id: orderRef.id,
       shopId,
       userId,
       plan,
       amount,
-      currency: 'INR',
+      currency: "INR",
       razorpayOrderId: razorpayOrder.id,
-      status: 'created',
+      status: "created",
       createdAt: new Date(),
     });
 
     return NextResponse.json(razorpayOrder, { status: 200 });
-
   } catch (error: any) {
-    console.error('[/api/create-order] Error:', error);
-    return NextResponse.json({ message: 'Internal server error' }, { status: 500 });
+    console.error("[/api/create-order] Error:", error);
+    return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }
 }
