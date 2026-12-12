@@ -1,6 +1,6 @@
 import { cert, getApps, initializeApp, applicationDefault } from "firebase-admin/app"
-import { getFirestore } from "firebase-admin/firestore"
 import { getAuth } from "firebase-admin/auth"
+import { getFirestore } from "firebase-admin/firestore"
 
 // This function ensures a single instance of the Firebase Admin app is initialized.
 // It implements the correct singleton pattern for server-side environments.

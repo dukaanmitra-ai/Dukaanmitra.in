@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Pre-Launch Audit, Phase 2 Verification Suite
 20 / 20 Automated Acceptance Tests with Reproducible Verification Evidence:
 - P0: Critical Security (5 Tests)
@@ -53,7 +53,7 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         self.token_staff_a = f"tok_staff_{uuid.uuid4().hex}"
         self.token_bot = f"tok_bot_{uuid.uuid4().hex}"
 
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_owner_a, self.user_owner_a, self.biz_a, "owner", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_owner_a, self.user_owner_a, self.biz_a, "finance", exp_future, now_ts))
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_staff_a, self.user_staff_a, self.biz_a, "staff", exp_future, now_ts))
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_bot, self.user_ai_bot, self.biz_a, "viewer", exp_future, now_ts))
 

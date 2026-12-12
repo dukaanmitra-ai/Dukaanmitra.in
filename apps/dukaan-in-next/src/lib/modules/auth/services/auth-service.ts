@@ -3,7 +3,8 @@ import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { CanonicalRole, FirebaseCustomClaims, UserProfile } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
-import { eventBus } from '@/lib/services/domain-event-bus';
+import { publishServerEvent } from '@/lib/services/server-event-publisher';
+import crypto from 'crypto';
 
 const CANONICAL_ROLE_RANK: Record<CanonicalRole, number> = {
   super_admin: 100,
@@ -88,12 +89,29 @@ export class AuthService {
       },
     });
 
-    eventBus.emit('auth.role.updated', {
-      targetUid,
-      newRole,
-      shopId: resolvedShopId,
-      downgraded: isDowngrade,
-      refreshTokensRevoked: shouldRevoke,
+    await publishServerEvent({
+      type: 'APPROVAL_REQUIRED',
+      source: 'APP',
+      idempotencyKey: `auth-role:${targetUid}:${newRole}:${crypto.randomUUID()}`,
+      actor: {
+        id: actor.id,
+        role: actor.role,
+      },
+      payload: {
+        workflowKey: 'auth-role-updated',
+        reason: `Role change for user ${targetUid} from ${previousRole || 'unknown'} to ${newRole}`,
+        riskLevel: newRole === 'super_admin' || newRole === 'finance' ? 'HIGH' : 'MEDIUM',
+        requiredRole: 'super_admin',
+        targetEntityId: targetUid,
+        previousRole,
+        newRole,
+        shopId: resolvedShopId,
+        downgraded: isDowngrade,
+        refreshTokensRevoked: shouldRevoke,
+      },
+      metadata: {
+        sourceModule: 'auth',
+      },
     });
   }
 

@@ -4,9 +4,10 @@ Enforces Deny-by-Default five-tier RBAC authorization, sensitive keyword guards,
 and maker-checker gates from the shared canonical RBAC contract.
 """
 
-from typing import Optional
+from typing import FrozenSet, Optional
 from ..schemas import PolicyEvaluationResult
 from rbac_contract import (
+    PROPOSAL_POLICY,
     SANDBOX_POLICY,
     is_agent_allowed_for_role,
     is_blocked_system_actor,
@@ -15,6 +16,9 @@ from rbac_contract import (
 
 SENSITIVE_KEYWORDS = list(SANDBOX_POLICY["sensitiveKeywords"])
 APPROVAL_MANDATED_AGENTS = list(SANDBOX_POLICY["approvalMandatedAgents"])
+APPROVER_ROLES: FrozenSet[str] = frozenset(
+    PROPOSAL_POLICY.get("standardApprovers", ["super_admin", "finance"])
+)
 
 
 def evaluate_request(
@@ -27,6 +31,8 @@ def evaluate_request(
     canonical five-tier role and whether it requires human maker-checker approval.
     Follows zero-trust & deny-by-default principles.
     """
+    normalized_agent = (agent or "").strip().lower()
+
     # 0. Deny-by-default: reject missing, blocked system/AI, or unrecognized roles
     if is_blocked_system_actor(role):
         return PolicyEvaluationResult(
@@ -49,7 +55,7 @@ def evaluate_request(
     q_lower = question.lower()
     flagged = [term for term in SENSITIVE_KEYWORDS if term in q_lower]
 
-    # 1. Immediate trigger: Destructive or direct financial operations are BLOCKED from autonomous execution
+    # 1. Immediate trigger: Destructive or direct financial/ledger operations are BLOCKED from autonomous execution
     if flagged:
         return PolicyEvaluationResult(
             allowed=False,
@@ -63,7 +69,7 @@ def evaluate_request(
         )
 
     # 2. Enforce five-tier RBAC boundary for the target agent
-    if not is_agent_allowed_for_role(agent, role):
+    if not is_agent_allowed_for_role(normalized_agent, role):
         return PolicyEvaluationResult(
             allowed=False,
             approval_required=False,
@@ -72,8 +78,8 @@ def evaluate_request(
             reason=f"Access denied: role '{role}' is not authorized to invoke agent '{agent}'.",
         )
 
-    # 3. Agent-specific mandatory approval gate
-    if agent in APPROVAL_MANDATED_AGENTS:
+    # 3. Agent-specific mandatory approval gate (with maker-checker enforcement)
+    if normalized_agent in APPROVAL_MANDATED_AGENTS:
         return PolicyEvaluationResult(
             allowed=True,
             approval_required=True,

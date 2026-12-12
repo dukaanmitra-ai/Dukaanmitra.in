@@ -187,5 +187,10 @@ service cloud.firestore {
         allow read, write: if false; // Strict fallback
       }
     }
+
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }

@@ -1,3 +1,8 @@
+// =========================================================================
+// UNIFIED PRODUCTION FIRESTORE RULES (Five-Tier Canonical Custom Claims RBAC)
+// Evaluates request.auth.token.role against the five canonical tiers with
+// deny-by-default semantics and zero hardcoded personal emails.
+// =========================================================================
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -48,6 +53,10 @@ service cloud.firestore {
       return isSuperAdmin();
     }
 
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
     function isValidId(id) {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -60,13 +69,27 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isScopedClient(storeId) {
-      return isClient() && request.auth.token.shopId == storeId;
+    function isScopedClient(shopId) {
+      return isClient() && request.auth.token.shopId == shopId;
+    }
+
+    function isShopOwner(shopId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/shops/$(shopId)) &&
+             get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid;
     }
 
     function isStoreOwner(storeId) {
       return isScopedClient(storeId) &&
              get(/databases/$(database)/documents/stores/$(storeId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isValidInitialShopBind() {
+      return (!('shopId' in resource.data) || resource.data.shopId == null) &&
+             ('shopId' in request.resource.data) &&
+             request.resource.data.shopId is string &&
+             existsAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)) &&
+             getAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.owner_id == request.auth.uid;
     }
 
     // Validation Helpers
@@ -87,16 +110,123 @@ service cloud.firestore {
              data.name is string && data.name.size() > 0 && data.name.size() < 100;
     }
 
-    // ===============================================================
-    // Rules
-    // ===============================================================
-
-    // Default Deny
-    match /{document=**} {
-      allow read, write: if false;
+    // =================================
+    // Public & System Collections
+    // =================================
+    match /posts/{postId} {
+      allow read: if true;
+      allow update: if (request.resource.data.likes == resource.data.likes + 1 || request.resource.data.views == resource.data.views + 1) &&
+                      request.resource.data.diff(resource.data).affectedKeys().size() == 1;
+      allow create, delete: if isSuperAdmin();
     }
 
-    // Stores
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if hasValidRole();
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /contactFormSubmissions/{submissionId} {
+      allow create: if true;
+      allow read, update, delete: if isSuperAdmin();
+    }
+
+    match /interactions/{interactionId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || isFinance();
+    }
+
+    match /logs/{logId} {
+      allow write: if false;
+      allow read: if isSuperAdmin();
+    }
+
+    match /auditLogs/{auditLogId} {
+      allow write: if false; // Immutable: written via Admin SDK only
+      allow read: if isSuperAdmin() || isFinance();
+    }
+
+    match /notifications/{notificationId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || isDeliveryLead() || isScopedClient(resource.data.shopId);
+    }
+
+    match /metrics/{docId=**} {
+      allow read: if isSuperAdmin() || isFinance();
+      allow write: if false;
+    }
+
+    // =================================
+    // User & Order Collections
+    // =================================
+    match /users/{userId} {
+      allow read: if isSuperAdmin() || (hasValidRole() && isOwner(userId));
+      allow list: if isSuperAdmin();
+      allow create: if hasValidRole() && isOwner(userId) &&
+                       request.resource.data.role == 'client' &&
+                       !('shopId' in request.resource.data);
+      allow update: if isSuperAdmin() ||
+                    (hasValidRole() && isOwner(userId) &&
+                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']) &&
+                     (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
+                      isValidInitialShopBind()));
+      allow delete: if isSuperAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow create: if hasValidRole() && (isSuperAdmin() || isSalesRep() || isOwner(request.resource.data.userId));
+      allow read: if isSuperAdmin() || isDeliveryLead() || isFinance() || (hasValidRole() && isOwner(resource.data.userId));
+      allow update: if isSuperAdmin() || isDeliveryLead();
+      allow delete: if false;
+    }
+
+    // =================================
+    // Unified Multi-Tenant Shop Collections (Five-Tier Hardened)
+    // =================================
+    match /shops/{shopId} {
+      allow create: if isSuperAdmin() || isSalesRep() || (isScopedClient(shopId) && isOwner(request.resource.data.owner_id));
+      allow read: if isSuperAdmin() || isFinance() || isDeliveryLead() || isSalesRep() || isScopedClient(shopId);
+      allow update: if isSuperAdmin() ||
+                       (isScopedClient(shopId) &&
+                        ('owner_id' in request.resource.data) &&
+                        request.resource.data.owner_id == resource.data.owner_id);
+      allow delete: if isSuperAdmin();
+
+      match /members/{memberId} {
+        allow read: if isSuperAdmin() || isScopedClient(shopId) || (hasValidRole() && isOwner(memberId));
+        allow write: if isSuperAdmin() || (isScopedClient(shopId) && isShopOwner(shopId));
+      }
+
+      match /customers/{customerId} {
+        allow write: if isSuperAdmin() || isScopedClient(shopId);
+        allow read: if isSuperAdmin() || isFinance() || isDeliveryLead() || isSalesRep() || isScopedClient(shopId);
+      }
+
+      match /inventory/{itemId} {
+        allow read: if isSuperAdmin() || isDeliveryLead() || isFinance() || isSalesRep() || isScopedClient(shopId);
+        allow write: if isSuperAdmin() || isDeliveryLead() || isScopedClient(shopId);
+      }
+
+      match /ledger/{ledgerId} {
+        allow create: if (isSuperAdmin() || isFinance() || isScopedClient(shopId)) && request.resource.data.shop_id == shopId;
+        allow read: if isSuperAdmin() || isFinance() || isScopedClient(shopId);
+        allow update, delete: if false; // Ledger is immutable
+      }
+
+      match /insights/{insightId} {
+        allow read: if isSuperAdmin() || isFinance() || isScopedClient(shopId);
+        allow write: if false; // System only
+        allow delete: if isSuperAdmin() || isScopedClient(shopId);
+      }
+
+      match /{subcollection}/{docId=**} {
+        allow read, write: if false; // Strict fallback
+      }
+    }
+
+    // =================================
+    // Stores & Legacy MitraOS Collections (Five-Tier Hardened)
+    // =================================
     match /stores/{storeId} {
       allow read: if isSuperAdmin() || isFinance() || isDeliveryLead() || isSalesRep() ||
                      (isScopedClient(storeId) && existing().ownerUid == request.auth.uid);
@@ -159,6 +289,11 @@ service cloud.firestore {
     match /merchants/{merchantUid} {
       allow read: if isSuperAdmin() || isSalesRep() || isFinance() || (hasValidRole() && request.auth.uid == merchantUid);
       allow write: if isSuperAdmin() || (isClient() && request.auth.uid == merchantUid);
+    }
+
+    // Explicit default deny for any unmapped collections
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

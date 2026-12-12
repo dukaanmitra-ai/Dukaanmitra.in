@@ -133,7 +133,12 @@
       "overwrite rate",
       "write stock",
       "adjust quantity",
-      "zero out"
+      "zero out",
+      "udhaar",
+      "khata",
+      "ledger",
+      "debit",
+      "credit"
     ],
     "approvalMandatedAgents": [
       "pricing",
