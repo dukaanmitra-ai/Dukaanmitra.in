@@ -9,7 +9,6 @@ on:
   push:
     tags:
       - 'android-v*'
-      - 'v*'
   workflow_dispatch:
     inputs:
       version_name:
@@ -40,6 +39,26 @@ jobs:
       signing_verified: ${{ steps.signing.outputs.verified }}
 
     steps:
+      - name: Validate Release Signing Secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Fail-closed signing check failed for ${GITHUB_REF_NAME}. Missing required Android release signing secrets: ${missing[*]}"
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -100,10 +119,9 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
             TAG="${GITHUB_REF_NAME}"
             VER="${TAG#android-v}"
-            VER="${VER#v}"
           else
             VERSION_PREFIX="${INPUT_VERSION_NAME:-1.0}"
             if [[ ! "$VERSION_PREFIX" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
@@ -121,6 +139,7 @@ jobs:
       - name: Build Release APK
         shell: bash
         env:
+          REQUIRE_RELEASE_SIGNING: "true"
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -131,6 +150,9 @@ jobs:
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           mkdir -p dist-apk
@@ -140,7 +162,29 @@ jobs:
             exit 1
           fi
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose "$RAW_APK"
+          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$RAW_APK")
+          echo "$VERIFY_OUTPUT"
+
+          if echo "$VERIFY_OUTPUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK is signed with an Android Debug certificate!"
+            exit 1
+          fi
+
+          APK_CERT_SHA256=$(echo "$VERIFY_OUTPUT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')
+          EXPECTED_CERT_SHA256=$(keytool -list -v \
+            -keystore "$ANDROID_KEYSTORE_PATH" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" \
+            | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' \
+            | head -n 1 \
+            | tr -d ':' \
+            | tr '[:upper:]' '[:lower:]')
+
+          if [ -z "$APK_CERT_SHA256" ] || [ -z "$EXPECTED_CERT_SHA256" ] || [ "$APK_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK signing certificate SHA-256 (${APK_CERT_SHA256:-missing}) does not match configured release keystore certificate (${EXPECTED_CERT_SHA256:-missing})."
+            exit 1
+          fi
+
           cp "$RAW_APK" dist-apk/dukaanmitra.apk
           cp "$RAW_APK" "dist-apk/dukaanmitra-${RELEASE_TAG}.apk"
           sha256sum dist-apk/dukaanmitra.apk > dist-apk/dukaanmitra.apk.sha256
@@ -154,7 +198,7 @@ jobs:
   publish-release:
     name: Attest & Publish GitHub Release
     needs: build-apk
-    if: needs.build-apk.outputs.signing_verified == 'true'
+    if: needs.build-apk.outputs.signing_verified == 'true' && startsWith(github.ref, 'refs/tags/android-v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
