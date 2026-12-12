@@ -6,6 +6,11 @@ import { EventRouter } from '../src/core/events/event-router';
 import { EventStore } from '../src/core/events/event-store';
 import { EventType, EventSource } from '../src/core/events/types';
 import { OndcService } from '../src/core/integration/ondc.service';
+import {
+  buildOndcDeliveryWebhookPayload,
+  emitOndcDeliveryWebhook,
+  signDeliveryWebhookPayload,
+} from '../src/core/integration/n8n-delivery-webhook';
 
 async function runTestSuite() {
   console.log('🚀 Starting ONDC Integration & WhatsApp Munim Verification Suite...\n');
@@ -523,6 +528,70 @@ async function runTestSuite() {
   assert.strictEqual(ondcBuyerAfterReplay.totalSales, recordedAmount, 'Replays must not double-count totalSales');
   await ondcRouter.close();
   console.log('   ✓ ONDC handleConfirm with EventRouter writes once and is idempotent on retries/replays');
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // 8. ONDC -> n8n Delivery Ops Webhook Signing & Non-Blocking Retries
+  // ─────────────────────────────────────────────────────────────────────────────
+  console.log('\n8️⃣ Testing ONDC -> n8n Delivery Ops Webhook Signing & Non-Blocking Retries...');
+  const webhookPayload = buildOndcDeliveryWebhookPayload({
+    shopId: 'dm_kirana_central_01',
+    orderId: 'ONDC-ORD-IDEMPOTENT-001',
+    action: 'confirm',
+    orderState: 'Accepted',
+    transactionId: 'txn_ondc_2026_001',
+    fulfillmentState: 'Order-Accepted',
+    amount: '276.75',
+  });
+  assert.strictEqual(webhookPayload.source, 'ondc');
+  assert.strictEqual(webhookPayload.delivery_status, 'ONDC Synced');
+  assert.strictEqual(webhookPayload.raw_status, 'order_confirmed');
+  const sig = signDeliveryWebhookPayload(webhookPayload, 'test-webhook-secret');
+  assert(sig.startsWith('sha256='), 'Signature must use sha256= prefix');
+
+  let attempts = 0;
+  const retrySucceeded = await emitOndcDeliveryWebhook(
+    {
+      shopId: 'dm_kirana_central_01',
+      orderId: 'ONDC-ORD-IDEMPOTENT-001',
+      action: 'status',
+      orderState: 'In-Transit',
+    },
+    {
+      webhookUrl: 'https://n8n.example.com/webhook/delivery-ops',
+      webhookSecret: 'test-webhook-secret',
+      maxRetries: 1,
+      retryDelayMs: 0,
+      postFn: async (_url, _body, headers) => {
+        attempts += 1;
+        assert(headers['X-DukaanMitra-Signature'].startsWith('sha256='));
+        assert.strictEqual(headers['X-DukaanMitra-Shop-Id'], 'dm_kirana_central_01');
+        if (attempts === 1) throw new Error('Simulated timeout');
+        return { status: 200 };
+      },
+    }
+  );
+  assert.strictEqual(retrySucceeded, true, 'Webhook should succeed on retry');
+  assert.strictEqual(attempts, 2, 'Webhook should retry once after transient failure');
+
+  const nonBlockingFailure = await emitOndcDeliveryWebhook(
+    {
+      shopId: 'dm_kirana_central_01',
+      orderId: 'ONDC-ORD-IDEMPOTENT-001',
+      action: 'confirm',
+      orderState: 'Accepted',
+    },
+    {
+      webhookUrl: 'https://n8n.example.com/webhook/delivery-ops',
+      webhookSecret: 'test-webhook-secret',
+      maxRetries: 1,
+      retryDelayMs: 0,
+      postFn: async () => {
+        throw new Error('Permanent outage');
+      },
+    }
+  );
+  assert.strictEqual(nonBlockingFailure, false, 'Permanent failure must return false without throwing');
+  console.log('   ✓ ONDC n8n webhook signing, retry, and non-blocking error handling verified');
 
   console.log('\n🎉 ALL ONDC INTEGRATION & WHATSAPP MUNIM BILLING TESTS PASSED 100% SUCCESSFULLY!\n');
 }

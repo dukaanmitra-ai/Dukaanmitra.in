@@ -6,7 +6,8 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build --bundles nsis"
+    "build": "tauri build --bundles nsis",
+    "shell:workspace": "node ../scripts/launch-desktop-shell.js"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.2.0"

@@ -1,6 +1,30 @@
 const { spawn, execSync } = require('child_process');
 const path = require('path');
 
+const args = new Set(process.argv.slice(2));
+const allowDevLauncher =
+  args.has('--allow-dev-launcher') || process.env.DUKAANMITRA_DEV_LAUNCHER === '1';
+
+if (args.has('--help') || args.has('-h')) {
+  console.log('DukaanMitra Local Developer Launcher (dev-only)');
+  console.log('Usage: node scripts/start-dev.js [--allow-dev-launcher]');
+  console.log('End-user desktop machines should use: npm run desktop:shell');
+  process.exit(0);
+}
+
+if (
+  !allowDevLauncher &&
+  (process.env.NODE_ENV === 'production' || process.env.DUKAANMITRA_CLIENT_MODE === 'desktop')
+) {
+  console.error(
+    '[BLOCKED] scripts/start-dev.js is a local developer launcher that spawns local microservices.'
+  );
+  console.error(
+    'End-user desktop machines must use the desktop shell target instead: npm run desktop:shell'
+  );
+  process.exit(1);
+}
+
 const rootDir = path.resolve(__dirname, '..');
 const coreDir = path.join(rootDir, 'apps', 'core-engine');
 const aiDir = path.join(rootDir, 'apps', 'ai-services');

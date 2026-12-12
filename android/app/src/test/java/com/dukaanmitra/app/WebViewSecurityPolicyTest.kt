@@ -131,6 +131,25 @@ class WebViewSecurityPolicyTest {
     }
 
     @Test
+    fun isTrustedBridgeOrigin_acceptsOnlyHttpsDukaanmitraUrls() {
+        assertTrue(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://dukaanmitra.in/"))
+        assertTrue(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://dukaanmitra.in/admin?tab=delivery"))
+        assertTrue(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://www.dukaanmitra.in/dashboard"))
+        assertTrue(WebViewSecurityPolicy.isTrustedBridgeOrigin("HTTPS://DUKAANMITRA.IN/login"))
+
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin(null))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin(""))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("http://dukaanmitra.in/admin"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://evil.example.com/"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://dukaanmitra.in.evil.com/admin"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://sub.dukaanmitra.in/admin"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://dukaanmitra.in:8443/admin"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://user@dukaanmitra.in/admin"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://appassets.androidplatform.net/assets/offline.html"))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("javascript:alert(1)"))
+    }
+
+    @Test
     fun filterGrantedResources_handlesPartialAndUnsupportedPermissionGrants() {
         val bothRequested = listOf(
             WebViewSecurityPolicy.RESOURCE_VIDEO_CAPTURE,
@@ -234,5 +253,7 @@ class WebViewSecurityPolicyTest {
         )
         assertTrue(WebViewSecurityPolicy.isTrustedMediaOrigin("https://staging.dukaanmitra.in/", stagingTarget))
         assertFalse(WebViewSecurityPolicy.isTrustedMediaOrigin("https://dukaanmitra.in/", stagingTarget))
+        assertTrue(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://staging.dukaanmitra.in/admin", stagingTarget))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://dukaanmitra.in/admin", stagingTarget))
     }
 }

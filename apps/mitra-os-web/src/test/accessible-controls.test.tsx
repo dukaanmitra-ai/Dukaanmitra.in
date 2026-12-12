@@ -284,16 +284,23 @@ describe("Migrated icon controls across Mitra OS Web", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("exposes merchant context accessible names for AdminDashboard row action buttons", async () => {
+  it("exposes accessible names for AdminDashboard interactive controls", async () => {
     render(<AdminDashboard />);
 
     expect(
-      await screen.findByRole("button", {
-        name: "More actions for Ramesh Inventory Business",
-      }),
+      await screen.findByRole("button", { name: "Refresh Metrics" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "More actions for Suresh Supermart" }),
+      screen.getByRole("tablist", { name: "Filter platform shops" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "All Shops" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Delivery Ops" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Search shops or WhatsApp" }),
     ).toBeInTheDocument();
   });
 

@@ -111,6 +111,40 @@ object WebViewSecurityPolicy {
             uri.rawFragment == null
     }
 
+    /**
+     * Checks whether a full WebView page URL belongs to a trusted HTTPS DukaanMitra origin
+     * allowed to invoke native DukaanMitraBridge methods.
+     */
+    fun isTrustedBridgeOrigin(url: String?, targetUrl: String = DEFAULT_TARGET_URL): Boolean {
+        val trimmed = url?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed.contains('\\')) {
+            return false
+        }
+
+        val schemeMatch = SCHEME_REGEX.matchEntire(trimmed) ?: return false
+        val scheme = schemeMatch.groupValues[1].lowercase()
+        if (scheme != "https") {
+            return false
+        }
+
+        val authority = extractHttpAuthority(trimmed, scheme) ?: return false
+        if (authority.contains('\\')) {
+            return false
+        }
+
+        val parsedOrigin = try {
+            URI("https://$authority")
+        } catch (_: URISyntaxException) {
+            return false
+        }
+
+        val host = parsedOrigin.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return false
+        val isDefaultHttpsPort = parsedOrigin.port == -1 || parsedOrigin.port == 443
+        val hasNoUserInfo = parsedOrigin.rawUserInfo == null
+
+        return host in trustedHostsForTarget(targetUrl) && isDefaultHttpsPort && hasNoUserInfo
+    }
+
     private fun trustedHostsForTarget(targetUrl: String): Set<String> {
         val parsed = try {
             URI(targetUrl.trim())

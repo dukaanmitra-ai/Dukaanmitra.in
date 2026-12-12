@@ -1,548 +1,679 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { db } from "../firebase";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
-  collection,
-  getDocs,
-  query,
-  orderBy,
-  limit,
-  startAfter,
-  getAggregateFromServer,
-  count,
-  sum,
-  type QueryDocumentSnapshot,
-  type DocumentData,
-} from "firebase/firestore";
-import {
-  LayoutDashboard,
+  ShieldCheck,
+  RefreshCw,
+  IndianRupee,
   Store,
   TrendingUp,
+  UserMinus,
   Search,
-  MoreVertical,
-  ShieldCheck,
-  ArrowUpRight,
-  IndianRupee,
-  ChevronLeft,
-  ChevronRight,
-  RefreshCw,
+  AlertCircle,
+  Inbox,
 } from "lucide-react";
-import { BarChart, Bar, Tooltip, ResponsiveContainer } from "recharts";
-import { Button } from "./ui/Button";
-import { Card } from "./ui/Card";
+import {
+  subscribeGlobalMetrics,
+  subscribePlatformShops,
+  isPermissionDeniedError,
+  formatInr,
+  formatCompactInr,
+  formatPaidTill,
+  formatPlanLabel,
+  formatShopStatusLabel,
+  normalizeConversionPercent,
+  deriveDeliveryOpsStatus,
+  computeDeliveryHandoffCounts,
+  computeMrrByPlan,
+  type GlobalMetrics,
+  type Shop,
+  type DeliveryOpsTone,
+} from "../services/adminAdapter";
 import { ErrorBanner } from "./ui/ErrorBanner";
-import { Input } from "./ui/Input";
 import { SkeletonCard } from "./ui/SkeletonCard";
-import { StatWidget } from "./ui/StatWidget";
 
-const PAGE_SIZE = 50;
+type ShopFilterTab = "all" | "active" | "trial" | "delivery";
 
-interface StoreData {
-  id: string;
-  name: string;
-  ownerUid: string;
-  whatsappNumber: string;
-  totalSales: number;
-  totalUdhaar: number;
-  createdAt: { toMillis?: () => number } | null;
-}
-
-interface PlatformKpis {
-  totalStores: number;
-  totalSales: number;
-  totalUdhaar: number;
-}
-
-const DUMMY_STORES: StoreData[] = [
-  {
-    id: "dummy-1",
-    name: "Ramesh Inventory Business",
-    ownerUid: "1",
-    whatsappNumber: "+91 98765 00001",
-    totalSales: 45000,
-    totalUdhaar: 12000,
-    createdAt: null,
+const DELIVERY_PILL_STYLES: Record<DeliveryOpsTone, { badge: string; dot: string }> = {
+  success: {
+    badge: "bg-emerald-50 text-emerald-800 border border-emerald-200/70",
+    dot: "bg-emerald-600",
   },
-  {
-    id: "dummy-2",
-    name: "Suresh Supermart",
-    ownerUid: "2",
-    whatsappNumber: "+91 98765 00002",
-    totalSales: 89000,
-    totalUdhaar: 5500,
-    createdAt: null,
+  primary: {
+    badge: "bg-indigo-50 text-indigo-700 border border-indigo-200/70",
+    dot: "bg-indigo-600",
   },
-  {
-    id: "dummy-3",
-    name: "Gupta General Store",
-    ownerUid: "3",
-    whatsappNumber: "+91 98765 00003",
-    totalSales: 120500,
-    totalUdhaar: 0,
-    createdAt: null,
+  warning: {
+    badge: "bg-amber-50 text-amber-800 border border-amber-200/70",
+    dot: "bg-amber-600",
   },
-  {
-    id: "dummy-4",
-    name: "Sharma Daily Needs",
-    ownerUid: "4",
-    whatsappNumber: "+91 98765 00004",
-    totalSales: 32000,
-    totalUdhaar: 18000,
-    createdAt: null,
+  neutral: {
+    badge: "bg-slate-100 text-slate-600 border border-slate-200/70",
+    dot: "bg-slate-400",
   },
-];
-
-const DUMMY_KPIS: PlatformKpis = {
-  totalStores: DUMMY_STORES.length,
-  totalSales: DUMMY_STORES.reduce((acc, s) => acc + s.totalSales, 0),
-  totalUdhaar: DUMMY_STORES.reduce((acc, s) => acc + s.totalUdhaar, 0),
 };
 
+function getShopStatusStyles(status?: string): { badge: string; dot: string } {
+  const normalized = (status || "trial").toLowerCase();
+  if (normalized === "active") {
+    return {
+      badge: "bg-emerald-100/80 text-emerald-800",
+      dot: "bg-emerald-600",
+    };
+  }
+  if (normalized === "trial") {
+    return {
+      badge: "bg-amber-100/80 text-amber-800",
+      dot: "bg-amber-600",
+    };
+  }
+  return {
+    badge: "bg-rose-100/80 text-rose-800",
+    dot: "bg-rose-600",
+  };
+}
+
 export const AdminDashboard: React.FC = () => {
-  const [stores, setStores] = useState<StoreData[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isPageLoading, setIsPageLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [isUsingDummyData, setIsUsingDummyData] = useState(false);
-  const [kpis, setKpis] = useState<PlatformKpis>({
-    totalStores: 0,
-    totalSales: 0,
-    totalUdhaar: 0,
-  });
-  const [cursorStack, setCursorStack] = useState<
-    QueryDocumentSnapshot<DocumentData>[]
-  >([]);
-  const [hasNextPage, setHasNextPage] = useState(false);
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [metrics, setMetrics] = useState<GlobalMetrics | null>(null);
+  const [shopsLoaded, setShopsLoaded] = useState(false);
+  const [metricsLoaded, setMetricsLoaded] = useState(false);
+  const [error, setError] = useState<(Error & { code?: string }) | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [activeTab, setActiveTab] = useState<ShopFilterTab>("all");
+  const [searchTerm, setSearchTerm] = useState("");
 
-  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
-    null,
-  );
-
-  // Fetch server-side platform KPIs without downloading the full stores collection
   useEffect(() => {
-    let cancelled = false;
-    const storesRef = collection(db, "stores");
+    setIsRefreshing(true);
 
-    getAggregateFromServer(storesRef, {
-      totalStores: count(),
-      totalSales: sum("totalSales"),
-      totalUdhaar: sum("totalUdhaar"),
-    })
-      .then((aggregateSnapshot) => {
-        if (cancelled) return;
-        const data = aggregateSnapshot.data();
-        setKpis({
-          totalStores: Number(data.totalStores ?? 0),
-          totalSales: Number(data.totalSales ?? 0),
-          totalUdhaar: Number(data.totalUdhaar ?? 0),
-        });
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error("Failed to fetch platform KPI aggregations:", error);
-      });
+    const unsubscribeMetrics = subscribeGlobalMetrics(
+      (data) => {
+        setMetrics(data);
+        setMetricsLoaded(true);
+        setIsRefreshing(false);
+      },
+      (err) => {
+        console.error("Failed to subscribe to metrics/global:", err);
+        setError(err);
+        setMetrics(null);
+        setMetricsLoaded(true);
+        setIsRefreshing(false);
+      },
+    );
+
+    const unsubscribeShops = subscribePlatformShops(
+      (list) => {
+        setShops(list);
+        setShopsLoaded(true);
+        setError(null);
+        setIsRefreshing(false);
+      },
+      (err) => {
+        console.error("Failed to subscribe to shops:", err);
+        setError(err);
+        setShops([]);
+        setShopsLoaded(true);
+        setIsRefreshing(false);
+      },
+    );
 
     return () => {
-      cancelled = true;
+      unsubscribeMetrics();
+      unsubscribeShops();
     };
   }, [refreshToken]);
 
-  // Fetch cursor-paginated stores ordered by createdAt desc
-  useEffect(() => {
-    let cancelled = false;
-    setIsPageLoading(true);
-
-    const storesRef = collection(db, "stores");
-    const activeCursor =
-      cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
-    const q = activeCursor
-      ? query(
-          storesRef,
-          orderBy("createdAt", "desc"),
-          startAfter(activeCursor),
-          limit(PAGE_SIZE),
-        )
-      : query(storesRef, orderBy("createdAt", "desc"), limit(PAGE_SIZE));
-
-    getDocs(q)
-      .then((snapshot) => {
-        if (cancelled) return;
-        const storesList = snapshot.docs.map(
-          (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-        );
-
-        // Add dummy data if completely empty on first page so admin dashboard doesn't look blank
-        if (cursorStack.length === 0 && storesList.length === 0) {
-          setStores(DUMMY_STORES);
-          setIsUsingDummyData(true);
-          setHasNextPage(false);
-          lastVisibleDocRef.current = null;
-        } else {
-          setStores(storesList);
-          setIsUsingDummyData(false);
-          setHasNextPage(snapshot.docs.length === PAGE_SIZE);
-          lastVisibleDocRef.current =
-            snapshot.docs.length > 0
-              ? snapshot.docs[snapshot.docs.length - 1]
-              : null;
-        }
-        setError(null);
-        setLoading(false);
-        setIsPageLoading(false);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        console.error("Failed to fetch stores page:", err);
-        setError(
-          err instanceof Error
-            ? err
-            : new Error("We could not connect to Firestore to load store metrics."),
-        );
-        if (cursorStack.length === 0) {
-          setStores(DUMMY_STORES);
-          setIsUsingDummyData(true);
-        }
-        setHasNextPage(false);
-        setLoading(false);
-        setIsPageLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cursorStack, refreshToken]);
-
-  const hasPrevPage = cursorStack.length > 0;
-
-  const handleNextPage = useCallback(() => {
-    const cursor = lastVisibleDocRef.current;
-    if (!hasNextPage || isPageLoading || !cursor) return;
-    setCursorStack((prev) => [...prev, cursor]);
-  }, [hasNextPage, isPageLoading]);
-
-  const handlePrevPage = useCallback(() => {
-    if (isPageLoading) return;
-    setCursorStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
-  }, [isPageLoading]);
+  const loading = !shopsLoaded && !metricsLoaded;
+  const permissionDenied = isPermissionDeniedError(error);
 
   const handleRefresh = useCallback(() => {
-    if (isPageLoading) return;
     setError(null);
     setRefreshToken((token) => token + 1);
-  }, [isPageLoading]);
+  }, []);
 
-  const retry = handleRefresh;
-
-  const displayKpis = useMemo(
-    () => (isUsingDummyData ? DUMMY_KPIS : kpis),
-    [isUsingDummyData, kpis],
+  const conversionPercent = useMemo(
+    () => normalizeConversionPercent(metrics?.trialToPaidConversionRate ?? 0),
+    [metrics],
   );
 
-  const filteredStores = useMemo(
-    () =>
-      stores.filter(
-        (s) =>
-          (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (s.whatsappNumber || "").includes(searchTerm),
-      ),
-    [stores, searchTerm],
+  const handoffCounts = useMemo(
+    () => computeDeliveryHandoffCounts(shops),
+    [shops],
   );
 
-  const chartData = useMemo(
-    () =>
-      stores.slice(0, 5).map((s) => ({
-        name: s.name,
-        sales: s.totalSales || 0,
-        udhaar: s.totalUdhaar || 0,
-      })),
-    [stores],
+  const mrrByPlan = useMemo(() => computeMrrByPlan(shops), [shops]);
+
+  const totalPlanMrr = useMemo(
+    () => mrrByPlan.reduce((acc, item) => acc + item.mrr, 0),
+    [mrrByPlan],
   );
+
+  const liveMrr = metrics ? metrics.mrr : totalPlanMrr;
+  const activeSubscriptions = metrics
+    ? metrics.activeSubscriptions
+    : shops.filter((s) => (s.status || "").toLowerCase() === "active").length;
+  const activeTrials = metrics
+    ? metrics.activeTrials
+    : shops.filter((s) => (s.status || "").toLowerCase() === "trial").length;
+  const churnedShops = metrics
+    ? metrics.churnedShops
+    : shops.filter((s) => {
+        const st = (s.status || "").toLowerCase();
+        return st === "suspended" || st === "cancelled";
+      }).length;
+
+  const filteredShops = useMemo(() => {
+    const queryText = searchTerm.trim().toLowerCase();
+    return shops.filter((shop) => {
+      const status = (shop.status || "trial").toLowerCase();
+      const deliveryPill = deriveDeliveryOpsStatus(shop);
+
+      let matchesTab = true;
+      if (activeTab === "active") {
+        matchesTab = status === "active";
+      } else if (activeTab === "trial") {
+        matchesTab = status === "trial";
+      } else if (activeTab === "delivery") {
+        matchesTab =
+          deliveryPill.category === "qa" || deliveryPill.category === "pending";
+      }
+
+      if (!matchesTab) return false;
+      if (!queryText) return true;
+
+      const haystack = [
+        shop.name,
+        shop.whatsapp,
+        shop.phone,
+        shop.plan,
+        shop.status,
+        deliveryPill.label,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(queryText);
+    });
+  }, [shops, activeTab, searchTerm]);
 
   if (loading) {
     return (
       <div
-        className="p-8 space-y-10 max-w-7xl mx-auto"
+        className="min-h-screen bg-[#f8f9ff] p-6 space-y-6 max-w-[1440px] mx-auto"
         aria-busy="true"
         aria-label="Loading Admin Dashboard"
       >
         <div className="flex items-center justify-between animate-pulse">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-slate-200" />
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-200" />
             <div className="space-y-2">
-              <div className="h-7 w-40 rounded-xl bg-slate-200" />
-              <div className="h-4 w-56 rounded-lg bg-slate-100" />
+              <div className="h-5 w-36 rounded-lg bg-slate-200" />
+              <div className="h-3.5 w-48 rounded-lg bg-slate-100" />
             </div>
           </div>
-          <div className="h-12 w-36 rounded-2xl bg-slate-100" />
+          <div className="h-10 w-36 rounded-lg bg-slate-200" />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <SkeletonCard variant="stat" />
           <SkeletonCard variant="stat" />
           <SkeletonCard variant="stat" />
           <SkeletonCard variant="stat" />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-          <SkeletonCard variant="table" rows={4} className="lg:col-span-2" />
-          <SkeletonCard variant="panel" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <SkeletonCard variant="table" rows={5} className="lg:col-span-8" />
+          <SkeletonCard variant="panel" className="lg:col-span-4" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="p-8 space-y-10 max-w-7xl mx-auto">
-      {error && (
-        <ErrorBanner
-          title="Unable to sync platform stores"
-          message={
-            error.message ||
-            "We could not connect to Firestore to load store metrics."
-          }
-          onRetry={retry}
-          retryLabel="Retry Sync"
-        />
-      )}
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 bg-indigo-600 text-white rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-200">
-            <ShieldCheck size={28} />
-          </div>
-          <div>
-            <h1 className="text-3xl font-black text-gray-900 tracking-tight">
-              Super Admin
-            </h1>
-            <p className="text-gray-500 font-medium">
-              DukaanMitra Platform Overview
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
-          <div className="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center">
-            <LayoutDashboard size={20} />
-          </div>
-          <span className="font-bold text-gray-700 pr-4">Dashboard</span>
-        </div>
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <StatWidget
-          label="Total Stores"
-          value={displayKpis.totalStores}
-          icon={<Store size={24} />}
-          color="indigo"
-          trend={{ value: 12, isUp: true }}
-        />
-        <StatWidget
-          label="Platform Sales"
-          value={`₹${displayKpis.totalSales.toLocaleString()}`}
-          icon={<TrendingUp size={24} />}
-          color="emerald"
-        />
-        <StatWidget
-          label="Active Udhaar"
-          value={`₹${displayKpis.totalUdhaar.toLocaleString()}`}
-          icon={<IndianRupee size={24} />}
-          color="rose"
-        />
-        <StatWidget
-          label="Avg. Store Sales"
-          value={`₹${Math.round(displayKpis.totalSales / (displayKpis.totalStores || 1)).toLocaleString()}`}
-          icon={<ArrowUpRight size={24} />}
-          color="amber"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        {/* Stores List */}
-        <Card className="lg:col-span-2 p-0 flex flex-col overflow-hidden">
-          <Card.Header className="flex-row items-center justify-between p-8 border-b border-slate-50 bg-slate-50/50">
-            <Card.Title>Active Stores</Card.Title>
-            <div className="w-72">
-              <Input
-                placeholder="Search stores..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                leftIcon={<Search size={18} />}
-                className="bg-white border-2 border-slate-100"
-              />
+    <div className="min-h-screen bg-[#f8f9ff] text-slate-900">
+      {/* Top Header Bar */}
+      <header className="sticky top-0 z-20 bg-white border-b border-slate-200/80 shadow-xs">
+        <div className="max-w-[1440px] mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <ShieldCheck size={22} aria-hidden="true" />
             </div>
-          </Card.Header>
-          <div className="overflow-x-auto flex-1">
-            <div className="overflow-x-auto pb-4">
-              <table className="w-full text-left">
+            <div>
+              <h1 className="text-lg font-bold text-slate-900 tracking-tight leading-tight">
+                Super Admin
+              </h1>
+              <p className="text-xs text-slate-500">
+                DukaanMitra Platform Overview
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border ${
+                permissionDenied
+                  ? "bg-rose-50 border-rose-200 text-rose-700"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-800"
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  permissionDenied ? "bg-rose-500" : "bg-emerald-600 animate-pulse"
+                }`}
+              />
+              <span>
+                {permissionDenied ? "Access Restricted" : "Live Firestore Sync"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                size={16}
+                className={isRefreshing ? "animate-spin" : ""}
+                aria-hidden="true"
+              />
+              <span>Refresh Metrics</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Dashboard Canvas */}
+      <main className="max-w-[1440px] mx-auto p-6 space-y-5">
+        {error && (
+          <ErrorBanner
+            title={
+              permissionDenied
+                ? "Super Admin access required"
+                : "Unable to sync live platform data"
+            }
+            message={
+              permissionDenied
+                ? "Permission denied while reading Firestore shops or metrics/global. Sign in with an authorized super_admin or franchise_admin account."
+                : error.message ||
+                  "We could not connect to Firestore to load shops and global metrics."
+            }
+            onRetry={handleRefresh}
+            retryLabel="Retry Sync"
+            isRetrying={isRefreshing}
+          />
+        )}
+
+        {!error && metricsLoaded && metrics === null && (
+          <div
+            role="status"
+            className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 flex items-center gap-3 text-xs text-amber-900"
+          >
+            <AlertCircle size={16} className="text-amber-600 shrink-0" aria-hidden="true" />
+            <span>
+              Global metrics document (<code>metrics/global</code>) is not yet populated in Firestore. KPI cards reflect live shop counts until the backend metrics aggregator publishes a snapshot.
+            </span>
+          </div>
+        )}
+
+        {/* Summary Strip (4 Live KPI Cards) */}
+        <section
+          aria-label="Platform KPIs"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
+        >
+          {/* KPI 1: Live MRR */}
+          <div className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col justify-between shadow-2xs">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Live MRR
+              </span>
+              <IndianRupee size={18} className="text-indigo-600" aria-hidden="true" />
+            </div>
+            <div className="text-[28px] leading-[34px] font-bold text-slate-900 tabular-nums tracking-tight">
+              {formatInr(liveMrr)}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              from {activeSubscriptions} paid shops
+            </div>
+          </div>
+
+          {/* KPI 2: Active Subscriptions */}
+          <div className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col justify-between shadow-2xs">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Active Subscriptions
+              </span>
+              <Store size={18} className="text-indigo-600" aria-hidden="true" />
+            </div>
+            <div className="text-[28px] leading-[34px] font-bold text-slate-900 tabular-nums tracking-tight">
+              {activeSubscriptions}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {activeTrials} active trials
+            </div>
+          </div>
+
+          {/* KPI 3: Trial-to-Paid Conversion */}
+          <div className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col justify-between shadow-2xs">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Trial-to-Paid Conversion
+              </span>
+              <TrendingUp size={18} className="text-emerald-700" aria-hidden="true" />
+            </div>
+            <div className="text-[28px] leading-[34px] font-bold text-emerald-700 tabular-nums tracking-tight">
+              {conversionPercent.toFixed(1)}%
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              Rolling 30-day cohort
+            </div>
+          </div>
+
+          {/* KPI 4: Churned Shops */}
+          <div className="bg-white border border-slate-200/80 rounded-xl p-5 flex flex-col justify-between shadow-2xs">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Churned Shops
+              </span>
+              <UserMinus size={18} className="text-rose-600" aria-hidden="true" />
+            </div>
+            <div className="text-[28px] leading-[34px] font-bold text-rose-600 tabular-nums tracking-tight">
+              {churnedShops}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">last 30 days</div>
+          </div>
+        </section>
+
+        {/* Main Two-Column Workspace */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Column (Two-Thirds Width): Platform Shops */}
+          <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
+            <div className="p-5 border-b border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Platform Shops
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Filter Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Filter platform shops"
+                  className="inline-flex items-center bg-slate-100/90 p-1 rounded-lg border border-slate-200/70"
+                >
+                  {(
+                    [
+                      { id: "all", label: "All Shops" },
+                      { id: "active", label: "Active" },
+                      { id: "trial", label: "Trial" },
+                      { id: "delivery", label: "Delivery Ops" },
+                    ] as const
+                  ).map((tab) => {
+                    const selected = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        role="tab"
+                        aria-selected={selected}
+                        type="button"
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                          selected
+                            ? "bg-white text-indigo-700 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Search Input */}
+                <div className="relative">
+                  <Search
+                    size={16}
+                    className="text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search shops or WhatsApp..."
+                    aria-label="Search shops or WhatsApp"
+                    className="pl-9 pr-3 py-1.5 w-56 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Data Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50/50 text-xs font-black text-slate-400 uppercase tracking-[0.2em]">
-                    <th className="px-8 py-5">Store Name</th>
-                    <th className="px-8 py-5">WhatsApp</th>
-                    <th className="px-8 py-5 text-right">Sales</th>
-                    <th className="px-8 py-5 text-right">Udhaar</th>
-                    <th className="px-8 py-5">Status</th>
-                    <th className="px-8 py-5"></th>
+                  <tr className="bg-slate-50/90 border-b border-slate-200/70">
+                    <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      Shop Name
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      Plan
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      MRR
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      Paid Till
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      Delivery Ops
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      Status
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {filteredStores.length === 0 ? (
+                <tbody className="divide-y divide-slate-200/60">
+                  {filteredShops.length === 0 ? (
                     <tr>
-                      <td
-                        colSpan={6}
-                        className="px-8 py-10 text-center text-sm text-slate-400 font-medium"
-                      >
-                        No stores found on this page.
+                      <td colSpan={6} className="px-6 py-12 text-center">
+                        <div className="flex flex-col items-center justify-center gap-2 text-slate-500">
+                          <Inbox size={24} className="text-slate-400" aria-hidden="true" />
+                          <p className="text-sm font-semibold text-slate-700">
+                            {permissionDenied
+                              ? "Platform shops are hidden until Super Admin access is granted."
+                              : shops.length === 0
+                                ? "No platform shops found in Firestore."
+                                : "No shops match the current filter."}
+                          </p>
+                          <p className="text-xs text-slate-500 max-w-md">
+                            {permissionDenied
+                              ? "Firestore security rules restrict shops and metrics/global to super_admin and franchise_admin roles."
+                              : shops.length === 0
+                                ? "Live merchant records will appear here automatically once shops are onboarded."
+                                : "Try switching filter tabs or clearing your search query."}
+                          </p>
+                        </div>
                       </td>
                     </tr>
                   ) : (
-                    filteredStores.map((s) => (
-                      <tr
-                        key={s.id}
-                        className="hover:bg-slate-50/50 transition-colors group"
-                      >
-                        <td className="px-8 py-6">
-                          <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner italic">
-                              {s.name?.[0] || "S"}
+                    filteredShops.map((shop) => {
+                      const deliveryPill = deriveDeliveryOpsStatus(shop);
+                      const deliveryStyle = DELIVERY_PILL_STYLES[deliveryPill.tone];
+                      const statusStyle = getShopStatusStyles(shop.status);
+                      return (
+                        <tr
+                          key={shop.id}
+                          className="hover:bg-slate-50/70 transition-colors"
+                        >
+                          <td className="px-4 py-3.5">
+                            <div className="text-sm font-semibold text-slate-900">
+                              {shop.name}
                             </div>
-                            <span className="font-black text-slate-900 italic tracking-tight">
-                              {s.name}
+                            {(shop.whatsapp || shop.phone) && (
+                              <div className="text-xs text-slate-500 tabular-nums">
+                                {shop.whatsapp || shop.phone}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-sm text-slate-600">
+                            {formatPlanLabel(shop.plan)}
+                          </td>
+                          <td className="px-4 py-3.5 text-sm font-semibold text-slate-900 tabular-nums">
+                            {formatInr(shop.mrr ?? 0)}
+                          </td>
+                          <td className="px-4 py-3.5 text-sm text-slate-600 tabular-nums whitespace-nowrap">
+                            {formatPaidTill(shop.paid_till)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${deliveryStyle.badge}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${deliveryStyle.dot}`}
+                              />
+                              {deliveryPill.label}
                             </span>
-                          </div>
-                        </td>
-                        <td className="px-8 py-6 text-sm text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200">
-                          {s.whatsappNumber}
-                        </td>
-                        <td className="px-8 py-6 text-right">
-                          <span className="text-sm font-black text-slate-900 italic tracking-tighter">
-                            ₹{s.totalSales?.toLocaleString() || 0}
-                          </span>
-                        </td>
-                        <td className="px-8 py-6 text-right">
-                          <span className="text-sm font-black text-rose-600 italic tracking-tighter">
-                            ₹{s.totalUdhaar?.toLocaleString() || 0}
-                          </span>
-                        </td>
-                        <td className="px-8 py-6">
-                          <span className="px-3 py-1 bg-emerald-100 text-emerald-600 rounded-full text-xs font-black uppercase tracking-widest leading-none">
-                            Active
-                          </span>
-                        </td>
-                        <td className="px-8 py-6 text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`More actions for ${s.name}`}
-                            className="h-10 w-10"
-                          >
-                            <MoreVertical size={20} aria-hidden="true" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${statusStyle.badge}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`}
+                              />
+                              {formatShopStatusLabel(shop.status)}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2 px-8 py-4 border-t border-slate-100 bg-slate-50/50">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleRefresh}
-              disabled={isPageLoading}
-              leftIcon={
-                <RefreshCw
-                  size={14}
-                  className={isPageLoading ? "animate-spin" : ""}
+
+          {/* Right Column (One-Third Width): Subscription & Delivery Insights */}
+          <aside className="lg:col-span-4 bg-white border border-slate-200/80 rounded-xl p-5 space-y-6 shadow-2xs">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                Subscription &amp; Delivery Insights
+              </h2>
+            </div>
+
+            {/* Trial-to-Paid Progress Bar */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500">
+                  Trial-to-Paid Conversion
+                </span>
+                <span className="text-sm font-semibold text-emerald-700 tabular-nums">
+                  {conversionPercent.toFixed(1)}%
+                </span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                  style={{ width: `${conversionPercent}%` }}
                 />
-              }
-            >
-              Refresh
-            </Button>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handlePrevPage}
-                disabled={!hasPrevPage || isPageLoading}
-                leftIcon={<ChevronLeft size={14} />}
-              >
-                Previous
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleNextPage}
-                disabled={!hasNextPage || isPageLoading}
-                rightIcon={<ChevronRight size={14} />}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-        </Card>
-
-        {/* Platform Insights */}
-        <div className="space-y-8 h-full flex flex-col">
-          <Card className="flex-1 space-y-10">
-            <Card.Title>Platform Insights</Card.Title>
-
-            <div className="space-y-8">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs font-black uppercase tracking-[0.2em] text-slate-400 leading-none">
-                  <span>Sales Growth</span>
-                  <span className="text-emerald-500 font-black">+24%</span>
-                </div>
-                <div className="h-4 bg-slate-100 rounded-full overflow-hidden p-1 shadow-inner">
-                  <div className="h-full bg-indigo-600 w-[74%] rounded-full shadow-lg shadow-indigo-100" />
-                </div>
               </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs font-black uppercase tracking-[0.2em] text-slate-400 leading-none">
-                  <span>Udhaar Recovery</span>
-                  <span className="text-rose-500 font-black">-12%</span>
-                </div>
-                <div className="h-4 bg-slate-100 rounded-full overflow-hidden p-1 shadow-inner">
-                  <div className="h-full bg-emerald-500 w-[42%] rounded-full shadow-lg shadow-emerald-100" />
-                </div>
-              </div>
+              <p className="text-xs text-slate-500">
+                {activeTrials} active trials currently in onboarding
+              </p>
             </div>
 
-            <div className="h-64 pt-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <Tooltip cursor={{ fill: "transparent" }} />
-                  <Bar dataKey="sales" fill="#4f46e5" radius={[12, 12, 0, 0]} />
-                  <Bar
-                    dataKey="udhaar"
-                    fill="#e11d48"
-                    radius={[12, 12, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+            {/* Delivery Ops Handoff Summary Breakdown */}
+            <div className="space-y-3 pt-4 border-t border-slate-200/70">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Delivery Ops Handoff
+              </div>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                    <span className="text-sm text-slate-800">ONDC Active</span>
+                  </div>
+                  <span
+                    data-testid="handoff-ondc-count"
+                    className="text-sm font-semibold text-slate-900 tabular-nums"
+                  >
+                    {handoffCounts.ondcActive}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-amber-600" />
+                    <span className="text-sm text-slate-800">
+                      Website Briefs in QA
+                    </span>
+                  </div>
+                  <span
+                    data-testid="handoff-qa-count"
+                    className="text-sm font-semibold text-slate-900 tabular-nums"
+                  >
+                    {handoffCounts.websiteBriefsInQa}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-2 h-2 rounded-full bg-indigo-600" />
+                    <span className="text-sm text-slate-800">
+                      Pending Approvals
+                    </span>
+                  </div>
+                  <span
+                    data-testid="handoff-pending-count"
+                    className="text-sm font-semibold text-slate-900 tabular-nums"
+                  >
+                    {handoffCounts.pendingApprovals}
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <Card className="bg-indigo-600 text-white border-none shadow-2xl relative overflow-hidden group p-8 -mx-2 mb-2">
-              <div className="relative z-10 space-y-3">
-                <h4 className="font-black text-xl italic tracking-tighter uppercase leading-none">
-                  Munim AI v2.0
-                </h4>
-                <p className="text-xs text-indigo-50 font-bold italic leading-relaxed opacity-90">
-                  Automatic voice-to-ledger parsing is now live for all stores.
-                  High intent detected across Tier-2 cities.
-                </p>
+            {/* Compact Vertical Bar Chart: MRR by Plan */}
+            <div className="space-y-3 pt-4 border-t border-slate-200/70">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  MRR by Plan
+                </span>
+                <span className="text-xs text-slate-500 tabular-nums">
+                  Total {formatInr(totalPlanMrr)}
+                </span>
               </div>
-              <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl group-hover:scale-110 transition-transform duration-500" />
-            </Card>
-          </Card>
-        </div>
-      </div>
+              <div className="grid grid-cols-3 gap-4 items-end h-36 pt-4 px-2">
+                {mrrByPlan.map((item) => {
+                  const barColor =
+                    item.key === "basic"
+                      ? "bg-indigo-200"
+                      : item.key === "pro"
+                        ? "bg-indigo-600"
+                        : "bg-indigo-800";
+                  return (
+                    <div
+                      key={item.key}
+                      className="flex flex-col items-center gap-2 h-full justify-end"
+                    >
+                      <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                        {formatCompactInr(item.mrr)}
+                      </span>
+                      <div
+                        className={`w-full max-w-[44px] rounded-t-lg transition-all duration-300 ${barColor}`}
+                        style={{ height: `${item.heightPercent}%` }}
+                      />
+                      <span className="text-xs font-semibold text-slate-800">
+                        {item.plan}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </aside>
+        </section>
+      </main>
     </div>
   );
 };

@@ -10,18 +10,183 @@ Enforces:
 5. Human Approval Gate prior to live publishing
 """
 
+import hashlib
+import hmac
 import json
+import logging
+import os
 import re
+import threading
+import time
+import urllib.request
 import uuid
 import pathlib
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
 from shared_runtime import utc_now
 
+logger = logging.getLogger(__name__)
+
+DELIVERY_WEBHOOK_SCHEMA_VERSION = "1.0.0"
+
+MOWGLAI_STATUS_TO_DELIVERY_OPS = {
+    "brief_accepted": "Brief Pending",
+    "plan_ready": "Brief Pending",
+    "build_success": "QA Review",
+    "qa_passed": "Pending Approval",
+    "qa_failed": "QA Review",
+    "approved_for_launch": "Live",
+}
+
+
+def canonical_json_bytes(payload: Dict[str, Any]) -> bytes:
+    """Deterministically serializes webhook payloads for HMAC-SHA256 signing."""
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def sign_delivery_webhook(payload_bytes: bytes, secret: str) -> str:
+    """Computes sha256=<hex> HMAC signature for outbound n8n delivery webhooks."""
+    digest = hmac.new(secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
+def build_delivery_status_payload(
+    *,
+    shop_id: str,
+    project_id: str,
+    raw_status: str,
+    business_name: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Builds a normalized delivery-ops webhook payload conforming to delivery-ops-status-webhook.v1.schema.json."""
+    normalized_status = MOWGLAI_STATUS_TO_DELIVERY_OPS.get(raw_status, "Brief Pending")
+    return {
+        "schema_version": DELIVERY_WEBHOOK_SCHEMA_VERSION,
+        "event_type": "delivery_ops.status_changed",
+        "source": "mowglai",
+        "shop_id": shop_id,
+        "project_id": project_id,
+        "raw_status": raw_status,
+        "delivery_status": normalized_status,
+        "business_name": business_name or "",
+        "metadata": metadata or {},
+        "emitted_at": utc_now(),
+    }
+
+
+def _post_webhook_with_retries(
+    url: str,
+    body_bytes: bytes,
+    headers: Dict[str, str],
+    timeout: float,
+    max_retries: int,
+    retry_delay: float,
+) -> bool:
+    for attempt in range(max_retries + 1):
+        try:
+            req = urllib.request.Request(
+                url,
+                data=body_bytes,
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status_code = getattr(resp, "status", 200)
+                if 200 <= status_code < 300:
+                    return True
+                logger.warning(
+                    "n8n delivery webhook returned HTTP %s on attempt %d/%d",
+                    status_code,
+                    attempt + 1,
+                    max_retries + 1,
+                )
+        except Exception as exc:
+            logger.warning(
+                "n8n delivery webhook attempt %d/%d failed: %s",
+                attempt + 1,
+                max_retries + 1,
+                exc,
+            )
+        if attempt < max_retries and retry_delay > 0:
+            time.sleep(retry_delay * (2 ** attempt))
+    return False
+
+
+def emit_delivery_status_webhook(
+    *,
+    shop_id: str,
+    project_id: str,
+    raw_status: str,
+    business_name: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    webhook_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    timeout: float = 3.0,
+    max_retries: int = 2,
+    retry_delay: float = 0.25,
+    async_dispatch: bool = True,
+) -> bool:
+    """
+    Emits an HMAC-SHA256 authenticated delivery status webhook to n8n.
+    Runs asynchronously on a daemon thread by default so delivery agent calls
+    are never blocked by n8n outages or timeouts.
+    """
+    target_url = (
+        webhook_url
+        if webhook_url is not None
+        else os.getenv("MOWGLAI_N8N_WEBHOOK_URL")
+        or os.getenv("N8N_DELIVERY_OPS_WEBHOOK_URL")
+        or ""
+    ).strip()
+    if not target_url:
+        return False
+
+    secret = (
+        webhook_secret
+        if webhook_secret is not None
+        else os.getenv("MOWGLAI_N8N_WEBHOOK_SECRET")
+        or os.getenv("N8N_WEBHOOK_SECRET")
+        or ""
+    ).strip()
+    if not secret:
+        logger.warning("Skipping n8n delivery webhook for %s: webhook secret is not configured", project_id)
+        return False
+
+    payload = build_delivery_status_payload(
+        shop_id=shop_id,
+        project_id=project_id,
+        raw_status=raw_status,
+        business_name=business_name,
+        metadata=metadata,
+    )
+    body_bytes = canonical_json_bytes(payload)
+    signature = sign_delivery_webhook(body_bytes, secret)
+    headers = {
+        "Content-Type": "application/json",
+        "X-DukaanMitra-Signature": signature,
+        "X-DukaanMitra-Shop-Id": shop_id,
+        "X-DukaanMitra-Event": payload["event_type"],
+        "X-DukaanMitra-Schema-Version": DELIVERY_WEBHOOK_SCHEMA_VERSION,
+    }
+
+    if async_dispatch:
+        worker = threading.Thread(
+            target=_post_webhook_with_retries,
+            args=(target_url, body_bytes, headers, timeout, max_retries, retry_delay),
+            daemon=True,
+        )
+        worker.start()
+        return True
+
+    return _post_webhook_with_retries(
+        target_url, body_bytes, headers, timeout, max_retries, retry_delay
+    )
+
 SANDBOX_BASE_DIR = pathlib.Path(__file__).resolve().parent / "data" / "mowglai-sandboxes"
 
 class ClientBriefIn(BaseModel):
     project_id: Optional[str] = None
+    shop_id: Optional[str] = None
     business_name: str
     business_type: str = "retail"
     owner_name: str
@@ -58,6 +223,12 @@ class MowglaiDeliveryService:
         sandbox = cls.ensure_sandbox_dir(proj_id)
         brief_path = sandbox / "brief.json"
         brief_path.write_text(json.dumps(brief_data, indent=2), encoding="utf-8")
+        emit_delivery_status_webhook(
+            shop_id=brief_data.get("shop_id") or proj_id,
+            project_id=proj_id,
+            raw_status=brief_data["status"],
+            business_name=brief_data.get("business_name"),
+        )
         return brief_data
 
     @classmethod
@@ -130,6 +301,12 @@ class MowglaiDeliveryService:
         }
 
         (sandbox / "plan.json").write_text(json.dumps(plan_data, indent=2), encoding="utf-8")
+        emit_delivery_status_webhook(
+            shop_id=brief.get("shop_id") or project_id,
+            project_id=project_id,
+            raw_status=plan_data["status"],
+            business_name=brief.get("business_name"),
+        )
         return plan_data
 
     @classmethod
@@ -314,6 +491,13 @@ class MowglaiDeliveryService:
             "status": "build_success"
         }
         (sandbox / "build.json").write_text(json.dumps(build_res, indent=2), encoding="utf-8")
+        emit_delivery_status_webhook(
+            shop_id=brief.get("shop_id") or project_id,
+            project_id=project_id,
+            raw_status=build_res["status"],
+            business_name=brief.get("business_name"),
+            metadata={"preview_url": build_res["preview_url"]},
+        )
         return build_res
 
     @classmethod
@@ -392,6 +576,15 @@ class MowglaiDeliveryService:
             ]
         }
         (sandbox / "qa_report.json").write_text(json.dumps(qa_result, indent=2), encoding="utf-8")
+        brief_file = sandbox / "brief.json"
+        brief_meta = json.loads(brief_file.read_text(encoding="utf-8")) if brief_file.exists() else {}
+        emit_delivery_status_webhook(
+            shop_id=brief_meta.get("shop_id") or project_id,
+            project_id=project_id,
+            raw_status="qa_passed" if qa_result["passed"] else "qa_failed",
+            business_name=brief_meta.get("business_name"),
+            metadata={"score": qa_result["score"], "passed": qa_result["passed"]},
+        )
         return qa_result
 
     @classmethod
@@ -411,6 +604,15 @@ class MowglaiDeliveryService:
             "handover_url": f"/api/v1/mowglai/preview/{project_id}"
         }
         (sandbox / "approval.json").write_text(json.dumps(approval_data, indent=2), encoding="utf-8")
+        brief_file = sandbox / "brief.json"
+        brief_meta = json.loads(brief_file.read_text(encoding="utf-8")) if brief_file.exists() else {}
+        emit_delivery_status_webhook(
+            shop_id=brief_meta.get("shop_id") or project_id,
+            project_id=project_id,
+            raw_status=approval_data["status"],
+            business_name=brief_meta.get("business_name"),
+            metadata={"certificate_id": approval_data["certificate_id"], "approver_role": approver_role},
+        )
         return approval_data
 # Append register_mowglai_routes function to mowglai_delivery_agent.py
 

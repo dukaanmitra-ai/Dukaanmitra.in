@@ -1,0 +1,80 @@
+{
+  "name": "DukaanMitra Delivery Ops & ONDC Firestore Sync (v1)",
+  "active": false,
+  "versionId": "1.0.0",
+  "meta": {
+    "contractVersion": "1.0.0",
+    "schemaPath": "../schemas/delivery-ops-status-webhook.v1.schema.json",
+    "owner": "dukaanmitra-delivery-ops",
+    "signatureHeader": "X-DukaanMitra-Signature",
+    "shopHeader": "X-DukaanMitra-Shop-Id"
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "node-delivery-webhook-trigger",
+      "name": "Delivery Ops & ONDC Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dukaanmitra/v1/delivery-ops-status",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-verify-delivery-hmac",
+      "name": "Verify HMAC-SHA256 & Normalize Delivery Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_DELIVERY_OPS_WEBHOOK_SECRET || $env.N8N_WEBHOOK_SECRET || '';\nconst sig = String($input.first().json.headers['x-dukaanmitra-signature'] || '');\nconst shopHeader = String($input.first().json.headers['x-dukaanmitra-shop-id'] || '');\nconst body = $input.first().json.body;\nif (!secret || !sig || !body || !body.shop_id || body.shop_id !== shopHeader) {\n  throw new Error('Missing secret, signature, or shop_id mismatch');\n}\nfunction canonicalJson(v) {\n  if (Array.isArray(v)) return '[' + v.map(canonicalJson).join(',') + ']';\n  if (v !== null && typeof v === 'object') {\n    return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonicalJson(v[k])).join(',') + '}';\n  }\n  return JSON.stringify(v);\n}\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(canonicalJson(body), 'utf8').digest('hex');\nif (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {\n  throw new Error('Invalid HMAC-SHA256 webhook signature');\n}\nreturn [{ json: { shop_id: body.shop_id, delivery_ops: { status: body.delivery_status, source: body.source, raw_status: body.raw_status, order_id: body.order_id || '', project_id: body.project_id || '', updated_at: body.emitted_at } } }];"
+      }
+    },
+    {
+      "id": "node-firestore-patch-shop",
+      "name": "Update Firestore shops/{shopId}.delivery_ops",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [840, 300],
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ 'https://firestore.googleapis.com/v1/projects/' + $env.FIREBASE_PROJECT_ID + '/databases/(default)/documents/shops/' + $json.shop_id + '?updateMask.fieldPaths=delivery_ops' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleFirebaseCloudFirestoreOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fields: { delivery_ops: { mapValue: { fields: { status: { stringValue: $json.delivery_ops.status }, source: { stringValue: $json.delivery_ops.source }, raw_status: { stringValue: $json.delivery_ops.raw_status }, order_id: { stringValue: $json.delivery_ops.order_id }, project_id: { stringValue: $json.delivery_ops.project_id }, updated_at: { stringValue: $json.delivery_ops.updated_at } } } } } }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Delivery Ops & ONDC Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC-SHA256 & Normalize Delivery Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC-SHA256 & Normalize Delivery Summary": {
+      "main": [
+        [
+          {
+            "node": "Update Firestore shops/{shopId}.delivery_ops",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
