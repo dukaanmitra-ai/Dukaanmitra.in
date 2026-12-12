@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
     && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 COPY packages/rbac ./packages/rbac
+COPY packages/workflow-guard ./packages/workflow-guard
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
 RUN npm ci --workspace=apps/core-engine
@@ -34,6 +35,7 @@ RUN pip install --no-cache-dir -r ./apps/ai-services/requirements.txt
 
 # Copy built artifacts and source code
 COPY --from=core-builder /app/packages/rbac ./packages/rbac
+COPY --from=core-builder /app/packages/workflow-guard ./packages/workflow-guard
 COPY --from=core-builder /app/apps/core-engine/dist ./apps/core-engine/dist
 COPY --from=core-builder /app/node_modules ./node_modules
 COPY apps/core-engine/prisma ./apps/core-engine/prisma

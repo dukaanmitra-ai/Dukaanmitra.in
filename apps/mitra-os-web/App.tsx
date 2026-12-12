@@ -11,6 +11,7 @@ import {
 } from '@dukaanmitra/rbac';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
+import { OfflineSyncProvider } from './hooks/useOfflineSync';
 import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
@@ -35,6 +36,7 @@ const LedgerModule = lazyNamed(() => import('./components/dashboard/LedgerModule
 const InventoryModule = lazyNamed(() => import('./components/dashboard/InventoryModule'), 'InventoryModule');
 const AlertsModule = lazyNamed(() => import('./components/dashboard/AlertsModule'), 'AlertsModule');
 const MarketingQrModule = lazyNamed(() => import('./components/dashboard/MarketingQrModule'), 'MarketingQrModule');
+const TeamBillingModule = lazyNamed(() => import('./components/dashboard/TeamBillingModule'), 'TeamBillingModule');
 const AdminDashboard = lazyNamed(() => import('./components/AdminDashboard'), 'AdminDashboard');
 const WhatsAppSimulation = lazyNamed(() => import('./components/WhatsAppSimulation'), 'WhatsAppSimulation');
 const About = lazy(() => import('./components/About'));
@@ -159,7 +161,8 @@ function AppContent() {
   const effectiveStoreId = role?.storeId || DEMO_STORE_ID;
 
   return (
-    <ToastProvider>
+    <OfflineSyncProvider>
+      <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
@@ -168,7 +171,7 @@ function AppContent() {
         <meta property="og:image:height" content="630" />
         <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
-      <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
+      <Layout isAdmin={isAdmin} user={user} storeId={role?.storeId} onLogin={handleLogin}>
       <ScrollToTop />
         <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
@@ -223,8 +226,8 @@ function AppContent() {
               <SeoDashboard />
             </ProtectedRoute>
           } />
-          <Route path="/privacy" element={<PrivacyPolicy onBack={() => {}} />} />
-          <Route path="/terms" element={<TermsOfService onBack={() => {}} />} />
+          <Route path="/privacy" element={<PrivacyPolicy onBack={() => navigate("/")} />} />
+          <Route path="/terms" element={<TermsOfService onBack={() => navigate("/")} />} />
           <Route path="/whatsapp-shop-management" element={<WhatsAppShopManagement />} />
           <Route path="/get-more-google-reviews-for-shop" element={<GoogleReviewsShop />} />
           <Route path="/udhaar-management-app" element={<UdhaarManagementApp />} />
@@ -243,6 +246,7 @@ function AppContent() {
             <Route path="inventory" element={<InventoryModule />} />
             <Route path="alerts" element={<AlertsModule />} />
             <Route path="marketing" element={<MarketingQrModule />} />
+            <Route path="team-billing" element={<TeamBillingModule />} />
             <Route path="*" element={<Navigate to="/demo" replace />} />
           </Route>
           <Route
@@ -258,6 +262,7 @@ function AppContent() {
             <Route path="inventory" element={<InventoryModule />} />
             <Route path="alerts" element={<AlertsModule />} />
             <Route path="marketing" element={<MarketingQrModule />} />
+            <Route path="team-billing" element={<TeamBillingModule />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
           <Route path="/whatsapp" element={
@@ -304,7 +309,8 @@ function AppContent() {
         </Routes>
         </Suspense>
       </Layout>
-    </ToastProvider>
+      </ToastProvider>
+    </OfflineSyncProvider>
   );
 }
 

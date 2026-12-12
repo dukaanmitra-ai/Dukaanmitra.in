@@ -13,10 +13,11 @@ class SandboxConfig:
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 
-    # Groq Cloud Inference (Llama 3.3 70B)
+    # Groq Cloud Inference (Llama 3.3 70B; supports deterministic offline fixture replay for PRs)
     GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
     GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
     GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    GROQ_REPLAY_MODE = os.getenv("GROQ_REPLAY_MODE", "fixture").lower()  # fixture | live
 
     # Google Cloud Vertex AI
     GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")

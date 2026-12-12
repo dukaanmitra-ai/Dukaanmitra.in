@@ -395,6 +395,10 @@ export function createAuthMiddleware(options: { verifyToken?: TokenVerifier } = 
     res: Response,
     next: NextFunction
   ) {
+    if (req.auth) {
+      return next();
+    }
+
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({
