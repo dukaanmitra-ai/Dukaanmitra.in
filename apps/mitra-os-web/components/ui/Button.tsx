@@ -86,7 +86,7 @@ export function Button({
   };
 
   const sizes = {
-    sm: "h-11 px-5 text-[10px] md:text-xs rounded-xl",
+    sm: "h-11 px-5 text-xs rounded-xl",
     md: "h-14 px-8 text-xs rounded-2xl",
     lg: "h-16 px-10 text-sm rounded-[1.5rem]",
     xl: "h-20 px-12 text-lg rounded-[2rem]",

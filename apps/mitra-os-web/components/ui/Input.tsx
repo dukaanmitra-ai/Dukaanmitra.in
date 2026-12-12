@@ -29,7 +29,7 @@ export function Input({
       {label && (
         <label
           htmlFor={inputId}
-          className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors"
+          className="text-xs font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors"
         >
           {label}
         </label>
@@ -62,7 +62,7 @@ export function Input({
         <p
           id={errorId}
           role="alert"
-          className="text-[10px] font-black text-danger-fg ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1"
+          className="text-xs font-black text-danger-fg ml-4 uppercase tracking-widest animate-in fade-in slide-in-from-top-1"
         >
           {error}
         </p>
@@ -70,7 +70,7 @@ export function Input({
       {helperText && !error && (
         <p
           id={helperId}
-          className="text-[10px] font-black text-muted-on-light ml-4 uppercase tracking-widest"
+          className="text-xs font-black text-muted-on-light ml-4 uppercase tracking-widest"
         >
           {helperText}
         </p>

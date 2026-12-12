@@ -2,6 +2,7 @@ import crypto from "crypto";
 
 export interface RazorpayVerificationPayload {
   razorpay_order_id?: unknown;
+  razorpay_subscription_id?: unknown;
   razorpay_payment_id?: unknown;
   razorpay_signature?: unknown;
 }
@@ -10,7 +11,8 @@ export type RazorpayVerificationResult =
   | {
       ok: true;
       status: 200;
-      message: "Payment verified successfully";
+      message: "Payment verified successfully" | "Subscription verified successfully";
+      subscription_id?: string;
     }
   | {
       ok: false;
@@ -43,13 +45,21 @@ export function verifyRazorpaySignature(
     };
   }
 
-  const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
-    payload as RazorpayVerificationPayload;
+  const {
+    razorpay_order_id,
+    razorpay_subscription_id,
+    razorpay_payment_id,
+    razorpay_signature,
+  } = payload as RazorpayVerificationPayload;
+
+  const hasSubId = razorpay_subscription_id !== undefined;
+  const validSubId = isNonEmptyString(razorpay_subscription_id);
+  const validOrderId = isNonEmptyString(razorpay_order_id);
 
   if (
-    !isNonEmptyString(razorpay_order_id) ||
     !isNonEmptyString(razorpay_payment_id) ||
-    !isNonEmptyString(razorpay_signature)
+    !isNonEmptyString(razorpay_signature) ||
+    (hasSubId ? !validSubId : !validOrderId)
   ) {
     return {
       ok: false,
@@ -58,9 +68,13 @@ export function verifyRazorpaySignature(
     };
   }
 
+  const signingPayload = validSubId
+    ? `${razorpay_payment_id}|${razorpay_subscription_id}`
+    : `${razorpay_order_id}|${razorpay_payment_id}`;
+
   const expectedSignature = crypto
     .createHmac("sha256", trimmedSecret)
-    .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+    .update(signingPayload)
     .digest("hex");
 
   const expectedByteLength = Buffer.byteLength(expectedSignature, "utf8");
@@ -82,6 +96,15 @@ export function verifyRazorpaySignature(
       ok: false,
       status: 400,
       error: "Invalid signature",
+    };
+  }
+
+  if (validSubId) {
+    return {
+      ok: true,
+      status: 200,
+      message: "Subscription verified successfully",
+      subscription_id: razorpay_subscription_id,
     };
   }
 

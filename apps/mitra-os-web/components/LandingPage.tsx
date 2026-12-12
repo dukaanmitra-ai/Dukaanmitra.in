@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, lazy, Suspense } from "react";
+import React, { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
+import { LeadCaptureModal } from "./LeadCaptureModal";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
@@ -8,6 +9,21 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import {
+  submitLead,
+  LeadSubmissionError,
+  WHATSAPP_CHANNEL_URL,
+} from "../lib/leads-client";
+
+const LANDING_CONTACT_INITIAL = {
+  name: "",
+  phone: "",
+  businessName: "",
+  email: "",
+  planInterest: "Khata Basic (Free Forever)",
+  website: "",
+};
 
 const WhatsAppSimulation = lazy(() =>
   import("./WhatsAppSimulation").then((module) => ({
@@ -19,6 +35,49 @@ const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { trackEvent } = useAnalyticsEvent();
+  const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
+  const [contactForm, setContactForm] = useState(LANDING_CONTACT_INITIAL);
+  const [contactSubmitting, setContactSubmitting] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactRefId, setContactRefId] = useState<string | null>(null);
+
+  const handleLandingContactSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContactError(null);
+    setContactSubmitting(true);
+
+    try {
+      const result = await submitLead({
+        name: contactForm.name,
+        phone: contactForm.phone,
+        businessName: contactForm.businessName.trim() || undefined,
+        email: contactForm.email.trim() || undefined,
+        planInterest: contactForm.planInterest,
+        sourceRoute: "/#contact",
+        ctaAction: "landing_contact_form",
+        website: contactForm.website,
+      });
+
+      trackEvent("form_submission", {
+        form_id: "landing_contact_form",
+        lead_id: result.leadId,
+        plan_interest: contactForm.planInterest,
+        source_route: "/#contact",
+      });
+
+      setContactRefId(result.referenceId);
+      setContactForm(LANDING_CONTACT_INITIAL);
+    } catch (err) {
+      if (err instanceof LeadSubmissionError) {
+        setContactError(err.message);
+      } else {
+        setContactError("We could not save your request. Please try again.");
+      }
+    } finally {
+      setContactSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -395,6 +454,13 @@ const LandingPage: React.FC = () => {
     },
   ];
 
+  const flowStepColorClasses: Record<string, string> = {
+    indigo: "bg-indigo-600 shadow-indigo-900/50",
+    emerald: "bg-emerald-600 shadow-emerald-900/50",
+    blue: "bg-blue-600 shadow-blue-900/50",
+    amber: "bg-amber-600 shadow-amber-900/50",
+  };
+
   const dukaanFlow = [
     {
       title: "Smart Ingress",
@@ -574,7 +640,7 @@ const LandingPage: React.FC = () => {
             <div className="space-y-12 hero-text-container" ref={heroRef}>
               <div className="hero-text inline-flex items-center space-x-3 bg-white/20 px-5 py-2 rounded-full border border-white/10 shadow-sm backdrop-blur-md">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span className="text-[10px] font-black text-white uppercase tracking-[0.3em]">
+                <span className="text-xs font-black text-white uppercase tracking-[0.3em]">
                   System Core Online
                 </span>
               </div>
@@ -749,7 +815,7 @@ const LandingPage: React.FC = () => {
                         "{f.desc}"
                       </Card.Description>
                       <div className="pt-6 border-t border-slate-100 group-hover:border-indigo-400">
-                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-600 group-hover:text-white mb-2">
+                        <p className="text-xs font-black uppercase tracking-[0.3em] text-indigo-600 group-hover:text-white mb-2">
                           Bharat Advantage
                         </p>
                         <p className="text-sm font-black italic text-slate-800 group-hover:text-white underline decoration-emerald-400 decoration-4 underline-offset-4">
@@ -826,7 +892,7 @@ const LandingPage: React.FC = () => {
         <section id="waitlist" className="py-32 px-6 lg:px-20 bg-indigo-50">
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center">
             <div className="space-y-8">
-              <div className="inline-flex items-center px-4 py-2 bg-indigo-100 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-200">
+              <div className="inline-flex items-center px-4 py-2 bg-indigo-100 text-indigo-600 rounded-full text-xs font-black uppercase tracking-[0.3em] border-2 border-indigo-200">
                 Phase 3: Beta Scale-Up
               </div>
               <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none text-slate-900 break-words">
@@ -848,7 +914,8 @@ const LandingPage: React.FC = () => {
                       <img
                         loading="lazy"
                         src={`/assets/avatars/user${(i % 3) + 1}.svg`}
-                        alt="User"
+                        alt=""
+                        className="w-full h-full object-cover"
                       />
                     </div>
                   ))}
@@ -865,7 +932,7 @@ const LandingPage: React.FC = () => {
               </div>
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
+                  <label className="text-xs font-black uppercase tracking-[0.3em] text-muted-on-light">
                     Full Name
                   </label>
                   <input
@@ -875,7 +942,7 @@ const LandingPage: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
+                  <label className="text-xs font-black uppercase tracking-[0.3em] text-muted-on-light">
                     WhatsApp Number
                   </label>
                   <div className="flex gap-4">
@@ -890,7 +957,7 @@ const LandingPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-light">
+                  <label className="text-xs font-black uppercase tracking-[0.3em] text-muted-on-light">
                     Shop Name
                   </label>
                   <input
@@ -906,7 +973,7 @@ const LandingPage: React.FC = () => {
               >
                 CLAIM MY SPOT IN LINE ➔
               </Button>
-              <p className="text-center text-[10px] font-black uppercase tracking-widest text-muted-on-light">
+              <p className="text-center text-xs font-black uppercase tracking-widest text-muted-on-light">
                 By joining, you agree to receive a WhatsApp invite for Early
                 Access.
               </p>
@@ -938,7 +1005,7 @@ const LandingPage: React.FC = () => {
                   className="flow-step relative z-10 flex flex-col items-center text-center space-y-8"
                 >
                   <div
-                    className={`w-24 h-24 rounded-[2.5rem] bg-${step.color}-600 shadow-2xl shadow-${step.color}-900/50 flex items-center justify-center text-4xl transform hover:scale-110 hover:rotate-6 transition-all duration-500`}
+                    className={`w-24 h-24 rounded-[2.5rem] ${flowStepColorClasses[step.color] ?? "bg-indigo-600 shadow-indigo-900/50"} shadow-2xl flex items-center justify-center text-4xl transform hover:scale-110 hover:rotate-6 transition-all duration-500`}
                   >
                     {step.icon}
                   </div>
@@ -949,10 +1016,10 @@ const LandingPage: React.FC = () => {
                     <p className="text-slate-400 text-sm font-medium leading-relaxed italic mb-2">
                       "{step.desc}"
                     </p>
-                    <p className="text-emerald-400 text-[10px] font-black uppercase tracking-widest mb-2">
+                    <p className="text-emerald-400 text-xs font-black uppercase tracking-widest mb-2">
                       {step.detail}
                     </p>
-                    <span className="inline-block px-3 py-1 bg-white/10 rounded-full text-[9px] font-black uppercase tracking-widest text-indigo-300">
+                    <span className="inline-block px-3 py-1 bg-white/10 rounded-full text-xs font-black uppercase tracking-widest text-indigo-300">
                       {step.tech}
                     </span>
                   </div>
@@ -1007,7 +1074,7 @@ const LandingPage: React.FC = () => {
                       </span>
                       <span
                         className={cn(
-                          "text-[10px] font-black uppercase tracking-[0.3em] mt-1 italic",
+                          "text-xs font-black uppercase tracking-[0.3em] mt-1",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -1020,7 +1087,7 @@ const LandingPage: React.FC = () => {
                   <div className="flex-1 space-y-5 mb-10">
                     {p.features.map((feat, j) => (
                       <div key={j} className="flex items-center gap-3">
-                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-[10px] font-black italic">
+                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-xs font-black italic">
                           ✓
                         </div>
                         <span className="text-sm font-bold opacity-80 italic tracking-tight">
@@ -1040,7 +1107,7 @@ const LandingPage: React.FC = () => {
                     >
                       <p
                         className={cn(
-                          "text-[9px] font-black uppercase tracking-widest mb-2",
+                          "text-xs font-black uppercase tracking-widest mb-2",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -1053,10 +1120,9 @@ const LandingPage: React.FC = () => {
                       </p>
                     </div>
                     {p.price === "Free Forever" ? (
-                      <a
-                        href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFreePlan(p.name)}
                         className={cn(
                           "flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"
@@ -1065,11 +1131,12 @@ const LandingPage: React.FC = () => {
                         )}
                       >
                         CHOOSE THIS PLAN ➔
-                      </a>
+                      </button>
                     ) : (
                       <RazorpayCheckoutButton
                         amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                         planName={p.name}
+                        sourceRoute="/#pricing"
                         className={cn(
                           "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"
@@ -1132,7 +1199,7 @@ const LandingPage: React.FC = () => {
               </div>
             </div>
             <div className="bg-white/10 backdrop-blur-xl p-12 rounded-[4rem] border border-white/20 space-y-8">
-              <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
+              <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em]">
                 Built for Indian Retail
               </div>
               <h3 className="text-4xl font-black italic tracking-tighter uppercase">
@@ -1190,7 +1257,7 @@ const LandingPage: React.FC = () => {
                       <p className="text-xl font-black italic tracking-tight text-slate-900 leading-none mb-1">
                         {t.name}
                       </p>
-                      <p className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-500 italic">
+                      <p className="text-xs font-black uppercase tracking-[0.2em] text-indigo-500">
                         {t.shop}
                       </p>
                     </div>
@@ -1209,7 +1276,7 @@ const LandingPage: React.FC = () => {
           <div className="max-w-[1600px] mx-auto space-y-20">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 border-b border-slate-200 pb-12">
               <div className="space-y-4">
-                <div className="inline-flex items-center space-x-3 bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
+                <div className="inline-flex items-center space-x-3 bg-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em]">
                   Retail Intelligence
                 </div>
                 <h2 className="text-4xl md:text-5xl lg:text-7xl font-black text-slate-900 tracking-tighter italic">
@@ -1251,7 +1318,7 @@ const LandingPage: React.FC = () => {
                       key={i}
                       className="p-10 border-b-8 border-slate-100 hover:border-indigo-600 hover:scale-105 transition-all duration-500 group bg-white"
                     >
-                      <span className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors italic">
+                      <span className="text-xs font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors">
                         {b.tag}
                       </span>
                       <Card.Title className="text-3xl mt-4 mb-6 leading-none italic">
@@ -1501,7 +1568,7 @@ const LandingPage: React.FC = () => {
 
             <div className="lg:col-span-4 flex justify-center">
               <div className="relative w-64 h-96 bg-slate-950 rounded-[2.5rem] border-4 border-slate-800 p-3 shadow-2xl flex flex-col justify-between select-none">
-                <div className="flex justify-between items-center text-[8px] font-mono text-slate-400 border-b border-slate-800 pb-2">
+                <div className="flex justify-between items-center text-xs font-mono text-slate-400 border-b border-slate-800 pb-2">
                   <span>DukaanMitra Companion</span>
                   <span className="text-emerald-400">● 100% Active</span>
                 </div>
@@ -1517,11 +1584,11 @@ const LandingPage: React.FC = () => {
                   <div className="h-2 bg-slate-800 rounded-full overflow-hidden w-2/3 mx-auto">
                     <div className="h-full bg-emerald-500 w-full animate-pulse" />
                   </div>
-                  <p className="text-[10px] text-muted-on-dark font-bold italic">
+                  <p className="text-xs text-muted-on-dark font-bold italic">
                     "Connected with secure WhatsApp ledger engine"
                   </p>
                 </div>
-                <div className="bg-slate-900 p-3 rounded-2xl text-[9px] text-center text-indigo-400 font-black uppercase tracking-wider">
+                <div className="bg-slate-900 p-3 rounded-2xl text-xs text-center text-indigo-400 font-black uppercase tracking-wider">
                   Android Build Live Tool
                 </div>
               </div>
@@ -1575,7 +1642,7 @@ const LandingPage: React.FC = () => {
             <div className="flex flex-col items-center justify-center gap-12">
               <div className="grid sm:grid-cols-2 gap-8 w-full max-w-3xl">
                 <div className="bg-white/5 p-8 rounded-[3rem] border border-white/10 space-y-4">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                  <p className="text-xs font-black uppercase tracking-widest text-emerald-400">
                     Step 1
                   </p>
                   <h3 className="text-2xl font-black italic tracking-tighter uppercase">
@@ -1586,7 +1653,7 @@ const LandingPage: React.FC = () => {
                   </p>
                 </div>
                 <div className="bg-white/5 p-8 rounded-[3rem] border border-white/10 space-y-4">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-indigo-400">
+                  <p className="text-xs font-black uppercase tracking-widest text-indigo-400">
                     Step 2
                   </p>
                   <h3 className="text-2xl font-black italic tracking-tighter uppercase">
@@ -1603,17 +1670,170 @@ const LandingPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <a
-                href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block w-full md:w-auto px-16 py-8 bg-emerald-500 text-slate-900 rounded-[3rem] font-black text-3xl hover:bg-emerald-400 transition-all shadow-2xl active:scale-95 italic tracking-tighter text-center"
-              >
-                Join WhatsApp Channel
-              </a>
+              <div className="w-full max-w-2xl bg-white/5 border border-white/10 rounded-[2.5rem] p-8 sm:p-10 text-left">
+                {contactRefId ? (
+                  <div
+                    role="status"
+                    className="text-center space-y-5 py-4"
+                  >
+                    <p className="text-xs font-black uppercase tracking-widest text-emerald-400">
+                      Lead Confirmed
+                    </p>
+                    <h3 className="text-3xl font-black italic uppercase tracking-tight">
+                      We&apos;ve Reserved Your Onboarding Slot!
+                    </h3>
+                    <p className="text-sm text-slate-300 font-medium">
+                      Reference ID:{" "}
+                      <span className="font-mono font-bold text-white bg-white/10 px-3 py-1 rounded-full">
+                        {contactRefId}
+                      </span>
+                    </p>
+                    <div className="pt-2 flex flex-col sm:flex-row gap-4 justify-center">
+                      <a
+                        href={WHATSAPP_CHANNEL_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() =>
+                          trackEvent("whatsapp_contact", {
+                            source: "landing_contact_confirmed",
+                            lead_id: contactRefId,
+                          })
+                        }
+                        className="inline-block px-10 py-4 bg-emerald-500 text-slate-900 rounded-2xl font-black text-lg hover:bg-emerald-400 transition-all shadow-xl active:scale-95 italic tracking-tighter text-center"
+                      >
+                        Join WhatsApp Channel ➔
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setContactRefId(null)}
+                        className="px-6 py-4 bg-white/10 text-white rounded-2xl font-bold text-sm hover:bg-white/20 transition"
+                      >
+                        Submit Another Inquiry
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleLandingContactSubmit} className="space-y-4">
+                    <div className="text-center mb-4">
+                      <h3 className="text-2xl font-black italic uppercase tracking-tight">
+                        Activate Your WhatsApp Munim or Book a Studio OS Demo
+                      </h3>
+                      <p className="text-sm text-slate-300 font-medium mt-1">
+                        Share your details to connect with our growth team and unlock instant WhatsApp onboarding.
+                      </p>
+                    </div>
+
+                    {/* Hidden honeypot field */}
+                    <div
+                      className="absolute -left-[9999px] opacity-0 pointer-events-none"
+                      aria-hidden="true"
+                    >
+                      <label htmlFor="landing-contact-website">Website</label>
+                      <input
+                        id="landing-contact-website"
+                        name="website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={contactForm.website}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, website: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    {contactError && (
+                      <div
+                        role="alert"
+                        className="bg-rose-500/15 border border-rose-500/40 text-rose-200 p-4 rounded-2xl text-sm font-medium"
+                      >
+                        {contactError}
+                      </div>
+                    )}
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <input
+                        type="text"
+                        required
+                        aria-label="Your Name"
+                        value={contactForm.name}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, name: e.target.value })
+                        }
+                        placeholder="Your Name *"
+                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                      />
+                      <input
+                        type="tel"
+                        required
+                        aria-label="WhatsApp Number"
+                        value={contactForm.phone}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, phone: e.target.value })
+                        }
+                        placeholder="WhatsApp Number (10-digit) *"
+                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                      />
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <input
+                        type="text"
+                        aria-label="Shop or Company Name"
+                        value={contactForm.businessName}
+                        onChange={(e) =>
+                          setContactForm({
+                            ...contactForm,
+                            businessName: e.target.value,
+                          })
+                        }
+                        placeholder="Shop / Company Name"
+                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                      />
+                      <select
+                        aria-label="Plan Interest"
+                        value={contactForm.planInterest}
+                        onChange={(e) =>
+                          setContactForm({
+                            ...contactForm,
+                            planInterest: e.target.value,
+                          })
+                        }
+                        className="w-full px-5 py-4 rounded-2xl bg-slate-800 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400"
+                      >
+                        <option value="Khata Basic (Free Forever)">Khata Basic (Free Forever)</option>
+                        <option value="Merchant Pro (₹299/mo)">Merchant Pro (₹299/mo)</option>
+                        <option value="Growth + Supply (₹899/mo)">Growth + Supply (₹899/mo)</option>
+                        <option value="Studio OS Demo">Studio OS Demo</option>
+                      </select>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={contactSubmitting}
+                      className="w-full py-5 bg-emerald-500 text-slate-900 rounded-2xl font-black text-xl hover:bg-emerald-400 transition-all shadow-2xl active:scale-95 italic tracking-tighter uppercase disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {contactSubmitting
+                        ? "Saving Your Details..."
+                        : "Start Free Trial & Join WhatsApp ➔"}
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
           </div>
         </section>
+
+        <LeadCaptureModal
+          isOpen={selectedFreePlan !== null}
+          onClose={() => setSelectedFreePlan(null)}
+          planName={selectedFreePlan || "Khata Basic"}
+          sourceRoute="/#pricing"
+          ctaAction="whatsapp_handoff"
+          title="Start Your Free Khata Trial"
+          subtitle="Share your WhatsApp number so our onboarding team can activate Khata Basic and connect you on WhatsApp."
+          submitLabel="Start Free Trial"
+        />
       </div>
     </HybridMovieWrapper>
   );
