@@ -94,6 +94,12 @@ jobs:
                   sdks/dukaan-mitra-sdk/*|packages/enterprise-agents/*)
                     sdks_and_packages=true
                     ;;
+                  packages/workflow-guard/*)
+                    core_engine=true
+                    dukaan_in_next=true
+                    sdks_and_packages=true
+                    docker=true
+                    ;;
                 esac
               done
             fi
