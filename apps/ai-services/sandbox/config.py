@@ -18,6 +18,11 @@ class SandboxConfig:
     # Local open-source AI (Ollama)
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+
+    # n8n Automation Webhook Emitter
+    N8N_WEBHOOK_URL = os.getenv("N8N_WEBHOOK_URL", "")
+    N8N_WEBHOOK_SECRET = os.getenv("N8N_WEBHOOK_SECRET", "")
+    N8N_WEBHOOK_TIMEOUT_SECONDS = float(os.getenv("N8N_WEBHOOK_TIMEOUT_SECONDS", "10"))
     
     # Google Cloud Vertex AI
     GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
