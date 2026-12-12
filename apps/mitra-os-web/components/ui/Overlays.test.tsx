@@ -2,29 +2,29 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AuthModal } from "./AuthModal";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./Dialog";
 import Layout from "../Layout";
 
-const mockSignInWithEmailAndPassword = vi.fn();
-const mockSendPasswordResetEmail = vi.fn();
+const mockLogout = vi.fn().mockResolvedValue(undefined);
 
-vi.mock("../../firebase", () => ({
-  auth: {},
-}));
-
-vi.mock("firebase/auth", () => ({
-  GoogleAuthProvider: vi.fn().mockImplementation(() => ({
-    setCustomParameters: vi.fn(),
-  })),
-  signInWithPopup: vi.fn(),
-  signInWithRedirect: vi.fn(),
-  signInWithEmailAndPassword: (...args: unknown[]) =>
-    mockSignInWithEmailAndPassword(...args),
-  createUserWithEmailAndPassword: vi.fn(),
-  sendPasswordResetEmail: (...args: unknown[]) =>
-    mockSendPasswordResetEmail(...args),
-  updateProfile: vi.fn(),
-  signOut: vi.fn(),
+vi.mock("../../contexts/AuthSessionContext", () => ({
+  useAuthSession: () => ({
+    user: null,
+    demoSession: null,
+    role: null,
+    loading: false,
+    isAuthenticated: false,
+    isAdmin: false,
+    isDemo: false,
+    startDemoSession: vi.fn(),
+    syncDemoSession: vi.fn(),
+    logout: mockLogout,
+  }),
 }));
 
 describe("Radix Dialog & Drawer accessibility", () => {
@@ -32,18 +32,37 @@ describe("Radix Dialog & Drawer accessibility", () => {
     vi.clearAllMocks();
   });
 
-  describe("AuthModal", () => {
+  describe("Dialog primitive", () => {
     it("does not mount dialog content when closed", () => {
-      render(<AuthModal isOpen={false} onClose={vi.fn()} />);
+      render(
+        <Dialog open={false} onOpenChange={vi.fn()}>
+          <DialogContent>
+            <DialogTitle>Test Dialog</DialogTitle>
+            <DialogDescription>Dialog description</DialogDescription>
+          </DialogContent>
+        </Dialog>,
+      );
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
-    it("exposes dialog role, labelledby heading, labeled close button, and closes on Escape", () => {
-      const onClose = vi.fn();
-      render(<AuthModal isOpen={true} onClose={onClose} />);
+    it("exposes dialog role, aria-modal, labelledby heading, labeled close button, and closes on Escape", () => {
+      const onOpenChange = vi.fn();
+      render(
+        <Dialog open={true} onOpenChange={onOpenChange}>
+          <DialogContent closeLabel="Close test dialog">
+            <DialogTitle asChild>
+              <h3>Accessible Modal Heading</h3>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Modal description for screen readers
+            </DialogDescription>
+            <button type="button">Action</button>
+          </DialogContent>
+        </Dialog>,
+      );
 
       const dialog = screen.getByRole("dialog", {
-        name: /merchant portal sign in/i,
+        name: /accessible modal heading/i,
       });
       expect(dialog).toBeInTheDocument();
       expect(dialog).toHaveAttribute("aria-modal", "true");
@@ -51,55 +70,15 @@ describe("Radix Dialog & Drawer accessibility", () => {
       expect(labelledBy).toBeTruthy();
       const heading = document.getElementById(labelledBy!);
       expect(heading?.tagName).toBe("H3");
-      expect(heading).toHaveTextContent(/merchant portal sign in/i);
+      expect(heading).toHaveTextContent(/accessible modal heading/i);
 
       const closeBtn = screen.getByRole("button", {
-        name: /close sign in modal/i,
+        name: /close test dialog/i,
       });
       expect(closeBtn).toBeInTheDocument();
 
       fireEvent.keyDown(dialog, { key: "Escape" });
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it("renders role=alert with aria-live=assertive on authentication error", async () => {
-      mockSignInWithEmailAndPassword.mockRejectedValueOnce({
-        code: "auth/invalid-credential",
-      });
-
-      render(<AuthModal isOpen={true} onClose={vi.fn()} />);
-
-      fireEvent.change(screen.getByLabelText(/email address/i), {
-        target: { value: "merchant@store.com" },
-      });
-      fireEvent.change(screen.getByLabelText(/secure password/i), {
-        target: { value: "wrongpass" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: /access console/i }));
-
-      const alert = await screen.findByRole("alert");
-      expect(alert).toHaveAttribute("aria-live", "assertive");
-      expect(alert).toHaveTextContent(/invalid email or password/i);
-    });
-
-    it("renders role=status with aria-live=polite on success banner", async () => {
-      mockSendPasswordResetEmail.mockResolvedValueOnce(undefined);
-
-      render(<AuthModal isOpen={true} onClose={vi.fn()} />);
-
-      fireEvent.click(
-        screen.getByRole("button", { name: /forgot password\?/i }),
-      );
-      fireEvent.change(screen.getByLabelText(/email address/i), {
-        target: { value: "merchant@store.com" },
-      });
-      fireEvent.click(
-        screen.getByRole("button", { name: /request reset link/i }),
-      );
-
-      const status = await screen.findByRole("status");
-      expect(status).toHaveAttribute("aria-live", "polite");
-      expect(status).toHaveTextContent(/password reset email sent/i);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
 
@@ -107,7 +86,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
     it("unmounts closed public mobile drawer and opens an accessible dialog on click", async () => {
       render(
         <MemoryRouter initialEntries={["/"]}>
-          <Layout onLogin={vi.fn()}>
+          <Layout>
             <div>Public Content</div>
           </Layout>
         </MemoryRouter>,
