@@ -26,9 +26,19 @@ from dukaanmitra_platform import (
 class TestDukaanMitraInPlatform(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._orig_jwt_secret = os.environ.get("JWT_SECRET")
+        if not os.environ.get("JWT_SECRET"):
+            os.environ["JWT_SECRET"] = "test-platform-jwt-secret"
         app.init_db()
         superintelligence.init_superintelligence_db(app.DB_PATH)
         init_platform_db(app.DB_PATH)
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._orig_jwt_secret is None:
+            os.environ.pop("JWT_SECRET", None)
+        else:
+            os.environ["JWT_SECRET"] = cls._orig_jwt_secret
 
     def setUp(self):
         self.conn = sqlite3.connect(app.DB_PATH)

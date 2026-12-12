@@ -4,6 +4,8 @@ DukaanMitra AI Engineering Sandbox - Fast-API Endpoint Tests
 
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+if not os.environ.get("JWT_SECRET"):
+    os.environ["JWT_SECRET"] = "test-sandbox-jwt-secret"
 
 from fastapi.testclient import TestClient
 from app import app

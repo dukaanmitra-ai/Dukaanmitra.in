@@ -16,6 +16,9 @@ from auth import create_access_token
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._orig_jwt_secret = os.environ.get("JWT_SECRET")
+        if not os.environ.get("JWT_SECRET"):
+            os.environ["JWT_SECRET"] = "test-mcp-jwt-secret"
         init_db()
         cls.client = TestClient(app)
         import sqlite3
@@ -26,6 +29,13 @@ class TestMcpIntegration(unittest.TestCase):
                 ("test_store_mcp", "MCP Test Store", "retail", "INR", datetime.now(timezone.utc).isoformat()),
             )
             conn.commit()
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls._orig_jwt_secret is None:
+            os.environ.pop("JWT_SECRET", None)
+        else:
+            os.environ["JWT_SECRET"] = cls._orig_jwt_secret
 
     def test_01_ai_plugin_manifest(self):
         """Verifies /.well-known/ai-plugin.json for ChatGPT & Gemini Extensions."""
