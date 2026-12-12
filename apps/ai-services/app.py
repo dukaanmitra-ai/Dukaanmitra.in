@@ -206,7 +206,7 @@ def list_products(business_id: str, q: str = ""):
 def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
     with db() as c:
         get_business(c,business_id)
-        role=require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
         pid=str(uuid.uuid4()); ts=now()
         c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -279,19 +279,17 @@ def find_product(c,bid,query):
 
 def interpret_command(c,bid,command,actor_id):
     """Deterministic starter agent. Replace/augment with a model provider behind this interface."""
+    from hinglish_parser import parse_hinglish_command
+
     text=command.strip()
-    low=text.lower()
-    if any(x in low for x in ["low stock","stock low","khatam","kam stock","reorder"]):
+    parsed=parse_hinglish_command(text)
+    if parsed.intent=="low_stock_query":
         rows=c.execute("SELECT name,quantity,unit,reorder_level FROM products WHERE business_id=? AND quantity<=reorder_level ORDER BY quantity",(bid,)).fetchall()
         if not rows: return {"reply":"Abhi kisi item ka stock reorder level se neeche nahi hai.","type":"answer"}
         items=", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
         return {"reply":"Low-stock items: "+items,"type":"answer"}
-    m=re.search(r"(?:add|increase|jodo|badhao|bhar do)\s+([\\w .-]+?)\s+(?:by|se|ka)\s+(-?\\d+(?:\\.\\d+)?)",low)
-    if not m:
-        # natural Hinglish variants like "Maggi stock 5 badhao"
-        m=re.search(r"([\\w .-]+?)\\s+(?:stock\\s+)?(\\d+(?:\\.\\d+)?)\\s+(?:add|badhao|jodo)",low)
-    if m:
-        pname=m.group(1).strip(); delta=float(m.group(2))
+    if parsed.intent=="stock_update" and parsed.product_name and parsed.delta is not None:
+        pname=parsed.product_name; delta=float(parsed.delta)
         p=find_product(c,bid,pname)
         if not p:
             return {"reply":f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.',"type":"clarification"}
@@ -299,7 +297,7 @@ def interpret_command(c,bid,command,actor_id):
         aid=str(uuid.uuid4())
         c.execute("INSERT INTO pending_actions VALUES(?,?,?,?,?,?,?)",(aid,bid,actor_id,"stock_change",json.dumps(action),"pending",now()))
         return {"reply":f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?',"type":"confirmation_required","pending_action_id":aid}
-    if any(x in low for x in ["how many","kitna stock","stock of","stock mein","stock hai"]):
+    if parsed.intent=="stock_query":
         p=find_product(c,bid,text)
         if p: return {"reply":f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.',"type":"answer"}
     return {"reply":"Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.","type":"help"}

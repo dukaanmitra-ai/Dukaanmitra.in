@@ -98,6 +98,63 @@ check('Smoke-test and automated rollback scripts exist', () => {
   if (!fs.existsSync(rollbackFile)) throw new Error('Missing scripts/rollback-release.js');
 });
 
+// 4b. Production Foreground Supervisor Guardrails
+check('scripts/start-production.js runs as foreground PID 1 supervisor without detaching', () => {
+  const file = path.join(ROOT, 'scripts', 'start-production.js');
+  const content = fs.readFileSync(file, 'utf8');
+  if (/\.unref\s*\(/.test(content)) {
+    throw new Error('scripts/start-production.js must not call .unref()');
+  }
+  if (/detached\s*:\s*true/.test(content)) {
+    throw new Error('scripts/start-production.js must not spawn children with detached: true');
+  }
+  if (!content.includes('SIGTERM') || !content.includes('SIGINT')) {
+    throw new Error('scripts/start-production.js must handle SIGTERM and SIGINT');
+  }
+  if (!content.includes('DUKAANMITRA_DB')) {
+    throw new Error('scripts/start-production.js must configure DUKAANMITRA_DB');
+  }
+});
+
+// 4c. Cloud Run Health Paths Match Registered Core Engine Port 3000 Routes
+check('Cloud Run health check paths match a registered port 3000 Core Engine route', () => {
+  const tfContent = fs.readFileSync(path.join(ROOT, 'infra', 'terraform', 'main.tf'), 'utf8');
+  const cloudBuildContent = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'cloudbuild.yaml'), 'utf8');
+
+  const coreIndex = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'src', 'index.ts'), 'utf8');
+  const appRoutes = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'src', 'api', 'routes', 'app.routes.ts'), 'utf8');
+
+  const registeredRoutes = new Set();
+  for (const m of coreIndex.matchAll(/app\.get\(\s*['"]([^'"]+)['"]/g)) {
+    registeredRoutes.add(m[1]);
+  }
+  const appMountMatch = coreIndex.match(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*createAppRoutes\(/);
+  const apiPrefix = appMountMatch ? appMountMatch[1].replace(/\/+$/, '') : '';
+  for (const m of appRoutes.matchAll(/router\.get\(\s*['"]([^'"]+)['"]/g)) {
+    const sub = m[1].startsWith('/') ? m[1] : `/${m[1]}`;
+    registeredRoutes.add(`${apiPrefix}${sub}`);
+  }
+
+  const probes = [];
+  if (tfContent.includes('path = "/api/v1/health"')) {
+    probes.push({ source: 'infra/terraform/main.tf', route: '/api/v1/health' });
+  }
+  if (cloudBuildContent.includes('/api/v1/health')) {
+    probes.push({ source: 'apps/core-engine/cloudbuild.yaml', route: '/api/v1/health' });
+  }
+  if (probes.length === 0) {
+    throw new Error('Could not find /api/v1/health probe in Cloud Run Terraform or Cloud Build config');
+  }
+
+  for (const probe of probes) {
+    if (!registeredRoutes.has(probe.route)) {
+      throw new Error(
+        `${probe.source} probes ${probe.route} on port 3000, but Core Engine only registers: ${[...registeredRoutes].join(', ')}`
+      );
+    }
+  }
+});
+
 // 5. Retired Platform Manifests Must Be Absent
 check('Retired platform manifests (Render, Railway, GitHub Pages, Firebase App Hosting, K8s) are removed', () => {
   const retiredFiles = [
@@ -116,13 +173,43 @@ check('Retired platform manifests (Render, Railway, GitHub Pages, Firebase App H
   }
 });
 
-// 6. Multi-Service Local Composition
-check('docker-compose.yml defines multi-service orchestration', () => {
+// 6. Multi-Service Composition & Wiring Guardrails
+check('docker-compose.yml defines multi-service orchestration without wiring regressions', () => {
   const file = path.join(ROOT, 'docker-compose.yml');
   const content = fs.readFileSync(file, 'utf8');
   if (!content.includes('dukaanmitra-enterprise:')) throw new Error('Missing enterprise container');
   if (!content.includes('mitra-os-web:')) throw new Error('Missing mitra-os-web container');
   if (!content.includes('dukaan-in-next:')) throw new Error('Missing dukaan-in-next container');
+
+  if (/:\s*\/app\/apps\/ai-services\b/.test(content)) {
+    throw new Error('docker-compose.yml must not mount a volume over /app/apps/ai-services');
+  }
+  if (!content.includes('DUKAANMITRA_DB=/app/data/dukaanmitra.db')) {
+    throw new Error('docker-compose.yml must set DUKAANMITRA_DB=/app/data/dukaanmitra.db on dukaanmitra-enterprise');
+  }
+  if (!content.includes('OPENWA_URL=http://openwa-gateway:2785')) {
+    throw new Error('docker-compose.yml must set OPENWA_URL=http://openwa-gateway:2785 on dukaanmitra-enterprise');
+  }
+
+  const internalHostPattern = /https?:\/\/(?:dukaanmitra-enterprise|openwa-gateway|mitra-os-web|dukaan-in-next)(?::\d+)?/i;
+  for (const line of content.split(/\r?\n/)) {
+    if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*=/.test(line)) {
+      if (internalHostPattern.test(line)) {
+        throw new Error(`Browser-facing API URL must not use Docker-internal hostname: ${line.trim()}`);
+      }
+    }
+  }
+});
+
+// 6b. Local Desktop Launcher Completeness
+check('scripts/start-dev.js launches all five local services including web frontends', () => {
+  const file = path.join(ROOT, 'scripts', 'start-dev.js');
+  const content = fs.readFileSync(file, 'utf8');
+  for (const serviceDir of ['core-engine', 'ai-services', 'whatsapp-gateway', 'mitra-os-web', 'dukaan-in-next']) {
+    if (!content.includes(serviceDir)) {
+      throw new Error(`scripts/start-dev.js is missing ${serviceDir}`);
+    }
+  }
 });
 
 // 7. WhatsApp Admin Dev Console
