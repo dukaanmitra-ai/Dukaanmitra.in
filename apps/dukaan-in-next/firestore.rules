@@ -51,6 +51,28 @@ service cloud.firestore {
       return isClient() && hasShopScope(shopId);
     }
 
+    function isShopOwner(shopId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/shops/$(shopId)) &&
+             get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid;
+    }
+
+    function isShopMember(shopId) {
+      return isShopOwner(shopId) || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isValidInitialShopBind() {
+      return (!('shopId' in resource.data) || resource.data.shopId == null) &&
+             ('shopId' in request.resource.data) &&
+             request.resource.data.shopId is string &&
+             existsAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)) &&
+             getAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.owner_id == request.auth.uid;
+    }
+
     // =================================
     // Public & System Collections
     // =================================
@@ -103,10 +125,14 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isSuperAdmin() || (hasValidRole() && isOwner(userId));
       allow list: if isSuperAdmin();
-      allow create: if hasValidRole() && isOwner(userId) && request.resource.data.role == 'client';
+      allow create: if hasValidRole() && isOwner(userId) &&
+                       request.resource.data.role == 'client' &&
+                       !('shopId' in request.resource.data);
       allow update: if isSuperAdmin() ||
                     (hasValidRole() && isOwner(userId) &&
-                     !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'shopId'])));
+                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']) &&
+                     (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
+                      isValidInitialShopBind()));
       allow delete: if isSuperAdmin();
     }
 
@@ -123,9 +149,16 @@ service cloud.firestore {
     match /shops/{shopId} {
       allow create: if isSuperAdmin() || isSalesRep() || (isScopedClient(shopId) && isOwner(request.resource.data.owner_id));
       allow read: if isSuperAdmin() || isFinance() || isDeliveryLead() || isSalesRep() || isScopedClient(shopId);
-      allow update: if isSuperAdmin() || isScopedClient(shopId);
+      allow update: if isSuperAdmin() ||
+                       (isScopedClient(shopId) &&
+                        ('owner_id' in request.resource.data) &&
+                        request.resource.data.owner_id == resource.data.owner_id);
       allow delete: if isSuperAdmin();
 
+      match /members/{memberId} {
+        allow read: if isSuperAdmin() || isScopedClient(shopId) || (hasValidRole() && isOwner(memberId));
+        allow write: if isSuperAdmin() || (isScopedClient(shopId) && isShopOwner(shopId));
+      }
       match /customers/{customerId} {
         allow write: if isSuperAdmin() || isScopedClient(shopId);
         allow read: if isSuperAdmin() || isFinance() || isDeliveryLead() || isSalesRep() || isScopedClient(shopId);
