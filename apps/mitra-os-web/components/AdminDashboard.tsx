@@ -556,7 +556,7 @@ export const AdminDashboard: React.FC = () => {
               <div className="pb-16">
                 <table className="w-full text-left">
                   <thead>
-                    <tr className="bg-slate-50/50 text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] italic">
+                    <tr className="bg-slate-50/50 text-xs font-black text-slate-400 uppercase tracking-[0.2em]">
                       <th className="px-6 py-5">Store Name</th>
                       <th className="px-6 py-5">WhatsApp</th>
                       <th className="px-6 py-5 text-right">Sales</th>
@@ -599,7 +599,7 @@ export const AdminDashboard: React.FC = () => {
                           </td>
                           <td className="px-6 py-5">
                             <span
-                              className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest leading-none ${
+                              className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest leading-none ${
                                 isFlagged
                                   ? "bg-rose-100 text-rose-700"
                                   : "bg-emerald-100 text-emerald-600"
@@ -787,7 +787,7 @@ export const AdminDashboard: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div className="p-3.5 rounded-2xl bg-slate-50">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                <p className="text-xs font-black uppercase tracking-widest text-slate-400">
                   Total Sales
                 </p>
                 <p className="font-extrabold text-slate-900 mt-1">
@@ -795,7 +795,7 @@ export const AdminDashboard: React.FC = () => {
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-50">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                <p className="text-xs font-black uppercase tracking-widest text-slate-400">
                   Total Udhaar
                 </p>
                 <p className="font-extrabold text-rose-600 mt-1">
@@ -803,7 +803,7 @@ export const AdminDashboard: React.FC = () => {
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-50">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                <p className="text-xs font-black uppercase tracking-widest text-slate-400">
                   WhatsApp
                 </p>
                 <p className="font-bold text-slate-700 mt-1">
@@ -811,7 +811,7 @@ export const AdminDashboard: React.FC = () => {
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-50">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                <p className="text-xs font-black uppercase tracking-widest text-slate-400">
                   Status
                 </p>
                 <p className="font-bold text-slate-700 capitalize mt-1">
