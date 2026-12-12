@@ -80,6 +80,7 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
 
               if (!user) {
                 const errorMessage = "Authentication required. Please sign in again.";
+                console.error('[CLIENT_ERROR] Unauthenticated insight action attempt', { insightId: insight?.id });
                 setClientError(errorMessage);
                 toast({ title: "Unauthorized", description: errorMessage, variant: "destructive" });
                 return;

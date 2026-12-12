@@ -9,7 +9,7 @@ Validates:
 6. Maker-Checker Approval (Purchase Order Drafts cannot be executed without owner approval)
 7. GST Intelligence Engine & GSTR-2B ITC Matching
 """
-import unittest, os, sys, uuid, json
+import unittest, os, sys, uuid
 
 # Ensure apps/ai-services is in Python path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

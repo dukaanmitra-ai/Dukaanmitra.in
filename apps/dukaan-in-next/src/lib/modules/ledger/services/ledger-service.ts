@@ -2,7 +2,7 @@ import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { LedgerEntry } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
-import { eventBus } from '@/lib/services/domain-event-bus';
+import { publishServerEvent } from '@/lib/services/server-event-publisher';
 import crypto from 'crypto';
 
 const LEDGER_APPROVER_ROLES = new Set(['super_admin', 'finance']);
@@ -185,12 +185,30 @@ export class LedgerService {
           after: payload
         });
 
-        // Trigger side-effects (e.g. Daily Summaries)
-        eventBus.emit('ledger.entry.created', 'ledger', {
+        // Forward signed KHATA_PARSED event to core-engine transactional outbox
+        await publishServerEvent({
+          type: 'KHATA_PARSED',
+          source: 'APP',
+          idempotencyKey: `ledger:${shopId}:${result.entryId}`,
+          actor: {
+            id: actor.id,
+            role: actor.role,
+          },
+          payload: {
             shopId,
             entryId: result.entryId,
-            payload
-        }, correlationId);
+            customerPhone: payload.customerPhone,
+            customerName: payload.customerName,
+            amount: payload.amount,
+            entryType: payload.type,
+            item: payload.item,
+            source: payload.source,
+          },
+          metadata: {
+            correlationId,
+            sourceModule: 'ledger',
+          },
+        });
 
         return result.entryId;
     });

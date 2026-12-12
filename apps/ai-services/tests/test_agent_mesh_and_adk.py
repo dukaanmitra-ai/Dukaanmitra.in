@@ -12,8 +12,8 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "sdks", "agent-development-kit"))
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "packages", "agent-mesh"))
 
-from dukan_mitra_adk import BaseAgent, SandboxTool, SandboxGovernor, AgentRouter, GovernorAlert
-from orchestrator import DukanMitraAgentMeshOrchestrator, MunimAIAgent, InventoryAIAgent, GrowthGMBAgent
+from dukan_mitra_adk import SandboxGovernor, AgentRouter, GovernorAlert
+from orchestrator import DukanMitraAgentMeshOrchestrator
 
 class TestAgentMeshAndAdk(unittest.TestCase):
     def test_01_router_intent_classification(self):

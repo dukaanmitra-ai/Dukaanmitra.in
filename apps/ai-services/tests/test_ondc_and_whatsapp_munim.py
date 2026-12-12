@@ -9,12 +9,12 @@ Validates:
 6. ONDC Store Catalog Synchronization
 7. WhatsApp Munim Billing & Maker-Checker Confirmation Flows
 """
-import unittest, os, sys, sqlite3, json, uuid
-from datetime import datetime, timezone, timedelta
+import unittest, os, sys, sqlite3, uuid
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence, dukaanmitra_platform, ondc_network
+import app, superintelligence
 from ondc_network import (
     OndcBecknService, BecknContext, OndcSearchIn, OndcSelectIn, OndcInitIn,
     OndcConfirmIn, OndcStatusIn, OndcCancelIn, utc_now
@@ -214,10 +214,20 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     # ─────────────────────────────────────────────────────────────────────────
     def test_08_whatsapp_munim_udhaar_and_approval(self):
         phone = f"+91980{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        captured = {}
+        def _fake_send(target_phone: str, otp_code: str) -> str:
+            captured["otp"] = otp_code
+            return "mock_sms"
+        with patch.object(AccessService, "send_otp", side_effect=_fake_send):
+            otp_res = AccessService.request_otp(self.conn, phone)
+        self.assertNotIn("dev_otp", otp_res)
+        verify_res = AccessService.verify_otp(self.conn, phone, captured["otp"])
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
-            phone=phone, shop_name="Verma Kirana", owner_name="Verma Ji", business_kind="kirana"
+            phone=phone,
+            shop_name="Verma Kirana",
+            owner_name="Verma Ji",
+            business_kind="kirana",
+            verification_token=verify_res["verification_token"],
         ))
 
         # Seed customer Ramesh in shop database
@@ -232,6 +242,7 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
             self.conn, phone, "Ramesh ki 250 udhaari likho"
         )
         self.assertEqual(msg_res["status"], "proposal_created")
+        self.assertIn("proposal_id", msg_res)
         prop_id = msg_res["proposal_id"]
         self.assertIn("250", msg_res["whatsapp_reply"])
 

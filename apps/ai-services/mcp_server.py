@@ -647,7 +647,6 @@ def list_mcp_tools(
         "serverInfo": {"name": "dukaanmitra-mcp-gateway", "version": "2.0.0"},
     }
 
-
 @mcp_router.post("/api/v1/mcp/tools/call")
 def call_mcp_tool(
     body: McpToolCallRequest,

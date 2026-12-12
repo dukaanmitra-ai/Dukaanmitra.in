@@ -1,7 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuth } from 'firebase-admin/auth';
-import { adminDb } from '@/lib/firebase-admin';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { executeAction } from '@/lib/services/action-engine';
+
+type ExecuteActionPayload = {
+  shopId: string;
+  customerPhone: string;
+  transaction: {
+    customer_name?: string;
+    amount: number;
+    items?: string;
+    type: 'credit' | 'payment';
+  };
+};
+
+type NormalizedExecuteAction = {
+  type: string;
+  payload: ExecuteActionPayload;
+};
 
 type ExecuteActionBody = {
   proposalId?: string;
@@ -20,9 +35,17 @@ type ExecuteActionBody = {
   };
 };
 
+type AllowedHttpActorRole = 'super_admin' | 'finance' | 'owner' | 'staff';
+
+const ALLOWED_HTTP_ACTOR_ROLES = new Set<AllowedHttpActorRole>([
+  'super_admin',
+  'finance',
+  'owner',
+  'staff',
+]);
+
 const MAX_STRING_LENGTH = 500;
 const ALLOWED_ACTION_TYPES = new Set(['ADD_LEDGER_ENTRY', 'SEND_REMINDER']);
-const VALID_ROLES = new Set(['owner', 'staff', 'franchise_admin', 'super_admin', 'finance']);
 const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -38,9 +61,20 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
+function extractBearerToken(request: NextRequest): string | null {
+  const authHeader = request.headers.get('authorization');
+  if (!authHeader) return null;
+  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  return match ? match[1] : null;
+}
+
+function isAllowedHttpActorRole(role: unknown): role is AllowedHttpActorRole {
+  return typeof role === 'string' && ALLOWED_HTTP_ACTOR_ROLES.has(role as AllowedHttpActorRole);
+}
+
 function validateAndNormalizeBody(
-  body: unknown,
-): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
+  body: unknown
+): { valid: true; data: { proposalId?: string; action: NormalizedExecuteAction } } | { valid: false; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
@@ -105,65 +139,34 @@ function validateAndNormalizeBody(
 
 export async function POST(request: NextRequest) {
   try {
-    // 1. Authenticate via Firebase ID token (fail closed with 401 if missing/invalid)
-    const authHeader = request.headers.get('Authorization') ?? '';
-    if (!authHeader.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { success: false, message: 'Unauthorized: Missing Bearer token.' },
-        { status: 401 },
-      );
-    }
-    const idToken = authHeader.slice('Bearer '.length).trim();
+    // 1. Authenticate via Firebase ID token with revocation check (fail closed with 401)
+    const idToken = extractBearerToken(request);
     if (!idToken) {
       return NextResponse.json(
-        { success: false, message: 'Unauthorized: Empty Bearer token.' },
-        { status: 401 },
+        { success: false, message: 'Unauthorized.' },
+        { status: 401 }
       );
     }
 
-    let decodedToken;
+    let decodedToken: { uid: string };
     try {
-      decodedToken = await getAuth().verifyIdToken(idToken);
-    } catch {
+      decodedToken = await adminAuth.verifyIdToken(idToken, true);
+    } catch (authError) {
+      console.error('[AUTH_ERROR] /api/execute-action', authError);
       return NextResponse.json(
-        { success: false, message: 'Unauthorized: Invalid or expired token.' },
-        { status: 401 },
+        { success: false, message: 'Invalid or expired authentication token.' },
+        { status: 401 }
       );
     }
 
-    // 2. Load authoritative caller role and shop scope from Firestore users/{uid}.
-    //    Client-supplied body.actor is strictly ignored.
-    const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
-    if (!userDoc.exists) {
+    if (!decodedToken?.uid) {
       return NextResponse.json(
-        { success: false, message: 'Forbidden: User profile not found.' },
-        { status: 403 },
+        { success: false, message: 'Unauthorized.' },
+        { status: 401 }
       );
     }
 
-    const userData = userDoc.data() ?? {};
-    const callerRole = typeof userData.role === 'string' ? userData.role.trim() : '';
-    const callerStatus = typeof userData.status === 'string' ? userData.status.trim() : '';
-    const callerShopId =
-      typeof userData.shopId === 'string' && userData.shopId.trim().length > 0
-        ? userData.shopId.trim()
-        : undefined;
-
-    if (!callerRole || !VALID_ROLES.has(callerRole)) {
-      return NextResponse.json(
-        { success: false, message: 'Forbidden: Account role is missing or invalid.' },
-        { status: 403 },
-      );
-    }
-
-    if (callerStatus && callerStatus !== 'active') {
-      return NextResponse.json(
-        { success: false, message: 'Forbidden: Account is not active.' },
-        { status: 403 },
-      );
-    }
-
-    // 3. Validate request body (ignoring any client-supplied actor field)
+    // 2. Validate request body (ignoring any client-supplied actor field)
     const body = await request.json().catch(() => null);
     const validated = validateAndNormalizeBody(body);
     if (!validated.valid) {
@@ -174,27 +177,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const targetShopId = validated.data.action!.payload!.shopId!;
+    // 3. Load authoritative caller role and shop scope from Firestore users/{uid}
+    const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
+    const profile = userDoc.exists ? userDoc.data() : undefined;
 
-    // 4. Enforce strict tenant isolation
-    if (callerRole === 'franchise_admin') {
+    if (!profile || profile.status !== 'active' || !isAllowedHttpActorRole(profile.role)) {
       return NextResponse.json(
-        { success: false, message: 'Forbidden: Franchise admins cannot execute shop mutations.' },
-        { status: 403 },
+        { success: false, message: 'Forbidden.' },
+        { status: 403 }
       );
     }
 
-    if (callerRole !== 'super_admin' && callerShopId !== targetShopId) {
+    const targetShopId = validated.data.action.payload.shopId;
+    const profileShopId =
+      typeof profile.shopId === 'string' && profile.shopId.trim().length > 0
+        ? profile.shopId.trim()
+        : undefined;
+
+    // 4. Enforce strict tenant isolation
+    if (profile.role !== 'super_admin' && profileShopId !== targetShopId) {
       return NextResponse.json(
         { success: false, message: 'Forbidden: Cross-tenant action denied.' },
-        { status: 403 },
+        { status: 403 }
       );
     }
 
     const verifiedActor = {
       id: decodedToken.uid,
-      role: callerRole,
-      shopId: callerShopId,
+      role: profile.role,
+      shopId: profileShopId,
     };
 
     const result = await executeAction(

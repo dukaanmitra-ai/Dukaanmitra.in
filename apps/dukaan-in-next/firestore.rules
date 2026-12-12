@@ -16,7 +16,9 @@ service cloud.firestore {
     }
 
     function hasRole(role) {
-      return isAuthenticated() && getUserProfile().role == role;
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             getUserProfile().role == role;
     }
 
     function isSuperAdmin() {
@@ -41,20 +43,26 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function isShopMember(shopId) {
-        if (!isAuthenticated()) return false;
-        let profile = getUserProfile();
-        return profile.status == 'active' &&
-               profile.shopId == shopId &&
-               (profile.role == 'owner' || profile.role == 'staff');
-    }
-    
     function isShopOwner(shopId) {
-        if (!isAuthenticated()) return false;
-        let profile = getUserProfile();
-        return profile.status == 'active' &&
-               profile.shopId == shopId &&
-               profile.role == 'owner';
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/shops/$(shopId)) &&
+             get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid;
+    }
+
+    function isShopMember(shopId) {
+      return isShopOwner(shopId) || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.status == 'active'
+      );
+    }
+
+    function isValidInitialShopBind() {
+      return (!('shopId' in resource.data) || resource.data.shopId == null) &&
+             ('shopId' in request.resource.data) &&
+             request.resource.data.shopId is string &&
+             existsAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)) &&
+             getAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.owner_id == request.auth.uid;
     }
 
     // =================================
@@ -109,9 +117,14 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isSuperAdmin() || isFranchiseAdmin();
       allow list: if isSuperAdmin() || isFranchiseAdmin();
-      allow create: if isOwner(userId) && request.resource.data.role == 'owner';
+      allow create: if isOwner(userId) &&
+                       request.resource.data.role == 'owner' &&
+                       !('shopId' in request.resource.data);
       allow update: if isSuperAdmin() ||
-                    (isOwner(userId) && !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status'])));
+                    (isOwner(userId) &&
+                     !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']) &&
+                     (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
+                      isValidInitialShopBind()));
       allow delete: if isSuperAdmin();
     }
     
@@ -127,11 +140,20 @@ service cloud.firestore {
     match /shops/{shopId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.owner_id);
       allow read: if isSuperAdmin() || isFranchiseAdmin() || isShopMember(shopId);
-      allow update, delete: if isSuperAdmin() || isShopOwner(shopId);
+      allow update: if isSuperAdmin() ||
+                       (isShopOwner(shopId) &&
+                        ('owner_id' in request.resource.data) &&
+                        request.resource.data.owner_id == resource.data.owner_id);
+      allow delete: if isSuperAdmin() || isShopOwner(shopId);
+
+      match /members/{memberId} {
+        allow read: if isShopOwner(shopId) || isOwner(memberId) || isSuperAdmin() || isFranchiseAdmin();
+        allow write: if isShopOwner(shopId) || isSuperAdmin();
+      }
       
       match /customers/{customerId} {
         allow create: if isShopMember(shopId) &&
-                      request.resource.data.shop_id == shopId &&
+                      (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId) &&
                       (!('totalUdhaar' in request.resource.data) || request.resource.data.totalUdhaar == 0) &&
                       (!('total_spent' in request.resource.data) || request.resource.data.total_spent == 0) &&
                       (!('visit_count' in request.resource.data) || request.resource.data.visit_count == 0) &&
@@ -161,6 +183,11 @@ service cloud.firestore {
       match /{subcollection}/{docId=**} {
           allow read, write: if false; // Strict fallback
       }
+    }
+
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

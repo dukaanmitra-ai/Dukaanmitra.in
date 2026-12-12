@@ -35,7 +35,6 @@ def _make_mcp_headers(uid: str, role: str, tenant_id: str, secret: str, human_ap
         "x-mcp-signature": sig,
     }
 
-
 class TestMcpIntegration(unittest.TestCase):
     TEST_SECRET = "test_mcp_gateway_secret_value_12345"
     TEST_TENANT = "test_store_mcp"

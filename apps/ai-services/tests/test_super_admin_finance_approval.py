@@ -165,14 +165,18 @@ class TestSuperAdminFinanceApproval(unittest.TestCase):
         self.conn.commit()
 
     def tearDown(self):
-        self.conn.execute("DELETE FROM ledger_entries WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
-        self.conn.execute("DELETE FROM proposals WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
-        self.conn.execute("DELETE FROM customers WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
-        self.conn.execute("DELETE FROM auth_tokens WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
-        self.conn.execute("DELETE FROM users WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
-        self.conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", (self.biz_a, self.biz_b))
-        self.conn.commit()
-        self.conn.close()
+        try:
+            self.conn.execute("DELETE FROM audit_log WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM sales WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM ledger_entries WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM proposals WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM customers WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM auth_tokens WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM users WHERE business_id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", (self.biz_a, self.biz_b))
+            self.conn.commit()
+        finally:
+            self.conn.close()
 
     def _create_proposal(self, proposer_role: str, amount: float = 500.0) -> str:
         res = self.client.post(
