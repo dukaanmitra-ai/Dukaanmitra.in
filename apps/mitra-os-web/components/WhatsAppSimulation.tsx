@@ -117,19 +117,19 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <Bot size={28} />
           </div>
           <div className="flex flex-col -space-y-1">
-            <h3 className="font-black text-lg italic uppercase tracking-tighter">
+            <p className="font-black text-lg italic uppercase tracking-tighter">
               Munim AI
-            </h3>
+            </p>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
-              <span className="text-[10px] font-black uppercase tracking-widest opacity-70 italic">
+              <span className="text-[10px] font-black uppercase tracking-widest text-muted-on-dark italic">
                 Online & Thinking
               </span>
             </div>
           </div>
         </div>
         <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/10 hidden sm:block">
-          <span className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 italic">
+          <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-200 italic">
             Live Khata Sync
           </span>
         </div>
@@ -161,8 +161,8 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
                 </div>
               </div>
             )}
-            <div className="flex items-center justify-end gap-2 mt-2 opacity-50">
-              <span className="text-[9px] font-black text-slate-500">
+            <div className="flex items-center justify-end gap-2 mt-2">
+              <span className="text-[9px] font-black text-muted-on-light">
                 {msg.timestamp.toLocaleTimeString([], {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -193,7 +193,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
         ))}
         {isTyping && (
           <div className="bg-white border-2 border-slate-100 p-4 px-6 rounded-[2rem] rounded-tl-none shadow-sm w-max flex items-center gap-3 animate-pulse">
-            <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 italic">
+            <span className="text-[9px] font-black uppercase tracking-widest text-muted-on-light italic">
               Munim is writing
             </span>
             <div className="flex gap-1">

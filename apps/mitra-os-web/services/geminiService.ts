@@ -156,33 +156,90 @@ export const getSmartSuggestions = async (transactions: Transaction[]): Promise<
   } catch { return ["Rahul 500", "Aman 200", "Summary"]; }
 };
 
+function normalizeGeminiError(error: unknown, fallbackMessage: string): Error {
+  if (error instanceof Error) {
+    const raw = error.message?.trim();
+    if (!raw) {
+      return new Error(fallbackMessage);
+    }
+    if (/api.?key|unauthorized|401|403/i.test(raw)) {
+      return new Error("AI service credentials are unavailable. Please check your configuration and try again.");
+    }
+    if (/quota|429|rate.?limit/i.test(raw)) {
+      return new Error("AI service is temporarily busy. Please wait a moment and try again.");
+    }
+    if (/network|fetch|timeout|econn|offline/i.test(raw)) {
+      return new Error("Network error while contacting AI service. Please check your connection and try again.");
+    }
+    return new Error(raw);
+  }
+  if (typeof error === "string" && error.trim()) {
+    return new Error(error.trim());
+  }
+  return new Error(fallbackMessage);
+}
+
 export const generateMarketingContent = async (type: string, details: string): Promise<string> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const response = await ai.models.generateContent({ 
-    model: "gemini-3-flash-preview", 
-    contents: `Generate catchy message for ${type}: ${details}.`,
-  });
-  return response.text?.replace(/^"|"$/g, '') || "";
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: `Generate catchy message for ${type}: ${details}.`,
+    });
+    const text = response.text?.replace(/^"|"$/g, "").trim() || "";
+    if (!text) {
+      throw new Error("AI returned an empty marketing message. Please try again.");
+    }
+    return text;
+  } catch (error) {
+    throw normalizeGeminiError(
+      error,
+      "Unable to generate marketing copy right now. Please try again.",
+    );
+  }
 };
 
 export const generateMarketingPoster = async (prompt: string): Promise<string> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash-image',
-    contents: { parts: [{ text: `Indian retail poster: ${prompt}. 4K.` }] },
-    config: { imageConfig: { aspectRatio: "1:1" } }
-  });
-  for (const part of response.candidates[0].content.parts) { if (part.inlineData) return `data:image/png;base64,${part.inlineData.data}`; }
-  return "";
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash-image",
+      contents: { parts: [{ text: `Indian retail poster: ${prompt}. 4K.` }] },
+      config: { imageConfig: { aspectRatio: "1:1" } },
+    });
+    const parts = response.candidates?.[0]?.content?.parts || [];
+    for (const part of parts) {
+      if (part.inlineData?.data) {
+        return `data:image/png;base64,${part.inlineData.data}`;
+      }
+    }
+    throw new Error("AI could not render a poster image for this prompt. Please try again.");
+  } catch (error) {
+    throw normalizeGeminiError(
+      error,
+      "Unable to generate promotional poster right now. Please try again.",
+    );
+  }
 };
 
 export const generateAlertAction = async (title: string, desc: string): Promise<string> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const response = await ai.models.generateContent({ 
-    model: "gemini-3-flash-preview", 
-    contents: `WhatsApp nudge for ${title}: ${desc}.`,
-  });
-  return response.text?.replace(/^"|"$/g, '') || "";
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: `WhatsApp nudge for ${title}: ${desc}.`,
+    });
+    const text = response.text?.replace(/^"|"$/g, "").trim() || "";
+    if (!text) {
+      throw new Error("AI returned an empty reminder nudge. Please try again.");
+    }
+    return text;
+  } catch (error) {
+    throw normalizeGeminiError(
+      error,
+      "Unable to generate WhatsApp nudge right now. Please try again.",
+    );
+  }
 };
 
 export const generateDailyBlogs = async (): Promise<BlogPost[]> => {

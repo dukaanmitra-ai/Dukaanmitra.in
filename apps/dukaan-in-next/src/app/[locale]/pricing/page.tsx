@@ -3,10 +3,11 @@ import { Check, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import Link from 'next/link';
+import { Link } from '@/i18n/routing';
 
 const plans = [
   {
+    id: 'free',
     title: 'Khata Basic',
     price: '₹0',
     period: '/ forever',
@@ -16,6 +17,7 @@ const plans = [
     cta: 'Start Free',
   },
   {
+    id: 'merchant_pro',
     title: 'Merchant Pro',
     price: '₹299',
     period: '/ month',
@@ -25,6 +27,7 @@ const plans = [
     cta: 'Choose Merchant Pro',
   },
   {
+    id: 'growth',
     title: 'Growth + Supply',
     price: '₹899',
     period: '/ month',
@@ -79,7 +82,7 @@ export default function PricingPage() {
               </CardContent>
               <CardFooter className="p-8">
                   <Button asChild className={cn('w-full rounded-2xl h-16 font-black text-xl uppercase tracking-tighter shadow-lg')} variant={plan.isRecommended ? "default" : "secondary"}>
-                  <Link href="/login">{plan.cta}</Link>
+                  <Link href={`/login?plan=${plan.id}`}>{plan.cta}</Link>
                   </Button>
               </CardFooter>
             </Card>
