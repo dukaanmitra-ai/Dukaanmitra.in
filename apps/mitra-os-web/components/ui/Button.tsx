@@ -79,7 +79,7 @@ export function Button({
     secondary:
       "bg-slate-900 text-white hover:bg-slate-800 shadow-lg shadow-slate-200",
     outline:
-      "border-[3px] border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300",
+      "border-[3px] border-slate-500 text-slate-700 hover:bg-slate-50 hover:border-slate-700",
     ghost: "text-slate-600 hover:bg-slate-100",
     danger:
       "bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-100",

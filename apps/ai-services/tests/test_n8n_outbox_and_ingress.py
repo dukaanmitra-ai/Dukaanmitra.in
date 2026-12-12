@@ -158,7 +158,9 @@ class TestN8nOutboxAndIngress(unittest.TestCase):
 
     def test_03_whatsapp_receive_forwards_signed_payload_to_n8n_ingress(self):
         orig_wa_secret = app_mod.WA_APP_SECRET
+        orig_wa_secret_env = os.environ.get("WHATSAPP_APP_SECRET")
         app_mod.WA_APP_SECRET = "meta-test-secret"
+        os.environ["WHATSAPP_APP_SECRET"] = "meta-test-secret"
         os.environ["N8N_WEBHOOK_SECRET"] = "n8n-ingress-secret"
         os.environ["N8N_WEBHOOK_BASE_URL"] = "http://n8n.test:5678/webhook"
 
@@ -208,6 +210,10 @@ class TestN8nOutboxAndIngress(unittest.TestCase):
             asyncio.run(_run())
         finally:
             app_mod.WA_APP_SECRET = orig_wa_secret
+            if orig_wa_secret_env is None:
+                os.environ.pop("WHATSAPP_APP_SECRET", None)
+            else:
+                os.environ["WHATSAPP_APP_SECRET"] = orig_wa_secret_env
 
     def test_04_whatsapp_send_routes_to_n8n_not_meta_graph_api(self):
         os.environ["N8N_WEBHOOK_SECRET"] = "n8n-out-secret"
