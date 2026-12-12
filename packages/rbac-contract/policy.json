@@ -1,0 +1,167 @@
+{
+  "version": "1.0.0",
+  "roles": [
+    "super_admin",
+    "sales_rep",
+    "delivery_lead",
+    "finance",
+    "client"
+  ],
+  "roleHierarchy": {
+    "super_admin": 100,
+    "finance": 80,
+    "delivery_lead": 60,
+    "sales_rep": 40,
+    "client": 20
+  },
+  "blockedSystemActors": [
+    "bot",
+    "ai",
+    "system",
+    "n8n",
+    "ai_agent"
+  ],
+  "permissions": {
+    "super_admin": [
+      "*",
+      "api:sales",
+      "api:onboard",
+      "api:inventory",
+      "api:products",
+      "api:media",
+      "api:annotations",
+      "api:knowledge",
+      "api:templates",
+      "api:finance",
+      "ledger:read",
+      "ledger:write",
+      "orders:fulfill",
+      "proposal:approve:standard",
+      "proposal:approve:high",
+      "proposal:reject",
+      "users:manage",
+      "claims:manage"
+    ],
+    "sales_rep": [
+      "api:onboard",
+      "api:sales",
+      "api:media",
+      "api:knowledge",
+      "api:templates",
+      "shops:onboard",
+      "customers:read"
+    ],
+    "delivery_lead": [
+      "api:inventory",
+      "api:products",
+      "api:media",
+      "api:annotations",
+      "api:knowledge",
+      "api:templates",
+      "orders:fulfill",
+      "customers:read"
+    ],
+    "finance": [
+      "api:sales",
+      "api:finance",
+      "api:templates",
+      "ledger:read",
+      "ledger:write",
+      "proposal:approve:standard",
+      "proposal:reject",
+      "audit:read",
+      "metrics:read"
+    ],
+    "client": [
+      "api:sales",
+      "api:inventory",
+      "api:products",
+      "api:media",
+      "api:annotations",
+      "api:knowledge",
+      "api:templates",
+      "shop:own:read",
+      "shop:own:write",
+      "ledger:own:read",
+      "ledger:own:write"
+    ]
+  },
+  "routePermissions": {
+    "POST /sales": ["super_admin", "sales_rep", "finance", "client"],
+    "POST /onboard": ["super_admin", "sales_rep"],
+    "POST /inventory/intent": ["super_admin", "delivery_lead", "client"],
+    "GET /stores/:storeId/inventory": ["super_admin", "delivery_lead", "finance", "sales_rep", "client"],
+    "GET /stores/:storeId/low-stock": ["super_admin", "delivery_lead", "client"],
+    "PATCH /products/:id": ["super_admin", "delivery_lead", "client"],
+    "POST /products/:id/archive": ["super_admin", "delivery_lead", "client"],
+    "POST /stores/:storeId/seed": ["super_admin", "sales_rep", "delivery_lead", "client"],
+    "POST /media": ["super_admin", "delivery_lead", "sales_rep", "client"],
+    "POST /stores/:storeId/annotations": ["super_admin", "delivery_lead", "client"],
+    "POST /knowledge": ["super_admin", "delivery_lead", "sales_rep", "client"],
+    "GET /stores/:storeId/knowledge": ["super_admin", "delivery_lead", "sales_rep", "finance", "client"],
+    "GET /templates": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+    "GET /templates/:key": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"]
+  },
+  "proposalApprovalPolicy": {
+    "highRiskThresholdAmount": 5000,
+    "highRiskActionTypes": [
+      "ledger.writeoff",
+      "payout.execute",
+      "price.override",
+      "user.role.change",
+      "shop.suspend"
+    ],
+    "standardApprovers": ["super_admin", "finance"],
+    "highRiskApprovers": ["super_admin"],
+    "blockedActors": ["bot", "ai", "system", "n8n", "ai_agent"]
+  },
+  "sandboxPolicy": {
+    "sensitiveKeywords": [
+      "pay",
+      "transfer",
+      "refund",
+      "payout",
+      "delete",
+      "drop table",
+      "truncate",
+      "remove all",
+      "send whatsapp",
+      "broadcast now",
+      "blast message",
+      "change price",
+      "update mrp",
+      "overwrite rate",
+      "write stock",
+      "adjust quantity",
+      "zero out"
+    ],
+    "approvalMandatedAgents": [
+      "pricing",
+      "procurement",
+      "credit_recovery"
+    ],
+    "agentAllowedRoles": {
+      "inventory": ["super_admin", "delivery_lead", "sales_rep", "finance", "client"],
+      "shopping": ["super_admin", "delivery_lead", "sales_rep", "client"],
+      "marketing": ["super_admin", "sales_rep", "client"],
+      "procurement": ["super_admin", "delivery_lead", "finance"],
+      "pricing": ["super_admin", "finance"],
+      "credit_recovery": ["super_admin", "finance"]
+    }
+  },
+  "legacyRoleMap": {
+    "super_admin": "super_admin",
+    "franchise_admin": "super_admin",
+    "salesman": "sales_rep",
+    "partner": "sales_rep",
+    "manager": "delivery_lead",
+    "staff": "delivery_lead",
+    "vendor": "delivery_lead",
+    "accountant": "finance",
+    "auditor": "finance",
+    "cashier": "finance",
+    "owner": "client",
+    "customer": "client",
+    "ai_agent": "client"
+  }
+}

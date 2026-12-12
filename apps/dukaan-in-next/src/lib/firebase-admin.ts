@@ -1,5 +1,6 @@
 import { cert, getApps, initializeApp, applicationDefault } from "firebase-admin/app"
 import { getFirestore } from "firebase-admin/firestore"
+import { getAuth } from "firebase-admin/auth"
 
 // This function ensures a single instance of the Firebase Admin app is initialized.
 // It implements the correct singleton pattern for server-side environments.
@@ -41,6 +42,7 @@ function initAdmin() {
 // Initialize the app when this module is first imported.
 initAdmin();
 
-// Export a single, shared instance of the Firestore database.
-// All backend services will import and use this instance.
+// Export single shared instances of Firestore and Auth.
+// All backend services will import and use these instances.
 export const adminDb = getFirestore();
+export const adminAuth = getAuth();

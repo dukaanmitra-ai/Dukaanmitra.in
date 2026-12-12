@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence — 15 Go/No-Go Acceptance Tests Suite
 Implements and verifies all 15 criteria from the Master Acceptance Tracker:
 - Authentication (Tests 1-3)
@@ -40,20 +40,20 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_b, "Verma Chemist", "pharmacy", "INR", now_ts))
 
         # Insert users
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_a, self.biz_a, "Sharmaji", "owner", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_b, self.biz_b, "Vermaji", "owner", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_a, self.biz_a, "Sharmaji", "super_admin", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_b, self.biz_b, "Vermaji", "super_admin", now_ts))
 
         # Insert valid token for User A
         self.token_a = f"tok_valid_a_{uuid.uuid4().hex}"
         exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
-            (self.token_a, self.user_a, self.biz_a, "owner", exp_future, now_ts))
+            (self.token_a, self.user_a, self.biz_a, "super_admin", exp_future, now_ts))
 
         # Insert expired token for User A
         self.token_expired = f"tok_exp_{uuid.uuid4().hex}"
         exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
-            (self.token_expired, self.user_a, self.biz_a, "owner", exp_past, now_ts))
+            (self.token_expired, self.user_a, self.biz_a, "super_admin", exp_past, now_ts))
 
         # Insert test customer in Shop A
         self.cust_id = f"cust_{uuid.uuid4().hex[:6]}"

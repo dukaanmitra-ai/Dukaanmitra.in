@@ -11,6 +11,18 @@ export type ContactFormSubmission = {
   submittedAt: any;
 };
 
+export type CanonicalRole =
+  | "super_admin"
+  | "sales_rep"
+  | "delivery_lead"
+  | "finance"
+  | "client";
+
+export type FirebaseCustomClaims = {
+  role: CanonicalRole;
+  shopId?: string;
+};
+
 export type UserProfile = {
   uid: string;
   email: string; // "email"
@@ -18,8 +30,10 @@ export type UserProfile = {
   photoURL?: string; // "uri"
   createdAt: any;
   shopId?: string;
-  role: "owner" | "staff" | "franchise_admin" | "super_admin";
+  role: CanonicalRole;
   status: "active" | "pending" | "suspended";
+  claimsSyncedAt?: any;
+  sessionRevokedAt?: any;
   lastLogin?: any;
 };
 

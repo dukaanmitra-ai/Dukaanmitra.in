@@ -12,6 +12,7 @@ class AgentRunRequest(BaseModel):
     question: str = Field(..., description="User query or business problem to solve")
     tenant_id: Optional[str] = Field("tenant_sandbox_default", description="Multi-tenant shop identifier")
     user_id: Optional[str] = Field("user_sandbox_operator", description="Authenticated user initiating request")
+    role: Optional[str] = Field("client", description="Caller canonical five-tier RBAC role claim")
     context: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Optional tenant or runtime context")
 
 class PolicyEvaluationResult(BaseModel):

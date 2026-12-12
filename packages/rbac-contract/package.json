@@ -1,0 +1,23 @@
+{
+  "name": "@dukaanmitra/rbac-contract",
+  "version": "1.0.0",
+  "description": "Canonical five-tier RBAC role contract, permission matrix, and Firebase custom claims schema for DukaanMitra OS",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./policy.json": "./policy.json"
+  },
+  "files": [
+    "dist",
+    "policy.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx test/contract.test.ts"
+  },
+  "license": "ISC"
+}

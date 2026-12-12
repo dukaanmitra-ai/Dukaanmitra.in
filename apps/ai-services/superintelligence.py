@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -12,6 +12,12 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
+from rbac_contract import (
+    CANONICAL_ROLE_SET,
+    allowed_approvers_for_proposal,
+    is_blocked_system_actor,
+    is_canonical_role,
+)
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -119,8 +125,16 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
     return target_shop
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    if auth_ctx.role not in allowed_roles:
-        raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+    if is_blocked_system_actor(auth_ctx.role):
+        raise SecurityPolicyException(
+            403,
+            "Security Policy Violation: System or AI bot role cannot perform privileged approvals",
+        )
+    if not is_canonical_role(auth_ctx.role) or auth_ctx.role not in allowed_roles:
+        raise SecurityPolicyException(
+            403,
+            f"Role '{auth_ctx.role}' is not authorized. Required: {sorted(allowed_roles)}",
+        )
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
@@ -362,20 +376,47 @@ class SharedAIBrain:
 
 class ProposalEngine:
     @staticmethod
+    def _authorize_proposal_actor(proposal_row: sqlite3.Row, actor_ctx: AuthContext) -> None:
+        # AI/system/n8n actors must never self-approve or resolve maker-checker proposals
+        if is_blocked_system_actor(actor_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                "Security Policy Violation: System or AI bot role cannot approve or reject proposals",
+            )
+
+        if not is_canonical_role(actor_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                f"Access denied: unrecognized role '{actor_ctx.role}' is not in the canonical five-tier RBAC contract",
+            )
+
+        payload = json.loads(proposal_row["payload_json"])
+        amount = float(payload.get("amount", 0.0) or 0.0)
+        allowed_roles = allowed_approvers_for_proposal(proposal_row["action_type"], amount)
+        require_role(actor_ctx, allowed_roles)
+
+    @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
-        # AI/system cannot self-approve high-risk actions
-        if approver_ctx.role in ("bot", "ai", "system"):
+        # Block system/AI/bot actors immediately before DB lookup
+        if is_blocked_system_actor(approver_ctx.role):
             raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
 
+        if not is_canonical_role(approver_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                f"Access denied: unrecognized role '{approver_ctx.role}' is not authorized to approve proposals",
+            )
 
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        # Tenant isolation
-        if p["business_id"] != approver_ctx.business_id:
+        # Risk-aware maker-checker authorization (super_admin vs finance)
+        ProposalEngine._authorize_proposal_actor(p, approver_ctx)
+
+        # Tenant isolation (super_admin may approve cross-shop escalations; others must match shop)
+        if approver_ctx.role != "super_admin" and p["business_id"] != approver_ctx.business_id:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
@@ -416,13 +457,22 @@ class ProposalEngine:
 
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+        if is_blocked_system_actor(actor_ctx.role):
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot reject proposals")
+
+        if not is_canonical_role(actor_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                f"Access denied: unrecognized role '{actor_ctx.role}' is not authorized to reject proposals",
+            )
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        if p["business_id"] != actor_ctx.business_id:
+        ProposalEngine._authorize_proposal_actor(p, actor_ctx)
+
+        if actor_ctx.role != "super_admin" and p["business_id"] != actor_ctx.business_id:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         if p["status"] != "pending_approval":

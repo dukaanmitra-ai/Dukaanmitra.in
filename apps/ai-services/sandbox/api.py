@@ -67,8 +67,8 @@ def run_agent(req: AgentRunRequest):
         {"source": "tenant_context", "key": "tenant_id", "value": req.tenant_id, "confidence": 1.0}
     ]
 
-    # 3. Security Policy Evaluation
-    policy_result = evaluate_request(agent_id, req.question)
+    # 3. Security Policy Evaluation (five-tier RBAC + sensitive action guards)
+    policy_result = evaluate_request(agent_id, req.question, role=req.role)
 
     # 4. Check whether action is rejected
     if not policy_result.allowed:
