@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  FileSpreadsheet,
   Minus,
   Package,
   Plus,
@@ -10,11 +11,16 @@ import {
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { BulkCatalogImport } from "../BulkCatalogImport";
 import { useStoreDashboard } from "./StoreDashboardContext";
 
 export const InventoryModule: React.FC = () => {
-  const { inventoryItems, addInventoryItem, adjustInventoryQuantity } =
+  const { storeId, inventoryItems, addInventoryItem, adjustInventoryQuantity } =
     useStoreDashboard();
+
+  const [inventoryView, setInventoryView] = useState<"register" | "bulk-import">(
+    "register",
+  );
 
   // Inline Add Item form state
   const [itemName, setItemName] = useState("");
@@ -108,6 +114,17 @@ export const InventoryModule: React.FC = () => {
     }
   };
 
+  if (inventoryView === "bulk-import") {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-500">
+        <BulkCatalogImport
+          storeId={storeId}
+          onSwitchToScanner={() => setInventoryView("register")}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       {/* Inline Add Inventory Item Form */}
@@ -115,7 +132,7 @@ export const InventoryModule: React.FC = () => {
         aria-label="Add Inventory Item"
         className="bg-white rounded-3xl shadow-sm border border-slate-100 p-5 sm:p-6"
       >
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 text-[#4F39F6] flex items-center justify-center">
               <Package size={18} />
@@ -129,6 +146,14 @@ export const InventoryModule: React.FC = () => {
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setInventoryView("bulk-import")}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#4F39F6] text-xs font-bold transition-colors cursor-pointer"
+          >
+            <FileSpreadsheet size={15} />
+            <span>Bulk CSV / Excel Import</span>
+          </button>
         </div>
 
         <form
