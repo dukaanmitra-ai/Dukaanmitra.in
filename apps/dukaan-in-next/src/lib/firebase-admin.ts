@@ -42,7 +42,7 @@ function initAdmin() {
 // Initialize the app when this module is first imported.
 initAdmin();
 
-// Export a single, shared instance of the Firestore database.
-// All backend services will import and use this instance.
+// Export shared instances of Firestore and Auth.
+// All backend services will import and use these instances.
 export const adminDb = getFirestore();
 export const adminAuth = getAuth();

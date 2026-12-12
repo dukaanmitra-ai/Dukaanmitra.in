@@ -124,9 +124,13 @@ export class EventRouter {
         break;
 
       case EventType.MEDIA_RECEIVED:
-        // media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
-        await this.enqueue('ocr_agent', savedEvent);
-        await this.enqueue('vision_agent', savedEvent);
+        if (savedEvent.payload?.kind === 'audio') {
+          await this.enqueue('voice_agent', savedEvent);
+        } else {
+          // image media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
+          await this.enqueue('ocr_agent', savedEvent);
+          await this.enqueue('vision_agent', savedEvent);
+        }
         break;
 
       case EventType.OCR_COMPLETED:

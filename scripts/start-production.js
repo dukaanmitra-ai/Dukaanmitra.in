@@ -102,6 +102,7 @@ const aiProcess = spawn(pythonBin, ['-m', 'uvicorn', 'app:app', '--port', aiPort
   env: {
     ...process.env,
     PYTHONUNBUFFERED: '1',
+    AI_BRAIN_PORT: aiPort,
     DUKAANMITRA_DB: dbPath,
   }
 });
@@ -113,10 +114,11 @@ const coreProcess = spawn(process.execPath, [coreDist], {
   stdio: 'inherit',
   env: {
     ...process.env,
-    NODE_ENV: 'production',
+    NODE_ENV: process.env.NODE_ENV || 'production',
     PORT: corePort,
     AI_BRAIN_PORT: aiPort,
     AI_SERVICES_URL: process.env.AI_SERVICES_URL || `http://127.0.0.1:${aiPort}`,
+    DUKAANMITRA_DB: dbPath,
     QUEUE_MODE: process.env.QUEUE_MODE || 'memory',
   }
 });
@@ -213,4 +215,3 @@ for (const { name, proc } of children) {
 
 process.on('SIGTERM', () => shutdown('SIGTERM', 0));
 process.on('SIGINT', () => shutdown('SIGINT', 0));
-
