@@ -17,7 +17,7 @@ import { KnowledgeAgent } from './core/agents/knowledge.agent';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
-import { createAppRoutes } from './api/routes/app.routes';
+import { createAppRoutes, unifiedHealthHandler } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
 import {
   authenticateFirebaseToken,
@@ -151,6 +151,7 @@ const ondcHmacGuard = verifyHmacWebhook({
   prefix: 'sha256=',
 });
 
+app.get('/api/v1/health', unifiedHealthHandler);
 app.use('/whatsapp', whatsappHmacGuard, createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', authenticateFirebaseToken(), createAppRoutes(eventRouter, prisma));
 app.use('/ondc', ondcHmacGuard, createOndcRoutes(prisma, eventRouter));

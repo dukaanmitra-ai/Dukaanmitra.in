@@ -5,14 +5,12 @@ Unit tests for DukaanMitra MCP (Model Context Protocol) & External AI Integratio
 import unittest
 import os
 import sys
-import json
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
 
 from fastapi.testclient import TestClient
-from app import app, init_db, DB_PATH
-from mcp_server import mcp_router, list_mcp_tools, call_mcp_tool, McpToolCallRequest
+from app import app, init_db
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod

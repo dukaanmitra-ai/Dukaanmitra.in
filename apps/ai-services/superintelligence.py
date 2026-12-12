@@ -9,8 +9,8 @@ Implements:
 """
 import os, sys, json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, Request, HTTPException, Header, Depends
+from typing import Optional, Dict, Any
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
 _RBAC_PYTHON_DIR = os.path.abspath(

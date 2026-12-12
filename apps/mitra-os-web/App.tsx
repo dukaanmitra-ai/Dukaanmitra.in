@@ -1,10 +1,7 @@
 
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
-import { auth } from './firebase';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import React, { useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  extractClaims,
   hasAnyRole,
   isActiveStatus,
   type RbacRole,
@@ -15,10 +12,8 @@ import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
 import FeaturePage from './components/FeaturePage';
 import StaticPage from './components/StaticPage';
-import { UserRole } from './types';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
-import { AuthModal } from './components/ui/AuthModal';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { TermsOfService } from './components/TermsOfService';
 import { StoreDashboard } from './components/StoreDashboard';
@@ -53,6 +48,7 @@ import { KeywordsDirectory } from './components/KeywordsDirectory';
 import { DukaanMitraEngineeringBible } from './components/DukaanMitraEngineeringBible';
 import { AiEngineeringEcosystem } from './components/AiEngineeringEcosystem';
 import { LoginPage } from './components/LoginPage';
+import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 
 function CityRedirect() {
   const { city } = useParams<{ city: string }>();
@@ -74,12 +70,52 @@ function CityRedirect() {
   return <NotFound />;
 }
 
-export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+function ProtectedRoute({
+  children,
+  adminOnly = false,
+  allowedRoles,
+}: {
+  children: React.ReactNode;
+  adminOnly?: boolean;
+  allowedRoles?: readonly RbacRole[];
+}) {
+  const { user, role, loading, isAdmin } = useAuthSession();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-white">
+        <div className="relative group">
+          <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
+            <span className="text-white text-4xl font-black italic">D</span>
+          </div>
+          <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap">
+             <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">Initialising Munim AI v2.0...</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Require verified Firebase Auth session with active 5-tier RBAC custom claims
+  if (!user || !role || !isActiveStatus(role.status)) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (allowedRoles && !hasAnyRole(role.role, allowedRoles)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+}
+
+function AppContent() {
+  const { user, role, isAdmin } = useAuthSession();
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Dynamic initialization of Google Analytics (GA4)
   useEffect(() => {
@@ -120,75 +156,8 @@ export default function App() {
     }
   }, [location]);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      if (u) {
-        try {
-          // Resolve 5-tier RBAC role, tenant, and status strictly from verified Firebase ID token claims
-          const tokenResult = await u.getIdTokenResult();
-          const claims = extractClaims(tokenResult.claims as Record<string, unknown>);
-          if (claims && isActiveStatus(claims.status)) {
-            setRole({
-              uid: u.uid,
-              role: claims.role,
-              storeId: claims.shop_id ?? undefined,
-              status: claims.status,
-              emailVerified: claims.email_verified,
-            });
-          } else {
-            setRole(null);
-          }
-        } catch (error) {
-          console.error("Auth init error:", error);
-          setRole(null);
-        }
-      } else {
-        setRole(null);
-      }
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
   const handleLogin = () => {
-    setIsAuthModalOpen(true);
-  };
-
-  const ProtectedRoute = ({
-    children,
-    adminOnly = false,
-    allowedRoles,
-  }: {
-    children: React.ReactNode;
-    adminOnly?: boolean;
-    allowedRoles?: readonly RbacRole[];
-  }) => {
-    if (loading) return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-white">
-        <div className="relative group">
-          <div className="w-20 h-20 bg-indigo-600 rounded-[1.5rem] flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(15,23,42,1)] animate-bounce">
-            <span className="text-white text-4xl font-black italic">D</span>
-          </div>
-          <div className="absolute -bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap">
-             <p className="text-slate-900 font-black uppercase tracking-[0.3em] text-[10px] italic animate-pulse">Initialising Munim AI v2.0...</p>
-          </div>
-        </div>
-      </div>
-    );
-
-    // Require verified Firebase Auth session with active 5-tier RBAC custom claims
-    if (!user || !role || !isActiveStatus(role.status)) {
-      return <Navigate to="/login" replace />;
-    }
-    if (adminOnly && role.role !== 'super_admin') {
-      return <Navigate to="/dashboard" replace />;
-    }
-    if (allowedRoles && !hasAnyRole(role.role, allowedRoles)) {
-      return <Navigate to="/dashboard" replace />;
-    }
-    return <>{children}</>;
+    navigate('/login');
   };
 
   return (
@@ -199,7 +168,7 @@ export default function App() {
         <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
         <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
       </Helmet>
-      <Layout isAdmin={role?.role === 'super_admin'} user={user} onLogin={handleLogin}>
+      <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
       <ScrollToTop />
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -321,7 +290,14 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Layout>
-    <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthSessionProvider>
+      <AppContent />
+    </AuthSessionProvider>
   );
 }
