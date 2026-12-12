@@ -98,7 +98,7 @@ export function Button({
       ref={ref}
       type={type}
       className={cn(
-        "inline-flex items-center justify-center gap-3 font-black uppercase tracking-[0.15em] italic transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2",
+        "inline-flex items-center justify-center gap-3 font-black uppercase tracking-[0.15em] italic transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-indigo-600",
         variants[variant],
         sizes[size],
         className,
