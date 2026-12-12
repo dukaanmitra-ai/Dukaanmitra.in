@@ -5,7 +5,7 @@ on:
 
 jobs:
   verify-mitra-os-web:
-    name: Mitra-OS Web (Install, Vitest & Build)
+    name: Mitra-OS Web (Install, Lint, Vitest & Build)
     runs-on: ubuntu-latest
 
     steps:
@@ -21,6 +21,9 @@ jobs:
 
       - name: Install Frontend Dependencies
         run: npm --prefix apps/mitra-os-web ci
+
+      - name: Lint Frontend Application
+        run: npm --prefix apps/mitra-os-web run lint
 
       - name: Run Frontend Vitest Suite
         run: npm --prefix apps/mitra-os-web test
