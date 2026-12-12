@@ -55,11 +55,60 @@ async function runTest(): Promise<void> {
 
   try {
     console.log('\n[2/4] Testing Catalog Response Parsing...');
-    const mockPrisma = {} as any;
+    const persistedMessages = new Map<string, any>();
     const routedEvents: any[] = [];
+    const mockPrisma = {
+      whatsAppMessage: {
+        findUnique: async ({ where }: any) => persistedMessages.get(where.messageId) ?? null,
+        create: async ({ data }: any) => {
+          const row = { id: `wa_${persistedMessages.size + 1}`, ...data };
+          persistedMessages.set(data.messageId, row);
+          return row;
+        },
+      },
+      store: {
+        findFirst: async ({ where }: any) => {
+          const candidates: string[] = where?.phone?.in ?? [where?.phone];
+          if (candidates.includes('919876543210') || candidates.includes('+919876543210')) {
+            return { id: 'store_openwa_1', name: 'DukaanMitra Kirana', phone: '+919876543210' };
+          }
+          return null;
+        },
+      },
+      product: {
+        findMany: async ({ where }: any) => {
+          if (where?.storeId !== 'store_openwa_1') return [];
+          return [
+            {
+              id: 'prod_1',
+              storeId: 'store_openwa_1',
+              sku: 'MILK-500',
+              name: 'Amul Taza Milk',
+              unit: '500ml',
+              sellPrice: 27,
+              currentStock: 24,
+              isService: false,
+              isActive: true,
+            },
+            {
+              id: 'prod_2',
+              storeId: 'store_openwa_1',
+              sku: 'ATTA-5KG',
+              name: 'Aashirvaad Atta',
+              unit: '5kg',
+              sellPrice: 240,
+              currentStock: 10,
+              isService: false,
+              isActive: true,
+            },
+          ];
+        },
+      },
+    } as any;
     const mockRouter = {
       route: async (evt: any) => {
         routedEvents.push(evt);
+        return evt;
       },
     } as any;
     // Point OpenWA gateway to an unreachable local port so local services on 2785 cannot cause flaky results
@@ -97,14 +146,15 @@ async function runTest(): Promise<void> {
     assert.strictEqual(capturedRecipient, '919876543210', 'Catalog reply targets sender phone');
     assert.strictEqual(catResult.reply, capturedMessage, 'Catalog webhook returns sent reply');
     assert(
-      capturedMessage.includes('DukaanMitra AI Store Catalog'),
-      'Reply contains store catalog header'
+      capturedMessage.includes('DukaanMitra Kirana — Store Catalog'),
+      'Reply contains live store catalog header'
     );
     assert(
       capturedMessage.includes('Amul Taza Milk'),
-      'Reply includes real OpenWABridge catalog items'
+      'Reply includes live Prisma store catalog items'
     );
-    console.log('  PASS: Customer catalog inquiry correctly returns digital store items');
+    assert.strictEqual(persistedMessages.size, 1, 'Inbound catalog message persisted in Prisma');
+    console.log('  PASS: Customer catalog inquiry correctly returns live Prisma store items');
 
     console.log('\n[3/4] Testing Kirana Khata / Udhar Automation...');
     const khataEvent = {
