@@ -5,11 +5,14 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
+import { aggregateGlobalMetrics, type FirestoreDbLike } from './metrics-aggregator-core';
 
 /**
  * Platform-wide metrics aggregator.
- * Calculates MRR, shop counts, and conversion rates.
- * HARDENING: Optimized for O(1) reads by shifting logic away from full collection scans.
+ * Paginates through all shops via cursor pagination (`startAfter`), filters for
+ * verified active subscriptions, writes append-only daily snapshots under
+ * `metrics/daily/snapshots/{YYYY-MM-DD}`, and updates `metrics/global` with
+ * computed deltas, trends, and deterministic 30-day MRR forecasts.
  */
 const metricsAggregatorFlow = ai.defineFlow(
   {
@@ -18,50 +21,33 @@ const metricsAggregatorFlow = ai.defineFlow(
     outputSchema: z.object({
       success: z.boolean(),
       shopsProcessed: z.number(),
+      pagesProcessed: z.number(),
+      snapshotDate: z.string(),
+      dailySnapshotCreated: z.boolean(),
     }),
   },
   async () => {
-    console.log('[MetricsAggregator] Starting global platform aggregation...');
-    
-    // SCALE NOTE: At >1000 shops, this query MUST be replaced by a distributed counter approach.
-    // For now, we limit to 500 to prevent serverless timeouts.
-    const shopsSnapshot = await adminDb.collection('shops').limit(500).get();
-    
-    let totalMrr = 0;
-    let activeSubscriptions = 0;
-    let activeTrials = 0;
-    let churnedShops = 0;
-    let totalShops = shopsSnapshot.size;
+    console.log('[MetricsAggregator] Starting paginated global platform aggregation...');
 
-    shopsSnapshot.forEach(doc => {
-      const data = doc.data();
-      if (data.status === 'active') activeSubscriptions++;
-      if (data.status === 'trial') activeTrials++;
-      if (data.status === 'cancelled') churnedShops++;
-      if (data.mrr) totalMrr += data.mrr;
+    const result = await aggregateGlobalMetrics(adminDb as unknown as FirestoreDbLike, {
+      pageSize: 500,
+      serverTimestamp: () => FieldValue.serverTimestamp(),
     });
 
-    const conversionRate = (activeSubscriptions + churnedShops) > 0 
-        ? (activeSubscriptions / (activeSubscriptions + activeTrials + churnedShops)) * 100 
-        : 0;
+    console.log(
+      `[MetricsAggregator] Processed ${result.shopsProcessed} shops across ${result.pagesProcessed} page(s) for ${result.snapshotDate}.`
+    );
 
-    const metricsDoc = adminDb.collection('metrics').doc('global');
-    await metricsDoc.set({
-      id: 'global',
-      version: 1,
-      mrr: totalMrr,
-      activeSubscriptions,
-      activeTrials,
-      churnedShops,
-      totalShops,
-      trialToPaidConversionRate: conversionRate,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
-    return { success: true, shopsProcessed: totalShops };
+    return {
+      success: result.success,
+      shopsProcessed: result.shopsProcessed,
+      pagesProcessed: result.pagesProcessed,
+      snapshotDate: result.snapshotDate,
+      dailySnapshotCreated: result.dailySnapshotCreated,
+    };
   }
 );
 
 export async function runGlobalMetrics() {
-    return metricsAggregatorFlow();
+  return metricsAggregatorFlow();
 }

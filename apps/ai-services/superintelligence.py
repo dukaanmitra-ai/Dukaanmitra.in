@@ -7,9 +7,9 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import json, re, sqlite3, uuid, hmac, hashlib
+import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
-from typing import Optional, Dict, Any, List
+from typing import Optional, List, Dict, Any, Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
@@ -62,6 +62,22 @@ def init_superintelligence_db(db_path: str):
           role TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
           FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        CREATE TABLE IF NOT EXISTS mrr_daily_snapshots(
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          snapshot_date TEXT NOT NULL,
+          mrr REAL NOT NULL DEFAULT 0.0,
+          active_plan_count INTEGER NOT NULL DEFAULT 0,
+          plan_tier TEXT NOT NULL DEFAULT 'free',
+          reconciled_ledger_total REAL NOT NULL DEFAULT 0.0,
+          reconciled_sales_total REAL NOT NULL DEFAULT 0.0,
+          reconciliation_status TEXT NOT NULL DEFAULT 'reconciled',
+          created_at TEXT NOT NULL,
+          UNIQUE(business_id, snapshot_date),
+          FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mrr_snapshots_biz_date ON mrr_daily_snapshots(business_id, snapshot_date);
         """)
     conn.close()
 
@@ -123,6 +139,339 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
     if auth_ctx.role not in allowed_roles:
         raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+
+
+# 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces
+# (plus legacy shop roles: owner, manager, staff, viewer)
+COPILOT_RBAC_PERMISSIONS: Dict[str, set] = {
+    "mrr_forecast": {"owner", "manager", "merchant", "finance", "super_admin"},
+    "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin"},
+    "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin"},
+    "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
+    "create_proposal": {"owner", "manager", "staff", "merchant", "ops", "super_admin"},
+    "approve_proposal": {"owner", "manager", "merchant", "finance", "super_admin"},
+}
+
+NON_HUMAN_ROLES = {"bot", "ai", "system"}
+
+
+def require_copilot_permission(role: str, permission: str) -> None:
+    allowed = COPILOT_RBAC_PERMISSIONS.get(permission, set())
+    if role in NON_HUMAN_ROLES or role not in allowed:
+        raise SecurityPolicyException(
+            403,
+            f"RBAC Policy Violation: Role '{role}' is not permitted to perform '{permission}'.",
+        )
+
+
+# ==============================================================================
+# 2B. DETERMINISTIC FINANCIAL TOOLS & GROQ LLAMA-3.3-70B FORMATTER
+# ==============================================================================
+
+def compute_mrr_forecast(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    """
+    Deterministic Python MRR forecasting tool over `mrr_daily_snapshots`.
+    Computes 7-day & 30-day moving averages, period deltas, and 30-day OLS linear
+    projection. Never fabricates projections when fewer than 2 snapshots exist.
+    """
+    rows = conn.execute(
+        """
+        SELECT snapshot_date, mrr, active_plan_count, plan_tier,
+               reconciled_ledger_total, reconciled_sales_total, reconciliation_status
+        FROM mrr_daily_snapshots
+        WHERE business_id=?
+        ORDER BY snapshot_date ASC
+        """,
+        (business_id,),
+    ).fetchall()
+
+    snapshot_count = len(rows)
+    if snapshot_count < 2:
+        latest_mrr = round(float(rows[-1]["mrr"]), 2) if snapshot_count == 1 else 0.0
+        latest_date = rows[-1]["snapshot_date"] if snapshot_count == 1 else None
+        return {
+            "tool": "mrr_forecast",
+            "status": "insufficient_history",
+            "business_id": business_id,
+            "snapshot_count": snapshot_count,
+            "required_snapshots": 2,
+            "current_mrr": latest_mrr,
+            "date_range": {"start": latest_date, "end": latest_date} if latest_date else None,
+            "projected_30d_mrr": None,
+            "trend": "not_measured",
+            "reason": "At least two daily MRR snapshots are required to compute trends and a 30-day projection.",
+        }
+
+    dates = [datetime.strptime(r["snapshot_date"][:10], "%Y-%m-%d") for r in rows]
+    mrrs = [float(r["mrr"]) for r in rows]
+    base_date = dates[0]
+    xs = [float((d - base_date).days) for d in dates]
+
+    current_mrr = round(mrrs[-1], 2)
+    previous_mrr = round(mrrs[-2], 2)
+    first_mrr = round(mrrs[0], 2)
+
+    period_delta = round(current_mrr - previous_mrr, 2)
+    if previous_mrr > 0:
+        period_delta_pct: Optional[float] = round((period_delta / previous_mrr) * 100.0, 2)
+    elif period_delta == 0:
+        period_delta_pct = 0.0
+    else:
+        period_delta_pct = None
+
+    total_delta = round(current_mrr - first_mrr, 2)
+    if first_mrr > 0:
+        total_delta_pct: Optional[float] = round((total_delta / first_mrr) * 100.0, 2)
+    elif total_delta == 0:
+        total_delta_pct = 0.0
+    else:
+        total_delta_pct = None
+
+    window_7 = mrrs[-7:]
+    window_30 = mrrs[-30:]
+    moving_avg_7d = round(sum(window_7) / len(window_7), 2)
+    moving_avg_30d = round(sum(window_30) / len(window_30), 2)
+
+    # Ordinary Least Squares (OLS) linear regression for deterministic 30-day projection
+    n = len(xs)
+    mean_x = sum(xs) / n
+    mean_y = sum(mrrs) / n
+    denom = sum((x - mean_x) ** 2 for x in xs)
+    if denom > 0:
+        slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, mrrs)) / denom
+    else:
+        slope = 0.0
+    intercept = mean_y - slope * mean_x
+
+    projected_30d_mrr = round(max(0.0, intercept + slope * (xs[-1] + 30.0)), 2)
+    projected_30d_delta = round(projected_30d_mrr - current_mrr, 2)
+    if current_mrr > 0:
+        projected_30d_growth_pct: Optional[float] = round((projected_30d_delta / current_mrr) * 100.0, 2)
+    elif projected_30d_delta == 0:
+        projected_30d_growth_pct = 0.0
+    else:
+        projected_30d_growth_pct = None
+
+    if slope > 0.01 or (abs(slope) <= 0.01 and period_delta > 0):
+        trend = "up"
+    elif slope < -0.01 or (abs(slope) <= 0.01 and period_delta < 0):
+        trend = "down"
+    else:
+        trend = "flat"
+
+    latest = rows[-1]
+    return {
+        "tool": "mrr_forecast",
+        "status": "ok",
+        "business_id": business_id,
+        "snapshot_count": snapshot_count,
+        "date_range": {
+            "start": rows[0]["snapshot_date"],
+            "end": latest["snapshot_date"],
+        },
+        "current_mrr": current_mrr,
+        "previous_mrr": previous_mrr,
+        "period_delta": period_delta,
+        "period_delta_pct": period_delta_pct,
+        "total_delta": total_delta,
+        "total_delta_pct": total_delta_pct,
+        "moving_avg_7d": moving_avg_7d,
+        "moving_avg_30d": moving_avg_30d,
+        "daily_slope": round(slope, 4),
+        "projected_30d_mrr": projected_30d_mrr,
+        "projected_30d_delta": projected_30d_delta,
+        "projected_30d_growth_pct": projected_30d_growth_pct,
+        "trend": trend,
+        "active_plan_count": int(latest["active_plan_count"]),
+        "reconciled_ledger_total": round(float(latest["reconciled_ledger_total"]), 2),
+        "reconciled_sales_total": round(float(latest["reconciled_sales_total"]), 2),
+    }
+
+
+def query_pending_approvals(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    """
+    Read-only deterministic query returning active `pending_approval` records from
+    `proposals` for `business_id`. Never mutates proposal status.
+    """
+    rows = conn.execute(
+        """
+        SELECT id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at
+        FROM proposals
+        WHERE business_id=? AND status='pending_approval'
+        ORDER BY created_at DESC
+        """,
+        (business_id,),
+    ).fetchall()
+
+    now_utc = datetime.now(timezone.utc)
+    active_items: List[Dict[str, Any]] = []
+    for r in rows:
+        try:
+            exp_dt = parse_iso(r["expires_at"])
+            if exp_dt <= now_utc:
+                continue
+        except Exception:
+            pass
+        payload = json.loads(r["payload_json"] or "{}")
+        active_items.append({
+            "id": r["id"],
+            "action_type": r["action_type"],
+            "customer_name": payload.get("customer_name") or payload.get("customer_id") or "Unknown",
+            "amount": payload.get("amount"),
+            "entry_type": payload.get("entry_type"),
+            "status": r["status"],
+            "expires_at": r["expires_at"],
+            "created_at": r["created_at"],
+        })
+
+    return {
+        "tool": "pending_approvals",
+        "status": "ok",
+        "business_id": business_id,
+        "pending_count": len(active_items),
+        "proposals": active_items,
+        "requires_human_confirmation": True,
+        "approval_instruction": (
+            "Approve or reject each item explicitly via POST /api/v1/ai/proposals/{proposal_id}/approve "
+            "or /reject. AI Copilot never self-approves financial proposals."
+        ),
+    }
+
+
+class GroqResponseFormatter:
+    """
+    Formats ONLY verified deterministic tool outputs using Groq Llama-3.3-70b
+    so the LLM explains grounded numbers without performing arithmetic.
+    Falls back to deterministic templates when GROQ_API_KEY is unset or unavailable.
+    """
+
+    DEFAULT_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    API_URL = os.getenv("GROQ_API_URL", "https://api.groq.com/openai/v1/chat/completions")
+
+    SYSTEM_PROMPT = (
+        "You are the DukaanMitra AI Copilot response formatter. "
+        "Explain ONLY the verified JSON numbers provided in the tool output. "
+        "NEVER perform arithmetic, estimate missing figures, invent numbers, or approve financial actions. "
+        "If status is 'insufficient_history', explicitly state that snapshot history is insufficient. "
+        "For pending approvals, list each proposal ID, customer name, amount, and expiry time, and instruct "
+        "the owner to approve or reject through the human-confirmed approval action."
+    )
+
+    @classmethod
+    def _call_groq_api(
+        cls,
+        verified_tool_output: Dict[str, Any],
+        locale: str,
+        api_key: str,
+    ) -> Optional[str]:
+        payload = {
+            "model": cls.DEFAULT_MODEL,
+            "temperature": 0.0,
+            "max_tokens": 350,
+            "messages": [
+                {"role": "system", "content": cls.SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "locale": locale,
+                            "verified_tool_output": verified_tool_output,
+                        },
+                        ensure_ascii=False,
+                    ),
+                },
+            ],
+        }
+        req = urllib.request.Request(
+            cls.API_URL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            choices = data.get("choices") or []
+            if choices and choices[0].get("message", {}).get("content"):
+                return str(choices[0]["message"]["content"]).strip()
+        return None
+
+    @classmethod
+    def format_deterministic_fallback(cls, verified_tool_output: Dict[str, Any], locale: str = "hi-IN") -> str:
+        tool = verified_tool_output.get("tool")
+
+        if tool == "mrr_forecast":
+            if verified_tool_output.get("status") == "insufficient_history":
+                count = verified_tool_output.get("snapshot_count", 0)
+                return (
+                    f"Insufficient MRR snapshot history ({count} daily snapshot(s) recorded). "
+                    "At least 2 daily snapshots in mrr_daily_snapshots are required before a deterministic "
+                    "30-day MRR forecast can be computed."
+                )
+            dr = verified_tool_output["date_range"]
+            delta = verified_tool_output["period_delta"]
+            delta_sign = "+" if delta >= 0 else ""
+            pct = verified_tool_output.get("period_delta_pct")
+            pct_str = f" ({delta_sign}{pct:.2f}%)" if pct is not None else ""
+            return (
+                f"MRR Forecast ({dr['start']} to {dr['end']}, {verified_tool_output['snapshot_count']} snapshots): "
+                f"Current MRR ₹{verified_tool_output['current_mrr']:,.2f} "
+                f"(period delta {delta_sign}₹{delta:,.2f}{pct_str}), "
+                f"7-day avg ₹{verified_tool_output['moving_avg_7d']:,.2f}, "
+                f"30-day avg ₹{verified_tool_output['moving_avg_30d']:,.2f}, "
+                f"Projected 30-day MRR ₹{verified_tool_output['projected_30d_mrr']:,.2f} "
+                f"[trend: {verified_tool_output['trend']}]."
+            )
+
+        if tool == "pending_approvals":
+            proposals = verified_tool_output.get("proposals") or []
+            if not proposals:
+                return "No active pending approvals found for your shop."
+            lines = [f"Found {len(proposals)} active pending approval(s):"]
+            for p in proposals:
+                amt = f"₹{float(p['amount']):,.2f}" if p.get("amount") is not None else "N/A"
+                lines.append(
+                    f"- {p['id']}: {p['customer_name']} | {amt} | expires {p['expires_at']}"
+                )
+            lines.append(
+                "Please approve or reject each item through the human-confirmed approval action."
+            )
+            return "\n".join(lines)
+
+        return json.dumps(verified_tool_output, ensure_ascii=False)
+
+    @classmethod
+    def format(
+        cls,
+        verified_tool_output: Dict[str, Any],
+        locale: str = "hi-IN",
+        transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Formats verified deterministic tool output. Returns both the formatted message
+        and metadata showing which formatter backend was used.
+        """
+        api_key = os.getenv("GROQ_API_KEY", "").strip()
+        if api_key or transport is not None:
+            try:
+                fn = transport or cls._call_groq_api
+                formatted = fn(verified_tool_output, locale, api_key)
+                if formatted:
+                    return {
+                        "message": formatted,
+                        "formatter": "groq_llama_3_3_70b",
+                        "model": cls.DEFAULT_MODEL,
+                    }
+            except Exception:
+                pass
+
+        return {
+            "message": cls.format_deterministic_fallback(verified_tool_output, locale=locale),
+            "formatter": "deterministic_template",
+            "model": None,
+        }
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
@@ -292,6 +641,108 @@ class DatabaseWriteGateway:
 # 4. SHARED AI BRAIN: INTENT DETECTION, CONTEXT & GUARDRAILS
 # ==============================================================================
 
+DEVANAGARI_DIGIT_TRANSLATION = str.maketrans("०१२३४५६७८९", "0123456789")
+
+_DEVANAGARI_VOWELS = {
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
+    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+}
+
+_DEVANAGARI_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+    "ष": "sh", "स": "s", "ह": "h",
+}
+
+_DEVANAGARI_NUKTA_CONSONANTS = {
+    "क": "q", "ख": "kh", "ग": "g", "ज": "z", "ड": "d", "ढ": "dh", "फ": "f",
+}
+
+_DEVANAGARI_MATRAS = {
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+}
+
+_DEVANAGARI_LABIALS = {"प", "फ", "ब", "भ", "म"}
+
+
+def normalize_command_text(text: str) -> str:
+    """Converts Devanagari numerals to ASCII digits and collapses extra whitespace."""
+    if not text:
+        return ""
+    translated = text.translate(DEVANAGARI_DIGIT_TRANSLATION)
+    return re.sub(r"\s+", " ", translated).strip()
+
+
+def transliterate_devanagari_to_latin(text: str) -> str:
+    """Lightweight deterministic Devanagari-to-Latin transliteration for customer name lookup."""
+    if not text or not re.search(r"[\u0900-\u097F]", text):
+        return text.lower().strip() if text else ""
+
+    out: List[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch in _DEVANAGARI_CONSONANTS:
+            if i + 1 < n and text[i + 1] == "़":
+                base = _DEVANAGARI_NUKTA_CONSONANTS.get(ch, _DEVANAGARI_CONSONANTS[ch])
+                i += 2
+            else:
+                base = _DEVANAGARI_CONSONANTS[ch]
+                i += 1
+
+            if i < n and text[i] == "्":
+                out.append(base)
+                i += 1
+            elif i < n and text[i] in _DEVANAGARI_MATRAS:
+                out.append(base + _DEVANAGARI_MATRAS[text[i]])
+                i += 1
+            else:
+                # Hindi word-final schwa deletion
+                next_ch = text[i] if i < n else ""
+                if not next_ch or not ("\u0900" <= next_ch <= "\u097F"):
+                    out.append(base)
+                else:
+                    out.append(base + "a")
+        elif ch in _DEVANAGARI_VOWELS:
+            out.append(_DEVANAGARI_VOWELS[ch])
+            i += 1
+        elif ch in _DEVANAGARI_MATRAS:
+            out.append(_DEVANAGARI_MATRAS[ch])
+            i += 1
+        elif ch == "ं":
+            next_ch = text[i + 1] if i + 1 < n else ""
+            out.append("m" if next_ch in _DEVANAGARI_LABIALS else "n")
+            i += 1
+        elif ch == "ँ":
+            out.append("n")
+            i += 1
+        elif ch == "ः":
+            out.append("h")
+            i += 1
+        elif ch in ("्", "़"):
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+
+    return re.sub(r"\s+", " ", "".join(out)).lower().strip()
+
+
+def _fold_latin_vowels(text: str) -> str:
+    """Folds common Hindi-to-Latin vowel spelling variants (ee->i, oo->u, aa->a)."""
+    folded = text.lower().strip()
+    folded = re.sub(r"aa+", "a", folded)
+    folded = re.sub(r"ee+", "i", folded)
+    folded = re.sub(r"oo+", "u", folded)
+    return folded
+
+
 class Guardrails:
     """Enforces AI safety: prompt injection defense, ambiguous amount detection, output validation."""
     INJECTION_PATTERNS = [
@@ -304,7 +755,9 @@ class Guardrails:
     ]
 
     AMBIGUOUS_AMOUNT_WORDS = [
-        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around"
+        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around",
+        "कुछ", "थोड़ा", "थोडा", "थोड़े", "थोडे", "थोड़ी", "थोडी", "बहुत", "काफी", "काफ़ी",
+        "अंदाजा", "अंदाज़ा", "लगभग"
     ]
 
     @classmethod
@@ -316,10 +769,10 @@ class Guardrails:
 
     @classmethod
     def check_ambiguous_amount(cls, text: str) -> bool:
-        low = text.lower()
-        has_amount_word = any(w in low for w in cls.AMBIGUOUS_AMOUNT_WORDS)
-        has_digits = bool(re.search(r"\d+", low))
-        # If words like "kuch paise" are used without explicit digits -> ambiguous
+        normalized = normalize_command_text(text).lower()
+        has_amount_word = any(w in normalized for w in cls.AMBIGUOUS_AMOUNT_WORDS)
+        has_digits = bool(re.search(r"\d+", normalized))
+        # If words like "kuch paise" or "कुछ उधारी" are used without explicit digits -> ambiguous
         return has_amount_word and not has_digits
 
 class SharedAIBrain:
@@ -327,16 +780,214 @@ class SharedAIBrain:
     Multi-channel intelligence brain handling Hindi, Hinglish and English commands.
     Reads live store context without hardcoding. Proposes actions for financial changes.
     """
+    # Distinct payment (credit) and debt (debit) keyword patterns.
+    # Note: 'jama' is strictly payment (credit), and bare 'likho' is excluded from debit patterns.
+    PAYMENT_LATIN_PATTERN = re.compile(
+        r"\b(?:jama|jamaa|diye|diya|de\s+diya|de\s+diye|paid|payment|received|receive|"
+        r"chukaaye|chukaye|chukaya|wapas|vapas|returned|clear|cleared|settled|"
+        r"hisaab-saaf|hisab\s+saaf|vasool|vasuli)\b",
+        re.IGNORECASE,
+    )
+    PAYMENT_DEVANAGARI_PATTERN = re.compile(
+        r"(?<![\u0900-\u097F])(?:जमा|दिए|दिये|दिया|दे\s+दिया|दे\s+दिए|"
+        r"चुकाए|चुकाये|चुकाया|वापस|भुगतान|पेमेंट|वसूल|वसूली)(?![\u0900-\u097F])"
+    )
+    DEBIT_LATIN_PATTERN = re.compile(
+        r"\b(?:udhaari|udhari|udhaar|udhar|debt|baaki|baki|de-baaki|paisa-baaki|"
+        r"credit|due|dues|owe|owes|owed)\b",
+        re.IGNORECASE,
+    )
+    DEBIT_DEVANAGARI_PATTERN = re.compile(
+        r"(?<![\u0900-\u097F])(?:उधारी|उधार|बाकी|बाक़ी|कर्ज|कर्ज़|बकाया)(?![\u0900-\u097F])"
+    )
+    PHONE_NUMBER_PATTERN = re.compile(r"(?:\+?91[\s-]?)?\b(\d{10,})\b")
+    MONETARY_NUMBER_PATTERN = re.compile(
+        r"(?P<sign>-)?(?P<currency>₹|rs\.?\s*|inr\s*)?(?P<num>\d+(?:\.\d+)?)"
+        r"(?:\s*(?P<unit>kg|kilo|g|gm|gram|grams|l|ltr|liter|litre|ml|pkt|packet|packets|"
+        r"pcs|piece|pieces|unit|units|bottle|bottles|bag|bags|box|boxes|dozen|"
+        r"किलो|ग्राम|लीटर|पैकेट)(?![a-z\u0900-\u097F]))?",
+        re.IGNORECASE,
+    )
+
     @staticmethod
-    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
-        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
-        q = query.lower().strip()
+    def _match_customer_rows(rows: List[sqlite3.Row], query: str) -> Optional[Dict[str, Any]]:
+        q = normalize_command_text(query).lower()
+        if not q:
+            return None
+
+        # 1. Exact name or phone match
         for r in rows:
             if r["name"].lower() == q or (r["phone"] and r["phone"].strip() == q):
                 return dict(r)
-        # Substring match
+
+        # 2. Single substring match
         matches = [r for r in rows if q in r["name"].lower()]
-        return dict(matches[0]) if len(matches) == 1 else None
+        if len(matches) == 1:
+            return dict(matches[0])
+        if len(matches) > 1:
+            return None
+
+        # 3. Phonetic vowel-folding fallback (e.g. 'dipak' -> 'Deepak', 'puja' -> 'Pooja')
+        q_folded = _fold_latin_vowels(q)
+        if q_folded and q_folded != q:
+            for r in rows:
+                if _fold_latin_vowels(r["name"]) == q_folded:
+                    return dict(r)
+            folded_matches = [r for r in rows if q_folded in _fold_latin_vowels(r["name"])]
+            if len(folded_matches) == 1:
+                return dict(folded_matches[0])
+        return None
+
+    @staticmethod
+    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        q = normalize_command_text(query).lower()
+        if not q:
+            return None
+
+        direct = SharedAIBrain._match_customer_rows(rows, q)
+        if direct:
+            return direct
+
+        # Fallback: Devanagari-to-Latin transliteration
+        if re.search(r"[\u0900-\u097F]", q):
+            latin_q = transliterate_devanagari_to_latin(q)
+            if latin_q:
+                translit_match = SharedAIBrain._match_customer_rows(rows, latin_q)
+                if translit_match:
+                    return translit_match
+                stripped_latin = re.sub(r"\bji\b", "", latin_q).strip()
+                if stripped_latin and stripped_latin != latin_q:
+                    return SharedAIBrain._match_customer_rows(rows, stripped_latin)
+        else:
+            stripped_q = re.sub(r"\bji\b", "", q).strip()
+            if stripped_q and stripped_q != q:
+                return SharedAIBrain._match_customer_rows(rows, stripped_q)
+
+        return None
+
+    @classmethod
+    def _has_payment_keyword(cls, text: str) -> bool:
+        return bool(cls.PAYMENT_LATIN_PATTERN.search(text) or cls.PAYMENT_DEVANAGARI_PATTERN.search(text))
+
+    @classmethod
+    def _has_debit_keyword(cls, text: str) -> bool:
+        return bool(cls.DEBIT_LATIN_PATTERN.search(text) or cls.DEBIT_DEVANAGARI_PATTERN.search(text))
+
+    @classmethod
+    def _extract_amounts(cls, text: str) -> List[float]:
+        """Extracts positive monetary amounts while excluding phone numbers and unit quantities."""
+        cleaned = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
+        amounts: List[float] = []
+        for m in cls.MONETARY_NUMBER_PATTERN.finditer(cleaned):
+            if m.group("unit") and not m.group("currency"):
+                continue
+            val = float(m.group("num"))
+            if m.group("sign") == "-":
+                val = -val
+            if val > 0:
+                amounts.append(val)
+        return amounts
+
+    @classmethod
+    def _extract_customer_candidates(cls, text: str) -> List[str]:
+        """Extracts candidate customer names or phone numbers from Hinglish, English, or Devanagari commands."""
+        candidates: List[str] = []
+        phones = cls.PHONE_NUMBER_PATTERN.findall(text)
+        text_no_phone = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
+        text_no_phone = re.sub(r"\s+", " ", text_no_phone).strip()
+
+        def _clean_name(raw: str) -> str:
+            cleaned = raw.strip(" ,.:;-")
+            cleaned = re.sub(
+                r"^(?:add|record|log|note|enter|mark|please|kripya|कृपया)\s+",
+                "",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            cleaned = re.sub(
+                r"(?:\s+(?:ki|ka|ke|ko|ne|se|for|from|to|by|of|की|का|के|को|ने|से))+$",
+                "",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            return cleaned.strip(" ,.:;-")
+
+        # 1. Suffix pattern: e.g. "Add 500 debt for Ramesh", "Received 200 from Ramesh Kumar"
+        m_suffix = re.search(
+            r"\b(?:for|from|to|by)\s+([a-z\u0900-\u097F][a-z\u0900-\u097F\s.'-]*?)"
+            r"(?:\s+(?:ka|ki|ke|ko|ne|udhaari|udhari|udhaar|udhar|debt|baaki|baki|"
+            r"jama|paid|payment|received|likho|likh|karo|kiye|karen|do|"
+            r"दिया|दिए|जमा|उधारी|उधार|बाकी|लिखो|किए)\b.*)?$",
+            text_no_phone,
+            flags=re.IGNORECASE,
+        )
+        if m_suffix:
+            cand = _clean_name(m_suffix.group(1))
+            if cand:
+                candidates.append(cand)
+
+        # 2. Prefix pattern: text before first amount, currency symbol, or ledger keyword
+        m_split = re.search(
+            r"(?:\b(?:rs\.?|inr|rupees|rupaye|udhaari|udhari|udhaar|udhar|debt|baaki|baki|"
+            r"jama|jamaa|paid|payment|received|receive|diye|diya|chukaaye|chukaye|chukaya|"
+            r"wapas|vapas|clear|cleared|settled|credit|due|dues)\b|"
+            r"₹|\d+|(?<![\u0900-\u097F])(?:रुपये|रुपए|रु|उधारी|उधार|बाकी|बाक़ी|कर्ज|कर्ज़|बकाया|"
+            r"जमा|दिए|दिये|दिया|चुकाए|चुकाये|चुकाया|वापस|भुगतान|पेमेंट)(?![\u0900-\u097F]))",
+            text_no_phone,
+            flags=re.IGNORECASE,
+        )
+        if m_split and m_split.start() > 0:
+            cand = _clean_name(text_no_phone[:m_split.start()])
+            if cand and cand not in candidates:
+                candidates.append(cand)
+
+        for ph in phones:
+            if ph not in candidates:
+                candidates.append(ph)
+
+        return candidates
+
+    @classmethod
+    def _find_unique_customer_in_message(
+        cls, conn: sqlite3.Connection, business_id: str, text: str
+    ) -> Optional[Dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        low = text.lower()
+        translit = transliterate_devanagari_to_latin(text) if re.search(r"[\u0900-\u097F]", text) else low
+        matched: List[sqlite3.Row] = []
+        for r in rows:
+            full_name = r["name"].lower().strip()
+            first_token = full_name.split()[0] if full_name else ""
+            if (full_name and (full_name in low or full_name in translit)) or (
+                first_token and len(first_token) >= 2 and (
+                    re.search(rf"\b{re.escape(first_token)}\b", low)
+                    or re.search(rf"\b{re.escape(first_token)}\b", translit)
+                )
+            ):
+                matched.append(r)
+        return dict(matched[0]) if len(matched) == 1 else None
+
+    @staticmethod
+    def _is_mrr_forecast_query(low: str) -> bool:
+        mrr_keywords = [
+            "mrr forecast", "forecast mrr", "mrr projection", "projected mrr",
+            "next month mrr", "next-month mrr", "mrr growth", "mrr trend",
+            "revenue forecast", "revenue projection", "mrr predict",
+            "mrr kitna hoga", "agle mahine ka mrr", "mrr anuman", "mrr batao",
+        ]
+        return any(k in low for k in mrr_keywords)
+
+    @staticmethod
+    def _is_pending_approvals_query(low: str) -> bool:
+        approval_keywords = [
+            "pending approval", "pending approvals", "pending proposal", "pending proposals",
+            "waiting for approval", "awaiting approval", "proposals to approve",
+            "approvals pending", "check approvals", "list approvals", "show approvals",
+            "approval baki", "approvals baki", "kitne approval", "pending prastav",
+            "prastav baki", "manjuri baki", "approval dikhao", "baki approval",
+        ]
+        return any(k in low for k in approval_keywords)
 
     @staticmethod
     def process_command(
@@ -345,21 +996,60 @@ class SharedAIBrain:
         actor_id: str,
         message: str,
         locale: str = "hi-IN",
-        channel: str = "web"
+        channel: str = "web",
+        actor_role: str = "owner",
+        formatter_transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
     ) -> Dict[str, Any]:
         Guardrails.check_prompt_injection(message)
 
-        if Guardrails.check_ambiguous_amount(message):
+        normalized = normalize_command_text(message)
+        low = normalized.lower().strip()
+
+        # 0A. Deterministic MRR Forecast Query (English & Hinglish)
+        if SharedAIBrain._is_mrr_forecast_query(low):
+            require_copilot_permission(actor_role, "mrr_forecast")
+            forecast = compute_mrr_forecast(conn, business_id)
+            formatted = GroqResponseFormatter.format(
+                forecast, locale=locale, transport=formatter_transport
+            )
+            return {
+                "type": "insufficient_history" if forecast["status"] == "insufficient_history" else "answer",
+                "tool": "mrr_forecast",
+                "message": formatted["message"],
+                "formatter": formatted["formatter"],
+                "data": forecast,
+                "locale": locale,
+            }
+
+        # 0B. Pending Approvals Query (English & Hinglish, read-only, shop-isolated)
+        if SharedAIBrain._is_pending_approvals_query(low):
+            require_copilot_permission(actor_role, "pending_approvals")
+            pending = query_pending_approvals(conn, business_id)
+            formatted = GroqResponseFormatter.format(
+                pending, locale=locale, transport=formatter_transport
+            )
+            return {
+                "type": "answer",
+                "tool": "pending_approvals",
+                "message": formatted["message"],
+                "formatter": formatted["formatter"],
+                "data": pending,
+                "proposals": pending["proposals"],
+                "locale": locale,
+            }
+
+        if Guardrails.check_ambiguous_amount(normalized):
             return {
                 "type": "clarification_needed",
-                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ?500 udhaari likho'.",
+                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
                 "locale": locale
             }
 
-        parsed = parse_hinglish_command(message)
+        parsed = parse_hinglish_command(normalized)
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
         if parsed.intent == "total_sales_query":
+            require_copilot_permission(actor_role, "sales_query")
             rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
@@ -370,43 +1060,72 @@ class SharedAIBrain:
                 "locale": locale
             }
 
-        # 2. Financial Proposal: Payment (Credit) or Udhaari (Debit)
-        if parsed.intent in ("ledger_credit", "ledger_debit"):
-            if parsed.needs_clarification or parsed.amount is None:
-                return {
-                    "type": "clarification_needed",
-                    "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho' ya 'Ramesh ka ₹500 jama likho'.",
-                    "locale": locale
-                }
+        # 2. Financial Proposal: Distinct Payment (credit) vs Debt/Udhaari (debit) classification
+        has_payment = SharedAIBrain._has_payment_keyword(low)
+        has_debit = SharedAIBrain._has_debit_keyword(low)
+        is_balance_query = any(w in low for w in ["balance", "khata", "hisab", "kitna", "how much", "batao", "बैलेंस", "खाता", "हिसाब", "कितना", "बताओ"])
 
-            cname = parsed.customer_name or ""
-            amount = float(parsed.amount)
-            entry_type = parsed.entry_type or ("credit" if parsed.intent == "ledger_credit" else "debit")
+        if has_payment and has_debit:
+            return {
+                "type": "clarification_needed",
+                "message": "Aapke sandesh mein udhaari (debit) aur jama/payment (credit) dono shabd hain. Kripya alag-alag ya spasht aadesh dein.",
+                "locale": locale
+            }
 
-            cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
-            if not cust:
-                return {
-                    "type": "customer_not_found",
-                    "message": f"Grahak '{cname}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
-                    "locale": locale
-                }
+        if has_payment or has_debit:
+            amounts = SharedAIBrain._extract_amounts(low)
+            if not amounts:
+                # Allow balance queries like "Ramesh ka baaki kitna hai" to fall through to balance check
+                if not (is_balance_query and not re.search(r"\d+", low)):
+                    return {
+                        "type": "clarification_needed",
+                        "message": "Kripya nishchit rashi (exact positive amount) batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye' ya 'Ramesh ki ₹500 udhaari likho'.",
+                        "locale": locale
+                    }
+            else:
+                require_copilot_permission(actor_role, "create_proposal")
+                entry_type = "credit" if has_payment else "debit"
+                amount = round(sum(amounts), 2)
+                candidates = SharedAIBrain._extract_customer_candidates(low)
+                cust = None
+                for cand in candidates:
+                    cust = SharedAIBrain.find_customer_live(conn, business_id, cand)
+                    if cust:
+                        break
+                if not cust and not candidates:
+                    cust = SharedAIBrain._find_unique_customer_in_message(conn, business_id, low)
 
-            return ProposalEngine.create_ledger_proposal(
-                conn=conn,
-                business_id=business_id,
-                actor_id=actor_id,
-                customer_id=cust["id"],
-                customer_name=cust["name"],
-                current_balance=cust["current_balance"],
-                entry_type=entry_type,
-                amount=amount,
-                notes=f"AI command: {message}",
-                locale=locale,
-                source=channel,
-            )
+                if not cust:
+                    missing_name = candidates[0] if candidates else ""
+                    if not missing_name:
+                        return {
+                            "type": "clarification_needed",
+                            "message": "Kripya grahak ka naam batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye'.",
+                            "locale": locale
+                        }
+                    return {
+                        "type": "customer_not_found",
+                        "message": f"Grahak '{missing_name}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
+                        "locale": locale
+                    }
+
+                return ProposalEngine.create_ledger_proposal(
+                    conn=conn,
+                    business_id=business_id,
+                    actor_id=actor_id,
+                    customer_id=cust["id"],
+                    customer_name=cust["name"],
+                    current_balance=cust["current_balance"],
+                    entry_type=entry_type,
+                    amount=amount,
+                    notes=f"AI command: {message}",
+                    locale=locale,
+                    source=channel,
+                )
 
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if parsed.intent == "balance_query" and parsed.customer_name:
+            require_copilot_permission(actor_role, "customer_balance")
             cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.customer_name)
             if cust:
                 return {
@@ -416,9 +1135,29 @@ class SharedAIBrain:
                     "locale": locale
                 }
 
+        if any(w in low for w in ["balance", "khata", "hisab", "बैलेंस", "खाता", "हिसाब"]):
+            require_copilot_permission(actor_role, "customer_balance")
+            words = re.sub(
+                r"\b(?:ka|ki|ke|balance|khata|hisab|kitna|hai|batao|how|much|does|have|what|is|the|of)\b|"
+                r"(?<![\u0900-\u097F])(?:का|की|के|बैलेंस|खाता|हिसाब|कितना|है|बताओ)(?![\u0900-\u097F])",
+                " ",
+                low,
+                flags=re.IGNORECASE,
+            )
+            words = re.sub(r"\s+", " ", words).strip(" ?.")
+            if words:
+                cust = SharedAIBrain.find_customer_live(conn, business_id, words)
+                if cust:
+                    return {
+                        "type": "answer",
+                        "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                        "data": cust,
+                        "locale": locale
+                    }
+
         return {
             "type": "fallback",
-            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', ya kisi grahak ka balance poochhein.",
+            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', 'MRR forecast', ya 'pending approvals'.",
             "locale": locale
         }
 
@@ -455,12 +1194,14 @@ class ProposalEngine:
         ts = utc_now()
         expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         action_type = f"ledger.{entry_type}"
+        action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
         balance_delta = amount if entry_type == "debit" else -amount
         new_balance = round(current_balance + balance_delta, 2)
         idempotency_key = f"prop_{proposal_id}"
 
         payload: Dict[str, Any] = {
             "action": "record_ledger_entry",
+            "action_title": action_title,
             "customer_id": customer_id,
             "customer_name": customer_name,
             "entry_type": entry_type,
@@ -499,6 +1240,7 @@ class ProposalEngine:
         proposal_summary: Dict[str, Any] = {
             "id": proposal_id,
             "action_type": action_type,
+            "action_title": action_title,
             "entry_type": entry_type,
             "customer_id": customer_id,
             "customer_name": customer_name,
@@ -526,10 +1268,10 @@ class ProposalEngine:
 
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
         # AI/system cannot self-approve high-risk actions
-        if approver_ctx.role in ("bot", "ai", "system"):
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
+        if approver_ctx.role in NON_HUMAN_ROLES:
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to approve proposals")
+        require_role(approver_ctx, COPILOT_RBAC_PERMISSIONS["approve_proposal"])
 
 
         # Fetch proposal
@@ -606,6 +1348,7 @@ class ProposalEngine:
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
+                "action_type": p["action_type"],
                 "execution_result": result
             }
             if sale_result is not None:
@@ -616,7 +1359,9 @@ class ProposalEngine:
 
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+        if actor_ctx.role in NON_HUMAN_ROLES:
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot reject proposals")
+        require_role(actor_ctx, COPILOT_RBAC_PERMISSIONS["approve_proposal"])
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
@@ -685,7 +1430,8 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                     actor_id=auth_ctx.user_id,
                     message=body.message,
                     locale=body.locale,
-                    channel=body.channel
+                    channel=body.channel,
+                    actor_role=auth_ctx.role,
                 )
                 conn.commit()
                 return res
@@ -699,6 +1445,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
             try:
                 auth_ctx = verify_token(conn, authorization)
                 target_shop = verify_shop_membership(conn, auth_ctx, shopId)
+                require_copilot_permission(auth_ctx.role, "pending_approvals")
                 rows = conn.execute(
                     "SELECT * FROM proposals WHERE business_id=? AND status='pending_approval' ORDER BY created_at DESC",
                     (target_shop,)

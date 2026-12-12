@@ -160,20 +160,20 @@ export const useFirebase = (): FirebaseContextState => {
     return context;
 };
 
-/** Hook to access Firebase Auth instance. Throws if unavailable. */
+/** Hook to access Firebase Auth instance. Returns null safely if unavailable during SSR/demo. */
 export const useAuth = (): Auth => {
   const { auth, areServicesAvailable } = useFirebase();
   if (!areServicesAvailable || !auth) {
-    throw new Error('Firebase Auth is not available in the current context.');
+    return null as unknown as Auth;
   }
   return auth;
 };
 
-/** Hook to access Firestore instance. Throws if unavailable. */
+/** Hook to access Firestore instance. Returns null safely if unavailable during SSR/demo. */
 export const useFirestore = (): Firestore => {
   const { firestore, areServicesAvailable } = useFirebase();
   if (!areServicesAvailable || !firestore) {
-    throw new Error('Firestore is not available in the current context.');
+    return null as unknown as Firestore;
   }
   return firestore;
 };
