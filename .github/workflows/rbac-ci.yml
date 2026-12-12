@@ -1,0 +1,60 @@
+name: RBAC Contract & Boundary Verification
+
+on:
+  pull_request:
+    branches: [ main, master ]
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rbac-python-matrix:
+    name: Python Sandbox Five-Tier RBAC Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: apps/ai-services/requirements.txt
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements.txt pytest httpx
+
+      - name: Run RBAC Boundary & Policy Tests
+        run: |
+          cd apps/ai-services
+          python -m pytest tests/test_rbac_contract.py tests/test_sandbox_policy.py tests/test_sandbox_api.py -v
+
+  rbac-web-auth-guard:
+    name: MitraOS Web Auth & Demo Guard Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install MitraOS Web Dependencies
+        working-directory: apps/mitra-os-web
+        run: npm ci --no-audit --no-fund
+
+      - name: Run Web Auth & RBAC Tests (Non-Watch)
+        working-directory: apps/mitra-os-web
+        run: npx vitest run src/test/authSession.test.tsx
