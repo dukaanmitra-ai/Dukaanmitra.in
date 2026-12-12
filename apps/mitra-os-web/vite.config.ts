@@ -7,12 +7,15 @@ const reactDir = path.dirname(require.resolve('react/package.json'));
 const reactDomDir = path.dirname(require.resolve('react-dom/package.json'));
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { validateEnv } from './lib/env';
+import { validateAnalyticsEnv, validateEnv } from './lib/env';
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
-    
-    // Validate environment variables at build/dev startup
+
+    // Validate analytics environment variables (strict format check + missing warnings)
+    validateAnalyticsEnv(env, mode);
+
+    // Validate full environment variables at build/dev startup
     try {
       validateEnv(env);
     } catch {

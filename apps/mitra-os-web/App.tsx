@@ -7,9 +7,12 @@ import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
+import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
+import { initAnalytics, trackPageView } from './lib/analytics';
 
 function lazyNamed<
   T extends Record<string, React.ComponentType<any>>,
@@ -89,6 +92,44 @@ function CityRedirect() {
   return <NotFound />;
 }
 
+const UNIFIED_NEXT_ORIGIN =
+  import.meta.env.VITE_UNIFIED_NEXT_ORIGIN || 'https://dukaanmitra.in';
+
+function UnifiedNextRedirect({ targetPath }: { targetPath: string }) {
+  const normalizedTarget = `${UNIFIED_NEXT_ORIGIN}/en${targetPath.startsWith('/') ? targetPath : `/${targetPath}`}`;
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
+      window.location.replace(normalizedTarget);
+    }
+  }, [normalizedTarget]);
+
+  return (
+    <div
+      data-testid="unified-next-redirect"
+      className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-6 text-center"
+    >
+      <div className="max-w-md rounded-3xl bg-white p-8 shadow-sm border border-slate-200 space-y-4">
+        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">
+          DukaanMitra Unified Console
+        </p>
+        <h1 className="text-2xl font-extrabold text-slate-900">
+          This route has moved to the unified Next.js app
+        </h1>
+        <p className="text-sm text-slate-600">
+          Your store ledger and customer balances now live on the localized DukaanMitra platform.
+        </p>
+        <a
+          href={normalizedTarget}
+          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
+        >
+          Continue to {targetPath}
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
   const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
 
@@ -121,7 +162,7 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
     return <Navigate to="/login" replace />;
   }
 
-  // Admin routes strictly require a Firebase-authenticated user verified via admins/{uid}
+  // Admin routes strictly require a Firebase-authenticated user verified via unified users/{uid}
   if (adminOnly && !isAdmin) {
     return <Navigate to="/dashboard" replace />;
   }
@@ -134,43 +175,14 @@ function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Dynamic initialization of Google Analytics (GA4)
+  // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      // Check if gtag script is already added to prevent duplicate additions
-      if (!document.querySelector(`script[src*="gtag/js?id=${measurementId}"]`)) {
-        const script1 = document.createElement('script');
-        script1.async = true;
-        script1.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
-        document.head.appendChild(script1);
-
-        const script2 = document.createElement('script');
-        script2.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){window.dataLayer.push(arguments);}
-          window.gtag = gtag;
-          gtag('js', new Date());
-          gtag('config', '${measurementId}', { send_page_view: false });
-        `;
-        document.head.appendChild(script2);
-      }
-    }
+    initAnalytics();
   }, []);
 
-  // Track page views on route changes
+  // Track SPA page views and capture any new UTM query parameters on route changes
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      const gtag = window.gtag || function(...args: any[]) { 
-        (window.dataLayer = window.dataLayer || []).push(args); 
-      };
-      gtag('config', measurementId, {
-        page_path: location.pathname + location.search,
-        page_location: window.location.href,
-        page_title: document.title,
-      });
-    }
+    trackPageView(location.pathname, location.search, document.title);
   }, [location]);
 
   const handleLogin = () => {
@@ -178,12 +190,14 @@ function AppContent() {
   };
 
   return (
-    <>
+    <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
-        <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
-        <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
       <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
       <ScrollToTop />
@@ -253,11 +267,11 @@ function AppContent() {
           <Route path="/solutions/retail-ai-:city" element={<CityPage />} />
           <Route path="/:city" element={<CityRedirect />} />
 
-          {/* Merchant Routes */}
-          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />} />
+          {/* Retired Merchant & Storefront Routes -> Permanent Redirect to Unified Next.js App */}
+          <Route path="/demo" element={<UnifiedNextRedirect targetPath="/demo" />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
-              <StoreDashboard storeId={role?.storeId || DEMO_STORE_ID} />
+              <UnifiedNextRedirect targetPath="/dashboard" />
             </ProtectedRoute>
           } />
           <Route path="/whatsapp" element={
@@ -304,7 +318,7 @@ function AppContent() {
         </Routes>
         </Suspense>
       </Layout>
-    </>
+    </ToastProvider>
   );
 }
 
