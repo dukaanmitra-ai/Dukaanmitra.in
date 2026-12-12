@@ -300,7 +300,191 @@ STRICT CONVERSION & SEO ARCHITECTURE:
   return response.text || "";
 };
 
-export const getTemporalForecast = async (_transactions: Transaction[]) => ({ predicted_revenue: [100, 200, 150, 300, 250, 400, 350], confidence_interval: "95%", growth_strategy: "Scaling" });
+export interface TemporalForecastResult {
+  predicted_revenue: number[];
+  confidence_interval: string;
+  growth_strategy: string;
+}
+
+function normalizeTransactionDateKey(rawDate: string): string | null {
+  if (!rawDate || typeof rawDate !== 'string') return null;
+  const trimmed = rawDate.trim();
+  const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoPrefix) {
+    return isoPrefix[1];
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
+function buildDeterministicForecast(transactions: Transaction[]): {
+  result: TemporalForecastResult;
+  dailyTotals: { date: string; revenue: number }[];
+  averageDailyRevenue: number;
+  slope: number;
+} {
+  const dailyMap = new Map<string, number>();
+
+  for (const tx of transactions || []) {
+    if (!tx || (tx.type !== 'sale' && tx.type !== 'payment')) continue;
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const dateKey = normalizeTransactionDateKey(tx.date);
+    if (!dateKey) continue;
+    dailyMap.set(dateKey, (dailyMap.get(dateKey) || 0) + amount);
+  }
+
+  const sortedDates = Array.from(dailyMap.keys()).sort();
+  if (sortedDates.length === 0) {
+    return {
+      result: {
+        predicted_revenue: [0, 0, 0, 0, 0, 0, 0],
+        confidence_interval: '0% (Insufficient data)',
+        growth_strategy:
+          'Insufficient sales or payment history to forecast revenue. Record daily sales or payments to generate a grounded 7-day projection.',
+      },
+      dailyTotals: [],
+      averageDailyRevenue: 0,
+      slope: 0,
+    };
+  }
+
+  // Build dense chronological daily series (capped at the most recent 60 days)
+  const endDate = new Date(`${sortedDates[sortedDates.length - 1]}T00:00:00Z`);
+  const earliestDate = new Date(`${sortedDates[0]}T00:00:00Z`);
+  const minWindowDate = new Date(endDate.getTime() - 59 * 24 * 60 * 60 * 1000);
+  const startDate = earliestDate > minWindowDate ? earliestDate : minWindowDate;
+
+  const dailyTotals: { date: string; revenue: number }[] = [];
+  for (
+    let cursor = new Date(startDate.getTime());
+    cursor <= endDate;
+    cursor = new Date(cursor.getTime() + 24 * 60 * 60 * 1000)
+  ) {
+    const key = cursor.toISOString().slice(0, 10);
+    dailyTotals.push({ date: key, revenue: dailyMap.get(key) || 0 });
+  }
+
+  const values = dailyTotals.map((d) => d.revenue);
+  const n = values.length;
+  const mean = values.reduce((sum, v) => sum + v, 0) / n;
+
+  // Population standard deviation for variance-based confidence band
+  const variance =
+    values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / n;
+  const stdDev = Math.sqrt(variance);
+
+  // Linear regression slope across the dense daily series
+  let slope = 0;
+  if (n >= 2) {
+    const xMean = (n - 1) / 2;
+    let numerator = 0;
+    let denominator = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = i - xMean;
+      numerator += dx * (values[i] - mean);
+      denominator += dx * dx;
+    }
+    slope = denominator > 0 ? numerator / denominator : 0;
+  }
+
+  // Recent baseline (last 7 days or full series if shorter) + dampened trend
+  const recentWindow = values.slice(-Math.min(7, n));
+  const recentBaseline =
+    recentWindow.reduce((sum, v) => sum + v, 0) / recentWindow.length;
+  const dampenedSlope = slope * 0.5;
+
+  const predictedRevenue = Array.from({ length: 7 }, (_, idx) => {
+    const projected = recentBaseline + dampenedSlope * (idx + 1);
+    return Math.max(0, Math.round(projected));
+  });
+
+  // Variance-based confidence percentage & INR band
+  const cv = mean > 0 ? stdDev / mean : 1;
+  let confidencePct: number;
+  if (n === 1) {
+    confidencePct = 55;
+  } else if (n === 2) {
+    confidencePct = 65;
+  } else {
+    confidencePct = Math.round(
+      Math.max(50, Math.min(95, (1 - Math.min(cv, 0.5)) * 100))
+    );
+  }
+  const bandInr = Math.round(stdDev);
+  const confidenceInterval =
+    bandInr > 0
+      ? `${confidencePct}% (±₹${bandInr.toLocaleString('en-IN')}/day)`
+      : `${confidencePct}% (±₹0/day)`;
+
+  const trendLabel =
+    slope > mean * 0.03
+      ? 'upward'
+      : slope < -mean * 0.03
+      ? 'downward'
+      : 'steady';
+
+  const fallbackStrategy =
+    trendLabel === 'upward'
+      ? `Revenue is trending upward around ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day across ${n} day(s). Keep fast-moving staples stocked to sustain momentum.`
+      : trendLabel === 'downward'
+      ? `Daily revenue has softened near ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day over ${n} day(s). Follow up on pending udhaar collections and run WhatsApp repeat-buyer offers.`
+      : `Daily revenue is steady around ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day across ${n} day(s). Bundle high-margin items to lift average basket value.`;
+
+  return {
+    result: {
+      predicted_revenue: predictedRevenue,
+      confidence_interval: confidenceInterval,
+      growth_strategy: fallbackStrategy,
+    },
+    dailyTotals,
+    averageDailyRevenue: mean,
+    slope,
+  };
+}
+
+export const getTemporalForecast = async (
+  transactions: Transaction[]
+): Promise<TemporalForecastResult> => {
+  const { result, dailyTotals, averageDailyRevenue, slope } =
+    buildDeterministicForecast(transactions);
+
+  if (dailyTotals.length === 0) {
+    return result;
+  }
+
+  const apiKey =
+    typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined;
+  if (!apiKey) {
+    return result;
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `Summarize a concise 1-2 sentence retail growth strategy in plain text for an Indian kirana store with average daily revenue ₹${Math.round(
+        averageDailyRevenue
+      )}, daily trend slope ${slope.toFixed(1)}, and 7-day baseline forecast ${JSON.stringify(
+        result.predicted_revenue
+      )}.`,
+    });
+    const note = response.text?.trim();
+    if (note) {
+      return {
+        ...result,
+        growth_strategy: note,
+      };
+    }
+  } catch {
+    // Deterministic fallback already computed in result.growth_strategy
+  }
+
+  return result;
+};
 export const getSystemOptimization = async (_q: string, _s: string) => ({ diagnosis: "Load Balanced", patch_code: "OPTIMIZE_SHARD", impact_analysis: "High", architect_note: "Ready" });
 export const generateOpsDailySummary = async (_s: OpsHealthSnapshot) => ({ latency: "45ms", throughput: 120, errorRate: "0.01%", activeShards: 4, aiAccuracy: "99%", summary: "Stable", cpuLoad: "20%" });
 export const parseImageBill = async (_b: string) => ({ action: 'add_entry' as const, confidence: 0.9, user_message: "Parsed." });

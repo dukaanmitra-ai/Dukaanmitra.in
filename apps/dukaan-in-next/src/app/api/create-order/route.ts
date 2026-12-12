@@ -5,19 +5,15 @@ import Razorpay from 'razorpay';
 import shortid from 'shortid';
 import { z } from 'zod';
 import { auth } from 'firebase-admin';
+import { CHECKOUT_PLAN_IDS, PLAN_CATALOG } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 
 const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 
-const planDetails: Record<string, { amount: number, name: string }> = {
-    'basic': { amount: 1999, name: 'Basic Plan' },
-    'pro': { amount: 4999, name: 'Pro Plan' },
-};
-
 const requestBodySchema = z.object({
   shopId: z.string(),
-  plan: z.enum(['basic', 'pro']),
+  plan: z.enum(CHECKOUT_PLAN_IDS),
 });
 
 export async function POST(request: Request) {
@@ -47,7 +43,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
     
-    const amount = planDetails[plan].amount;
+    const amount = PLAN_CATALOG[plan].monthlyFeeInr;
     const amountInPaise = amount * 100;
 
     const razorpayOrder = await razorpay.orders.create({

@@ -271,6 +271,150 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.assertIn("openwa_autopilot_marketing", TIER_PLANS["gold_599"]["features"])
         self.assertIn("voice_bookkeeping", TIER_PLANS["silver_299"]["features"])
 
+    def test_05_unpaid_shop_defaults_to_free_and_reads_through_signed_sync(self):
+        """
+        Verifies missing/unpaid shops default to free (monthly_fee: 0.0) instead of gold_599,
+        and signed read-through sync fetches Firestore plans and caches them with TTL.
+        """
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from core_brain import _verify_internal_request
+
+        # 1. Without remote sync configured, unknown/unpaid shop defaults to free
+        old_url = os.environ.pop("SUBSCRIPTION_SYNC_BASE_URL", None)
+        old_secret = os.environ.pop("INTERNAL_SYNC_SECRET", None)
+        try:
+            unpaid_biz = f"unpaid_{uuid.uuid4().hex[:8]}"
+            self.conn.execute(
+                "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
+                (unpaid_biz, "Unpaid Kirana", "retail", "INR", now_iso()),
+            )
+            self.conn.commit()
+            sub = get_or_create_subscription(self.conn, unpaid_biz)
+            self.assertEqual(sub["plan_tier"], "free")
+            self.assertEqual(sub["monthly_fee"], 0.0)
+        finally:
+            if old_url is not None:
+                os.environ["SUBSCRIPTION_SYNC_BASE_URL"] = old_url
+            if old_secret is not None:
+                os.environ["INTERNAL_SYNC_SECRET"] = old_secret
+
+        # 2. With signed remote sync endpoint, fetches canonical Firestore plan and caches it
+        calls = {"count": 0}
+        secret = "test-internal-sync-secret"
+
+        class MockNextHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                calls["count"] += 1
+                os.environ["INTERNAL_SYNC_SECRET"] = secret
+                if not _verify_internal_request(self.headers, "GET", self.path, ""):
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                body = json.dumps({
+                    "found": True,
+                    "business_id": self.path.rsplit("/", 1)[-1],
+                    "plan_tier": "pro",
+                    "plan_name": "Pro Plan",
+                    "status": "active",
+                    "monthly_fee": 4999.0,
+                    "max_sales_per_month": 999999,
+                    "features": ["magic_button_insights", "openwa_autopilot_marketing"],
+                    "expires_at": "2027-01-01T00:00:00+00:00",
+                    "source": "firestore",
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), MockNextHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        try:
+            os.environ["SUBSCRIPTION_SYNC_BASE_URL"] = f"http://127.0.0.1:{port}"
+            os.environ["INTERNAL_SYNC_SECRET"] = secret
+            os.environ["SUBSCRIPTION_CACHE_TTL_SECONDS"] = "300"
+
+            paid_biz = f"paid_{uuid.uuid4().hex[:8]}"
+            self.conn.execute(
+                "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
+                (paid_biz, "Paid Kirana", "retail", "INR", now_iso()),
+            )
+            self.conn.commit()
+
+            first = get_or_create_subscription(self.conn, paid_biz)
+            self.assertEqual(first["plan_tier"], "pro")
+            self.assertEqual(first["monthly_fee"], 4999.0)
+            self.assertEqual(calls["count"], 1)
+
+            # Second call within TTL hits SQLite cache without another HTTP round-trip
+            second = get_or_create_subscription(self.conn, paid_biz)
+            self.assertEqual(second["plan_tier"], "pro")
+            self.assertEqual(second["monthly_fee"], 4999.0)
+            self.assertEqual(second["source"], "cache")
+            self.assertEqual(calls["count"], 1)
+        finally:
+            server.shutdown()
+            server.server_close()
+            os.environ.pop("SUBSCRIPTION_SYNC_BASE_URL", None)
+            os.environ.pop("INTERNAL_SYNC_SECRET", None)
+            os.environ.pop("SUBSCRIPTION_CACHE_TTL_SECONDS", None)
+
+    def test_06_upgrade_endpoint_rejects_unverified_and_accepts_signed_sync(self):
+        """
+        Verifies POST /api/v1/core-brain/subscription/{business_id}/upgrade rejects
+        unverified client calls with 403 and accepts validly signed internal sync callbacks.
+        """
+        import asyncio
+        from fastapi import HTTPException
+        from starlette.requests import Request
+        from core_brain import upgrade_subscription, _sign_internal_request
+
+        def make_request(path: str, payload_bytes: bytes, headers: dict) -> Request:
+            raw_headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in headers.items()]
+            scope = {
+                "type": "http",
+                "method": "POST",
+                "path": path,
+                "headers": raw_headers,
+            }
+
+            async def receive():
+                return {"type": "http.request", "body": payload_bytes, "more_body": False}
+
+            return Request(scope, receive)
+
+        secret = "test-upgrade-sync-secret"
+        os.environ["INTERNAL_SYNC_SECRET"] = secret
+        try:
+            path = f"/api/v1/core-brain/subscription/{self.biz_id}/upgrade"
+            payload_str = json.dumps({"target_tier": "pro", "monthly_fee": 4999.0})
+            payload_bytes = payload_str.encode("utf-8")
+
+            # Unverified client call must be rejected with 403
+            req_unauth = make_request(path, payload_bytes, {"Content-Type": "application/json"})
+            with self.assertRaises(HTTPException) as ctx:
+                asyncio.run(upgrade_subscription(self.biz_id, req_unauth, self.conn))
+            self.assertEqual(ctx.exception.status_code, 403)
+            self.assertEqual(ctx.exception.detail["checkout_endpoint"], "/api/create-order")
+
+            # Signed internal sync callback must succeed
+            signed_headers = _sign_internal_request(secret, "POST", path, payload_str)
+            signed_headers["Content-Type"] = "application/json"
+            req_signed = make_request(path, payload_bytes, signed_headers)
+            body = asyncio.run(upgrade_subscription(self.biz_id, req_signed, self.conn))
+            self.assertEqual(body["status"], "synced")
+            self.assertEqual(body["new_tier"], "pro")
+            self.assertEqual(body["monthly_fee"], 4999.0)
+        finally:
+            os.environ.pop("INTERNAL_SYNC_SECRET", None)
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
 

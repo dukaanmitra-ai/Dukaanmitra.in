@@ -34,31 +34,39 @@ export default function RevenuePage() {
     );
   }
 
+  const totalShops = metrics.totalShops || 0;
+  const activeSubscriptions = metrics.activeSubscriptions || 0;
+  const activeTrials = metrics.activeTrials || 0;
+  const churnedShops = metrics.churnedShops || 0;
+  const activeSharePct = totalShops > 0 ? Math.min(100, (activeSubscriptions / totalShops) * 100) : 0;
+  const trialSharePct = totalShops > 0 ? Math.min(100, (activeTrials / totalShops) * 100) : 0;
+  const churnRatePct = totalShops > 0 ? (churnedShops / totalShops) * 100 : 0;
+
   const stats = [
     {
       title: "Monthly Recurring Revenue (MRR)",
-      value: `₹${metrics.mrr?.toLocaleString('en-IN')}`,
+      value: `₹${(metrics.mrr ?? 0).toLocaleString('en-IN')}`,
       description: "Total subscription value of active shops.",
       icon: <DollarSign className="text-success" />,
       trend: "up"
     },
     {
       title: "Active Subscriptions",
-      value: metrics.activeSubscriptions,
+      value: activeSubscriptions,
       description: "Paying businesses currently on the platform.",
       icon: <CreditCard className="text-primary" />,
       trend: "up"
     },
     {
       title: "Conversion Rate",
-      value: `${metrics.trialToPaidConversionRate?.toFixed(1)}%`,
+      value: `${(metrics.trialToPaidConversionRate ?? 0).toFixed(1)}%`,
       description: "Trials successfully converted to paid plans.",
       icon: <TrendingUp className="text-accent" />,
       trend: "stable"
     },
     {
       title: "Total Shops",
-      value: metrics.totalShops,
+      value: totalShops,
       description: "Total registered businesses (Active + Trial + Cancelled).",
       icon: <Users className="text-muted-foreground" />,
       trend: "up"
@@ -114,26 +122,26 @@ export default function RevenuePage() {
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                 <div 
                   className="h-full bg-primary" 
-                  style={{ width: `${(metrics.activeSubscriptions / metrics.totalShops) * 100}%` }}
+                  style={{ width: `${activeSharePct}%` }}
                 />
               </div>
             </div>
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span>Active Trials</span>
-                <span className="font-bold">{metrics.activeTrials}</span>
+                <span className="font-bold">{activeTrials}</span>
               </div>
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                 <div 
                   className="h-full bg-accent" 
-                  style={{ width: `${(metrics.activeTrials / metrics.totalShops) * 100}%` }}
+                  style={{ width: `${trialSharePct}%` }}
                 />
               </div>
             </div>
             <div className="space-y-2">
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>Churned/Cancelled</span>
-                <span>{metrics.churnedShops}</span>
+                <span>{churnedShops}</span>
               </div>
             </div>
           </CardContent>
@@ -149,13 +157,13 @@ export default function RevenuePage() {
               <p className="font-bold text-primary flex items-center gap-2">
                 <TrendingUp size={16}/> Revenue Velocity
               </p>
-              <p className="text-muted-foreground mt-1">MRR is stable. Focus on converting the {metrics.activeTrials} trial users currently in the pipeline.</p>
+              <p className="text-muted-foreground mt-1">MRR is stable. Focus on converting the {activeTrials} trial users currently in the pipeline.</p>
             </div>
             <div className="p-3 bg-background rounded-lg border text-sm">
               <p className="font-bold text-accent flex items-center gap-2">
                 <CreditCard size={16}/> Churn Alert
               </p>
-              <p className="text-muted-foreground mt-1">Churned shops represent {((metrics.churnedShops / metrics.totalShops) * 100).toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.</p>
+              <p className="text-muted-foreground mt-1">Churned shops represent {churnRatePct.toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.</p>
             </div>
           </CardContent>
         </Card>
