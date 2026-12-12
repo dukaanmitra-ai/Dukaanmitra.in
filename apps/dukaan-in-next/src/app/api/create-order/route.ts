@@ -2,7 +2,7 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
 import Razorpay from 'razorpay';
-import shortid from 'shortid';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { auth } from 'firebase-admin';
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     const razorpayOrder = await razorpay.orders.create({
       amount: amountInPaise,
       currency: 'INR',
-      receipt: `receipt_${shortid.generate()}`,
+      receipt: `receipt_${randomBytes(12).toString('base64url')}`,
       notes: { shopId, userId, plan }
     });
 

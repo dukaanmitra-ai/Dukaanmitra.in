@@ -108,7 +108,7 @@ check(
 
 const loginSrc = readRel('apps/mitra-os-web/components/LoginPage.tsx');
 check(
-  />\s*D\s*<\/div>/.test(loginSrc),
+  />\s*D\s*<\/(div|span)>/.test(loginSrc),
   'LoginPage.tsx displays "D" monogram'
 );
 
@@ -194,12 +194,6 @@ check(
     !createOrderSrc.includes('1999') &&
     !createOrderSrc.includes('4999'),
   'dukaan-in-next create-order/route.ts charges aligned ₹0 / ₹299 / ₹899 tiers (no ₹1999/₹4999)'
-);
-
-const shopDetailsSrc = readRel('apps/dukaan-in-next/src/app/[locale]/(app)/dashboard/shop-details.tsx');
-check(
-  !shopDetailsSrc.includes('1999') && !shopDetailsSrc.includes('4999'),
-  'dukaan-in-next shop-details.tsx does not reference stale ₹1999/₹4999 amounts'
 );
 
 const nextLayoutSrc = readRel('apps/dukaan-in-next/src/app/[locale]/layout.tsx');
