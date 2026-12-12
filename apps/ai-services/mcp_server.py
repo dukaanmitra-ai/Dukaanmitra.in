@@ -3,103 +3,25 @@ DukaanMitra MCP Tool Gateway & Agent Interface
 Implements standard Model Context Protocol (MCP) typed tools with Zero Trust tenant scoping,
 policy checks, and maker-checker approval controls.
 """
-import json, sqlite3, os, hmac, hashlib, base64, time, uuid
-from dataclasses import dataclass
+import json, sqlite3, os, uuid
 from typing import Dict, Any, Optional
 from datetime import datetime, timezone
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+from superintelligence import (
+    AuthContext,
+    SecurityPolicyException,
+    verify_token,
+    verify_shop_membership,
+    require_role,
+)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
-APPROVER_ROLES = {"owner", "manager", "super_admin"}
-ALLOWED_MCP_ROLES = {"owner", "manager", "staff", "super_admin"}
 
-
-@dataclass(frozen=True)
-class McpPrincipal:
-    sub: str
-    tenant_id: str
-    role: str
-
-
-def _b64url_encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def _b64url_decode(segment: str) -> bytes:
-    padding = "=" * (-len(segment) % 4)
-    return base64.urlsafe_b64decode(segment + padding)
-
-
-def _get_mcp_auth_secret() -> str:
-    secret = os.getenv("MCP_AUTH_SECRET") or os.getenv("APP_SECRET") or ""
-    env = (os.getenv("ENV") or os.getenv("NODE_ENV") or "").lower()
-    if env == "production" and (not secret or secret == "dev-only-change-me"):
-        return ""
-    if not secret:
-        return "dev-only-change-me"
-    return secret
-
-
-def issue_mcp_token(
-    tenant_id: str,
-    role: str,
-    sub: str = "mcp-client",
-    secret: Optional[str] = None,
-    expires_in: int = 3600,
-) -> str:
-    signing_secret = secret or _get_mcp_auth_secret()
-    if not signing_secret:
-        raise ValueError("MCP_AUTH_SECRET is not configured")
-    header = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
-    payload = _b64url_encode(
-        json.dumps(
-            {
-                "sub": sub,
-                "tenant_id": tenant_id,
-                "role": role,
-                "iat": int(time.time()),
-                "exp": int(time.time()) + expires_in,
-            },
-            separators=(",", ":"),
-        ).encode("utf-8")
-    )
-    signing_input = f"{header}.{payload}".encode("utf-8")
-    sig = _b64url_encode(hmac.new(signing_secret.encode("utf-8"), signing_input, hashlib.sha256).digest())
-    return f"{header}.{payload}.{sig}"
-
-
-def verify_mcp_token(token: str) -> McpPrincipal:
-    secret = _get_mcp_auth_secret()
-    if not secret:
-        raise RuntimeError("MCP_AUTH_SECRET is not configured")
-
-    parts = token.split(".")
-    if len(parts) != 3:
-        raise SecurityPolicyException("Invalid token format")
-
-    header_b64, payload_b64, sig_b64 = parts
-    signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
-    expected_sig = _b64url_encode(hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest())
-    if not hmac.compare_digest(sig_b64, expected_sig):
-        raise SecurityPolicyException("Invalid token signature")
-
-    try:
-        claims = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
-    except Exception as exc:
-        raise SecurityPolicyException("Invalid token payload") from exc
-
-    exp = claims.get("exp")
-    if isinstance(exp, (int, float)) and exp < time.time():
-        raise SecurityPolicyException("Token expired")
-
-    tenant_id = claims.get("tenant_id") or claims.get("shop_id") or claims.get("business_id")
-    role = claims.get("role")
-    sub = claims.get("sub") or "mcp-client"
-    if not tenant_id or not isinstance(tenant_id, str) or not role or not isinstance(role, str):
-        raise SecurityPolicyException("Token missing required tenant_id or role claims")
-
-    return McpPrincipal(sub=str(sub), tenant_id=tenant_id, role=role)
+STATUTORY_READ_ONLY_TOOLS = {"get_compliance_deadlines"}
+CORE_BRAIN_TOOLS = {"get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"}
+MUTATING_STAFF_ROLES = {"owner", "manager", "staff"}
+APPROVER_ROLES = {"owner", "manager"}
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -107,15 +29,18 @@ def get_db():
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
-class SecurityPolicyException(Exception):
-    pass
-
-def verify_tenant_access(conn: sqlite3.Connection, tenant_id: str, actor_role: Optional[str] = None):
-    row = conn.execute("SELECT id FROM businesses WHERE id=?", (tenant_id,)).fetchone()
-    if not row:
-        raise SecurityPolicyException(f"Tenant isolation error: Business '{tenant_id}' does not exist or access denied.")
-    if actor_role and actor_role not in ALLOWED_MCP_ROLES:
-        raise SecurityPolicyException(f"Authorization error: Role '{actor_role}' does not have sufficient permissions.")
+def verify_tenant_access(
+    conn: sqlite3.Connection,
+    auth_ctx: Optional[AuthContext],
+    requested_tenant_id: Optional[str] = None,
+    allowed_roles: Optional[set] = None,
+) -> str:
+    if auth_ctx is None:
+        raise SecurityPolicyException(401, "Authentication required: Missing authenticated context.")
+    tenant_id = verify_shop_membership(conn, auth_ctx, requested_tenant_id)
+    if allowed_roles is not None:
+        require_role(auth_ctx, allowed_roles)
+    return tenant_id
 
 # ==============================================================================
 # MCP Tool Registry & Declarations
@@ -172,16 +97,15 @@ MCP_TOOL_DEFINITIONS = [
     },
     {
         "name": "approve_purchase_order",
-        "description": "Maker-checker approval: Authorizes or rejects a draft purchase order. Restricted to owner or manager.",
+        "description": "Maker-checker approval: Authorizes or rejects a draft purchase order. Restricted to owner or manager (derived from authenticated Bearer token).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "tenant_id": {"type": "string"},
                 "order_id": {"type": "string"},
-                "action": {"type": "string", "enum": ["approve", "reject"]},
-                "approver_role": {"type": "string", "description": "Role of approving user"}
+                "action": {"type": "string", "enum": ["approve", "reject"]}
             },
-            "required": ["tenant_id", "order_id", "action", "approver_role"]
+            "required": ["tenant_id", "order_id", "action"]
         }
     },
     {
@@ -228,24 +152,96 @@ MCP_TOOL_DEFINITIONS = [
 # MCP Tool Execution Functions
 # ==============================================================================
 
+def validate_gst_invoice_data(arguments: Dict[str, Any]) -> Dict[str, Any]:
+    s_val = validate_gstin(arguments["supplier_gstin"])
+    r_val = validate_gstin(arguments["recipient_gstin"])
+    if not s_val["valid"]:
+        return {"valid": False, "error": f"Supplier GSTIN error: {s_val['error']}"}
+    if not r_val["valid"]:
+        return {"valid": False, "error": f"Recipient GSTIN error: {r_val['error']}"}
+
+    breakdown = calculate_gst_breakdown(
+        supplier_state_code=s_val["state_code"],
+        recipient_state_code=r_val["state_code"],
+        taxable_value=arguments["taxable_value"],
+        rate_percent=arguments["gst_rate"]
+    )
+    return {
+        "valid": True,
+        "supplier": s_val,
+        "recipient": r_val,
+        "tax_breakdown": breakdown
+    }
+
+
+def _execute_core_brain_tool(
+    conn: sqlite3.Connection,
+    tool_name: str,
+    arguments: Dict[str, Any],
+    auth_ctx: AuthContext,
+) -> Dict[str, Any]:
+    import core_brain
+
+    tenant_id = verify_shop_membership(conn, auth_ctx, arguments.get("tenant_id"))
+
+    if tool_name == "get_magic_insights":
+        reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, tenant_id)
+        freqs = core_brain.CoreBrainEngine.calculate_customer_frequencies(conn, tenant_id)
+        missed = core_brain.CoreBrainEngine.detect_missed_customers(freqs)
+        offers = core_brain.CoreBrainEngine.generate_ready_offers(missed, "DukaanMitra Store")
+        return {
+            "urgent_reorders": reorders,
+            "missed_customers": missed,
+            "ready_offers": offers,
+        }
+    elif tool_name == "record_voice_transaction":
+        require_role(auth_ctx, MUTATING_STAFF_ROLES)
+        voice_text = arguments.get("voice_text", "")
+        res = core_brain.VoiceBookkeepingParser.parse_speech_command(
+            conn, tenant_id, voice_text, actor_id=auth_ctx.user_id
+        )
+        if res.get("type") == "business_not_found":
+            return res
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                f"aud_{uuid.uuid4().hex}",
+                tenant_id,
+                auth_ctx.user_id,
+                "VOICE_TRANSACTION_RECORDED",
+                "voice_transaction",
+                None,
+                json.dumps({"action": res.get("action"), "voice_text": voice_text, "role": auth_ctx.role}, ensure_ascii=False),
+                now_iso,
+            ),
+        )
+        conn.commit()
+        return res
+    elif tool_name == "get_supplier_mandi_arbitrage":
+        return core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, tenant_id)
+    else:
+        raise ValueError(f"Unknown Core Brain MCP tool: {tool_name}")
+
+
 def execute_mcp_tool(
     tool_name: str,
     arguments: Dict[str, Any],
-    principal: Optional[McpPrincipal] = None,
+    auth_ctx: Optional[AuthContext] = None,
 ) -> Dict[str, Any]:
-    with get_db() as conn:
-        if principal is not None:
-            requested_tenant = arguments.get("tenant_id")
-            if requested_tenant and requested_tenant != principal.tenant_id and principal.role != "super_admin":
-                raise SecurityPolicyException("Forbidden: cross-tenant access denied.")
-            tenant_id = principal.tenant_id if principal.role != "super_admin" else (requested_tenant or principal.tenant_id)
-            actor_role = principal.role
-        else:
-            tenant_id = arguments.get("tenant_id")
-            actor_role = None
+    if tool_name in STATUTORY_READ_ONLY_TOOLS:
+        fy = arguments.get("financial_year", "2026-27")
+        calendar = get_compliance_calendar(fy)
+        return {"financial_year": fy, "obligations": calendar}
 
-        if tenant_id:
-            verify_tenant_access(conn, tenant_id, actor_role)
+    if auth_ctx is None:
+        raise SecurityPolicyException(401, "Authentication required: Missing authenticated context.")
+
+    with get_db() as conn:
+        if tool_name in CORE_BRAIN_TOOLS:
+            return _execute_core_brain_tool(conn, tool_name, arguments, auth_ctx)
+
+        tenant_id = verify_shop_membership(conn, auth_ctx, arguments.get("tenant_id"))
 
         if tool_name == "get_inventory_summary":
             low_only = arguments.get("low_stock_only", False)
@@ -289,10 +285,11 @@ def execute_mcp_tool(
             }
 
         elif tool_name == "create_purchase_order_draft":
+            require_role(auth_ctx, MUTATING_STAFF_ROLES)
             supplier = arguments["supplier_name"]
             items = arguments["items"]
             total_amount = sum(float(i["quantity"]) * float(i["unit_cost"]) for i in items)
-            po_id = "po_" + str(int(datetime.now(timezone.utc).timestamp()))
+            po_id = f"po_{uuid.uuid4().hex[:12]}"
             now_iso = datetime.now(timezone.utc).isoformat()
 
             conn.execute(
@@ -300,10 +297,10 @@ def execute_mcp_tool(
                    VALUES (?, ?, ?, ?, ?, 'draft', ?)""",
                 (po_id, tenant_id, supplier, json.dumps(items), total_amount, now_iso)
             )
-            # Log audit
+            # Log audit with server-verified actor_id
             conn.execute(
-                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                ("aud_" + po_id, tenant_id, "PO_DRAFT_CREATED", "purchase_order", po_id, json.dumps({"total": total_amount, "supplier": supplier}), now_iso)
+                "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (f"aud_{uuid.uuid4().hex}", tenant_id, auth_ctx.user_id, "PO_DRAFT_CREATED", "purchase_order", po_id, json.dumps({"total": total_amount, "supplier": supplier}), now_iso)
             )
             conn.commit()
             return {
@@ -317,33 +314,23 @@ def execute_mcp_tool(
             }
 
         elif tool_name == "approve_purchase_order":
+            require_role(auth_ctx, APPROVER_ROLES)
             order_id = arguments["order_id"]
             action = arguments["action"]
-            if principal is not None:
-                # Authenticated HTTP/MCP path: strictly derive role from verified token claims
-                role = principal.role
-                if role not in APPROVER_ROLES:
-                    raise SecurityPolicyException(
-                        f"Security Policy Violation: Approvals require an authorized approver role ('owner' or 'manager'). Actor has '{role}'."
-                    )
-            else:
-                role = arguments.get("approver_role", "")
-                if role not in APPROVER_ROLES:
-                    return {
-                        "success": False,
-                        "error": f"Security Policy Violation: Approvals require 'owner' or 'manager' role. Actor has '{role}'."
-                    }
+            if action not in ("approve", "reject"):
+                raise ValueError(f"Invalid action '{action}'. Expected 'approve' or 'reject'.")
+            role = auth_ctx.role
 
             row = conn.execute("SELECT * FROM purchase_orders WHERE id=? AND business_id=?", (order_id, tenant_id)).fetchone()
             if not row:
                 return {"success": False, "error": f"Purchase order '{order_id}' not found."}
 
             new_status = "approved" if action == "approve" else "rejected"
-            conn.execute("UPDATE purchase_orders SET status=? WHERE id=?", (new_status, order_id))
+            conn.execute("UPDATE purchase_orders SET status=? WHERE id=? AND business_id=?", (new_status, order_id, tenant_id))
             now_iso = datetime.now(timezone.utc).isoformat()
             conn.execute(
-                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                ("aud_" + uuid.uuid4().hex[:12], tenant_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
+                "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (f"aud_{uuid.uuid4().hex}", tenant_id, auth_ctx.user_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
             )
             conn.commit()
             return {
@@ -354,36 +341,13 @@ def execute_mcp_tool(
             }
 
         elif tool_name == "validate_gst_invoice":
-            s_val = validate_gstin(arguments["supplier_gstin"])
-            r_val = validate_gstin(arguments["recipient_gstin"])
-            if not s_val["valid"]:
-                return {"valid": False, "error": f"Supplier GSTIN error: {s_val['error']}"}
-            if not r_val["valid"]:
-                return {"valid": False, "error": f"Recipient GSTIN error: {r_val['error']}"}
-
-            breakdown = calculate_gst_breakdown(
-                supplier_state_code=s_val["state_code"],
-                recipient_state_code=r_val["state_code"],
-                taxable_value=arguments["taxable_value"],
-                rate_percent=arguments["gst_rate"]
-            )
-            return {
-                "valid": True,
-                "supplier": s_val,
-                "recipient": r_val,
-                "tax_breakdown": breakdown
-            }
+            return validate_gst_invoice_data(arguments)
 
         elif tool_name == "reconcile_gstr2b":
             pr = arguments.get("purchase_register", [])
             g2b = arguments.get("gstr2b_records", [])
             result = match_gstr2b(pr, g2b)
             return result
-
-        elif tool_name == "get_compliance_deadlines":
-            fy = arguments.get("financial_year", "2026-27")
-            calendar = get_compliance_calendar(fy)
-            return {"financial_year": fy, "obligations": calendar}
 
         else:
             raise ValueError(f"Unknown MCP tool: {tool_name}")
@@ -393,34 +357,10 @@ def execute_mcp_tool(
 # Model Context Protocol (MCP) Router & AI Plugin Gateway
 # ==============================================================================
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-
-def require_mcp_auth(authorization: Optional[str] = Header(default=None)) -> McpPrincipal:
-    if not _get_mcp_auth_secret():
-        raise HTTPException(status_code=503, detail="MCP authentication secret is not configured")
-
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Unauthorized: missing Bearer token")
-
-    token = authorization[7:].strip()
-    if not token:
-        raise HTTPException(status_code=401, detail="Unauthorized: empty Bearer token")
-
-    try:
-        return verify_mcp_token(token)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except SecurityPolicyException as exc:
-        raise HTTPException(status_code=401, detail=f"Unauthorized: {exc}") from exc
-
-
-ai_plugin_router = APIRouter(tags=["AI Plugin Discovery"])
-mcp_router = APIRouter(
-    tags=["Model Context Protocol (MCP) & External AI Integration"],
-    dependencies=[Depends(require_mcp_auth)],
-)
+mcp_router = APIRouter(tags=["Model Context Protocol (MCP) & External AI Integration"])
 
 class McpToolCallRequest(BaseModel):
     tool_name: str
@@ -429,7 +369,7 @@ class McpToolCallRequest(BaseModel):
 class McpListToolsRequest(BaseModel):
     cursor: Optional[str] = None
 
-@ai_plugin_router.get("/.well-known/ai-plugin.json")
+@mcp_router.get("/.well-known/ai-plugin.json")
 def get_ai_plugin_manifest():
     """Manifest for ChatGPT Custom Actions, Gemini Extensions, and Claude MCP Connect."""
     return {
@@ -502,77 +442,36 @@ def list_mcp_tools():
     }
 
 @mcp_router.post("/api/v1/mcp/tools/call")
-def call_mcp_tool(
-    body: McpToolCallRequest,
-    principal: McpPrincipal = Depends(require_mcp_auth),
-):
+def call_mcp_tool(body: McpToolCallRequest, authorization: Optional[str] = Header(default=None)):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
     try:
-        requested_tenant = body.arguments.get("tenant_id")
-        if requested_tenant and requested_tenant != principal.tenant_id and principal.role != "super_admin":
-            raise HTTPException(
-                status_code=403,
-                detail="Forbidden: tenant_id does not match authenticated token claims.",
-            )
-        verified_tenant_id = (
-            requested_tenant
-            if (principal.role == "super_admin" and requested_tenant)
-            else principal.tenant_id
-        )
+        with get_db() as conn:
+            auth_ctx = verify_token(conn, authorization)
 
-        # Check Core Brain tools
-        if body.tool_name in ["get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"]:
-            import core_brain
-            with get_db() as conn:
-                if body.tool_name == "get_magic_insights":
-                    reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, verified_tenant_id)
-                    freqs = core_brain.CoreBrainEngine.calculate_customer_frequencies(conn, verified_tenant_id)
-                    missed = core_brain.CoreBrainEngine.detect_missed_customers(freqs)
-                    offers = core_brain.CoreBrainEngine.generate_ready_offers(missed, "DukaanMitra Store")
-                    return {
-                        "content": [{
-                            "type": "text",
-                            "text": json.dumps({
-                                "urgent_reorders": reorders,
-                                "missed_customers": missed,
-                                "ready_offers": offers
-                            }, ensure_ascii=False)
-                        }]
-                    }
-                elif body.tool_name == "record_voice_transaction":
-                    voice_text = body.arguments.get("voice_text", "")
-                    actor_id = principal.sub or "mcp_voice_agent"
-                    res = core_brain.VoiceBookkeepingParser.parse_speech_command(
-                        conn, verified_tenant_id, voice_text, actor_id=actor_id
-                    )
-                    if res.get("type") == "business_not_found":
-                        return {
-                            "isError": True,
-                            "content": [{"type": "text", "text": res.get("reply") or res.get("message", "Business not found"), "details": res}],
-                        }
-                    conn.commit()
-                    return {
-                        "content": [{
-                            "type": "text",
-                            "text": res.get("reply") or res.get("message", ""),
-                            "details": res,
-                        }]
-                    }
-                elif body.tool_name == "get_supplier_mandi_arbitrage":
-                    arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, verified_tenant_id)
-                    return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}
-
-        res = execute_mcp_tool(body.tool_name, body.arguments, principal=principal)
+        res = execute_mcp_tool(body.tool_name, body.arguments, auth_ctx=auth_ctx)
+        if body.tool_name == "record_voice_transaction":
+            if res.get("type") == "business_not_found":
+                return {
+                    "isError": True,
+                    "content": [{"type": "text", "text": res.get("reply") or res.get("message", "Business not found"), "details": res}],
+                }
+            return {
+                "content": [{
+                    "type": "text",
+                    "text": res.get("reply") or res.get("message", ""),
+                    "details": res,
+                }]
+            }
         return {
             "content": [{
                 "type": "text",
                 "text": json.dumps(res, ensure_ascii=False)
             }]
         }
+    except SecurityPolicyException as spe:
+        raise HTTPException(status_code=spe.code, detail=spe.message)
     except HTTPException:
         raise
-    except SecurityPolicyException as e:
-        raise HTTPException(status_code=403, detail=str(e)) from e
     except Exception as e:
         return {
             "isError": True,
