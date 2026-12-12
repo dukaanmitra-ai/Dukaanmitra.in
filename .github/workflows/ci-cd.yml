@@ -61,6 +61,11 @@ jobs:
         run: |
           node scripts/validate-deployments.js
 
+      - name: Validate Stitch Material Symbols Font Subsetting
+        run: |
+          npm run validate:stitch-fonts
+          npm run test:stitch-fonts
+
   ai-n8n-contracts:
     name: Groq Provider & n8n Webhook Contract Tests
     runs-on: ubuntu-latest
