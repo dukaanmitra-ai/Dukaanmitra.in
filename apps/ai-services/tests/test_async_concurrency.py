@@ -36,7 +36,6 @@ if AI_SERVICES_DIR not in sys.path:
 import app as app_mod
 import core_brain
 import dukaanmitra_platform
-import mowglai_delivery_agent
 
 
 class TestAsyncConcurrencyAndRegression(unittest.TestCase):

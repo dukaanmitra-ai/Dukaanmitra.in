@@ -36,7 +36,7 @@
   - **Atomic Level**: Organism
   - **Variants**: `default`.
   - **Props**: `storeId`, `onTransactionLogged`.
-  - **Dependencies**: `Button`, `Input`, `Card`, `geminiService`, `storeService`.
+  - **Dependencies**: `Button`, `Input`, `Card`, `geminiService`.
 
 - [x] **UI-PLAN-4.1 [Waitlist & Early Access]**:
   - **Atomic Level**: Organism
