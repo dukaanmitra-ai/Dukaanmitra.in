@@ -1,0 +1,299 @@
+name: Reusable Branch Hygiene
+
+on:
+  workflow_call:
+    inputs:
+      base_branch:
+        description: 'Base branch to verify merged status against'
+        required: false
+        type: string
+        default: 'main'
+      dry_run:
+        description: 'When true, log merged branches that would be deleted without deleting any remote branches'
+        required: false
+        type: boolean
+        default: true
+      stale_days:
+        description: 'Inactivity threshold in days for reporting unmerged stale branches'
+        required: false
+        type: number
+        default: 14
+      protected_patterns:
+        description: 'Comma-separated glob patterns of branches that must never be deleted'
+        required: false
+        type: string
+        default: 'main,master,release/*,staging,staging/*,develop,stitch/pr-assets'
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup-merged-branches:
+    name: Cleanup Merged Branches & Audit Stale Branches
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      stale_unmerged_count: ${{ steps.hygiene.outputs.stale_unmerged_count }}
+      deleted_count: ${{ steps.hygiene.outputs.deleted_count }}
+      report_json: ${{ steps.hygiene.outputs.report_json }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Audit and Cleanup Merged Remote Branches
+        id: hygiene
+        env:
+          BASE_BRANCH: ${{ inputs.base_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          STALE_DAYS: ${{ inputs.stale_days }}
+          PROTECTED_PATTERNS: ${{ inputs.protected_patterns }}
+        run: |
+          node << 'EOF'
+          const { execFileSync } = require('child_process');
+          const fs = require('fs');
+
+          const baseBranch = (process.env.BASE_BRANCH || 'main').trim();
+          const baseRef = `origin/${baseBranch}`;
+          const dryRun = (process.env.DRY_RUN || 'true').toLowerCase() !== 'false';
+          const staleDays = Math.max(1, parseInt(process.env.STALE_DAYS || '14', 10) || 14);
+          const protectedPatterns = (process.env.PROTECTED_PATTERNS || 'main,master,release/*,staging,staging/*,develop,stitch/pr-assets')
+            .split(',')
+            .map((p) => p.trim())
+            .filter(Boolean);
+
+          // Always enforce baseline protected branches even if overridden by caller.
+          for (const mandatory of ['main', 'master', 'release/*', 'staging', 'staging/*', baseBranch]) {
+            if (!protectedPatterns.includes(mandatory)) {
+              protectedPatterns.push(mandatory);
+            }
+          }
+
+          function git(args, allowFailure = false) {
+            try {
+              const stdout = execFileSync('git', args, {
+                encoding: 'utf8',
+                maxBuffer: 20 * 1024 * 1024,
+                stdio: ['ignore', 'pipe', 'pipe'],
+              });
+              return { status: 0, stdout, stderr: '' };
+            } catch (err) {
+              if (!allowFailure) throw err;
+              return {
+                status: typeof err.status === 'number' ? err.status : 1,
+                stdout: (err.stdout || '').toString(),
+                stderr: (err.stderr || '').toString(),
+              };
+            }
+          }
+
+          function globToRegex(pattern) {
+            const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+            return new RegExp(`^${escaped}$`);
+          }
+
+          const protectedRegexes = protectedPatterns.map(globToRegex);
+
+          function isProtected(branchName) {
+            return protectedRegexes.some((rx) => rx.test(branchName));
+          }
+
+          function parseRemoteBranches(output) {
+            return output
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter((line) => line && !line.includes('->'))
+              .filter((line) => line.startsWith('origin/'))
+              .map((line) => line.slice('origin/'.length))
+              .filter((name) => name !== 'HEAD');
+          }
+
+          // Refresh remote refs without modifying any local branch.
+          git(['fetch', '--prune', '--no-tags', 'origin'], true);
+
+          // Strictly derive deletion candidates from `git branch -r --merged origin/<baseBranch>`.
+          const mergedRes = git(['branch', '-r', '--merged', baseRef]);
+          const mergedAll = parseRemoteBranches(mergedRes.stdout);
+          const mergedCandidates = mergedAll.filter((b) => !isProtected(b)).sort();
+          const protectedSkipped = mergedAll.filter((b) => isProtected(b)).sort();
+
+          // Derive unmerged branches strictly from `git branch -r --no-merged origin/<baseBranch>`.
+          // Unmerged branches are NEVER deleted automatically.
+          const unmergedRes = git(['branch', '-r', '--no-merged', baseRef]);
+          const unmergedAll = parseRemoteBranches(unmergedRes.stdout).filter((b) => !isProtected(b)).sort();
+
+          const nowSec = Math.floor(Date.now() / 1000);
+          const cutoffSec = nowSec - staleDays * 86400;
+          const staleUnmerged = [];
+
+          for (const branch of unmergedAll) {
+            const logRes = git(['log', '-1', '--format=%ct|%ci|%an', `origin/${branch}`], true);
+            if (logRes.status !== 0) continue;
+            const [tsStr, dateIso, author] = logRes.stdout.trim().split('|');
+            const ts = parseInt(tsStr, 10);
+            if (!Number.isNaN(ts) && ts < cutoffSec) {
+              const ageDays = Math.floor((nowSec - ts) / 86400);
+              staleUnmerged.push({ branch, lastCommit: dateIso, author, ageDays });
+            }
+          }
+
+          staleUnmerged.sort((a, b) => b.ageDays - a.ageDays);
+
+          const deleted = [];
+          const deleteErrors = [];
+
+          if (!dryRun) {
+            for (const branch of mergedCandidates) {
+              // Defense-in-depth guardrail before any remote deletion.
+              if (isProtected(branch) || branch === baseBranch || branch === 'main' || branch === 'master') {
+                continue;
+              }
+              const delRes = git(['push', 'origin', '--delete', '--', branch], true);
+              if (delRes.status === 0) {
+                deleted.push(branch);
+              } else {
+                deleteErrors.push({ branch, error: delRes.stderr.trim() || delRes.stdout.trim() });
+              }
+            }
+          }
+
+          const report = {
+            mode: dryRun ? 'dry-run' : 'active',
+            baseBranch,
+            staleDays,
+            protectedPatterns,
+            protectedSkipped,
+            mergedCandidates,
+            deleted,
+            deleteErrors,
+            staleUnmerged,
+          };
+
+          const md = [
+            `## Branch Hygiene Summary (${dryRun ? 'Dry Run' : 'Active Mode'})`,
+            '',
+            `- **Base branch:** \`${baseRef}\``,
+            `- **Protected patterns:** ${protectedPatterns.map((p) => `\`${p}\``).join(', ')}`,
+            `- **Merged branches eligible for deletion:** ${mergedCandidates.length}`,
+            `- **Merged branches deleted:** ${deleted.length}`,
+            `- **Unmerged branches inactive > ${staleDays} days (never auto-deleted):** ${staleUnmerged.length}`,
+            '',
+          ];
+
+          if (mergedCandidates.length > 0) {
+            md.push(dryRun ? '### Merged Branches Identified (Dry Run — Not Deleted)' : '### Merged Branches Deleted');
+            for (const b of mergedCandidates) {
+              const status = dryRun
+                ? 'would delete (merged)'
+                : deleted.includes(b)
+                  ? 'deleted'
+                  : 'failed to delete';
+              md.push(`- \`origin/${b}\` — ${status}`);
+            }
+            md.push('');
+          }
+
+          if (staleUnmerged.length > 0) {
+            md.push(`### Stale Unmerged Branches (> ${staleDays} days inactive — Manual Review Required)`);
+            md.push('| Branch | Last Commit | Age (days) | Author |');
+            md.push('| --- | --- | ---: | --- |');
+            for (const item of staleUnmerged) {
+              md.push(`| \`origin/${item.branch}\` | ${item.lastCommit} | ${item.ageDays} | ${item.author} |`);
+            }
+            md.push('');
+          }
+
+          const markdownText = md.join('\n');
+          console.log(markdownText);
+
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${markdownText}\n`);
+          }
+
+          if (process.env.GITHUB_OUTPUT) {
+            const delim = 'HYGIENE_REPORT_EOF';
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              [
+                `stale_unmerged_count=${staleUnmerged.length}`,
+                `deleted_count=${deleted.length}`,
+                `report_json<<${delim}`,
+                JSON.stringify(report),
+                delim,
+                '',
+              ].join('\n')
+            );
+          }
+
+          if (deleteErrors.length > 0) {
+            console.error('Errors deleting merged branches:', JSON.stringify(deleteErrors, null, 2));
+            process.exit(1);
+          }
+          EOF
+
+  report-stale-unmerged-branches:
+    name: Open or Update Stale Unmerged Branches Issue
+    runs-on: ubuntu-latest
+    needs: cleanup-merged-branches
+    if: ${{ !inputs.dry_run && needs.cleanup-merged-branches.outputs.stale_unmerged_count != '0' }}
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Upsert Stale Unmerged Branches Summary Issue
+        uses: actions/github-script@v7
+        env:
+          REPORT_JSON: ${{ needs.cleanup-merged-branches.outputs.report_json }}
+        with:
+          script: |
+            const report = JSON.parse(process.env.REPORT_JSON || '{}');
+            const stale = report.staleUnmerged || [];
+            if (stale.length === 0) return;
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const marker = '<!-- dukaanmitra-branch-hygiene-stale-report -->';
+            const title = `[Branch Hygiene] Unmerged branches inactive for >${report.staleDays} days`;
+
+            const lines = [
+              marker,
+              `Automated weekly branch-hygiene audit found **${stale.length}** unmerged remote branch(es) inactive for more than **${report.staleDays} days** relative to \`origin/${report.baseBranch}\`.`,
+              '',
+              '> **Safety Notice:** Unmerged branches are **never** deleted automatically. Maintainers should review, merge, or archive these branches manually.',
+              '',
+              '| Branch | Last Commit | Age (days) | Author |',
+              '| --- | --- | ---: | --- |',
+              ...stale.map((s) => `| \`origin/${s.branch}\` | ${s.lastCommit} | ${s.ageDays} | ${s.author} |`),
+              '',
+              `Merged branches cleaned up in this run: **${(report.deleted || []).length}**.`,
+            ];
+
+            const body = lines.join('\n');
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const existing = issues.find((i) => !i.pull_request && i.body && i.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existing.number,
+                title,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner,
+                repo,
+                title,
+                body,
+              });
+            }
