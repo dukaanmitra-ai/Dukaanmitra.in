@@ -1,7 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 
 vi.mock("../../firebase", () => ({
@@ -87,6 +87,7 @@ import { WhatsAppSimulation } from "../../components/WhatsAppSimulation";
 import { AiEngineeringEcosystem } from "../../components/AiEngineeringEcosystem";
 import { AdminDashboard } from "../../components/AdminDashboard";
 import { StoreDashboard } from "../../components/StoreDashboard";
+import { AlertsModule } from "../../components/dashboard/AlertsModule";
 
 // Compile-time type assertions verified by `tsc --noEmit`
 function _typeLevelChecks() {
@@ -257,7 +258,9 @@ describe("Migrated icon controls across Mitra OS Web", () => {
   it("exposes accessible names for AiEngineeringEcosystem copy and QR close buttons", () => {
     render(
       <HelmetProvider>
-        <AiEngineeringEcosystem />
+        <MemoryRouter>
+          <AiEngineeringEcosystem />
+        </MemoryRouter>
       </HelmetProvider>,
     );
 
@@ -295,9 +298,16 @@ describe("Migrated icon controls across Mitra OS Web", () => {
   });
 
   it("exposes accessible name for StoreDashboard alert modal close button", () => {
-    render(<StoreDashboard storeId="demo-mode" />);
+    render(
+      <MemoryRouter initialEntries={["/dashboard/alerts"]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId="demo-mode" />}>
+            <Route path="alerts" element={<AlertsModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: /Smart Alerts/i }));
     const triggerButtons = screen.getAllByRole("button", {
       name: /RESOLVE & SEND/i,
     });
