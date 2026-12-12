@@ -7,7 +7,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const result = await handleVerifyPayment({
-    authorization: req.headers.authorization,
+    authorization: req.headers?.authorization,
     body: (req.body as Record<string, unknown>) || {},
   });
 
