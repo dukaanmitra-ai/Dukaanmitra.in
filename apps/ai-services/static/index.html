@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="hi">
 <head>
 <meta charset="utf-8">
@@ -771,35 +771,128 @@ function showTab(tabId) {
   if (targetBtn) targetBtn.classList.add('active');
 }
 
+function getAuthHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = (window.DUKAANMITRA_AUTH_TOKEN || localStorage.getItem('dukaanmitra_auth_token') || '').trim();
+  if (token) {
+    headers['Authorization'] = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+  }
+  return headers;
+}
+
+async function approveProposal(proposalId) {
+  const area = document.getElementById('aiProposalArea');
+  const chat = document.getElementById('aiChatWindow');
+  try {
+    const res = await fetch(`/api/v1/ai/proposals/${encodeURIComponent(proposalId)}/approve`, {
+      method: 'POST',
+      headers: getAuthHeaders()
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      chat.textContent = `Approval failed (${res.status}): ${d.detail || d.message || 'Unauthorized or invalid proposal'}`;
+      return;
+    }
+    const newBal = d.execution_result && typeof d.execution_result.current_balance === 'number'
+      ? ` New balance: ₹${d.execution_result.current_balance.toFixed(2)}.`
+      : '';
+    chat.textContent = `Proposal ${proposalId} approved and queued for n8n.${newBal}`;
+    area.innerHTML = '';
+  } catch (e) {
+    chat.textContent = 'Approval error: ' + e.message;
+  }
+}
+
+async function rejectProposal(proposalId) {
+  const area = document.getElementById('aiProposalArea');
+  const chat = document.getElementById('aiChatWindow');
+  const reasonInput = document.getElementById('aiRejectReason');
+  const reason = (reasonInput && reasonInput.value.trim()) || 'Rejected from AI console';
+  try {
+    const res = await fetch(`/api/v1/ai/proposals/${encodeURIComponent(proposalId)}/reject`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ reason })
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      chat.textContent = `Rejection failed (${res.status}): ${d.detail || d.message || 'Unauthorized or invalid proposal'}`;
+      return;
+    }
+    chat.textContent = `Proposal ${proposalId} rejected and logged in audit trail.`;
+    area.innerHTML = '';
+  } catch (e) {
+    chat.textContent = 'Rejection error: ' + e.message;
+  }
+}
+
 async function sendAICommand() {
   const cmd = document.getElementById('aiInput').value.trim();
   if (!cmd) return;
   const chat = document.getElementById('aiChatWindow');
+  const area = document.getElementById('aiProposalArea');
   chat.textContent = "Processing via Shared AI Brain...";
   try {
     const res = await fetch('/api/v1/ai/command', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({
-        business_id: 'biz_default',
-        command: cmd,
-        actor_id: 'usr_owner_default'
+        message: cmd,
+        locale: 'hi-IN',
+        channel: 'web'
       })
     });
-    const d = await res.json();
-    if (d.type === 'proposal_created') {
-      chat.textContent = "Proposal created: " + d.proposal.action_title;
-      document.getElementById('aiProposalArea').innerHTML = `
-        <div class="proposal-box">
-          <b>Pending Approval:</b> ${d.proposal.action_title} (₹${d.proposal.amount})
-          <div class="row" style="margin-top:8px;">
-            <button onclick="alert('Proposal recorded in audit queue')">Approve Change</button>
-            <button class="secondary" onclick="document.getElementById('aiProposalArea').innerHTML=''">Reject</button>
-          </div>
-        </div>`;
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      chat.textContent = `Error (${res.status}): ${d.detail || d.message || 'Authentication required'}`;
+      area.innerHTML = '';
+      return;
+    }
+    if (d.type === 'proposal_created' && d.proposal) {
+      const propId = d.proposal_id || d.proposal.id;
+      const title = d.proposal.action_title || `Udhaari for ${d.proposal.customer_name || 'Customer'}`;
+      chat.textContent = `Proposal created: ${title}`;
+      area.innerHTML = '';
+
+      const box = document.createElement('div');
+      box.className = 'proposal-box';
+
+      const summary = document.createElement('div');
+      const strong = document.createElement('b');
+      strong.textContent = 'Pending Approval: ';
+      summary.appendChild(strong);
+      summary.appendChild(document.createTextNode(`${title} (₹${d.proposal.amount})`));
+      box.appendChild(summary);
+
+      const reasonInput = document.createElement('input');
+      reasonInput.id = 'aiRejectReason';
+      reasonInput.type = 'text';
+      reasonInput.placeholder = 'Optional rejection reason';
+      reasonInput.style.marginTop = '8px';
+      box.appendChild(reasonInput);
+
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.style.marginTop = '8px';
+
+      const approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.textContent = 'Approve Change';
+      approveBtn.addEventListener('click', () => approveProposal(propId));
+
+      const rejectBtn = document.createElement('button');
+      rejectBtn.type = 'button';
+      rejectBtn.className = 'secondary';
+      rejectBtn.textContent = 'Reject';
+      rejectBtn.addEventListener('click', () => rejectProposal(propId));
+
+      row.appendChild(approveBtn);
+      row.appendChild(rejectBtn);
+      box.appendChild(row);
+      area.appendChild(box);
     } else {
       chat.textContent = d.message || JSON.stringify(d);
-      document.getElementById('aiProposalArea').innerHTML = '';
+      area.innerHTML = '';
     }
   } catch(e) {
     chat.textContent = "Error: " + e.message;

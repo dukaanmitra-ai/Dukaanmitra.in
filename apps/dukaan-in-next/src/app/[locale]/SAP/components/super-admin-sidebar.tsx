@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
+  ClipboardCheck,
   Users,
   Shield,
   Database,
@@ -21,6 +22,7 @@ import { cn } from '@/lib/utils';
 
 const navItems = [
   { href: '/SAP/Superdashboard', label: 'Super Dashboard', icon: LayoutDashboard },
+  { href: '/SAP/approvals', label: 'Pending Approvals', icon: ClipboardCheck },
   { href: '/SAP/businesses', label: 'Businesses', icon: Briefcase },
   { href: '/SAP/users', label: 'User Management', icon: Users },
   { href: '/SAP/admins', label: 'Admin Control', icon: UserCheck },
@@ -37,14 +39,14 @@ export default function SuperAdminSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="w-64 bg-card border-r border-border p-4 flex flex-col">
-      <div className="mb-6">
+    <aside className="w-full md:w-64 shrink-0 bg-card border-b md:border-b-0 md:border-r border-border p-4 flex flex-col">
+      <div className="mb-4 md:mb-6">
         <h2 className="text-lg font-bold text-primary tracking-tight">SUPER DASHBOARD</h2>
         <p className="text-xs text-muted-foreground">System Control Center</p>
       </div>
-      <nav className="flex flex-col gap-2">
+      <nav className="flex md:flex-col gap-2 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
         {navItems.map((item) => {
-          const isActive = pathname?.startsWith(item.href);
+          const isActive = pathname?.startsWith(item.href) || pathname?.includes(item.href);
           return (
             <Link
               key={item.href}

@@ -1,13 +1,13 @@
-﻿"""
+"""
 DukaanMitra Phase 1 Vertical Slice Extensions:
 - Atomic Sales & Inventory Ledger Transactions
 - Transactional Outbox for Reliable Events
 - Model Context Protocol (MCP) Tool Gateway
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
-import json, uuid, os, sqlite3
-from datetime import datetime, timezone
-from typing import Optional, List
+import json, uuid, os, sqlite3, hmac, hashlib, urllib.request, urllib.error
+from datetime import datetime, timezone, timedelta
+from typing import Optional, List, Dict, Any, Callable, Tuple
 from fastapi import FastAPI, Request, HTTPException, Header
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,168 @@ from mcp_server import execute_mcp_tool, MCP_TOOL_DEFINITIONS, SecurityPolicyExc
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+def sign_webhook_payload(raw_body: bytes, secret: str) -> str:
+    """Compute HMAC-SHA256 signature header value for outbound n8n webhook payloads."""
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+def enqueue_outbox_event(conn: sqlite3.Connection, business_id: str, event_type: str, payload: Dict[str, Any]) -> str:
+    """Insert a pending transactional outbox event row using explicit column names."""
+    outbox_id = "evt_" + str(uuid.uuid4())
+    ts = now()
+    conn.execute(
+        """INSERT INTO outbox_events
+           (id, business_id, event_type, payload_json, status, created_at, processed_at, attempts, last_error, last_attempt_at, next_retry_at)
+           VALUES (?, ?, ?, ?, 'pending', ?, NULL, 0, NULL, NULL, NULL)""",
+        (outbox_id, business_id, event_type, json.dumps(payload, ensure_ascii=False), ts),
+    )
+    return outbox_id
+
+def _default_http_post(url: str, body: bytes, headers: Dict[str, str], timeout: float) -> Tuple[int, str]:
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status_code = getattr(resp, "status", resp.getcode())
+            resp_body = resp.read().decode("utf-8", errors="replace")
+            return int(status_code), resp_body
+    except urllib.error.HTTPError as http_err:
+        err_body = ""
+        try:
+            err_body = http_err.read().decode("utf-8", errors="replace")
+        except Exception:
+            err_body = str(http_err)
+        return int(http_err.code), err_body
+
+def dispatch_outbox_batch(
+    conn: sqlite3.Connection,
+    business_id: str,
+    webhook_url: Optional[str] = None,
+    webhook_secret: Optional[str] = None,
+    max_attempts: Optional[int] = None,
+    timeout_sec: Optional[float] = None,
+    http_sender: Optional[Callable[[str, bytes, Dict[str, str], float], Tuple[int, str]]] = None,
+) -> Dict[str, Any]:
+    """
+    Deliver pending and retry_pending outbox_events rows via signed HTTP POST to n8n.
+    Marks rows processed ONLY on HTTP 2xx; otherwise records attempts and last_error
+    and transitions to retry_pending or failed.
+    """
+    target_url = webhook_url if webhook_url is not None else os.getenv("N8N_WEBHOOK_URL", "").strip()
+    secret = webhook_secret if webhook_secret is not None else (
+        os.getenv("N8N_WEBHOOK_SECRET") or os.getenv("APP_SECRET") or "dev-only-change-me"
+    )
+    attempts_limit = max_attempts if max_attempts is not None else int(os.getenv("N8N_OUTBOX_MAX_ATTEMPTS", "5"))
+    timeout = timeout_sec if timeout_sec is not None else float(os.getenv("N8N_WEBHOOK_TIMEOUT_SEC", "10"))
+    sender = http_sender or _default_http_post
+
+    rows = conn.execute(
+        """SELECT * FROM outbox_events
+           WHERE business_id=? AND status IN ('pending', 'retry_pending')
+           ORDER BY created_at ASC""",
+        (business_id,),
+    ).fetchall()
+
+    dispatched: List[str] = []
+    failed: List[Dict[str, Any]] = []
+
+    for r in rows:
+        ts = now()
+        prev_attempts = int(r["attempts"]) if "attempts" in r.keys() and r["attempts"] is not None else 0
+        next_attempt = prev_attempts + 1
+
+        if not target_url:
+            err_msg = "N8N_WEBHOOK_URL is not configured"
+            new_status = "failed" if next_attempt >= attempts_limit else "retry_pending"
+            next_retry = None if new_status == "failed" else (
+                datetime.now(timezone.utc) + timedelta(seconds=min(300, 2 ** next_attempt))
+            ).isoformat()
+            conn.execute(
+                """UPDATE outbox_events
+                   SET status=?, attempts=?, last_error=?, last_attempt_at=?, next_retry_at=?
+                   WHERE id=?""",
+                (new_status, next_attempt, err_msg, ts, next_retry, r["id"]),
+            )
+            failed.append({
+                "event_id": r["id"],
+                "event_type": r["event_type"],
+                "status": new_status,
+                "attempts": next_attempt,
+                "error": err_msg,
+            })
+            continue
+
+        envelope = {
+            "event_id": r["id"],
+            "business_id": r["business_id"],
+            "event_type": r["event_type"],
+            "payload": json.loads(r["payload_json"]),
+            "created_at": r["created_at"],
+        }
+        raw_body = json.dumps(envelope, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode("utf-8")
+        signature = sign_webhook_payload(raw_body, secret)
+        headers = {
+            "Content-Type": "application/json",
+            "X-DukaanMitra-Signature": signature,
+            "X-Idempotency-Key": r["id"],
+            "X-Event-Type": r["event_type"],
+        }
+
+        try:
+            status_code, resp_text = sender(target_url, raw_body, headers, timeout)
+            if 200 <= status_code < 300:
+                conn.execute(
+                    """UPDATE outbox_events
+                       SET status='processed', processed_at=?, attempts=?, last_error=NULL, last_attempt_at=?, next_retry_at=NULL
+                       WHERE id=?""",
+                    (ts, next_attempt, ts, r["id"]),
+                )
+                dispatched.append(r["id"])
+            else:
+                err_msg = f"HTTP {status_code}: {(resp_text or '')[:300]}".strip()
+                new_status = "failed" if next_attempt >= attempts_limit else "retry_pending"
+                next_retry = None if new_status == "failed" else (
+                    datetime.now(timezone.utc) + timedelta(seconds=min(300, 2 ** next_attempt))
+                ).isoformat()
+                conn.execute(
+                    """UPDATE outbox_events
+                       SET status=?, attempts=?, last_error=?, last_attempt_at=?, next_retry_at=?
+                       WHERE id=?""",
+                    (new_status, next_attempt, err_msg, ts, next_retry, r["id"]),
+                )
+                failed.append({
+                    "event_id": r["id"],
+                    "event_type": r["event_type"],
+                    "status": new_status,
+                    "attempts": next_attempt,
+                    "error": err_msg,
+                })
+        except Exception as exc:
+            err_msg = str(exc)[:300]
+            new_status = "failed" if next_attempt >= attempts_limit else "retry_pending"
+            next_retry = None if new_status == "failed" else (
+                datetime.now(timezone.utc) + timedelta(seconds=min(300, 2 ** next_attempt))
+            ).isoformat()
+            conn.execute(
+                """UPDATE outbox_events
+                   SET status=?, attempts=?, last_error=?, last_attempt_at=?, next_retry_at=?
+                   WHERE id=?""",
+                (new_status, next_attempt, err_msg, ts, next_retry, r["id"]),
+            )
+            failed.append({
+                "event_id": r["id"],
+                "event_type": r["event_type"],
+                "status": new_status,
+                "attempts": next_attempt,
+                "error": err_msg,
+            })
+
+    return {
+        "dispatched_count": len(dispatched),
+        "failed_count": len(failed),
+        "event_ids": dispatched,
+        "failed_events": failed,
+    }
 
 def init_extended_db(db_path: str):
     conn = sqlite3.connect(db_path)
@@ -37,7 +199,9 @@ def init_extended_db(db_path: str):
         CREATE TABLE IF NOT EXISTS outbox_events(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, event_type TEXT NOT NULL,
           payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-          created_at TEXT NOT NULL, processed_at TEXT
+          created_at TEXT NOT NULL, processed_at TEXT,
+          attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+          last_attempt_at TEXT, next_retry_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events(status);
         CREATE TABLE IF NOT EXISTS purchase_orders(
@@ -53,6 +217,15 @@ def init_extended_db(db_path: str):
           created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
         """)
+        existing_cols = {row[1] for row in conn.execute("PRAGMA table_info(outbox_events)").fetchall()}
+        if "attempts" not in existing_cols:
+            conn.execute("ALTER TABLE outbox_events ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+        if "last_error" not in existing_cols:
+            conn.execute("ALTER TABLE outbox_events ADD COLUMN last_error TEXT")
+        if "last_attempt_at" not in existing_cols:
+            conn.execute("ALTER TABLE outbox_events ADD COLUMN last_attempt_at TEXT")
+        if "next_retry_at" not in existing_cols:
+            conn.execute("ALTER TABLE outbox_events ADD COLUMN next_retry_at TEXT")
     conn.close()
 
 class SaleItemIn(BaseModel):
@@ -143,9 +316,7 @@ def record_sale(business_id: str, body: SaleIn, x_idempotency_key: Optional[str]
             "items_count": len(processed_items),
             "timestamp": ts
         }
-        outbox_id = "evt_" + str(uuid.uuid4())
-        conn.execute("INSERT INTO outbox_events VALUES(?,?,?,?,?,?,?)",
-            (outbox_id, business_id, "sale.completed", json.dumps(outbox_payload), "pending", ts, None))
+        outbox_id = enqueue_outbox_event(conn, business_id, "sale.completed", outbox_payload)
 
         conn.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), business_id, body.actor_id, "sale.completed", "sale", sale_id,
@@ -201,13 +372,7 @@ def register_extensions(app: FastAPI, db_getter, audit_func, get_biz_func, db_pa
     def dispatch_outbox_events(business_id: str):
         with db_getter() as c:
             get_biz_func(c, business_id)
-            rows = c.execute("SELECT * FROM outbox_events WHERE business_id=? AND status='pending' ORDER BY created_at ASC", (business_id,)).fetchall()
-            dispatched = []
-            ts = now()
-            for r in rows:
-                c.execute("UPDATE outbox_events SET status='processed', processed_at=? WHERE id=?", (ts, r["id"]))
-                dispatched.append(r["id"])
-            return {"dispatched_count": len(dispatched), "event_ids": dispatched}
+            return dispatch_outbox_batch(c, business_id)
 
     @app.get("/api/mcp/tools")
     def mcp_tools():
