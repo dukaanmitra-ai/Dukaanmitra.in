@@ -25,23 +25,89 @@ check("GitHub Actions CI/CD Workflow exists and is configured", () => {
   if (!content.includes('npm test')) throw new Error("Missing npm test execution");
 });
 
+// Helper: recursively find CNAME files while skipping .git and node_modules
+function findCnameFiles(dir, results = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      findCnameFiles(fullPath, results);
+    } else if (entry.name === 'CNAME') {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function assertCanonicalWwwRedirect(json, label) {
+  if (json.trailingSlash !== false) {
+    throw new Error(`${label} must set "trailingSlash": false`);
+  }
+  const redirects = json.redirects || [];
+  const wwwRedirect = redirects.find(
+    (r) =>
+      r.source === '/:path*' &&
+      r.destination === 'https://dukaanmitra.in/:path*' &&
+      r.statusCode === 301 &&
+      Array.isArray(r.has) &&
+      r.has.some((h) => h.type === 'host' && h.value === 'www.dukaanmitra.in')
+  );
+  if (!wwwRedirect) {
+    throw new Error(
+      `${label} is missing HTTP 301 redirect from www.dukaanmitra.in to https://dukaanmitra.in/:path*`
+    );
+  }
+}
+
 // 2. Vercel Configuration
-check("Root vercel.json is valid JSON with proxy rewrites", () => {
+check("Root vercel.json is valid JSON with proxy rewrites and www 301 redirect", () => {
   const file = path.join(ROOT, 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!json.rewrites || json.rewrites.length === 0) throw new Error("Missing rewrites in root vercel.json");
+  assertCanonicalWwwRedirect(json, 'root vercel.json');
 });
 
-check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration", () => {
+check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration with www 301 redirect", () => {
   const file = path.join(ROOT, 'apps', 'mitra-os-web', 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (json.framework !== 'vite') throw new Error("Expected vite framework");
+  assertCanonicalWwwRedirect(json, 'apps/mitra-os-web/vercel.json');
 });
 
 check("apps/dukaan-in-next/vercel.json is valid Next.js configuration", () => {
   const file = path.join(ROOT, 'apps', 'dukaan-in-next', 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (json.framework !== 'nextjs') throw new Error("Expected nextjs framework");
+});
+
+check("No CNAME files claim dukaanmitra.in", () => {
+  const cnameFiles = findCnameFiles(ROOT);
+  const conflicting = cnameFiles.filter((filePath) => {
+    const content = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    return content.includes('dukaanmitra.in');
+  });
+  if (conflicting.length > 0) {
+    const relPaths = conflicting.map((p) => path.relative(ROOT, p)).join(', ');
+    throw new Error(`Conflicting CNAME file(s) claiming dukaanmitra.in: ${relPaths}`);
+  }
+});
+
+check("Nginx config is restricted to backend subdomains (api & whatsapp) with apex CORS", () => {
+  const file = path.join(ROOT, 'nginx', 'dukaanmitra.in.conf');
+  const content = fs.readFileSync(file, 'utf8');
+  const serverNameLines = content
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('server_name '));
+  for (const line of serverNameLines) {
+    const hosts = line.replace(/^server_name\s+/, '').replace(/;$/, '').split(/\s+/);
+    if (hosts.includes('dukaanmitra.in') || hosts.includes('www.dukaanmitra.in')) {
+      throw new Error(`nginx/dukaanmitra.in.conf must not claim apex or www host: ${line}`);
+    }
+  }
+  if (!content.includes('Access-Control-Allow-Origin "https://dukaanmitra.in"')) {
+    throw new Error('Missing Access-Control-Allow-Origin "https://dukaanmitra.in" header');
+  }
 });
 
 // 3. Railway Configuration
@@ -59,11 +125,14 @@ check("railway.toml and Procfile exist", () => {
 });
 
 // 4. Render Blueprint
-check("render.yaml defines services and persistent disks", () => {
+check("render.yaml defines backend service without competing frontend services", () => {
   const file = path.join(ROOT, 'render.yaml');
   const content = fs.readFileSync(file, 'utf8');
   if (!content.includes('dukaanmitra-os-enterprise')) throw new Error("Missing enterprise service definition");
   if (!content.includes('healthCheckPath: /api/v1/health')) throw new Error("Missing health check path");
+  if (content.includes('dukaanmitra-mitraos-console') || content.includes('dukaanmitra-commercial-portal')) {
+    throw new Error("render.yaml must not define competing frontend services (consolidated on Vercel Edge)");
+  }
 });
 
 // 4b. Production Foreground Supervisor Guardrails
