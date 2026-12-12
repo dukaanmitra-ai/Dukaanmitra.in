@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dukaanmitra.in/schemas/n8n/ai-recommendation-webhook.v1.schema.json",
+  "title": "DukaanMitra AI Recommendation n8n Webhook Payload v1",
+  "description": "Strict contract for HMAC-SHA256 signed AI recommendations emitted from apps/ai-services to n8n workflows.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_type",
+    "run_id",
+    "tenant_id",
+    "agent",
+    "model_provider",
+    "status",
+    "approval_required",
+    "max_unapproved_spending",
+    "recommendation",
+    "emitted_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "event_type": {
+      "type": "string",
+      "const": "ai.recommendation.approved"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tenant_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "agent": {
+      "type": "string",
+      "enum": [
+        "inventory",
+        "procurement",
+        "pricing",
+        "marketing",
+        "shopping",
+        "credit_recovery"
+      ]
+    },
+    "model_provider": {
+      "type": "string",
+      "enum": ["groq", "mock", "ollama", "vertex"]
+    },
+    "status": {
+      "type": "string",
+      "const": "COMPLETED"
+    },
+    "approval_required": {
+      "type": "boolean",
+      "const": false
+    },
+    "max_unapproved_spending": {
+      "type": "integer",
+      "const": 0
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "recommendation",
+        "action_type",
+        "structured_payload",
+        "confidence_score"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recommendation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "structured_payload": {
+          "type": "object"
+        },
+        "confidence_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "emitted_at": {
+      "type": "string",
+      "minLength": 10
+    }
+  }
+}

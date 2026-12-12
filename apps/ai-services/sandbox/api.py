@@ -26,6 +26,7 @@ from .agents.registry import AGENTS, list_registered_agents
 from .security.policy import evaluate_request
 from .providers.factory import get_model
 from rbac_bridge import emit_rbac_denial, is_canonical_role
+from .webhooks import emit_n8n_recommendation_webhook
 
 router = APIRouter()
 
@@ -43,7 +44,7 @@ def _verify_sandbox_caller(
     Returns (user_id, verified_role, tenant_id).
     """
     # Path 1: Signed internal gateway context
-    if core_auth_context and core_auth_signature:
+    if isinstance(core_auth_context, str) and core_auth_context and isinstance(core_auth_signature, str) and core_auth_signature:
         secret = os.getenv("CORE_ENGINE_INTERNAL_SECRET", "").strip()
         if not secret:
             raise HTTPException(status_code=401, detail="Signed context verification secret is not configured.")
@@ -87,7 +88,7 @@ def _verify_sandbox_caller(
         return uid.strip(), role, tenant
 
     # Path 2: Bearer token lookup in SQLite auth_tokens
-    if authorization and authorization.startswith("Bearer "):
+    if isinstance(authorization, str) and authorization.startswith("Bearer "):
         token = authorization.split(" ", 1)[1].strip()
         db_path = os.getenv(
             "DUKAANMITRA_DB",
@@ -145,10 +146,11 @@ def _verify_sandbox_caller(
 @router.get("/health", response_model=HealthStatus)
 def sandbox_health():
     """Returns sandbox runtime environment health and active provider."""
+    active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
     return HealthStatus(
         status="ok",
         execution_mode=config.EXECUTION_MODE,
-        provider=config.MODEL_PROVIDER,
+        provider=active_provider,
         registered_agents=list_registered_agents()
     )
 
@@ -247,10 +249,22 @@ def run_agent(
         confidence_score=raw_rec.get("confidence_score", 0.95)
     )
 
-    # 6 & 7. Execution status and simulated action
+    # 6 & 7. Execution status, approved webhook emission, and simulated action
     is_approval_needed = policy_result.approval_required
     status_str = "APPROVAL_REQUIRED" if is_approval_needed else "COMPLETED"
     approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if is_approval_needed else None
+    active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
+
+    webhook_dispatched = False
+    if status_str == "COMPLETED" and not is_approval_needed:
+        webhook_dispatched, _ = emit_n8n_recommendation_webhook(
+            run_id=run_id,
+            tenant_id=effective_tenant,
+            agent=agent_id,
+            model_provider=active_provider,
+            policy=policy_result,
+            recommendation=recommendation,
+        )
 
     return AgentRunResponse(
         run_id=run_id,
@@ -261,5 +275,6 @@ def run_agent(
         recommendation=recommendation,
         approval_ticket_id=approval_ticket,
         simulated_action_taken=not is_approval_needed,
+        webhook_dispatched=webhook_dispatched,
         audit_logged=True
     )

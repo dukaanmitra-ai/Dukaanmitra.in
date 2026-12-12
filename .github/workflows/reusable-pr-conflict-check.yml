@@ -1,0 +1,312 @@
+name: Reusable PR Conflict Check
+
+on:
+  workflow_call:
+    inputs:
+      base_branch:
+        description: 'Target base branch to check conflicts against'
+        required: false
+        type: string
+        default: 'main'
+      high_contention_files:
+        description: 'Comma-separated list of high-contention hotspot file paths to highlight'
+        required: false
+        type: string
+        default: 'apps/core-engine/package.json,apps/mitra-os-web/components/StoreDashboard.tsx,Dockerfile,apps/dukaan-in-next/firestore.rules,apps/dukaan-in-next/src/lib/modules/ledger/services/ledger-service.ts'
+      protected_migration_patterns:
+        description: 'Comma-separated path substrings excluded from automated conflict resolution and requiring human review'
+        required: false
+        type: string
+        default: 'prisma/migrations/,migrations/,drizzle/,firestore.rules,apps/dukaan-in-next/src/lib/modules/ledger/services/ledger-service.ts'
+      fail_on_main_conflict:
+        description: 'Fail the check if the PR conflicts directly with origin/<base_branch>'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-conflict-check:
+    name: PR Conflict Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout Pull Request Head (Read-Only)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Run Read-Only Merge-Tree Conflict Check & Post Sticky Comment
+        uses: actions/github-script@v7
+        env:
+          BASE_BRANCH: ${{ inputs.base_branch }}
+          HIGH_CONTENTION_FILES: ${{ inputs.high_contention_files }}
+          PROTECTED_MIGRATION_PATTERNS: ${{ inputs.protected_migration_patterns }}
+          FAIL_ON_MAIN_CONFLICT: ${{ inputs.fail_on_main_conflict }}
+        with:
+          script: |
+            const { execFileSync } = require('child_process');
+            const fs = require('fs');
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pr = context.payload.pull_request;
+            if (!pr) {
+              core.notice('No pull_request payload found; skipping conflict check.');
+              return;
+            }
+
+            const baseBranch = (process.env.BASE_BRANCH || pr.base.ref || 'main').trim();
+            const baseRef = `origin/${baseBranch}`;
+            const headSha = pr.head.sha;
+            const highContentionFiles = (process.env.HIGH_CONTENTION_FILES || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const migrationPatterns = (process.env.PROTECTED_MIGRATION_PATTERNS || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const failOnMainConflict = (process.env.FAIL_ON_MAIN_CONFLICT || 'true') === 'true';
+
+            function git(args, allowFailure = false) {
+              try {
+                const stdout = execFileSync('git', args, {
+                  encoding: 'utf8',
+                  maxBuffer: 20 * 1024 * 1024,
+                  stdio: ['ignore', 'pipe', 'pipe'],
+                });
+                return { status: 0, stdout, stderr: '' };
+              } catch (err) {
+                if (!allowFailure) throw err;
+                return {
+                  status: typeof err.status === 'number' ? err.status : 1,
+                  stdout: (err.stdout || '').toString(),
+                  stderr: (err.stderr || '').toString(),
+                };
+              }
+            }
+
+            function parseMergeTreeConflicts(stdout) {
+              const lines = stdout.split(/\r?\n/);
+              // Line 0 is the resulting tree OID; lines 1..blank are conflicting file paths.
+              const files = [];
+              for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) break;
+                files.push(line);
+              }
+              return Array.from(new Set(files)).sort();
+            }
+
+            function checkMergeTree(refA, refB) {
+              const mb = git(['merge-base', refA, refB], true);
+              if (mb.status !== 0) {
+                return { status: 'unrelated', files: [] };
+              }
+              const res = git(['merge-tree', '--write-tree', '--name-only', refA, refB], true);
+              if (res.status === 0) {
+                return { status: 'clean', files: [] };
+              }
+              return { status: 'conflict', files: parseMergeTreeConflicts(res.stdout) };
+            }
+
+            function isHighContention(filePath) {
+              return highContentionFiles.some(
+                (hotspot) => filePath === hotspot || filePath.endsWith(`/${hotspot}`)
+              );
+            }
+
+            function isProtectedMigration(filePath) {
+              return migrationPatterns.some((pattern) => filePath.includes(pattern));
+            }
+
+            // Ensure base branch ref is up to date (read-only fetch).
+            git(['fetch', '--no-tags', 'origin', `${baseBranch}:refs/remotes/origin/${baseBranch}`], true);
+
+            // Compute files modified by this PR relative to origin/<baseBranch>.
+            const prDiff = git(['diff', '--name-only', `${baseRef}...${headSha}`], true);
+            const prTouchedFiles = prDiff.status === 0
+              ? prDiff.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+              : [];
+            const prTouchedSet = new Set(prTouchedFiles);
+
+            // 1. Read-only merge-tree check against origin/<baseBranch>.
+            const mainResult = checkMergeTree(baseRef, headSha);
+
+            // 2. Fetch open sibling PRs and run read-only merge-tree + overlap checks.
+            const openPrs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const siblingPrs = openPrs.filter((p) => p.number !== pr.number);
+
+            const siblingConflicts = [];
+            const siblingOverlaps = [];
+
+            // Batch fetch sibling PR refs in chunks of 40.
+            for (let i = 0; i < siblingPrs.length; i += 40) {
+              const chunk = siblingPrs.slice(i, i + 40);
+              const refspecs = chunk.map((p) => `refs/pull/${p.number}/head:refs/remotes/pr/${p.number}`);
+              const batchFetch = git(['fetch', '--no-tags', 'origin', ...refspecs], true);
+              if (batchFetch.status !== 0) {
+                for (const p of chunk) {
+                  git(['fetch', '--no-tags', 'origin', `refs/pull/${p.number}/head:refs/remotes/pr/${p.number}`], true);
+                }
+              }
+            }
+
+            for (const sib of siblingPrs) {
+              const sibRef = `refs/remotes/pr/${sib.number}`;
+              const verify = git(['rev-parse', '--verify', sibRef], true);
+              if (verify.status !== 0) continue;
+
+              const mergeRes = checkMergeTree(sibRef, headSha);
+              if (mergeRes.status === 'conflict') {
+                siblingConflicts.push({
+                  number: sib.number,
+                  title: sib.title,
+                  branch: sib.head.ref,
+                  url: sib.html_url,
+                  files: mergeRes.files,
+                });
+                continue;
+              }
+
+              const sibDiff = git(['diff', '--name-only', `${baseRef}...${sibRef}`], true);
+              if (sibDiff.status === 0) {
+                const overlap = sibDiff.stdout
+                  .split(/\r?\n/)
+                  .map((s) => s.trim())
+                  .filter((f) => f && prTouchedSet.has(f));
+                if (overlap.length > 0) {
+                  siblingOverlaps.push({
+                    number: sib.number,
+                    title: sib.title,
+                    branch: sib.head.ref,
+                    url: sib.html_url,
+                    files: Array.from(new Set(overlap)).sort(),
+                  });
+                }
+              }
+            }
+
+            const allFlaggedFiles = new Set([
+              ...prTouchedFiles,
+              ...mainResult.files,
+              ...siblingConflicts.flatMap((s) => s.files),
+            ]);
+            const touchedHotspots = Array.from(allFlaggedFiles).filter(isHighContention).sort();
+            const touchedMigrations = Array.from(allFlaggedFiles).filter(isProtectedMigration).sort();
+
+            const marker = '<!-- dukaanmitra-pr-conflict-check -->';
+            const lines = [
+              marker,
+              `## Merge Conflict & Drift Check (\`${baseRef}\`)`,
+              '',
+            ];
+
+            if (mainResult.status === 'conflict') {
+              lines.push(`**Status:** :x: **Conflicts detected with \`${baseRef}\`** (${mainResult.files.length} file${mainResult.files.length === 1 ? '' : 's'})`);
+              lines.push('');
+              lines.push(`### Conflicting Files vs \`${baseRef}\``);
+              for (const f of mainResult.files) {
+                const tags = [];
+                if (isHighContention(f)) tags.push('`HIGH-CONTENTION`');
+                if (isProtectedMigration(f)) tags.push('`HUMAN-REVIEW-REQUIRED`');
+                lines.push(`- \`${f}\`${tags.length ? ' ' + tags.join(' ') : ''}`);
+              }
+            } else {
+              lines.push(`**Status:** :white_check_mark: **Clean merge against \`${baseRef}\`** (read-only \`git merge-tree --write-tree\`)`);
+            }
+
+            if (touchedHotspots.length > 0) {
+              lines.push('');
+              lines.push('### :warning: High-Contention Hotspot Files');
+              lines.push('This PR touches or conflicts on high-contention shared files. Coordinate merge ordering via the GitHub Merge Queue:');
+              for (const f of touchedHotspots) {
+                lines.push(`- \`${f}\``);
+              }
+            }
+
+            if (touchedMigrations.length > 0) {
+              lines.push('');
+              lines.push('### :shield: Schema / Ledger Migration Guardrail');
+              lines.push('The following protected schema, RBAC rules, or ledger files require **manual human review** and are excluded from automated conflict resolution:');
+              for (const f of touchedMigrations) {
+                lines.push(`- \`${f}\``);
+              }
+            }
+
+            lines.push('');
+            lines.push(`### Open Sibling PR Overlap (${siblingPrs.length} open PRs scanned)`);
+            if (siblingConflicts.length === 0 && siblingOverlaps.length === 0) {
+              lines.push('- No conflicts or overlapping files detected with other open pull requests.');
+            } else {
+              if (siblingConflicts.length > 0) {
+                lines.push('');
+                lines.push('#### Direct Merge Conflicts with Open PRs');
+                for (const s of siblingConflicts) {
+                  lines.push(`- [#${s.number}](${s.url}) (\`${s.branch}\`) — ${s.files.map((f) => `\`${f}\``).join(', ')}`);
+                }
+              }
+              if (siblingOverlaps.length > 0) {
+                lines.push('');
+                lines.push('#### Overlapping Files (Currently Clean Merge)');
+                for (const s of siblingOverlaps) {
+                  lines.push(`- [#${s.number}](${s.url}) (\`${s.branch}\`) — ${s.files.map((f) => `\`${f}\``).join(', ')}`);
+                }
+              }
+            }
+
+            lines.push('');
+            lines.push(`<sub>Checked commit \`${headSha.slice(0, 12)}\` against \`${baseRef}\` using read-only \`git merge-tree --write-tree\`.</sub>`);
+
+            const body = lines.join('\n');
+
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
+            }
+
+            // Upsert sticky comment on PR.
+            try {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: pr.number,
+                per_page: 100,
+              });
+              const existing = comments.find((c) => c.body && c.body.includes(marker));
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: pr.number,
+                  body,
+                });
+              }
+            } catch (err) {
+              core.warning(`Unable to post sticky PR comment (e.g. fork permissions): ${err.message}`);
+            }
+
+            if (mainResult.status === 'conflict' && failOnMainConflict) {
+              core.setFailed(
+                `Merge conflict with ${baseRef} in ${mainResult.files.length} file(s): ${mainResult.files.join(', ')}`
+              );
+            }

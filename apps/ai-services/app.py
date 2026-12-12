@@ -1,6 +1,8 @@
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import asyncio, os, json, re, sqlite3, uuid, hmac, hashlib
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Optional
+import httpx
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -27,7 +29,13 @@ WA_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
 WA_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
-app = FastAPI(title="DukaanMitra Universal Business AI", version="0.1.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with httpx.AsyncClient() as client:
+        app.state.http_client = client
+        yield
+
+app = FastAPI(title="DukaanMitra Universal Business AI", version="0.1.0", lifespan=lifespan)
 
 # Mount DukaanMitra AI Engineering Sandbox Router
 try:
@@ -47,6 +55,8 @@ def now():
 def db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
@@ -492,6 +502,28 @@ def audit_history(business_id: str, limit: int = 100):
         rows=c.execute("SELECT * FROM audit_log WHERE business_id=? ORDER BY created_at DESC LIMIT ?",(business_id,min(max(limit,1),500))).fetchall()
         return [{**dict(r),"details":json.loads(r["details_json"])} for r in rows]
 
+def _save_and_extract_upload(data: bytes, ext: str, path: str) -> str:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    extracted = ""
+    if ext in {".txt", ".csv"}:
+        extracted = data.decode("utf-8", errors="replace")[:20000]
+    elif ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        try:
+            import pytesseract
+            from PIL import Image
+            extracted = pytesseract.image_to_string(Image.open(path))[:20000]
+        except Exception:
+            extracted = "OCR is not configured. Install Tesseract and the optional Pillow/pytesseract dependencies."
+    elif ext == ".pdf":
+        try:
+            from pypdf import PdfReader
+            extracted = "\n".join((p.extract_text() or "") for p in PdfReader(path).pages)[:20000]
+        except Exception:
+            extracted = "PDF text extraction is not configured. Install pypdf."
+    return extracted
+
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...)):
     data=await file.read(MAX_UPLOAD_BYTES+1)
@@ -500,24 +532,8 @@ async def upload(file: UploadFile = File(...)):
     if ext not in {".png",".jpg",".jpeg",".webp",".pdf",".txt",".csv"}:
         raise HTTPException(415,"Supported files: PNG, JPG, WEBP, PDF, TXT, CSV")
     name=f"{uuid.uuid4()}{ext}"
-    path=os.path.join("uploads",name)
-    with open(path,"wb") as f: f.write(data)
-    extracted=""
-    if ext in {".txt",".csv"}:
-        extracted=data.decode("utf-8",errors="replace")[:20000]
-    elif ext in {".png",".jpg",".jpeg",".webp"}:
-        try:
-            import pytesseract
-            from PIL import Image
-            extracted=pytesseract.image_to_string(Image.open(path))[:20000]
-        except Exception:
-            extracted="OCR is not configured. Install Tesseract and the optional Pillow/pytesseract dependencies."
-    elif ext==".pdf":
-        try:
-            from pypdf import PdfReader
-            extracted="\n".join((p.extract_text() or "") for p in PdfReader(path).pages)[:20000]
-        except Exception:
-            extracted="PDF text extraction is not configured. Install pypdf."
+    path=os.path.join(uploads_dir,name)
+    extracted=await asyncio.to_thread(_save_and_extract_upload,data,ext,path)
     return {"filename":file.filename,"stored_name":name,"extracted_text":extracted,"note":"Extracted content is untrusted input; review before importing into live records."}
 
 def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
@@ -554,13 +570,18 @@ async def whatsapp_send(request: Request):
     body=await request.json()
     to=body.get("to"); message=body.get("message")
     if not to or not message: raise HTTPException(400,"to and message are required")
-    import urllib.request
     url=f"https://graph.facebook.com/v21.0/{WA_PHONE_NUMBER_ID}/messages"
-    payload=json.dumps({"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":message}}).encode()
-    req=urllib.request.Request(url,data=payload,headers={"Authorization":f"Bearer {WA_ACCESS_TOKEN}","Content-Type":"application/json"},method="POST")
+    payload={"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":message}}
+    headers={"Authorization":f"Bearer {WA_ACCESS_TOKEN}","Content-Type":"application/json"}
     try:
-        with urllib.request.urlopen(req,timeout=15) as res:
-            return json.loads(res.read().decode())
+        client=getattr(request.app.state,"http_client",None)
+        if client is not None:
+            res=await client.post(url,json=payload,headers=headers,timeout=15.0)
+        else:
+            async with httpx.AsyncClient() as fallback_client:
+                res=await fallback_client.post(url,json=payload,headers=headers,timeout=15.0)
+        res.raise_for_status()
+        return res.json()
     except Exception as e:
         raise HTTPException(502,f"WhatsApp provider request failed: {type(e).__name__}")
 
