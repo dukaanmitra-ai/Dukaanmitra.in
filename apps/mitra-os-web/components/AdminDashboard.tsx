@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { db } from "../firebase";
-import { collection, onSnapshot, query } from "firebase/firestore";
+import { coreApi } from "../services/coreApi";
 import {
   LayoutDashboard,
   Store,
@@ -33,67 +32,32 @@ export const AdminDashboard: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
 
   useEffect(() => {
-    const storesRef = collection(db, "stores");
-    const q = query(storesRef);
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      let storesList = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-      );
-
-      // Memory sort to avoid missing index errors
-      storesList.sort((a, b) => {
-        const timeA = a.createdAt?.toMillis?.() || 0;
-        const timeB = b.createdAt?.toMillis?.() || 0;
-        return timeB - timeA;
-      });
-
-      // Add dummy data if completely empty so admin dashboard doesn't look blank
-      if (storesList.length === 0) {
-        storesList = [
-          {
-            id: "dummy-1",
-            name: "Ramesh Inventory Business",
-            ownerUid: "1",
-            whatsappNumber: "+91 98765 00001",
-            totalSales: 45000,
-            totalUdhaar: 12000,
-            createdAt: null,
-          },
-          {
-            id: "dummy-2",
-            name: "Suresh Supermart",
-            ownerUid: "2",
-            whatsappNumber: "+91 98765 00002",
-            totalSales: 89000,
-            totalUdhaar: 5500,
-            createdAt: null,
-          },
-          {
-            id: "dummy-3",
-            name: "Gupta General Store",
-            ownerUid: "3",
-            whatsappNumber: "+91 98765 00003",
-            totalSales: 120500,
-            totalUdhaar: 0,
-            createdAt: null,
-          },
-          {
-            id: "dummy-4",
-            name: "Sharma Daily Needs",
-            ownerUid: "4",
-            whatsappNumber: "+91 98765 00004",
-            totalSales: 32000,
-            totalUdhaar: 18000,
-            createdAt: null,
-          },
-        ];
+    let cancelled = false;
+    const loadStores = async () => {
+      try {
+        const rawStores = await coreApi.listStores({ role: "SUPER_ADMIN", actorId: "admin-console" });
+        const storesList: StoreData[] = rawStores.map((s: any) => ({
+          id: s.id,
+          name: s.name,
+          ownerUid: s.ownerId || "",
+          whatsappNumber: s.phone || "",
+          totalSales: s.totalSales || 0,
+          totalUdhaar: s.totalUdhaar || 0,
+          createdAt: s.createdAt,
+        }));
+        if (!cancelled) {
+          setStores(storesList);
+        }
+      } catch (err) {
+        console.error("Failed to fetch stores from core-engine:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      setStores(storesList);
-      setLoading(false);
-    });
-
-    return () => unsubscribe();
+    };
+    loadStores();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const totalSales = stores.reduce((acc, s) => acc + (s.totalSales || 0), 0);

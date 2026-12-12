@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, updateDoc, setDoc, writeBatch } from "firebase/firestore";
+import { coreApi } from "@/lib/core-api";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useUser, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { useUser } from "@/firebase";
 
 const formSchema = z.object({
   name: z.string().min(2, "Shop name must be at least 2 characters."),
@@ -35,7 +35,6 @@ interface CreateShopFormProps {
 export default function CreateShopForm({ onShopCreated }: CreateShopFormProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
   const { user } = useUser();
 
   const form = useForm<FormValues>({
@@ -57,57 +56,37 @@ export default function CreateShopForm({ onShopCreated }: CreateShopFormProps) {
     }
 
     startTransition(async () => {
-        // Use a batch for atomic writes
-        const batch = writeBatch(firestore);
-        
-        const newShopRef = doc(collection(firestore, "shops"));
-        const shopId = newShopRef.id;
-
-        const shopData = {
-            id: shopId,
-            owner_id: user.uid,
+      try {
+        const store = await coreApi.createStore(
+          {
             name: values.name,
             phone: values.phone,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            plan: 'free',
-            status: 'trial',
-            trial_ends_at: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14 days from now
+            ownerId: user.uid,
+            type: "retail",
             settings: {
-                language: "hinglish",
-                currency: "INR",
-                timezone: "Asia/Kolkata",
-                allow_credit: true,
-                credit_limit_per_transaction: 5000,
+              language: "hinglish",
+              currency: "INR",
+              timezone: "Asia/Kolkata",
+              allow_credit: true,
+              credit_limit_per_transaction: 5000,
             },
-        };
-        batch.set(newShopRef, shopData);
+          },
+          { actorId: user.uid, role: "STORE_OWNER" }
+        );
 
-        const userProfileRef = doc(firestore, "users", user.uid);
-        const userProfileData = { shopId: shopId };
-        // Use set with merge to create the doc if it doesn't exist or update it if it does.
-        // This is more robust than update() and fixes the permission error.
-        batch.set(userProfileRef, userProfileData, { merge: true });
+        toast({
+          title: "Shop Created!",
+          description: "Your shop has been successfully created.",
+        });
 
-        try {
-             await batch.commit();
-
-             toast({
-                 title: "Shop Created!",
-                 description: "Your shop has been successfully created.",
-             });
-     
-             onShopCreated(shopId);
-
-        } catch(serverError) {
-             const permissionError = new FirestorePermissionError({
-                 path: newShopRef.path, // Report the path of the primary failed operation
-                 operation: 'write', // Generic operation for a batch
-                 requestResourceData: {shop: shopData, userUpdate: userProfileData},
-             });
-             errorEmitter.emit('permission-error', permissionError);
-             toast({ title: "Error", description: "Could not create shop. Please check permissions.", variant: "destructive" });
-        }
+        onShopCreated(store.id);
+      } catch (error: any) {
+        toast({
+          title: "Error",
+          description: error?.message || "Could not create shop. Please try again.",
+          variant: "destructive",
+        });
+      }
     });
   };
 

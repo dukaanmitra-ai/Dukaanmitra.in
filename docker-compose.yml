@@ -41,7 +41,7 @@ services:
     ports:
       - "5173:5173"
     environment:
-      - VITE_API_URL=http://dukaanmitra-enterprise:8000
+      - VITE_API_URL=http://dukaanmitra-enterprise:3000
     networks:
       - dukaanmitra-net
     depends_on:
@@ -60,7 +60,7 @@ services:
       - "3002:3002"
     environment:
       - PORT=3002
-      - NEXT_PUBLIC_API_URL=http://dukaanmitra-enterprise:8000
+      - NEXT_PUBLIC_API_URL=http://dukaanmitra-enterprise:3000
     networks:
       - dukaanmitra-net
     depends_on:

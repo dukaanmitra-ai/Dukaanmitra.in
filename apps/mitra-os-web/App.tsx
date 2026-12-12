@@ -1,9 +1,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
-import { auth, db } from './firebase';
+import { auth } from './firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { doc, getDoc, setDoc, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { coreApi } from './services/coreApi';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
@@ -120,53 +120,25 @@ export default function App() {
       setUser(u);
       if (u) {
         try {
-          // Check role
-          const adminDoc = await getDoc(doc(db, 'admins', u.uid));
-          if (adminDoc.exists()) {
-            setRole({ uid: u.uid, role: 'superadmin' });
+          const authCtx = { actorId: u.uid, role: 'STORE_OWNER' as const };
+          const stores = await coreApi.listStores(authCtx);
+          if (stores.length > 0) {
+            setRole({ uid: u.uid, role: 'merchant', storeId: stores[0].id });
           } else {
-            // Check if merchant has a store
-            const merchantDoc = await getDoc(doc(db, 'merchants', u.uid));
-            if (merchantDoc.exists()) {
-              const storeId = merchantDoc.data().storeId;
-              setRole({ uid: u.uid, role: 'merchant', storeId });
-            } else {
-              // New user, create a default store for demo
-              const storeRef = await addDoc(collection(db, 'stores'), {
-                name: `${u.displayName}'s Retail Store`,
-                ownerUid: u.uid,
-                whatsappNumber: "+91 98765 43210",
-                createdAt: serverTimestamp(),
-                totalSales: 45200,
-                totalUdhaar: 12500
-              });
-              await setDoc(doc(db, 'merchants', u.uid), { storeId: storeRef.id });
-              setRole({ uid: u.uid, role: 'merchant', storeId: storeRef.id });
-              
-              // Seed transactions
-              const txs = [
-                { type: 'sale', amount: 500, items: '2kg Sugar, Milk', date: 'Just now', timestamp: Date.now() },
-                { type: 'udhaar', amount: 1500, items: 'Flour 10kg, Cooking Oil', date: '2 hours ago', timestamp: Date.now() - 7200000 },
-                { type: 'payment', amount: 800, items: 'Paid old udhaar', date: 'Yesterday', timestamp: Date.now() - 86400000 }
-              ];
-              for (const tx of txs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'transactions'), tx);
-              }
-              
-              // Seed customers
-              const custs = [
-                { phone: '9876543210', name: 'Ramesh Singh', totalLTV: 4500, balance: 2500, lastSeen: 'Today' },
-                { phone: '9876543211', name: 'Suresh Kumar', totalLTV: 1500, balance: 1500, lastSeen: 'Yesterday' },
-                { phone: '9876543212', name: 'Manoj Tiwari', totalLTV: 3200, balance: 1200, lastSeen: '2 days ago' },
-                { phone: '9876543213', name: 'Anita Devi', totalLTV: 5400, balance: 800, lastSeen: 'Today' }
-              ];
-              for (const cust of custs) {
-                await addDoc(collection(db, 'stores', storeRef.id, 'customers'), cust);
-              }
-            }
+            const store = await coreApi.createStore(
+              {
+                name: `${u.displayName || 'Merchant'}'s Retail Store`,
+                phone: u.phoneNumber || `+91${String(Date.now()).slice(-10)}`,
+                ownerId: u.uid,
+                type: 'retail',
+              },
+              authCtx
+            );
+            setRole({ uid: u.uid, role: 'merchant', storeId: store.id });
           }
         } catch (error) {
           console.error("Auth init error:", error);
+          setRole({ uid: u.uid, role: 'merchant', storeId: 'demo-mode' });
         }
       } else {
         setRole(null);

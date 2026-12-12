@@ -25,13 +25,19 @@ model Event {
 
 model Customer {
   id                String    @id @default(cuid())
+  storeId           String?
+  store             Store?    @relation(fields: [storeId], references: [id])
   phone             String    @unique
   name              String?
+  balance           Float     @default(0) // positive = customer owes udhaar, negative = advance credit
   totalSales        Float     @default(0)
   totalOrders       Int       @default(0)
   lastOrderAt       DateTime?
+  lastPaymentAt     DateTime?
   preferredMode     String?
   averageOrderValue Float     @default(0)
+  status            String    @default("active")
+  isActive          Boolean   @default(true)
   metadata          Json?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -39,26 +45,34 @@ model Customer {
   sales Sale[]
 
   @@index([phone])
+  @@index([storeId, phone])
+  @@index([storeId, isActive])
 }
 
 model Sale {
-  id         String    @id @default(cuid())
-  storeId    String?
-  store      Store?    @relation(fields: [storeId], references: [id])
-  customerId String?
-  customer   Customer? @relation(fields: [customerId], references: [id])
-  amount     Float
-  mode       String
-  source     String
-  confidence Float?
-  eventId    String?
-  metadata   Json?
-  createdAt  DateTime  @default(now())
+  id            String    @id @default(cuid())
+  storeId       String?
+  store         Store?    @relation(fields: [storeId], references: [id])
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id])
+  customerPhone String?
+  customerName  String?
+  type          String    @default("SALE") // SALE | UDHAAR | PAYMENT | REFUND (append-only ledger)
+  amount        Float
+  mode          String
+  source        String
+  note          String?
+  actorId       String?
+  confidence    Float?
+  eventId       String?
+  metadata      Json?
+  createdAt     DateTime  @default(now())
 
   items SaleItem[]
 
   @@index([customerId])
   @@index([source])
+  @@index([type])
   @@index([createdAt])
   @@index([storeId])
 }
@@ -131,19 +145,23 @@ model Store {
   gstin       String?
   currency    String            @default("INR")
   settings    Json? // per-store overrides of template config
+  isActive    Boolean           @default(true)
   onboardedAt DateTime?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 
+  customers      Customer[]
   products       Product[]
   stockMovements StockMovement[]
   mediaAssets    MediaAsset[]
   annotations    Annotation[]
   knowledgeDocs  KnowledgeDoc[]
   sales          Sale[]
+  auditLogs      AuditLog[]
 
   @@index([templateId])
   @@index([type])
+  @@index([isActive])
 }
 
 // ─── Inventory: pre-generated from template + fully editable by AI/merchant ─
@@ -194,6 +212,7 @@ model StockMovement {
   refType    String? // SALE | PURCHASE | EVENT | MANUAL
   refId      String?
   eventId    String?
+  actorId    String?
   source     String   @default("SYSTEM") // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
   confidence Float?
   note       String?
@@ -265,4 +284,22 @@ model KnowledgeDoc {
   updatedAt DateTime @updatedAt
 
   @@index([storeId, kind])
+}
+
+// ─── Canonical Audit Trail (append-only) ────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  storeId    String?
+  store      Store?   @relation(fields: [storeId], references: [id])
+  actorId    String?
+  actorRole  String?
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([entityType, entityId])
 }

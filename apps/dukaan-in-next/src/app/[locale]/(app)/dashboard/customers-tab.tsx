@@ -1,13 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
-import { collection, query, orderBy } from "firebase/firestore";
+import { useState, useEffect, useCallback } from "react";
 import { Loader2, PlusCircle, Download, Users } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { useCollection, useFirestore, useMemoFirebase, type WithId } from "@/firebase";
+import { coreApi } from "@/lib/core-api";
 import type { Customer } from "@/docs/backend-types";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,18 +55,38 @@ const formatDate = (date: any) => {
 
 
 export default function CustomersTab({ shopId }: CustomersTabProps) {
-  const firestore = useFirestore();
   const [isAddCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [customers, setCustomers] = useState<Array<Customer & { id: string }>>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const customersQuery = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return query(
-      collection(firestore, "shops", shopId, "customers"),
-      orderBy("created_at", "desc")
-    );
-  }, [firestore, shopId]);
+  const loadCustomers = useCallback(async () => {
+    if (!shopId) return;
+    setIsLoading(true);
+    try {
+      const list = await coreApi.listCustomers(shopId, { role: "STORE_OWNER", storeId: shopId });
+      setCustomers(
+        list.map((c: any) => ({
+          id: c.id,
+          phone: c.phone,
+          name: c.name || c.phone,
+          status: c.status || "active",
+          last_visit: c.lastOrderAt || c.updatedAt,
+          total_spent: c.totalSales || 0,
+          totalUdhaar: c.balance || 0,
+          visit_count: c.totalOrders || 0,
+          created_at: c.createdAt,
+        })) as any
+      );
+    } catch (err) {
+      console.error("Failed to fetch customers from core-engine:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [shopId]);
 
-  const { data: customers, isLoading } = useCollection<Customer>(customersQuery);
+  useEffect(() => {
+    loadCustomers();
+  }, [loadCustomers]);
 
   const handleExport = () => {
     if (!customers) return;

@@ -1,13 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { db } from "../firebase";
-import {
-  collection,
-  query,
-  where,
-  limit,
-  onSnapshot,
-  doc,
-} from "firebase/firestore";
+import { coreApi } from "../services/coreApi";
 import {
   TrendingUp,
   Users,
@@ -166,40 +158,66 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       return;
     }
 
-    const storeRef = doc(db, "stores", storeId);
-    const unsubscribeStore = onSnapshot(storeRef, (doc) => {
-      if (doc.exists()) {
-        setStore({ id: doc.id, ...doc.data() } as StoreData);
+    let cancelled = false;
+
+    const loadCanonicalStoreData = async () => {
+      try {
+        const authCtx = { role: "STORE_OWNER" as const, storeId };
+        const [summary, ledgerEntries, customerList] = await Promise.all([
+          coreApi.getStoreSummary(storeId, authCtx),
+          coreApi.listLedger(storeId, 25, authCtx),
+          coreApi.listCustomers(storeId, authCtx),
+        ]);
+
+        if (cancelled) return;
+
+        setStore({
+          id: storeId,
+          name: summary.storeName || "DukaanMitra Store",
+          totalSales: summary.totalSales || 0,
+          totalUdhaar: summary.totalUdhaar || 0,
+        });
+
+        setTransactions(
+          ledgerEntries.map((entry: any) => ({
+            id: entry.id,
+            type:
+              entry.type === "UDHAAR"
+                ? "udhaar"
+                : entry.type === "PAYMENT"
+                  ? "payment"
+                  : "sale",
+            amount: entry.amount,
+            items: entry.note || entry.mode || "",
+            date: entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "",
+            timestamp: entry.createdAt ? new Date(entry.createdAt).getTime() : 0,
+            customerName: entry.customerName || entry.customer?.name || "",
+            customerPhone: entry.customerPhone || entry.customer?.phone || "",
+          })) as Transaction[]
+        );
+
+        setCustomers(
+          customerList
+            .map((c: any) => ({
+              id: c.id,
+              phone: c.phone,
+              name: c.name || c.phone,
+              totalLTV: c.totalSales || 0,
+              balance: c.balance || 0,
+              lastSeen: c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString() : "",
+            }))
+            .sort((a: any, b: any) => b.balance - a.balance) as unknown as CustomerType[]
+        );
+      } catch (err) {
+        console.error("Failed to load store data from core-engine:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    });
+    };
 
-    const transactionsRef = collection(storeRef, "transactions");
-    const qTransactions = query(transactionsRef, limit(10));
-    const unsubscribeTransactions = onSnapshot(qTransactions, (snapshot) => {
-      const txs = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as Transaction,
-      );
-      // Memory sort to prevent index missing errors
-      txs.sort((a, b) => b.timestamp - a.timestamp);
-      setTransactions(txs);
-      setLoading(false);
-    });
-
-    const customersRef = collection(storeRef, "customers");
-    const qCustomers = query(customersRef, where("balance", ">", 0), limit(10));
-    const unsubscribeCustomers = onSnapshot(qCustomers, (snapshot) => {
-      const custs = snapshot.docs.map(
-        (doc) => ({ id: doc.id, ...doc.data() }) as unknown as CustomerType,
-      );
-      // Memory sort to prevent index missing errors
-      custs.sort((a, b) => b.balance - a.balance);
-      setCustomers(custs);
-    });
-
+    loadCanonicalStoreData();
     return () => {
-      unsubscribeStore();
-      unsubscribeTransactions();
-      unsubscribeCustomers();
+      cancelled = true;
     };
   }, [storeId]);
 

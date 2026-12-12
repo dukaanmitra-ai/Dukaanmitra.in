@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+import core_engine_client as core_api
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
@@ -14,6 +15,9 @@ WA_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
 WA_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
 WA_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+
+# Ephemeral in-memory store for pending AI confirmation proposals (no local SQLite writes)
+PENDING_ACTIONS: dict = {}
 
 app = FastAPI(title="DukaanMitra Universal Business AI", version="0.1.0")
 
@@ -39,54 +43,8 @@ def db():
     return conn
 
 def init_db():
-    with db() as c:
-        c.executescript("""
-        CREATE TABLE IF NOT EXISTS businesses(
-          id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
-          currency TEXT NOT NULL DEFAULT 'INR', created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS users(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
-          role TEXT NOT NULL CHECK(role IN ('owner','manager','staff','viewer')),
-          created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
-        );
-        CREATE TABLE IF NOT EXISTS products(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, name TEXT NOT NULL,
-          sku TEXT, category TEXT, unit TEXT NOT NULL DEFAULT 'pcs',
-          quantity REAL NOT NULL DEFAULT 0, reorder_level REAL NOT NULL DEFAULT 0,
-          cost_price REAL, selling_price REAL, batch TEXT, expiry_date TEXT,
-          attributes_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
-        );
-        CREATE INDEX IF NOT EXISTS idx_products_business ON products(business_id);
-        CREATE TABLE IF NOT EXISTS stock_movements(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, product_id TEXT NOT NULL,
-          delta REAL NOT NULL, reason TEXT NOT NULL, actor_id TEXT,
-          created_at TEXT NOT NULL, FOREIGN KEY(product_id) REFERENCES products(id)
-        );
-        CREATE TABLE IF NOT EXISTS knowledge(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, title TEXT NOT NULL,
-          body TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS audit_log(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT,
-          action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT,
-          details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS pending_actions(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT,
-          action_type TEXT NOT NULL, payload_json TEXT NOT NULL,
-          status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS channel_links(
-          id TEXT PRIMARY KEY, business_id TEXT NOT NULL, channel TEXT NOT NULL,
-          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff',
-          created_at TEXT NOT NULL, UNIQUE(channel, external_user_id)
-        );
-        """)
-
-init_db()
+    """Deprecated: Business and inventory persistence now lives in core-engine PostgreSQL."""
+    return None
 
 TEMPLATES = {
  "retail": {"label":"Retail / Kirana","fields":["sku","category","unit","quantity","reorder_level","cost_price","selling_price","batch","expiry_date"],"defaults":{"unit":"pcs","reorder_level":5}},
@@ -102,6 +60,7 @@ class BusinessIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     kind: str = "retail"
     owner_name: str = "Owner"
+    phone: Optional[str] = None
 
 class ProductIn(BaseModel):
     name: str = Field(min_length=1, max_length=160)
@@ -121,6 +80,7 @@ class StockChange(BaseModel):
     delta: float
     reason: str = "manual adjustment"
     actor_id: Optional[str] = None
+    actor_role: Optional[str] = None
 
 class KnowledgeIn(BaseModel):
     title: str = Field(min_length=1, max_length=160)
@@ -131,19 +91,36 @@ class CommandIn(BaseModel):
     business_id: str
     command: str
     actor_id: Optional[str] = None
+    actor_role: Optional[str] = None
 
 class ConfirmIn(BaseModel):
     approve: bool
+    actor_id: Optional[str] = None
+    actor_role: Optional[str] = None
+
+def _canonical_product_to_legacy(p: dict) -> dict:
+    return {
+        "id": p.get("id"),
+        "business_id": p.get("storeId"),
+        "name": p.get("name"),
+        "sku": p.get("sku"),
+        "category": p.get("category"),
+        "unit": p.get("unit", "pcs"),
+        "quantity": p.get("currentStock", 0),
+        "reorder_level": p.get("lowStockAlert", 5),
+        "cost_price": p.get("costPrice"),
+        "selling_price": p.get("sellPrice"),
+        "attributes": p.get("metadata") or {},
+        "created_at": p.get("createdAt"),
+        "updated_at": p.get("updatedAt"),
+    }
 
 def audit(c, business_id, action, entity_type, entity_id=None, actor_id=None, details=None):
-    c.execute("INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-        (str(uuid.uuid4()), business_id, actor_id, action, entity_type, entity_id,
-         json.dumps(details or {}, ensure_ascii=False), now()))
+    # Audit logs are now persisted atomically by core-engine PostgreSQL.
+    return None
 
 def get_business(c, business_id):
-    row = c.execute("SELECT * FROM businesses WHERE id=?", (business_id,)).fetchone()
-    if not row: raise HTTPException(404, "Business not found")
-    return dict(row)
+    return core_api.get_store(business_id)
 
 def role_for(c, business_id, actor_id):
     if not actor_id:
@@ -181,166 +158,221 @@ def templates():
 
 @app.post("/api/businesses")
 def create_business(body: BusinessIn):
-    if body.kind not in TEMPLATES: raise HTTPException(400, "Unknown business template")
-    bid, uid = str(uuid.uuid4()), str(uuid.uuid4())
-    with db() as c:
-        c.execute("INSERT INTO businesses VALUES(?,?,?,?,?)",(bid,body.name,body.kind,"INR",now()))
-        c.execute("INSERT INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"owner",now()))
-        audit(c,bid,"business.created","business",bid,uid,{"kind":body.kind})
-    return {"business_id":bid,"owner_id":uid,"name":body.name,"kind":body.kind,"template":TEMPLATES[body.kind]}
+    if body.kind not in TEMPLATES:
+        raise HTTPException(400, "Unknown business template")
+    owner_id = str(uuid.uuid4())
+    phone = body.phone or f"+91{str(uuid.uuid4().int)[:10]}"
+    store = core_api.create_store(body.name, body.kind, phone, owner_id)
+    return {
+        "business_id": store["id"],
+        "owner_id": owner_id,
+        "name": store["name"],
+        "kind": store.get("type", body.kind),
+        "template": TEMPLATES[body.kind],
+    }
 
 @app.get("/api/businesses/{business_id}")
-def business_detail(business_id: str):
-    with db() as c: return get_business(c,business_id)
+def business_detail(business_id: str, x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    return core_api.get_store(business_id, actor_id=x_actor_id, actor_role=x_actor_role)
 
 @app.get("/api/businesses/{business_id}/products")
-def list_products(business_id: str, q: str = ""):
-    with db() as c:
-        get_business(c,business_id)
-        rows=c.execute("SELECT * FROM products WHERE business_id=? AND (name LIKE ? OR COALESCE(sku,'') LIKE ?) ORDER BY name",
-                       (business_id,f"%{q}%",f"%{q}%")).fetchall()
-        return [product_dict(r) for r in rows]
+def list_products(business_id: str, q: str = "", x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    products = core_api.list_products(business_id, q=q, actor_id=x_actor_id, actor_role=x_actor_role)
+    return [_canonical_product_to_legacy(p) for p in products]
 
 @app.post("/api/businesses/{business_id}/products")
-def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
-    with db() as c:
-        get_business(c,business_id)
-        role=require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
-        pid=str(uuid.uuid4()); ts=now()
-        c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
-                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                  (pid,business_id,body.name,body.sku,body.category,body.unit,body.quantity,body.reorder_level,body.cost_price,body.selling_price,body.batch,body.expiry_date,json.dumps(body.attributes),ts,ts))
-        if body.quantity:
-            c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,pid,body.quantity,"opening stock",actor_id,ts))
-        audit(c,business_id,"product.created","product",pid,actor_id,body.model_dump())
-        return {"id":pid,"status":"created"}
+def create_product(
+    business_id: str,
+    body: ProductIn,
+    actor_id: Optional[str] = None,
+    x_actor_id: Optional[str] = Header(default=None),
+    x_actor_role: Optional[str] = Header(default=None),
+):
+    payload = {
+        "name": body.name,
+        "unit": body.unit,
+        "openingStock": body.quantity,
+        "lowStockAlert": body.reorder_level,
+        "costPrice": body.cost_price or 0,
+        "sellPrice": body.selling_price or 0,
+        "source": "AI",
+        "metadata": {**(body.attributes or {}), **({"batch": body.batch} if body.batch else {}), **({"expiry_date": body.expiry_date} if body.expiry_date else {})},
+    }
+    if body.sku:
+        payload["sku"] = body.sku
+    if body.category:
+        payload["category"] = body.category
+    created = core_api.create_product(
+        business_id,
+        payload,
+        actor_id=actor_id or x_actor_id,
+        actor_role=x_actor_role or "STAFF",
+    )
+    return {"id": created["id"], "status": "created", "product": _canonical_product_to_legacy(created)}
 
 @app.patch("/api/businesses/{business_id}/products/{product_id}")
-def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: Optional[str] = None):
-    with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
-        old=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(product_id,business_id)).fetchone()
-        if not old: raise HTTPException(404,"Product not found")
-        if body.quantity != old["quantity"]:
-            raise HTTPException(400,"Use the stock-movement endpoint to change quantity; this preserves the ledger.")
-        c.execute("""UPDATE products SET name=?,sku=?,category=?,unit=?,reorder_level=?,cost_price=?,selling_price=?,batch=?,expiry_date=?,attributes_json=?,updated_at=? WHERE id=? AND business_id=?""",
-            (body.name,body.sku,body.category,body.unit,body.reorder_level,body.cost_price,body.selling_price,body.batch,body.expiry_date,json.dumps(body.attributes),now(),product_id,business_id))
-        audit(c,business_id,"product.updated","product",product_id,actor_id,body.model_dump())
-        return {"status":"updated"}
+def edit_product(
+    business_id: str,
+    product_id: str,
+    body: ProductIn,
+    actor_id: Optional[str] = None,
+    x_actor_id: Optional[str] = Header(default=None),
+    x_actor_role: Optional[str] = Header(default=None),
+):
+    patch = {
+        "name": body.name,
+        "category": body.category,
+        "unit": body.unit,
+        "lowStockAlert": body.reorder_level,
+        "costPrice": body.cost_price or 0,
+        "sellPrice": body.selling_price or 0,
+        "metadata": {**(body.attributes or {}), **({"batch": body.batch} if body.batch else {}), **({"expiry_date": body.expiry_date} if body.expiry_date else {})},
+    }
+    updated = core_api.update_product(
+        business_id,
+        product_id,
+        patch,
+        actor_id=actor_id or x_actor_id,
+        actor_role=x_actor_role or "STORE_MANAGER",
+    )
+    return {"status": "updated", "product": _canonical_product_to_legacy(updated)}
 
 @app.post("/api/businesses/{business_id}/stock-movements")
-def stock_change(business_id: str, body: StockChange):
-    with db() as c:
-        require_role(role_for(c,business_id,body.actor_id),{"owner","manager","staff"})
-        p=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(body.product_id,business_id)).fetchone()
-        if not p: raise HTTPException(404,"Product not found")
-        newq=p["quantity"]+body.delta
-        if newq < 0: raise HTTPException(400,"Stock cannot become negative")
-        ts=now()
-        c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,body.product_id))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),business_id,body.product_id,body.delta,body.reason,body.actor_id,ts))
-        audit(c,business_id,"stock.changed","product",body.product_id,body.actor_id,{"delta":body.delta,"reason":body.reason,"new_quantity":newq})
-        return {"product_id":body.product_id,"quantity":newq,"delta":body.delta}
+def stock_change(
+    business_id: str,
+    body: StockChange,
+    x_actor_id: Optional[str] = Header(default=None),
+    x_actor_role: Optional[str] = Header(default=None),
+):
+    res = core_api.create_stock_movement(
+        business_id,
+        product_id=body.product_id,
+        delta=body.delta,
+        reason=body.reason,
+        actor_id=body.actor_id or x_actor_id,
+        actor_role=body.actor_role or x_actor_role or "STAFF",
+    )
+    prod = res.get("product", {})
+    return {"product_id": body.product_id, "quantity": prod.get("currentStock"), "delta": body.delta}
 
 @app.get("/api/businesses/{business_id}/summary")
-def summary(business_id: str):
-    with db() as c:
-        get_business(c,business_id)
-        count=c.execute("SELECT COUNT(*) n FROM products WHERE business_id=?",(business_id,)).fetchone()["n"]
-        low=c.execute("SELECT * FROM products WHERE business_id=? AND quantity<=reorder_level ORDER BY quantity",(business_id,)).fetchall()
-        qty=c.execute("SELECT COALESCE(SUM(quantity),0) q FROM products WHERE business_id=?",(business_id,)).fetchone()["q"]
-        return {"product_count":count,"total_units":qty,"low_stock":[product_dict(x) for x in low]}
+def summary(business_id: str, x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    s = core_api.get_store_summary(business_id, actor_id=x_actor_id, actor_role=x_actor_role)
+    return {
+        "product_count": s.get("productCount", 0),
+        "total_units": s.get("totalUnits", 0),
+        "low_stock": [_canonical_product_to_legacy(x) for x in s.get("lowStock", [])],
+    }
 
 @app.post("/api/businesses/{business_id}/knowledge")
-def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: Optional[str] = None):
-    with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager"})
-        kid=str(uuid.uuid4()); ts=now()
-        c.execute("INSERT INTO knowledge VALUES(?,?,?,?,?,?,?)",(kid,business_id,body.title,body.body,body.tags,ts,ts))
-        audit(c,business_id,"knowledge.created","knowledge",kid,actor_id,{"title":body.title})
-        return {"id":kid,"status":"saved"}
+def add_knowledge(
+    business_id: str,
+    body: KnowledgeIn,
+    actor_id: Optional[str] = None,
+    x_actor_id: Optional[str] = Header(default=None),
+    x_actor_role: Optional[str] = Header(default=None),
+):
+    tags = [t.strip() for t in body.tags.split(",") if t.strip()] if body.tags else []
+    doc = core_api.add_knowledge(
+        business_id,
+        title=body.title,
+        content=body.body,
+        tags=tags,
+        actor_id=actor_id or x_actor_id,
+        actor_role=x_actor_role or "STORE_MANAGER",
+    )
+    return {"id": doc["id"], "status": "saved"}
 
 @app.get("/api/businesses/{business_id}/knowledge")
-def get_knowledge(business_id: str, q: str = ""):
-    with db() as c:
-        get_business(c,business_id)
-        rows=c.execute("SELECT id,title,body,tags,updated_at FROM knowledge WHERE business_id=? AND (title LIKE ? OR body LIKE ? OR tags LIKE ?) ORDER BY updated_at DESC",
-                       (business_id,f"%{q}%",f"%{q}%",f"%{q}%")).fetchall()
-        return [dict(x) for x in rows]
+def get_knowledge(business_id: str, q: str = "", x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    docs = core_api.list_knowledge(business_id, q=q, actor_id=x_actor_id, actor_role=x_actor_role)
+    return [
+        {
+            "id": d.get("id"),
+            "title": d.get("title"),
+            "body": d.get("content"),
+            "tags": ",".join(d.get("tags") or []),
+            "updated_at": d.get("updatedAt"),
+        }
+        for d in docs
+    ]
 
-def find_product(c,bid,query):
-    rows=c.execute("SELECT * FROM products WHERE business_id=? ORDER BY name",(bid,)).fetchall()
-    q=query.lower().strip()
-    exact=[r for r in rows if r["name"].lower()==q or (r["sku"] and r["sku"].lower()==q)]
-    if exact: return exact[0]
-    matches=[r for r in rows if q in r["name"].lower() or r["name"].lower() in q]
-    return matches[0] if len(matches)==1 else None
+def find_product(products, query):
+    q = query.lower().strip()
+    exact = [r for r in products if r["name"].lower() == q or (r.get("sku") and r["sku"].lower() == q)]
+    if exact:
+        return exact[0]
+    matches = [r for r in products if q in r["name"].lower() or r["name"].lower() in q]
+    return matches[0] if len(matches) == 1 else None
 
-def interpret_command(c,bid,command,actor_id):
-    """Deterministic starter agent. Replace/augment with a model provider behind this interface."""
-    text=command.strip()
-    low=text.lower()
-    if any(x in low for x in ["low stock","stock low","khatam","kam stock","reorder"]):
-        rows=c.execute("SELECT name,quantity,unit,reorder_level FROM products WHERE business_id=? AND quantity<=reorder_level ORDER BY quantity",(bid,)).fetchall()
-        if not rows: return {"reply":"Abhi kisi item ka stock reorder level se neeche nahi hai.","type":"answer"}
-        items=", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
-        return {"reply":"Low-stock items: "+items,"type":"answer"}
-    m=re.search(r"(?:add|increase|jodo|badhao|bhar do)\s+([\\w .-]+?)\s+(?:by|se|ka)\s+(-?\\d+(?:\\.\\d+)?)",low)
+def interpret_command(bid, command, actor_id, actor_role=None):
+    """Deterministic starter agent backed by canonical core-engine API."""
+    text = command.strip()
+    low = text.lower()
+    products = [_canonical_product_to_legacy(p) for p in core_api.list_products(bid, actor_id=actor_id, actor_role=actor_role or "VIEWER")]
+    if any(x in low for x in ["low stock", "stock low", "khatam", "kam stock", "reorder"]):
+        rows = [r for r in products if r["quantity"] <= r["reorder_level"]]
+        if not rows:
+            return {"reply": "Abhi kisi item ka stock reorder level se neeche nahi hai.", "type": "answer"}
+        items = ", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
+        return {"reply": "Low-stock items: " + items, "type": "answer"}
+    m = re.search(r"(?:add|increase|jodo|badhao|bhar do)\s+([\w .-]+?)\s+(?:by|se|ka)\s+(-?\d+(?:\.\d+)?)", low)
     if not m:
-        # natural Hinglish variants like "Maggi stock 5 badhao"
-        m=re.search(r"([\\w .-]+?)\\s+(?:stock\\s+)?(\\d+(?:\\.\\d+)?)\\s+(?:add|badhao|jodo)",low)
+        m = re.search(r"([\w .-]+?)\s+(?:stock\s+)?(\d+(?:\.\d+)?)\s+(?:add|badhao|jodo)", low)
     if m:
-        pname=m.group(1).strip(); delta=float(m.group(2))
-        p=find_product(c,bid,pname)
+        pname = m.group(1).strip()
+        delta = float(m.group(2))
+        p = find_product(products, pname)
         if not p:
-            return {"reply":f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.',"type":"clarification"}
-        action={"product_id":p["id"],"delta":delta,"reason":"AI command: "+text,"actor_id":actor_id}
-        aid=str(uuid.uuid4())
-        c.execute("INSERT INTO pending_actions VALUES(?,?,?,?,?,?,?)",(aid,bid,actor_id,"stock_change",json.dumps(action),"pending",now()))
-        return {"reply":f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?',"type":"confirmation_required","pending_action_id":aid}
-    if any(x in low for x in ["how many","kitna stock","stock of","stock mein","stock hai"]):
-        p=find_product(c,bid,text)
-        if p: return {"reply":f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.',"type":"answer"}
-    return {"reply":"Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.","type":"help"}
+            return {"reply": f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.', "type": "clarification"}
+        aid = str(uuid.uuid4())
+        PENDING_ACTIONS[aid] = {
+            "id": aid,
+            "business_id": bid,
+            "actor_id": actor_id,
+            "actor_role": actor_role or "STAFF",
+            "status": "pending",
+            "payload": {"product_id": p["id"], "delta": delta, "reason": "AI command: " + text},
+        }
+        return {"reply": f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?', "type": "confirmation_required", "pending_action_id": aid}
+    if any(x in low for x in ["how many", "kitna stock", "stock of", "stock mein", "stock hai"]):
+        p = find_product(products, text)
+        if p:
+            return {"reply": f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.', "type": "answer"}
+    return {"reply": "Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.", "type": "help"}
 
 @app.post("/api/agent/command")
-def agent_command(body: CommandIn):
-    with db() as c:
-        get_business(c,body.business_id)
-        role_for(c,body.business_id,body.actor_id)
-        result=interpret_command(c,body.business_id,body.command,body.actor_id)
-        audit(c,body.business_id,"agent.command","agent",None,body.actor_id,{"command":body.command,"result_type":result["type"]})
-        return result
+def agent_command(body: CommandIn, x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    actor_id = body.actor_id or x_actor_id
+    actor_role = body.actor_role or x_actor_role or "STAFF"
+    core_api.get_store(body.business_id, actor_id=actor_id, actor_role=actor_role)
+    return interpret_command(body.business_id, body.command, actor_id, actor_role)
 
 @app.post("/api/agent/actions/{action_id}/confirm")
-def confirm_action(action_id: str, body: ConfirmIn):
-    with db() as c:
-        a=c.execute("SELECT * FROM pending_actions WHERE id=?",(action_id,)).fetchone()
-        if not a: raise HTTPException(404,"Pending action not found")
-        if a["status"]!="pending": raise HTTPException(409,"Action is no longer pending")
-        require_role(role_for(c,a["business_id"],a["actor_id"]),{"owner","manager"})
-        if not body.approve:
-            c.execute("UPDATE pending_actions SET status='rejected' WHERE id=?",(action_id,))
-            audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,a["actor_id"])
-            return {"status":"rejected"}
-        p=json.loads(a["payload_json"])
-        prod=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(p["product_id"],a["business_id"])).fetchone()
-        if not prod: raise HTTPException(404,"Product no longer exists")
-        newq=prod["quantity"]+p["delta"]
-        if newq<0: raise HTTPException(400,"Stock cannot become negative")
-        ts=now()
-        c.execute("UPDATE products SET quantity=?,updated_at=? WHERE id=?",(newq,ts,p["product_id"]))
-        c.execute("INSERT INTO stock_movements VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),a["business_id"],p["product_id"],p["delta"],p["reason"],a["actor_id"],ts))
-        c.execute("UPDATE pending_actions SET status='approved' WHERE id=?",(action_id,))
-        audit(c,a["business_id"],"agent.action.approved","product",p["product_id"],a["actor_id"],{"delta":p["delta"],"new_quantity":newq})
-        return {"status":"approved","quantity":newq}
+def confirm_action(action_id: str, body: ConfirmIn, x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    a = PENDING_ACTIONS.get(action_id)
+    if not a:
+        raise HTTPException(404, "Pending action not found")
+    if a["status"] != "pending":
+        raise HTTPException(409, "Action is no longer pending")
+    if not body.approve:
+        a["status"] = "rejected"
+        return {"status": "rejected"}
+    p = a["payload"]
+    res = core_api.create_stock_movement(
+        a["business_id"],
+        product_id=p["product_id"],
+        delta=p["delta"],
+        reason=p["reason"],
+        actor_id=body.actor_id or x_actor_id or a["actor_id"],
+        actor_role=body.actor_role or x_actor_role or a["actor_role"],
+    )
+    a["status"] = "approved"
+    return {"status": "approved", "quantity": res.get("product", {}).get("currentStock")}
 
 @app.get("/api/businesses/{business_id}/audit")
-def audit_history(business_id: str, limit: int = 100):
-    with db() as c:
-        get_business(c,business_id)
-        rows=c.execute("SELECT * FROM audit_log WHERE business_id=? ORDER BY created_at DESC LIMIT ?",(business_id,min(max(limit,1),500))).fetchall()
-        return [{**dict(r),"details":json.loads(r["details_json"])} for r in rows]
+def audit_history(business_id: str, limit: int = 100, x_actor_id: Optional[str] = Header(default=None), x_actor_role: Optional[str] = Header(default=None)):
+    return core_api.list_audit_logs(business_id, limit=limit, actor_id=x_actor_id, actor_role=x_actor_role)
 
 @app.post("/api/uploads")
 async def upload(file: UploadFile = File(...)):

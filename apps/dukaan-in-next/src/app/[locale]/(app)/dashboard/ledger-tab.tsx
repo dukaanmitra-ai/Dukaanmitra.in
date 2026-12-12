@@ -1,13 +1,12 @@
 
 "use client";
 
-import { useState } from "react";
-import { collection, query, orderBy } from "firebase/firestore";
+import { useState, useEffect, useCallback } from "react";
 import { Loader2, PlusCircle, Download, Bot, MessageSquare } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
+import { coreApi } from "@/lib/core-api";
 import type { LedgerEntry } from "@/docs/backend-types";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,18 +64,38 @@ const formatDate = (date: any) => {
 
 
 export default function LedgerTab({ shopId }: LedgerTabProps) {
-  const firestore = useFirestore();
   const [isAddEntryOpen, setAddEntryOpen] = useState(false);
+  const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const ledgerQuery = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return query(
-      collection(firestore, "shops", shopId, "ledger"),
-      orderBy("createdAt", "desc")
-    );
-  }, [firestore, shopId]);
+  const loadLedger = useCallback(async () => {
+    if (!shopId) return;
+    setIsLoading(true);
+    try {
+      const entries = await coreApi.listLedger(shopId, 100, { role: "STORE_OWNER", storeId: shopId });
+      setLedgerEntries(
+        entries.map((entry: any) => ({
+          id: entry.id,
+          shop_id: entry.storeId,
+          customerPhone: entry.customerPhone || entry.customer?.phone || "",
+          customerName: entry.customerName || entry.customer?.name || "N/A",
+          amount: entry.amount,
+          item: entry.note || entry.mode || "",
+          type: entry.type === "PAYMENT" ? "payment" : "credit",
+          source: entry.source === "AI" ? "app-ai" : entry.source === "WHATSAPP" ? "whatsapp" : "app",
+          createdAt: entry.createdAt,
+        })) as any
+      );
+    } catch (err) {
+      console.error("Failed to fetch ledger from core-engine:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [shopId]);
 
-  const { data: ledgerEntries, isLoading } = useCollection<LedgerEntry>(ledgerQuery);
+  useEffect(() => {
+    loadLedger();
+  }, [loadLedger]);
 
   const handleExport = () => {
     if (!ledgerEntries) return;
@@ -114,7 +133,7 @@ export default function LedgerTab({ shopId }: LedgerTabProps) {
 
   return (
     <div>
-      <QuickAddLedger shopId={shopId} onEntryAdded={() => {}} />
+      <QuickAddLedger shopId={shopId} onEntryAdded={loadLedger} />
 
       <Card className="mt-6">
         <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
