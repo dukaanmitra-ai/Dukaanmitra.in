@@ -199,7 +199,7 @@ describe("Pricing and RazorpayCheckoutButton lead capture", () => {
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            order_id: "order_real_123",
+            subscription_id: "sub_real_123",
             amount: 29900,
             currency: "INR",
           }),
@@ -215,7 +215,7 @@ describe("Pricing and RazorpayCheckoutButton lead capture", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /pay ₹299/i }));
+    fireEvent.click(screen.getByRole("button", { name: /subscribe ₹299\/mo/i }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/your name/i), {

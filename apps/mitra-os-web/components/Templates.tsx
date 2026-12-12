@@ -115,7 +115,7 @@ const Templates: React.FC = () => {
                       )}
                       {item.format && (
                         <div className="flex items-center gap-2">
-                          <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+                          <span className="bg-emerald-100 text-emerald-600 px-3 py-1 rounded-full text-xs font-black uppercase tracking-widest">
                             {item.format}
                           </span>
                         </div>

@@ -124,7 +124,7 @@ export const MarketingQrModule: React.FC = () => {
                   variant={marketingType === type ? "primary" : "outline"}
                   className="h-auto py-3.5"
                 >
-                  <span className="text-[10px] font-black uppercase tracking-widest text-center">
+                  <span className="text-xs font-black uppercase tracking-widest text-center">
                     {type}
                   </span>
                 </Button>
@@ -132,7 +132,7 @@ export const MarketingQrModule: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">
+              <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">
                 Campaign Details
               </label>
               <textarea
@@ -176,7 +176,7 @@ export const MarketingQrModule: React.FC = () => {
                 Campaign Output
               </h4>
               {generatedPoster && (
-                <span className="bg-emerald-500 text-[8px] font-black uppercase px-2 py-1 rounded">
+                <span className="bg-emerald-500 text-xs font-black uppercase px-2 py-1 rounded">
                   Visual Asset Ready
                 </span>
               )}
@@ -186,7 +186,7 @@ export const MarketingQrModule: React.FC = () => {
               {isPosterGenerating ? (
                 <div className="space-y-4">
                   <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                  <p className="text-indigo-400 font-black uppercase text-[10px] tracking-widest animate-pulse">
+                  <p className="text-indigo-400 font-black uppercase text-xs tracking-widest animate-pulse">
                     Rendering...
                   </p>
                 </div>
@@ -231,7 +231,7 @@ export const MarketingQrModule: React.FC = () => {
               ) : (
                 <div className="opacity-40 space-y-2">
                   <span className="text-4xl">✨</span>
-                  <p className="text-[10px] font-black uppercase tracking-widest">
+                  <p className="text-xs font-black uppercase tracking-widest">
                     Awaiting Creation
                   </p>
                 </div>
@@ -275,7 +275,7 @@ export const MarketingQrModule: React.FC = () => {
           </div>
 
           <Card className="p-7 space-y-6">
-            <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+            <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">
               Customize Standee
             </h4>
             <div className="grid sm:grid-cols-2 gap-5">
@@ -308,7 +308,7 @@ export const MarketingQrModule: React.FC = () => {
                 <h4 className="text-3xl font-black italic tracking-tighter">
                   DukaanMitra
                 </h4>
-                <p className="text-[8px] font-black uppercase tracking-[0.4em] opacity-80">
+                <p className="text-xs font-black uppercase tracking-[0.4em] opacity-80">
                   Aapka Digital Munim
                 </p>
               </div>
@@ -336,7 +336,7 @@ export const MarketingQrModule: React.FC = () => {
                   {qrShopName}
                 </p>
                 <div className="bg-indigo-800/50 py-2 px-4 rounded-full inline-block">
-                  <p className="text-[10px] font-bold tracking-widest opacity-90">
+                  <p className="text-xs font-bold tracking-widest opacity-90">
                     {qrUpi}
                   </p>
                 </div>

@@ -64,5 +64,8 @@
     "permissionDescription": "We could not sync this shop data with your current session. Please try again or sign in to continue.",
     "tryAgain": "Try Again",
     "returnHome": "Return to Home"
+  },
+  "Accessibility": {
+    "skipToMain": "Skip to main content"
   }
 }

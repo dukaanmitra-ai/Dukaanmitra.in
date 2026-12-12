@@ -4,8 +4,7 @@ Instructions and local CI verification commands for working in `Dukaanmitra.in`.
 
 ## Repository Layout Notes
 
-- Root `package.json` defines npm workspaces and scripts, with no root `dependencies`, `devDependencies`, or root `package-lock.json`.
-- Node.js dependencies for the core engine live in `apps/core-engine/package.json` and `apps/core-engine/package-lock.json`.
+- Root `package.json` defines npm workspaces (`apps/mitra-os-web`, `apps/core-engine`, `apps/dukaan-in-next`, `apps/whatsapp-gateway`, `packages/*`, `sdks/*`) and scripts, governed by a single authoritative root `package-lock.json`.
 - Python AI service dependencies live in `apps/ai-services/requirements.txt`.
 
 ## Local CI Verification Commands
@@ -15,7 +14,8 @@ Run the following commands from the repository root to match `.github/workflows/
 ### 1. Install dependencies
 
 ```bash
-npm --prefix apps/core-engine ci
+npm ci
+npm --prefix apps/core-engine run prisma:generate
 pip install -r apps/ai-services/requirements.txt
 ```
 
