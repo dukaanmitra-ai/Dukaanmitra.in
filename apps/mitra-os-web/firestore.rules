@@ -80,6 +80,12 @@ service cloud.firestore {
       allow read, update, delete: if isSuperAdmin();
     }
 
+    // Leads (written exclusively by server-side /api/leads with service account credentials)
+    match /leads/{leadId} {
+      allow read: if isSuperAdmin() || isFranchiseAdmin();
+      allow write: if false;
+    }
+
     match /interactions/{interactionId} {
       allow write: if false;
       allow read: if isSuperAdmin() || isFranchiseAdmin();

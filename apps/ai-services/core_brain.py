@@ -22,7 +22,7 @@ import re
 import urllib.parse
 import sqlite3
 import httpx
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
@@ -52,6 +52,9 @@ def init_core_brain_db(db_path: str):
     conn.execute("PRAGMA foreign_keys=ON")
     with conn:
         conn.executescript("""
+        -- Covering index for CoreBrainEngine.calculate_customer_frequencies
+        CREATE INDEX IF NOT EXISTS idx_cb_sales_freq_cover ON sales(business_id, sale_date, customer_name, customer_phone, items_json, created_at);
+
         -- Supplier Benchmark Rates (Mandi & Wholesale Comparison)
         CREATE TABLE IF NOT EXISTS supplier_benchmarks(
             id TEXT PRIMARY KEY,
@@ -74,6 +77,42 @@ def init_core_brain_db(db_path: str):
             created_at TEXT NOT NULL,
             FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        -- Append-only Subscription Events Audit Log
+        CREATE TABLE IF NOT EXISTS subscription_events(
+            id TEXT PRIMARY KEY,
+            business_id TEXT NOT NULL,
+            previous_tier TEXT,
+            new_tier TEXT NOT NULL,
+            previous_monthly_fee REAL NOT NULL DEFAULT 0.0,
+            new_monthly_fee REAL NOT NULL DEFAULT 0.0,
+            event_type TEXT NOT NULL, -- 'upgrade', 'downgrade', 'renewal', 'cancellation', 'initial'
+            ledger_entry_id TEXT,
+            payment_reference TEXT,
+            verified INTEGER NOT NULL DEFAULT 0,
+            actor_id TEXT,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(business_id) REFERENCES businesses(id),
+            FOREIGN KEY(ledger_entry_id) REFERENCES ledger_entries(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sub_events_biz ON subscription_events(business_id, created_at);
+
+        -- Append-only Daily MRR Snapshots (reconciled per business per UTC day)
+        CREATE TABLE IF NOT EXISTS mrr_daily_snapshots(
+            id TEXT PRIMARY KEY,
+            business_id TEXT NOT NULL,
+            snapshot_date TEXT NOT NULL, -- YYYY-MM-DD (UTC)
+            mrr REAL NOT NULL DEFAULT 0.0,
+            active_plan_count INTEGER NOT NULL DEFAULT 0,
+            plan_tier TEXT NOT NULL DEFAULT 'free',
+            reconciled_ledger_total REAL NOT NULL DEFAULT 0.0,
+            reconciled_sales_total REAL NOT NULL DEFAULT 0.0,
+            reconciliation_status TEXT NOT NULL DEFAULT 'reconciled',
+            created_at TEXT NOT NULL,
+            UNIQUE(business_id, snapshot_date),
+            FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mrr_snapshots_biz_date ON mrr_daily_snapshots(business_id, snapshot_date);
         """)
         # Seed default Mandi benchmarks if empty
         cur = conn.cursor()
@@ -104,7 +143,11 @@ class CoreBrainEngine:
     """
 
     @staticmethod
-    def calculate_customer_frequencies(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
+    def calculate_customer_frequencies(
+        conn: sqlite3.Connection,
+        business_id: str,
+        lookback_days: Optional[int] = 180
+    ) -> List[Dict[str, Any]]:
         """
         Analyzes the canonical `sales` table to determine the purchasing frequency for each customer.
         Calculates:
@@ -114,58 +157,83 @@ class CoreBrainEngine:
         - Last purchase date
         - Natural language description (e.g. 'Sharma ji har 20 din me aata lete hain')
         """
-        rows = conn.execute(
-            """
-            SELECT
-                customer_name,
-                customer_phone,
-                items_json,
-                total_amount,
-                COALESCE(sale_date, substr(created_at, 1, 10)) AS sale_date
-            FROM sales
-            WHERE business_id=?
-            ORDER BY customer_name, COALESCE(sale_date, substr(created_at, 1, 10)) ASC
-            """,
-            (business_id,)
-        ).fetchall()
+        if lookback_days is not None:
+            cutoff_date = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+            rows = conn.execute(
+                """
+                SELECT customer_name, customer_phone, items_json, sale_date
+                FROM sales
+                WHERE business_id=? AND sale_date >= ?
+                UNION ALL
+                SELECT customer_name, customer_phone, items_json, substr(created_at, 1, 10) AS sale_date
+                FROM sales
+                WHERE business_id=? AND sale_date IS NULL AND substr(created_at, 1, 10) >= ?
+                """,
+                (business_id, cutoff_date, business_id, cutoff_date)
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT
+                    customer_name,
+                    customer_phone,
+                    items_json,
+                    COALESCE(sale_date, substr(created_at, 1, 10)) AS sale_date
+                FROM sales
+                WHERE business_id=?
+                """,
+                (business_id,)
+            ).fetchall()
 
         if not rows:
             return []
 
-        # Group sales by customer
-        customer_sales: Dict[str, List[Dict[str, Any]]] = {}
+        # Group sales by customer while parsing each distinct YYYY-MM-DD date once
+        parsed_dates: Dict[str, Optional[date]] = {}
+        customer_data: Dict[str, Dict[str, Any]] = {}
+
         for r in rows:
             cname = (r["customer_name"] or "").strip()
             if not cname:
                 continue
-            if cname not in customer_sales:
-                customer_sales[cname] = []
-            customer_sales[cname].append({
-                "phone": r["customer_phone"],
-                "items": json.loads(r["items_json"] or "[]"),
-                "total_amount": r["total_amount"],
-                "date_str": r["sale_date"][:10]  # YYYY-MM-DD
-            })
+
+            date_str = r["sale_date"][:10]  # YYYY-MM-DD
+            if date_str in parsed_dates:
+                parsed_dt = parsed_dates[date_str]
+            else:
+                try:
+                    parsed_dt = date.fromisoformat(date_str)
+                except ValueError:
+                    parsed_dt = None
+                parsed_dates[date_str] = parsed_dt
+
+            entry = customer_data.get(cname)
+            if entry is None:
+                entry = {
+                    "dates": set(),
+                    "item_counts": {},
+                    "phone": r["customer_phone"] or "",
+                    "raw_last_date": date_str,
+                }
+                customer_data[cname] = entry
+            elif date_str >= entry["raw_last_date"]:
+                entry["raw_last_date"] = date_str
+                entry["phone"] = r["customer_phone"] or ""
+
+            if parsed_dt is not None:
+                entry["dates"].add(parsed_dt)
+
+            item_counts = entry["item_counts"]
+            for it in json.loads(r["items_json"] or "[]"):
+                it_name = it.get("name") or it.get("item") or "Kirana Item"
+                item_counts[it_name] = item_counts.get(it_name, 0) + int(it.get("quantity", 1))
 
         results = []
-        for name, history in customer_sales.items():
-            dates = []
-            item_counts: Dict[str, int] = {}
-            phone = history[-1]["phone"] or ""
-
-            for s in history:
-                try:
-                    dt = datetime.strptime(s["date_str"], "%Y-%m-%d")
-                    dates.append(dt)
-                except ValueError:
-                    pass
-
-                for it in s["items"]:
-                    it_name = it.get("name") or it.get("item") or "Kirana Item"
-                    item_counts[it_name] = item_counts.get(it_name, 0) + int(it.get("quantity", 1))
-
-            dates = sorted(list(set(dates)))
+        for name, entry in customer_data.items():
+            dates = sorted(entry["dates"])
             visit_count = len(dates)
+            item_counts = entry["item_counts"]
+            phone = entry["phone"]
 
             # Calculate average interval
             if visit_count > 1:
@@ -185,7 +253,7 @@ class CoreBrainEngine:
             else:
                 freq_desc = f"{name} mahine me ek baar (har {int(avg_interval)} din me) rashan lete hain"
 
-            last_date_str = dates[-1].strftime("%Y-%m-%d") if dates else history[-1]["date_str"]
+            last_date_str = dates[-1].isoformat() if dates else entry["raw_last_date"]
 
             results.append({
                 "customer_name": name,
@@ -209,15 +277,27 @@ class CoreBrainEngine:
         E.g. If Sharma ji usually visits every 20 days and 40 days have passed without a visit.
         """
         ref = reference_date or datetime.now(timezone.utc)
+        ref_date = ref.date() if isinstance(ref, datetime) else ref
+        parsed_dates: Dict[str, Optional[date]] = {}
         missed = []
 
         for p in customer_profiles:
-            try:
-                last_dt = datetime.strptime(p["last_visit_date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            except Exception:
+            last_str = p.get("last_visit_date")
+            if not isinstance(last_str, str):
+                continue
+            if last_str in parsed_dates:
+                last_date = parsed_dates[last_str]
+            else:
+                try:
+                    last_date = date.fromisoformat(last_str)
+                except ValueError:
+                    last_date = None
+                parsed_dates[last_str] = last_date
+
+            if last_date is None:
                 continue
 
-            days_inactive = (ref - last_dt).days
+            days_inactive = (ref_date - last_date).days
             avg_cycle = p["avg_interval_days"]
 
             # If inactive for >= 1.5x of usual cycle OR > 35 days
@@ -241,19 +321,27 @@ class CoreBrainEngine:
         return missed
 
     @staticmethod
-    def detect_urgent_reorders(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
+    def detect_urgent_reorders(
+        conn: sqlite3.Connection,
+        business_id: str,
+        products: Optional[List[Any]] = None
+    ) -> List[Dict[str, Any]]:
         """
         Scans products inventory for items that have breached reorder thresholds.
         """
-        rows = conn.execute(
-            """
-            SELECT id, name, category, unit, quantity, reorder_level, cost_price, selling_price
-            FROM products
-            WHERE business_id=? AND quantity <= reorder_level
-            ORDER BY (quantity / CASE WHEN reorder_level=0 THEN 1 ELSE reorder_level END) ASC
-            """,
-            (business_id,)
-        ).fetchall()
+        if products is None:
+            rows = conn.execute(
+                """
+                SELECT id, name, category, unit, quantity, reorder_level, cost_price, selling_price
+                FROM products
+                WHERE business_id=? AND quantity <= reorder_level
+                ORDER BY (quantity / CASE WHEN reorder_level=0 THEN 1 ELSE reorder_level END) ASC
+                """,
+                (business_id,)
+            ).fetchall()
+        else:
+            rows = [r for r in products if r["quantity"] <= r["reorder_level"]]
+            rows.sort(key=lambda r: r["quantity"] / (1 if r["reorder_level"] == 0 else r["reorder_level"]))
 
         reorders = []
         for r in rows:
@@ -625,30 +713,52 @@ class SupplierRateAnalyzer:
     Alerts shopkeeper when their distributor is overcharging.
     """
     @staticmethod
-    def analyze_margins_and_savings(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
-        shop_prods = conn.execute(
-            "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=?",
-            (business_id,)
-        ).fetchall()
+    def analyze_margins_and_savings(
+        conn: sqlite3.Connection,
+        business_id: str,
+        products: Optional[List[Any]] = None
+    ) -> Dict[str, Any]:
+        if products is None:
+            shop_prods = conn.execute(
+                "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=? AND cost_price > 0",
+                (business_id,)
+            ).fetchall()
+        else:
+            shop_prods = products
 
         benchmarks = conn.execute("SELECT * FROM supplier_benchmarks").fetchall()
         bm_map = {b["item_name"].lower(): dict(b) for b in benchmarks}
+
+        # Pre-tokenize benchmarks once into an inverted index preserving first-match order
+        token_index: Dict[str, tuple[int, Dict[str, Any]]] = {}
+        for idx, (bm_name, bm) in enumerate(bm_map.items()):
+            for w in bm_name.split():
+                if len(w) > 3 and w not in token_index:
+                    token_index[w] = (idx, bm)
 
         arbitrage_opportunities = []
         total_monthly_saving_potential = 0.0
 
         for p in shop_prods:
-            p_name = p["name"].lower()
             cost = p["cost_price"] or 0.0
             if cost <= 0:
                 continue
 
-            # Match benchmark by keyword
+            p_name = p["name"].lower()
+
+            # Match benchmark by pre-tokenized keyword index (deterministic earliest benchmark)
+            best_idx = None
             matched_bm = None
-            for bm_name, bm in bm_map.items():
-                if any(w in p_name for w in bm_name.split() if len(w) > 3):
-                    matched_bm = bm
-                    break
+            for tok in p_name.split():
+                if len(tok) <= 3:
+                    continue
+                hit = token_index.get(tok)
+                if hit is None:
+                    stripped = tok.strip(".,;:()[]{}/-")
+                    if len(stripped) > 3:
+                        hit = token_index.get(stripped)
+                if hit is not None and (best_idx is None or hit[0] < best_idx):
+                    best_idx, matched_bm = hit
 
             if matched_bm:
                 mandi_rate = matched_bm["mandi_rate"]
@@ -712,9 +822,16 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Di
             INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
             VALUES(?,?,?,?,?,?,?)
             """,
-            (business_id, "gold_599", "active", 599.0, json.dumps(TIER_PLANS["gold_599"]["features"]), exp_ts, now_ts)
+            (business_id, "free", "active", 0.0, json.dumps(TIER_PLANS["free"]["features"]), exp_ts, now_ts)
         )
-        return {"business_id": business_id, "plan_tier": "gold_599", "status": "active", "monthly_fee": 599.0, "plan_details": TIER_PLANS["gold_599"]}
+        return {
+            "business_id": business_id,
+            "plan_tier": "free",
+            "status": "active",
+            "monthly_fee": 0.0,
+            "expires_at": exp_ts,
+            "plan_details": TIER_PLANS["free"]
+        }
     
     tier_info = TIER_PLANS.get(row["plan_tier"], TIER_PLANS["free"])
     return {
@@ -724,6 +841,129 @@ def get_or_create_subscription(conn: sqlite3.Connection, business_id: str) -> Di
         "monthly_fee": row["monthly_fee"],
         "expires_at": row["expires_at"],
         "plan_details": tier_info
+    }
+
+
+def record_subscription_upgrade(
+    conn: sqlite3.Connection,
+    business_id: str,
+    target_tier: str,
+    payment_reference: Optional[str] = None,
+    actor_id: Optional[str] = None,
+    verified: bool = True,
+) -> Dict[str, Any]:
+    """
+    Appends an immutable audit row to `subscription_events` and links verified paid
+    billing events to `ledger_entries` before updating `shop_subscriptions`.
+    """
+    if target_tier not in TIER_PLANS:
+        raise ValueError(f"Unknown subscription tier: {target_tier}")
+
+    now_ts = now_iso()
+    exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    plan_info = TIER_PLANS[target_tier]
+    new_fee = float(plan_info["monthly_fee"])
+
+    existing = conn.execute(
+        "SELECT plan_tier, monthly_fee FROM shop_subscriptions WHERE business_id=?",
+        (business_id,),
+    ).fetchone()
+    prev_tier = existing["plan_tier"] if existing else "free"
+    prev_fee = float(existing["monthly_fee"]) if existing else 0.0
+
+    if new_fee > prev_fee:
+        event_type = "upgrade"
+    elif new_fee < prev_fee:
+        event_type = "downgrade"
+    else:
+        event_type = "renewal"
+
+    event_id = "subevt_" + str(uuid.uuid4())
+    ledger_entry_id: Optional[str] = None
+    pay_ref = payment_reference or f"bill_{event_id}"
+
+    # Link verified paid billing events to ledger_entries before updating shop_subscriptions
+    if new_fee > 0.0 and verified:
+        idemp_key = f"sub_bill_{business_id}_{pay_ref}"
+        existing_ledger = conn.execute(
+            "SELECT id FROM ledger_entries WHERE business_id=? AND idempotency_key=?",
+            (business_id, idemp_key),
+        ).fetchone()
+        if existing_ledger:
+            ledger_entry_id = existing_ledger["id"]
+        else:
+            ledger_entry_id = "ledg_" + str(uuid.uuid4())
+            conn.execute(
+                """
+                INSERT INTO ledger_entries (
+                    id, business_id, customer_id, entry_type, amount, notes,
+                    idempotency_key, created_at, created_by
+                ) VALUES (?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    ledger_entry_id,
+                    business_id,
+                    None,
+                    "credit",
+                    new_fee,
+                    f"Verified subscription billing: {target_tier} (ref: {pay_ref})",
+                    idemp_key,
+                    now_ts,
+                    actor_id or "billing_system",
+                ),
+            )
+
+    # Append immutable audit row to subscription_events BEFORE updating shop_subscriptions
+    conn.execute(
+        """
+        INSERT INTO subscription_events (
+            id, business_id, previous_tier, new_tier, previous_monthly_fee,
+            new_monthly_fee, event_type, ledger_entry_id, payment_reference,
+            verified, actor_id, created_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+        """,
+        (
+            event_id,
+            business_id,
+            prev_tier,
+            target_tier,
+            prev_fee,
+            new_fee,
+            event_type,
+            ledger_entry_id,
+            pay_ref,
+            1 if verified else 0,
+            actor_id,
+            now_ts,
+        ),
+    )
+
+    conn.execute(
+        """
+        INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
+        VALUES(?,?,?,?,?,?,?)
+        ON CONFLICT(business_id) DO UPDATE SET
+            plan_tier=excluded.plan_tier,
+            status=excluded.status,
+            monthly_fee=excluded.monthly_fee,
+            features_json=excluded.features_json,
+            expires_at=excluded.expires_at
+        """,
+        (business_id, target_tier, "active", new_fee, json.dumps(plan_info["features"]), exp_ts, now_ts),
+    )
+
+    return {
+        "status": "upgraded",
+        "business_id": business_id,
+        "previous_tier": prev_tier,
+        "new_tier": target_tier,
+        "event_type": event_type,
+        "event_id": event_id,
+        "ledger_entry_id": ledger_entry_id,
+        "verified": verified,
+        "plan_name": plan_info["name"],
+        "monthly_fee": new_fee,
+        "expires_at": exp_ts,
     }
 
 
@@ -744,6 +984,9 @@ class AutopilotRequest(BaseModel):
 
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
+    payment_reference: Optional[str] = None
+    actor_id: Optional[str] = None
+    verified: bool = True
 
 def _open_db_conn() -> sqlite3.Connection:
     from app import DB_PATH
@@ -772,8 +1015,18 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
     2. Missed Customers List (Toote hue regular grahak)
     3. Ready Offers (Hinglish marketing copy with 1-tap WhatsApp wa.me links)
     """
+    # Load products once and share across urgent reorders and supplier arbitrage
+    products = conn.execute(
+        """
+        SELECT id, name, category, unit, quantity, reorder_level, cost_price, selling_price
+        FROM products
+        WHERE business_id=?
+        """,
+        (business_id,)
+    ).fetchall()
+
     # 1. Urgent Reorders
-    reorders = CoreBrainEngine.detect_urgent_reorders(conn, business_id)
+    reorders = CoreBrainEngine.detect_urgent_reorders(conn, business_id, products=products)
 
     # 2. Customer Frequency & Missed Customers
     frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
@@ -787,7 +1040,7 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
     offers = CoreBrainEngine.generate_ready_offers(missed, shop_name=shop_name)
 
     # Supplier arbitrage summary
-    supplier_analysis = SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id)
+    supplier_analysis = SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id, products=products)
 
     return {
         "status": "success",
@@ -950,33 +1203,35 @@ def upgrade_subscription(
     body: SubscriptionUpgrade,
     conn: sqlite3.Connection = Depends(get_db_conn)
 ):
-    """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599)."""
-    now_ts = now_iso()
-    exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-    plan_info = TIER_PLANS[body.target_tier]
-
-    conn.execute(
-        """
-        INSERT INTO shop_subscriptions (business_id, plan_tier, status, monthly_fee, features_json, expires_at, created_at)
-        VALUES(?,?,?,?,?,?,?)
-        ON CONFLICT(business_id) DO UPDATE SET
-            plan_tier=excluded.plan_tier,
-            monthly_fee=excluded.monthly_fee,
-            features_json=excluded.features_json,
-            expires_at=excluded.expires_at
-        """,
-        (business_id, body.target_tier, "active", plan_info["monthly_fee"], json.dumps(plan_info["features"]), exp_ts, now_ts)
+    """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599) with audit trail & ledger linkage."""
+    result = record_subscription_upgrade(
+        conn=conn,
+        business_id=business_id,
+        target_tier=body.target_tier,
+        payment_reference=body.payment_reference,
+        actor_id=body.actor_id,
+        verified=body.verified,
     )
     conn.commit()
+    return result
 
-    return {
-        "status": "upgraded",
-        "business_id": business_id,
-        "new_tier": body.target_tier,
-        "plan_name": plan_info["name"],
-        "monthly_fee": plan_info["monthly_fee"],
-        "expires_at": exp_ts
-    }
+
+@router.post("/snapshots/run")
+def trigger_daily_snapshots(snapshot_date: Optional[str] = None):
+    """Triggers the daily MRR snapshot reconciliation job across all businesses."""
+    from app import DB_PATH
+    from mrr_snapshots import run_daily_snapshot_job
+    return run_daily_snapshot_job(DB_PATH, snapshot_date=snapshot_date)
+
+
+@router.get("/snapshots/{business_id}")
+def list_business_snapshots(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+    """Returns append-only daily MRR snapshots for a business ordered chronologically."""
+    rows = conn.execute(
+        "SELECT * FROM mrr_daily_snapshots WHERE business_id=? ORDER BY snapshot_date ASC",
+        (business_id,),
+    ).fetchall()
+    return {"business_id": business_id, "snapshots": [dict(r) for r in rows]}
 
 
 def register_core_brain_routes(app: FastAPI, db_path: str):

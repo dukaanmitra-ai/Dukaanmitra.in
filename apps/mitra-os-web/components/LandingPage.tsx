@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, lazy, Suspense } from "react";
+import React, { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
+import { LeadCaptureModal } from "./LeadCaptureModal";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
@@ -8,6 +9,21 @@ import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import {
+  submitLead,
+  LeadSubmissionError,
+  WHATSAPP_CHANNEL_URL,
+} from "../lib/leads-client";
+
+const LANDING_CONTACT_INITIAL = {
+  name: "",
+  phone: "",
+  businessName: "",
+  email: "",
+  planInterest: "Khata Basic (Free Forever)",
+  website: "",
+};
 
 const WhatsAppSimulation = lazy(() =>
   import("./WhatsAppSimulation").then((module) => ({
@@ -19,6 +35,49 @@ const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
   const mockupRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { trackEvent } = useAnalyticsEvent();
+  const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
+  const [contactForm, setContactForm] = useState(LANDING_CONTACT_INITIAL);
+  const [contactSubmitting, setContactSubmitting] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactRefId, setContactRefId] = useState<string | null>(null);
+
+  const handleLandingContactSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContactError(null);
+    setContactSubmitting(true);
+
+    try {
+      const result = await submitLead({
+        name: contactForm.name,
+        phone: contactForm.phone,
+        businessName: contactForm.businessName.trim() || undefined,
+        email: contactForm.email.trim() || undefined,
+        planInterest: contactForm.planInterest,
+        sourceRoute: "/#contact",
+        ctaAction: "landing_contact_form",
+        website: contactForm.website,
+      });
+
+      trackEvent("form_submission", {
+        form_id: "landing_contact_form",
+        lead_id: result.leadId,
+        plan_interest: contactForm.planInterest,
+        source_route: "/#contact",
+      });
+
+      setContactRefId(result.referenceId);
+      setContactForm(LANDING_CONTACT_INITIAL);
+    } catch (err) {
+      if (err instanceof LeadSubmissionError) {
+        setContactError(err.message);
+      } else {
+        setContactError("We could not save your request. Please try again.");
+      }
+    } finally {
+      setContactSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -242,7 +301,7 @@ const LandingPage: React.FC = () => {
       "@type": "AggregateOffer",
       offerCount: "3",
       lowPrice: "0",
-      highPrice: "499",
+      highPrice: "899",
       priceCurrency: "INR",
     },
   };
@@ -330,7 +389,7 @@ const LandingPage: React.FC = () => {
     },
     {
       q: "What is the pricing?",
-      a: "We offer a 14-day free trial. After that, it is available on an affordable monthly or yearly subscription tailored for Indian MSMEs.",
+      a: "Khata Basic is free forever (₹0). Paid plans start at ₹299/mo for Merchant Pro and ₹899/mo for Growth + Supply, with transparent pricing tailored for Indian shops.",
     },
     {
       q: "Are there any hidden charges?",
@@ -1053,10 +1112,9 @@ const LandingPage: React.FC = () => {
                       </p>
                     </div>
                     {p.price === "Free Forever" ? (
-                      <a
-                        href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFreePlan(p.name)}
                         className={cn(
                           "flex items-center justify-center w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"
@@ -1065,11 +1123,12 @@ const LandingPage: React.FC = () => {
                         )}
                       >
                         CHOOSE THIS PLAN ➔
-                      </a>
+                      </button>
                     ) : (
                       <RazorpayCheckoutButton
                         amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                         planName={p.name}
+                        sourceRoute="/#pricing"
                         className={cn(
                           "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"
@@ -1091,13 +1150,13 @@ const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Why MitraOS Section */}
+        {/* Why DukaanMitra Section */}
         <section className="py-32 px-6 lg:px-20 bg-indigo-600 text-white overflow-hidden relative">
           <div className="absolute top-0 right-0 w-1/2 h-full bg-white/5 skew-x-12 translate-x-1/2"></div>
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center relative z-10">
             <div className="space-y-12">
               <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none break-words">
-                🚀 Why Spatial Web?
+                🚀 Why DukaanMitra?
               </h2>
               <div className="space-y-8">
                 <div className="flex gap-6">
@@ -1106,11 +1165,11 @@ const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      Zero Interface Friction
+                      Zero App Friction
                     </h3>
                     <p className="text-indigo-100 font-bold">
-                      Navigate complex information spaces without physically
-                      interacting with a screen.
+                      Record daily sales, bills, and udhaar directly on WhatsApp
+                      without learning complicated billing software.
                     </p>
                   </div>
                 </div>
@@ -1120,11 +1179,12 @@ const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      AI-Assisted Processing
+                      Hinglish AI Munim
                     </h3>
                     <p className="text-indigo-100 font-bold">
-                      Our internal AI automatically clusters and coordinates
-                      your data based on contextual intent.
+                      Understands everyday shop messages in Hindi and Hinglish
+                      to keep your Khata, stock levels, and customer reminders
+                      up to date automatically.
                     </p>
                   </div>
                 </div>
@@ -1132,26 +1192,26 @@ const LandingPage: React.FC = () => {
             </div>
             <div className="bg-white/10 backdrop-blur-xl p-12 rounded-[4rem] border border-white/20 space-y-8">
               <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
-                Architectural Standard
+                Built for Indian Retail
               </div>
               <h3 className="text-4xl font-black italic tracking-tighter uppercase">
-                Improving Our Core Systems
+                Made for Every Local Shop
               </h3>
               <p className="text-xl font-bold italic text-indigo-50 leading-relaxed">
-                We developed this infrastructure to enhance our own internal
-                capabilities. This isn't a retail product; it's the baseline
-                engine we inject into every high-end computing experience we
-                create.
+                From kirana stores and pharmacies to hardware and electronics
+                counters, DukaanMitra turns everyday WhatsApp chats into clean
+                digital books, timely payment reminders, and clearer daily
+                profits.
               </p>
               <ul className="space-y-4 text-sm font-black uppercase tracking-widest text-indigo-200">
                 <li className="flex items-center gap-3">
-                  <span>➔</span> Edge-Processed Inference
+                  <span>➔</span> Instant WhatsApp Bills &amp; Khata Entries
                 </li>
                 <li className="flex items-center gap-3">
-                  <span>➔</span> Sub-millisecond DOM manipulation
+                  <span>➔</span> Automated Udhaar Payment Reminders
                 </li>
                 <li className="flex items-center gap-3">
-                  <span>➔</span> 3D Rendering Integration
+                  <span>➔</span> Low-Stock Alerts &amp; Daily Profit Reports
                 </li>
               </ul>
             </div>
@@ -1602,17 +1662,170 @@ const LandingPage: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <a
-                href="https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block w-full md:w-auto px-16 py-8 bg-emerald-500 text-slate-900 rounded-[3rem] font-black text-3xl hover:bg-emerald-400 transition-all shadow-2xl active:scale-95 italic tracking-tighter text-center"
-              >
-                Join WhatsApp Channel
-              </a>
+              <div className="w-full max-w-2xl bg-white/5 border border-white/10 rounded-[2.5rem] p-8 sm:p-10 text-left">
+                {contactRefId ? (
+                  <div
+                    role="status"
+                    className="text-center space-y-5 py-4"
+                  >
+                    <p className="text-xs font-black uppercase tracking-widest text-emerald-400">
+                      Lead Confirmed
+                    </p>
+                    <h3 className="text-3xl font-black italic uppercase tracking-tight">
+                      We&apos;ve Reserved Your Onboarding Slot!
+                    </h3>
+                    <p className="text-sm text-slate-300 font-medium">
+                      Reference ID:{" "}
+                      <span className="font-mono font-bold text-white bg-white/10 px-3 py-1 rounded-full">
+                        {contactRefId}
+                      </span>
+                    </p>
+                    <div className="pt-2 flex flex-col sm:flex-row gap-4 justify-center">
+                      <a
+                        href={WHATSAPP_CHANNEL_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() =>
+                          trackEvent("whatsapp_contact", {
+                            source: "landing_contact_confirmed",
+                            lead_id: contactRefId,
+                          })
+                        }
+                        className="inline-block px-10 py-4 bg-emerald-500 text-slate-900 rounded-2xl font-black text-lg hover:bg-emerald-400 transition-all shadow-xl active:scale-95 italic tracking-tighter text-center"
+                      >
+                        Join WhatsApp Channel ➔
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setContactRefId(null)}
+                        className="px-6 py-4 bg-white/10 text-white rounded-2xl font-bold text-sm hover:bg-white/20 transition"
+                      >
+                        Submit Another Inquiry
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleLandingContactSubmit} className="space-y-4">
+                    <div className="text-center mb-4">
+                      <h3 className="text-2xl font-black italic uppercase tracking-tight">
+                        Activate Your WhatsApp Munim or Book a Studio OS Demo
+                      </h3>
+                      <p className="text-sm text-slate-300 font-medium mt-1">
+                        Share your details to connect with our growth team and unlock instant WhatsApp onboarding.
+                      </p>
+                    </div>
+
+                    {/* Hidden honeypot field */}
+                    <div
+                      className="absolute -left-[9999px] opacity-0 pointer-events-none"
+                      aria-hidden="true"
+                    >
+                      <label htmlFor="landing-contact-website">Website</label>
+                      <input
+                        id="landing-contact-website"
+                        name="website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={contactForm.website}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, website: e.target.value })
+                        }
+                      />
+                    </div>
+
+                    {contactError && (
+                      <div
+                        role="alert"
+                        className="bg-rose-500/15 border border-rose-500/40 text-rose-200 p-4 rounded-2xl text-sm font-medium"
+                      >
+                        {contactError}
+                      </div>
+                    )}
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <input
+                        type="text"
+                        required
+                        aria-label="Your Name"
+                        value={contactForm.name}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, name: e.target.value })
+                        }
+                        placeholder="Your Name *"
+                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                      />
+                      <input
+                        type="tel"
+                        required
+                        aria-label="WhatsApp Number"
+                        value={contactForm.phone}
+                        onChange={(e) =>
+                          setContactForm({ ...contactForm, phone: e.target.value })
+                        }
+                        placeholder="WhatsApp Number (10-digit) *"
+                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                      />
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <input
+                        type="text"
+                        aria-label="Shop or Company Name"
+                        value={contactForm.businessName}
+                        onChange={(e) =>
+                          setContactForm({
+                            ...contactForm,
+                            businessName: e.target.value,
+                          })
+                        }
+                        placeholder="Shop / Company Name"
+                        className="w-full px-5 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400 placeholder:text-slate-400"
+                      />
+                      <select
+                        aria-label="Plan Interest"
+                        value={contactForm.planInterest}
+                        onChange={(e) =>
+                          setContactForm({
+                            ...contactForm,
+                            planInterest: e.target.value,
+                          })
+                        }
+                        className="w-full px-5 py-4 rounded-2xl bg-slate-800 text-white font-medium border border-white/20 focus:outline-none focus:border-emerald-400"
+                      >
+                        <option value="Khata Basic (Free Forever)">Khata Basic (Free Forever)</option>
+                        <option value="Merchant Pro (₹299/mo)">Merchant Pro (₹299/mo)</option>
+                        <option value="Growth + Supply (₹899/mo)">Growth + Supply (₹899/mo)</option>
+                        <option value="Studio OS Demo">Studio OS Demo</option>
+                      </select>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={contactSubmitting}
+                      className="w-full py-5 bg-emerald-500 text-slate-900 rounded-2xl font-black text-xl hover:bg-emerald-400 transition-all shadow-2xl active:scale-95 italic tracking-tighter uppercase disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {contactSubmitting
+                        ? "Saving Your Details..."
+                        : "Start Free Trial & Join WhatsApp ➔"}
+                    </button>
+                  </form>
+                )}
+              </div>
             </div>
           </div>
         </section>
+
+        <LeadCaptureModal
+          isOpen={selectedFreePlan !== null}
+          onClose={() => setSelectedFreePlan(null)}
+          planName={selectedFreePlan || "Khata Basic"}
+          sourceRoute="/#pricing"
+          ctaAction="whatsapp_handoff"
+          title="Start Your Free Khata Trial"
+          subtitle="Share your WhatsApp number so our onboarding team can activate Khata Basic and connect you on WhatsApp."
+          submitLabel="Start Free Trial"
+        />
       </div>
     </HybridMovieWrapper>
   );
