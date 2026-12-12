@@ -49,10 +49,10 @@ export function Input({
             helperText ? helperId : undefined,
           )}
           className={cn(
-            "w-full bg-slate-50 border-[3px] border-slate-100 rounded-[1.5rem] px-6 py-5 font-bold text-slate-800 placeholder:text-slate-300 focus:outline-none focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition-all text-base",
+            "w-full bg-slate-50 border-[3px] border-slate-500 rounded-[1.5rem] px-6 py-5 font-bold text-slate-800 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-1 focus:border-indigo-600 transition-all text-base",
             leftIcon && "pl-16",
             error &&
-              "border-rose-200 focus:ring-rose-100 focus:border-rose-500",
+              "border-rose-700 focus:ring-rose-700 focus:border-rose-700",
             className,
           )}
           {...props}
