@@ -21,9 +21,9 @@ import time
 import urllib.request
 import uuid
 import pathlib
-from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
+from shared_runtime import utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -181,9 +181,6 @@ def emit_delivery_status_webhook(
     return _post_webhook_with_retries(
         target_url, body_bytes, headers, timeout, max_retries, retry_delay
     )
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 SANDBOX_BASE_DIR = pathlib.Path(__file__).resolve().parent / "data" / "mowglai-sandboxes"
 

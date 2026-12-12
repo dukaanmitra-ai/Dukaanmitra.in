@@ -474,7 +474,7 @@ describe("RazorpayCheckoutButton", () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "");
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
 
     await waitFor(() => {
       expect(screen.getByText("Checkout unavailable")).toBeInTheDocument();
@@ -498,7 +498,7 @@ describe("RazorpayCheckoutButton", () => {
     );
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
     await completeLeadCapture(999);
 
     await waitFor(() => {
@@ -551,13 +551,13 @@ describe("RazorpayCheckoutButton", () => {
     });
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
     await completeLeadCapture(999);
 
     await waitFor(() => {
       expect(screen.getByText("Checkout failed")).toBeInTheDocument();
       expect(
-        screen.getAllByText(/Order creation failed \(HTTP 502\)/i).length,
+        screen.getAllByText(/Subscription creation failed \(HTTP 502\)/i).length,
       ).toBeGreaterThan(0);
     });
     expect(alertSpy).not.toHaveBeenCalled();
@@ -592,10 +592,10 @@ describe("RazorpayCheckoutButton", () => {
           ),
         );
       }
-      if (url === "/api/create-order") {
+      if (url === "/api/create-subscription") {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ order_id: "order_123", amount: 99900, currency: "INR" }),
+            JSON.stringify({ subscription_id: "sub_123", amount: 99900, currency: "INR" }),
             { status: 200, headers: { "content-type": "application/json" } },
           ),
         );
@@ -612,7 +612,7 @@ describe("RazorpayCheckoutButton", () => {
     const { unmount } = renderWithToast(
       <RazorpayCheckoutButton amount={999} planName="Pro" />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
     await completeLeadCapture(999, { name: "Ramesh Kirana", phone: "9876543210" });
 
     await waitFor(() => {
@@ -629,13 +629,13 @@ describe("RazorpayCheckoutButton", () => {
       const handler = capturedOptions[0].handler as (res: Record<string, string>) => Promise<void>;
       await handler({
         razorpay_payment_id: "pay_1",
-        razorpay_order_id: "order_123",
+        razorpay_subscription_id: "sub_123",
         razorpay_signature: "sig_1",
       });
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Payment successful")).toBeInTheDocument();
+      expect(screen.getByText("Subscription activated")).toBeInTheDocument();
     });
     expect(alertSpy).not.toHaveBeenCalled();
 
@@ -649,7 +649,7 @@ describe("RazorpayCheckoutButton", () => {
     };
 
     renderWithToast(<RazorpayCheckoutButton amount={1499} planName="Growth" />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay ₹1499" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹1499/mo" }));
     await completeLeadCapture(1499, { name: "Amit Sharma", phone: "9876543210" });
 
     await waitFor(() => {

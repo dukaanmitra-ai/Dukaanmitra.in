@@ -6,7 +6,6 @@ DukaanMitra Phase 1 Vertical Slice Extensions:
 - Indian Compliance OS (GST Validation, GSTR-2B Matching, Calendar)
 """
 import json, uuid, sqlite3
-from datetime import datetime, timezone
 from typing import Optional, List
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
@@ -20,9 +19,7 @@ from mcp_server import (
     get_db,
 )
 from superintelligence import verify_token
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import open_db, utc_now as now
 
 SQLITE_IN_CHUNK_SIZE = 500
 
@@ -126,8 +123,7 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
     )
 
 def init_extended_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         migrate_canonical_sales_schema(conn)
         conn.executescript("""
