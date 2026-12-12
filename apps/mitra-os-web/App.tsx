@@ -224,8 +224,8 @@ function AppContent() {
               <SeoDashboard />
             </ProtectedRoute>
           } />
-          <Route path="/privacy" element={<PrivacyPolicy onBack={() => {}} />} />
-          <Route path="/terms" element={<TermsOfService onBack={() => {}} />} />
+          <Route path="/privacy" element={<PrivacyPolicy onBack={() => navigate("/")} />} />
+          <Route path="/terms" element={<TermsOfService onBack={() => navigate("/")} />} />
           <Route path="/whatsapp-shop-management" element={<WhatsAppShopManagement />} />
           <Route path="/get-more-google-reviews-for-shop" element={<GoogleReviewsShop />} />
           <Route path="/udhaar-management-app" element={<UdhaarManagementApp />} />
