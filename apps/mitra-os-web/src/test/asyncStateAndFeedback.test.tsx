@@ -404,6 +404,23 @@ describe("RazorpayCheckoutButton", () => {
     vi.unstubAllEnvs();
   });
 
+  const completeLeadCapture = async (amount: number, opts?: { name?: string; phone?: string; email?: string }) => {
+    fireEvent.change(screen.getByLabelText(/your name/i), {
+      target: { value: opts?.name ?? "Ramesh Merchant" },
+    });
+    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
+      target: { value: opts?.phone ?? "9876543210" },
+    });
+    if (opts?.email) {
+      fireEvent.change(screen.getByLabelText(/work email/i), {
+        target: { value: opts.email },
+      });
+    }
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`continue to pay ₹${amount}`, "i") }),
+    );
+  };
+
   it("fails cleanly without alert() when VITE_RAZORPAY_KEY_ID is missing", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "");
 
@@ -418,14 +435,33 @@ describe("RazorpayCheckoutButton", () => {
 
   it("fails cleanly without alert() when window.Razorpay SDK is missing", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          leadId: "DM-20261211-SDK01",
+          referenceId: "DM-20261211-SDK01",
+          webhookStatus: "delivered",
+          message: "Saved",
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    await completeLeadCapture(999);
 
+    await waitFor(() => {
+      expect(
+        document.querySelector(
+          'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+        ),
+      ).not.toBeNull();
+    });
     const script = document.querySelector(
       'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
     );
-    expect(script).not.toBeNull();
     // Script loads without initializing window.Razorpay
     script!.dispatchEvent(new Event("load"));
 
@@ -442,15 +478,32 @@ describe("RazorpayCheckoutButton", () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
     (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn();
 
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response("<html><body>502 Bad Gateway</body></html>", {
-        status: 502,
-        headers: { "content-type": "text/html" },
-      }),
-    );
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/leads") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              leadId: "DM-20261211-ERR01",
+              referenceId: "DM-20261211-ERR01",
+              webhookStatus: "delivered",
+              message: "Saved",
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        }),
+      );
+    });
 
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    await completeLeadCapture(999);
 
     await waitFor(() => {
       expect(screen.getByText("Checkout failed")).toBeInTheDocument();
@@ -461,7 +514,7 @@ describe("RazorpayCheckoutButton", () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  it("omits prefill when unauthenticated and populates prefill from auth.currentUser when authenticated", async () => {
+  it("populates prefill from captured lead details and auth.currentUser fallback without alert()", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
 
     const capturedOptions: Array<Record<string, unknown>> = [];
@@ -476,6 +529,20 @@ describe("RazorpayCheckoutButton", () => {
     );
 
     global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url === "/api/leads") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              success: true,
+              leadId: "DM-20261211-PAY02",
+              referenceId: "DM-20261211-PAY02",
+              webhookStatus: "delivered",
+              message: "Saved",
+            }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          ),
+        );
+      }
       if (url === "/api/create-order") {
         return Promise.resolve(
           new Response(
@@ -492,17 +559,21 @@ describe("RazorpayCheckoutButton", () => {
       );
     });
 
-    // 1. Unauthenticated: prefill should be omitted (no Demo Merchant)
+    // 1. Unauthenticated: prefill uses real captured lead details (no Demo Merchant)
     const { unmount } = renderWithToast(
       <RazorpayCheckoutButton amount={999} planName="Pro" />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
+    await completeLeadCapture(999, { name: "Ramesh Kirana", phone: "9876543210" });
 
     await waitFor(() => {
       expect(openMock).toHaveBeenCalledTimes(1);
     });
     expect(capturedOptions[0].key).toBe("rzp_live_12345");
-    expect(capturedOptions[0].prefill).toBeUndefined();
+    expect(capturedOptions[0].prefill).toEqual({
+      name: "Ramesh Kirana",
+      contact: "9876543210",
+    });
 
     // Simulate payment verification callback -> toast success without alert()
     await act(async () => {
@@ -521,7 +592,7 @@ describe("RazorpayCheckoutButton", () => {
 
     unmount();
 
-    // 2. Authenticated via auth.currentUser: prefill populated with real details
+    // 2. Authenticated via auth.currentUser: email falls back to auth.currentUser when omitted in modal
     mockAuthState.currentUser = {
       displayName: "Amit Sharma",
       email: "amit@sharmakirana.in",
@@ -530,6 +601,7 @@ describe("RazorpayCheckoutButton", () => {
 
     renderWithToast(<RazorpayCheckoutButton amount={1499} planName="Growth" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹1499" }));
+    await completeLeadCapture(1499, { name: "Amit Sharma", phone: "9876543210" });
 
     await waitFor(() => {
       expect(openMock).toHaveBeenCalledTimes(2);
@@ -537,7 +609,7 @@ describe("RazorpayCheckoutButton", () => {
     expect(capturedOptions[1].prefill).toEqual({
       name: "Amit Sharma",
       email: "amit@sharmakirana.in",
-      contact: "+919876543210",
+      contact: "9876543210",
     });
     expect(alertSpy).not.toHaveBeenCalled();
   });
