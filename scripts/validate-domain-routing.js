@@ -1,4 +1,4 @@
-﻿/**
+/**
  * DukaanMitra-OS Domain Routing & Verification Gate Validator
  * Verifies production DNS, Nginx, Vercel, and API verification gateways for dukaanmitra.in
  */
@@ -45,9 +45,15 @@ const vercelConf = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 
 const rewrites = vercelConf.rewrites || [];
 const apiRewrite = rewrites.find(r => r.source === '/api/v1/:path*');
-assert(!!apiRewrite, 'Vercel rewrites /api/v1/* to https://api.dukaanmitra.in/api/v1/:path*');
+assert(
+  !!apiRewrite && apiRewrite.destination === 'https://api.dukaanmitra.in/api/v1/:path*',
+  'Vercel rewrites /api/v1/* to https://api.dukaanmitra.in/api/v1/:path*'
+);
 const webhookRewrite = rewrites.find(r => r.source === '/webhook');
-assert(!!webhookRewrite, 'Vercel rewrites /webhook to https://api.dukaanmitra.in/webhook');
+assert(
+  !!webhookRewrite && webhookRewrite.destination === 'https://api.dukaanmitra.in/webhook',
+  'Vercel rewrites /webhook to https://api.dukaanmitra.in/webhook'
+);
 
 // 3. Application Route Handlers & Static Gateway
 console.log('\n[3/4] Checking FastAPI & SPA Verification Gate Route Handlers...');
