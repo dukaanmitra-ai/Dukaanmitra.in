@@ -73,9 +73,24 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
         self.tenant_a = f"tenant_a_{uuid.uuid4().hex[:6]}"
         self.tenant_b = f"tenant_b_{uuid.uuid4().hex[:6]}"
         now_ts = utc_now()
+        exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
 
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.tenant_a, "Sharma Kirana", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.tenant_b, "Verma Mart", "retail", "INR", now_ts))
+
+        self.tokens = {}
+        seeded_users = [
+            ("super_admin_a", self.tenant_a, "Super Admin A", "super_admin"),
+            ("delivery_lead_a", self.tenant_a, "Delivery Lead A", "delivery_lead"),
+            ("sales_rep_a", self.tenant_a, "Sales Rep A", "sales_rep"),
+            ("super_admin_b", self.tenant_b, "Super Admin B", "super_admin"),
+        ]
+        for key, biz_id, name, role in seeded_users:
+            uid = f"usr_{key}_{uuid.uuid4().hex[:6]}"
+            tok = f"tok_{key}_{uuid.uuid4().hex}"
+            self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (uid, biz_id, name, role, now_ts))
+            self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tok, uid, biz_id, role, exp_future, now_ts))
+            self.tokens[key] = tok
 
         self.cust_id = f"cust_{uuid.uuid4().hex[:6]}"
         self.conn.execute(
@@ -88,6 +103,8 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
         os.environ.pop("MODEL_PROVIDER", None)
         os.environ.pop("DISABLE_LIVE_N8N_DISPATCH", None)
         self.conn.execute("DELETE FROM audit_log WHERE business_id IN (?, ?)", (self.tenant_a, self.tenant_b))
+        self.conn.execute("DELETE FROM sandbox_audit_events WHERE tenant_id IN (?, ?)", (self.tenant_a, self.tenant_b))
+        self.conn.execute("DELETE FROM sandbox_approvals WHERE tenant_id IN (?, ?)", (self.tenant_a, self.tenant_b))
         self.conn.execute("DELETE FROM ledger_entries WHERE business_id IN (?, ?)", (self.tenant_a, self.tenant_b))
         self.conn.execute("DELETE FROM proposals WHERE business_id IN (?, ?)", (self.tenant_a, self.tenant_b))
         self.conn.execute("DELETE FROM customers WHERE business_id IN (?, ?)", (self.tenant_a, self.tenant_b))
@@ -117,6 +134,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
                     "tenant_id": self.tenant_a,
                     "role": "delivery_lead",
                 },
+                headers={"Authorization": f"Bearer {self.tokens['delivery_lead_a']}"},
             )
 
         self.assertEqual(resp.status_code, 200)
@@ -245,6 +263,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
                     "tenant_id": self.tenant_a,
                     "role": "super_admin",
                 },
+                headers={"Authorization": f"Bearer {self.tokens['super_admin_a']}"},
             )
             self.assertEqual(r_same.status_code, 200)
             self.assertEqual(r_same.json()["recommendation"]["structured_payload"]["feedback_count"], 2)
@@ -260,6 +279,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
                     "tenant_id": self.tenant_b,
                     "role": "super_admin",
                 },
+                headers={"Authorization": f"Bearer {self.tokens['super_admin_b']}"},
             )
             self.assertEqual(r_other_tenant.status_code, 200)
             self.assertEqual(r_other_tenant.json()["recommendation"]["structured_payload"]["feedback_count"], 0)
@@ -275,6 +295,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
                     "tenant_id": self.tenant_a,
                     "role": "sales_rep",
                 },
+                headers={"Authorization": f"Bearer {self.tokens['sales_rep_a']}"},
             )
             self.assertEqual(r_sales.status_code, 200)
             self.assertEqual(r_sales.json()["recommendation"]["structured_payload"]["feedback_count"], 0)
@@ -290,6 +311,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
                     "tenant_id": self.tenant_a,
                     "role": "sales_rep",
                 },
+                headers={"Authorization": f"Bearer {self.tokens['sales_rep_a']}"},
             )
             self.assertEqual(r_denied.status_code, 403)
 
