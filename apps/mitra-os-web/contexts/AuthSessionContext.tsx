@@ -89,7 +89,7 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
                 role: "merchant",
                 storeId,
               });
-            } else {
+            } else if (firebaseUser.emailVerified) {
               const storeRef = await addDoc(collection(db, "stores"), {
                 name: `${firebaseUser.displayName || "Merchant"}'s Retail Store`,
                 ownerUid: firebaseUser.uid,

@@ -1,6 +1,86 @@
 import React, { useState } from "react";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+const RAZORPAY_LOAD_TIMEOUT_MS = 15000;
+
+let razorpayScriptPromise: Promise<void> | null = null;
+
+export function resetRazorpayScriptLoader(): void {
+  razorpayScriptPromise = null;
+}
+
+export function loadRazorpayScript(
+  timeoutMs: number = RAZORPAY_LOAD_TIMEOUT_MS,
+): Promise<void> {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.reject(new Error("Razorpay checkout requires a browser environment."));
+  }
+
+  if ((window as any).Razorpay) {
+    return Promise.resolve();
+  }
+
+  if (razorpayScriptPromise) {
+    return razorpayScriptPromise;
+  }
+
+  razorpayScriptPromise = new Promise<void>((resolve, reject) => {
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      `script[src="${RAZORPAY_SCRIPT_URL}"]`,
+    );
+    const script = existingScript ?? document.createElement("script");
+    let settled = false;
+
+    const cleanup = () => {
+      window.clearTimeout(timerId);
+      script.removeEventListener("load", handleLoad);
+      script.removeEventListener("error", handleError);
+    };
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      razorpayScriptPromise = null;
+      if (!existingScript && script.parentNode) {
+        script.parentNode.removeChild(script);
+      }
+      reject(new Error(message));
+    };
+
+    const handleLoad = () => {
+      if (settled) return;
+      if ((window as any).Razorpay) {
+        settled = true;
+        cleanup();
+        resolve();
+      } else {
+        fail("Razorpay checkout SDK failed to initialize.");
+      }
+    };
+
+    const handleError = () => {
+      fail("Failed to load Razorpay checkout script. Please check your connection and try again.");
+    };
+
+    const timerId = window.setTimeout(() => {
+      fail("Timed out while loading Razorpay checkout script. Please try again.");
+    }, timeoutMs);
+
+    script.addEventListener("load", handleLoad);
+    script.addEventListener("error", handleError);
+
+    if (!existingScript) {
+      script.src = RAZORPAY_SCRIPT_URL;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  });
+
+  return razorpayScriptPromise;
+}
+
 interface RazorpayCheckoutButtonProps {
   planId: string;
   amount: number; // display amount in INR (server verifies authoritative price by planId)
@@ -21,6 +101,9 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
     setLoading(true);
     trackEvent("payment_initiated", { plan_id: planId, plan_name: planName, amount });
     try {
+      // 0. Load Razorpay checkout script on demand
+      await loadRazorpayScript();
+
       // 1. Create order on backend using authoritative catalog lookup by planId
       const res = await fetch("/api/create-order", {
         method: "POST",

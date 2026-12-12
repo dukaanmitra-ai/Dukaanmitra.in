@@ -67,6 +67,7 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
   });
 
   it("sends planId (not client amount) to /api/create-order in RazorpayCheckoutButton", async () => {
+    (window as any).Razorpay = vi.fn();
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ error: "Unable to verify live plan pricing" }), {
         status: 503,
@@ -75,29 +76,33 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
     );
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
 
-    render(
-      <RazorpayCheckoutButton
-        planId="merchant-pro"
-        amount={299}
-        planName="Merchant Pro"
-      />
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /Pay ₹299/i }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/create-order",
-        expect.objectContaining({
-          method: "POST",
-        })
+    try {
+      render(
+        <RazorpayCheckoutButton
+          planId="merchant-pro"
+          amount={299}
+          planName="Merchant Pro"
+        />
       );
-    });
 
-    const [, init] = fetchMock.mock.calls[0];
-    const parsedBody = JSON.parse(String(init?.body));
-    expect(parsedBody.planId).toBe("merchant-pro");
-    expect(parsedBody.amount).toBeUndefined();
-    expect(alertSpy).toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: /Pay ₹299/i }));
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/create-order",
+          expect.objectContaining({
+            method: "POST",
+          })
+        );
+      });
+
+      const [, init] = fetchMock.mock.calls[0];
+      const parsedBody = JSON.parse(String(init?.body));
+      expect(parsedBody.planId).toBe("merchant-pro");
+      expect(parsedBody.amount).toBeUndefined();
+      expect(alertSpy).toHaveBeenCalled();
+    } finally {
+      delete (window as any).Razorpay;
+    }
   });
 });
