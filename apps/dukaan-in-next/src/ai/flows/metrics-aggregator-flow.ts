@@ -4,7 +4,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
-import { FieldValue } from 'firebase-admin/firestore';
+import { AggregateField, FieldValue } from 'firebase-admin/firestore';
 
 export interface MrrSnapshotRecord {
   id: string;
@@ -36,7 +36,7 @@ function buildDefaultPeriodKey(now: Date = new Date()): string {
 
 /**
  * Pure/injectable metrics aggregation logic so both the Genkit flow and unit tests
- * can run against Firestore or an in-memory mock Firestore.
+ * can run against Firestore (using server-side aggregation queries) or an in-memory mock Firestore.
  */
 export async function runMetricsAggregation(
   db: any = adminDb,
@@ -48,28 +48,55 @@ export async function runMetricsAggregation(
   snapshot: MrrSnapshotRecord;
 }> {
   const getTimestamp = options?.timestampFactory ?? (() => FieldValue.serverTimestamp());
-
-  // SCALE NOTE: At >1000 shops, this query MUST be replaced by a distributed counter approach.
-  // For now, we limit to 500 to prevent serverless timeouts.
-  const shopsSnapshot = await db.collection('shops').limit(500).get();
+  const shopsCollection = db.collection('shops');
 
   let totalMrr = 0;
   let activeSubscriptions = 0;
   let activeTrials = 0;
   let churnedShops = 0;
-  const totalShops = shopsSnapshot.size;
+  let totalShops = 0;
 
-  shopsSnapshot.forEach((docSnap: any) => {
-    const data = docSnap.data();
-    if (data.status === 'active') activeSubscriptions++;
-    if (data.status === 'trial') activeTrials++;
-    if (data.status === 'cancelled') churnedShops++;
-    if (typeof data.mrr === 'number' && Number.isFinite(data.mrr)) totalMrr += data.mrr;
-  });
+  if (
+    typeof shopsCollection.count === 'function' &&
+    typeof shopsCollection.where === 'function' &&
+    typeof shopsCollection.where('status', '==', 'active').aggregate === 'function'
+  ) {
+    const [totalSnap, activeSnap, trialSnap, churnedSnap] = await Promise.all([
+      shopsCollection.count().get(),
+      shopsCollection
+        .where('status', '==', 'active')
+        .aggregate({
+          count: AggregateField.count(),
+          mrr: AggregateField.sum('mrr'),
+        })
+        .get(),
+      shopsCollection.where('status', '==', 'trial').count().get(),
+      shopsCollection.where('status', '==', 'cancelled').count().get(),
+    ]);
 
+    totalShops = totalSnap.data().count;
+    activeSubscriptions = activeSnap.data().count;
+    totalMrr = Number(activeSnap.data().mrr ?? 0);
+    activeTrials = trialSnap.data().count;
+    churnedShops = churnedSnap.data().count;
+  } else {
+    const shopsSnapshot = await shopsCollection.limit(500).get();
+    totalShops = shopsSnapshot.size;
+    shopsSnapshot.forEach((docSnap: any) => {
+      const data = docSnap.data();
+      if (data.status === 'active') {
+        activeSubscriptions++;
+        if (typeof data.mrr === 'number' && Number.isFinite(data.mrr)) totalMrr += data.mrr;
+      }
+      if (data.status === 'trial') activeTrials++;
+      if (data.status === 'cancelled') churnedShops++;
+    });
+  }
+
+  const funnelTotal = activeSubscriptions + activeTrials + churnedShops;
   const conversionRate =
-    activeSubscriptions + churnedShops > 0
-      ? (activeSubscriptions / (activeSubscriptions + activeTrials + churnedShops)) * 100
+    activeSubscriptions + churnedShops > 0 && funnelTotal > 0
+      ? (activeSubscriptions / funnelTotal) * 100
       : 0;
 
   const metricsDoc = db.collection('metrics').doc('global');
