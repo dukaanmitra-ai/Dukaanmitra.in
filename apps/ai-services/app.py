@@ -205,7 +205,7 @@ def list_products(business_id: str, q: str = ""):
 def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
     with db() as c:
         get_business(c,business_id)
-        role=require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
         pid=str(uuid.uuid4()); ts=now()
         c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
