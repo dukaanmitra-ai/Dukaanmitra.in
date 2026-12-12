@@ -77,21 +77,25 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
             name = f"Customer {i}"
             for days_ago in (70, 55, 40):
                 d = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+                sale_id = str(uuid.uuid4())
                 conn.execute(
                     """
                     INSERT INTO sales
-                    (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
-                    VALUES(?,?,?,?,?,?,?,?,?)
+                    (id, business_id, idempotency_key, customer_name, customer_phone, items_json, total_amount, payment_mode, status, sale_date, source, created_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                     """,
                     (
-                        str(uuid.uuid4()),
+                        sale_id,
                         biz_id,
+                        f"seed_{sale_id}",
                         name,
                         phone,
                         json.dumps([{"name": "Atta 10kg", "quantity": 1, "price": 380}]),
                         380.0,
                         "cash",
+                        "completed",
                         d,
+                        "test_seed",
                         now.isoformat(),
                     ),
                 )

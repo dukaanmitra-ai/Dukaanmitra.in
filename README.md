@@ -1,22 +1,22 @@
 > [!CAUTION]
 > **DEPRECATED & ARCHIVED REPOSITORY**
 >
-> This repository (`dukaanmitra-ai/Dukaanmitra.in`) has been consolidated into the sole canonical monorepo: **[`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform)**.
+> This repository (`dukaanmitra-ai/Dukaanmitra.in`) has been consolidated into the sole canonical hardened monorepo: **[`dukaanmitra-ai/Dukaanmitra-MitraOS`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS)**.
 >
-> Do not open pull requests or push commits here. Please open all new issues, pull requests, and security fixes in [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform). All active development, CI/CD gates, and releases (including Android APK builds and `android-v*` tags) now live in `Dukaanmitra-Platform`:
+> **Security Warning:** Do not deploy from this repository. Critical security controls (HMAC-SHA256 MCP auth, 5-tier RBAC, strict WhatsApp CORS allowlists, hardened Firestore session-revocation rules, and `verifyNextRequestAuth` Next.js API guards) live exclusively in `Dukaanmitra-MitraOS`.
 >
-> | Legacy Path | Canonical Path in `Dukaanmitra-Platform` |
+> Do not open pull requests or push commits here. Please open all new issues, pull requests, and security fixes in [`dukaanmitra-ai/Dukaanmitra-MitraOS`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS). All active development, CI/CD gates, and releases (including Vercel, Render, Docker, and signed Android APK builds) now live in `Dukaanmitra-MitraOS`:
+>
+> | Legacy Path | Canonical Path in `Dukaanmitra-MitraOS` |
 > |---|---|
-> | `apps/mitra-os-web/` | [`Dukaanmitra-Platform/apps/mitra-os-web`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/mitra-os-web) |
-> | `apps/dukaan-in-next/` | [`Dukaanmitra-Platform/apps/dukaan-in-next`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/dukaan-in-next) |
-> | `apps/core-engine/` | [`Dukaanmitra-Platform/apps/core-engine`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/core-engine) |
-> | `apps/ai-services/` | [`Dukaanmitra-Platform/apps/ai-services`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/ai-services) |
-> | `apps/whatsapp-gateway/` | [`Dukaanmitra-Platform/apps/whatsapp-gateway`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/whatsapp-gateway) |
-> | `android/` | [`Dukaanmitra-Platform/android`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/android) |
+> | `apps/mitra-os-web/` | [`Dukaanmitra-MitraOS/apps/mitra-os-web`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS/tree/main/apps/mitra-os-web) |
+> | `apps/dukaan-in-next/` | [`Dukaanmitra-MitraOS/apps/dukaan-in-next`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS/tree/main/apps/dukaan-in-next) |
+> | `apps/core-engine/` | [`Dukaanmitra-MitraOS/apps/core-engine`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS/tree/main/apps/core-engine) |
+> | `apps/ai-services/` | [`Dukaanmitra-MitraOS/apps/ai-services`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS/tree/main/apps/ai-services) |
+> | `apps/whatsapp-gateway/` | [`Dukaanmitra-MitraOS/apps/whatsapp-gateway`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS/tree/main/apps/whatsapp-gateway) |
+> | `android/` | [`Dukaanmitra-MitraOS/android`](https://github.com/dukaanmitra-ai/Dukaanmitra-MitraOS/tree/main/android) |
 >
-> - **Consolidation Blueprint:** [`docs/UNIFIED_MONOREPO_CONSOLIDATION.md`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/blob/main/docs/UNIFIED_MONOREPO_CONSOLIDATION.md)
->
-> This repository is retained in read-only archived state to preserve historical commit hashes and audit trails.
+> This repository is retained in read-only archived state to preserve historical commit hashes and audit trails. All deployment webhooks and tokens should be disabled.
 
 # 🇮🇳 DukaanMitra-OS (दुकानमित्र)
 > **Universal Business Operating System & Multi-Modal AI Commerce Engine for Indian Retailers & MSMEs**
