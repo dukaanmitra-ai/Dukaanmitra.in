@@ -21,6 +21,7 @@ from mcp_server import (
     get_db,
 )
 from superintelligence import verify_token
+from shared_runtime import open_db, utc_now as now
 
 VALID_RBAC_ROLES = ("super_admin", "sales_rep", "delivery_lead", "finance", "client")
 
@@ -57,10 +58,6 @@ def _default_n8n_secret() -> str:
         or os.getenv("APP_SECRET")
         or "dukaanmitra-dev-webhook-secret"
     )
-
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
 
 SQLITE_IN_CHUNK_SIZE = 500
 
@@ -164,8 +161,7 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
     )
 
 def init_extended_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         migrate_canonical_sales_schema(conn)
         conn.executescript("""
