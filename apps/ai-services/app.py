@@ -176,6 +176,7 @@ def home(shop_id: Optional[str] = None):
     with open(base / "static" / "index.html", encoding="utf-8") as f: return f.read()
 
 @app.get("/api/health")
+@app.get("/api/v1/health")
 def health():
     return {"ok": True, "service":"dukaanmitra", "version":"0.1.0", "whatsapp_configured":bool(WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID)}
 
