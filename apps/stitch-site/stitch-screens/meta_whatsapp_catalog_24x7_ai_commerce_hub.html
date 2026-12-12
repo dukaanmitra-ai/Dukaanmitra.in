@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+
+
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'on-primary-container': '#f4fffb', 'primary-container': '#008376', 'surface-dim': '#d2d9f4', 'primary-fixed-dim': '#72d8c8', 'surface': '#faf8ff', 'outline': '#6d7a77', 'tertiary-fixed': '#66ff8e', 'on-primary': '#ffffff', 'tertiary-fixed-dim': '#3de273', 'error': '#ba1a1a', 'on-primary-fixed-variant': '#005047', 'on-surface-variant': '#3d4946', 'on-secondary-container': '#684000', 'secondary-fixed': '#ffddb8', 'primary-fixed': '#8ff4e3', 'on-error-container': '#93000a', 'on-secondary': '#ffffff', 'background': '#faf8ff', 'tertiary': '#006b2e', 'secondary': '#855300', 'on-primary-fixed': '#00201c', 'surface-container': '#eaedff', 'on-secondary-fixed-variant': '#653e00', 'on-error': '#ffffff', 'surface-tint': '#006b5f', 'inverse-on-surface': '#eef0ff', 'primary': '#00685d', 'inverse-surface': '#283044', 'secondary-fixed-dim': '#ffb95f', 'surface-container-lowest': '#ffffff', 'outline-variant': '#bdc9c5', 'inverse-primary': '#72d8c8', 'error-container': '#ffdad6', 'surface-variant': '#dae2fd', 'surface-container-highest': '#dae2fd', 'tertiary-container': '#00873c', 'on-surface': '#131b2e', 'surface-container-high': '#e2e7ff', 'on-tertiary-fixed': '#002109', 'on-background': '#131b2e', 'on-tertiary-container': '#f7fff3', 'on-secondary-fixed': '#2a1700', 'on-tertiary': '#ffffff', 'surface-container-low': '#f2f3ff', 'on-tertiary-fixed-variant': '#005322', 'surface-bright': '#faf8ff', 'secondary-container': '#fea619' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-xl': '2rem', 'margin-desktop': '2rem', 'gutter-desktop': '1.5rem', 'space-md': '0.75rem', 'gutter-tablet': '1.25rem', 'margin-tablet': '1.5rem', 'space-xs': '0.25rem', 'space-sm': '0.5rem', 'space-lg': '1.25rem', 'margin': '1rem', 'gutter': '1rem' }, 'fontFamily': { 'currency-display': ['Space Grotesk'], 'display-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg': ['Plus Jakarta Sans'], 'headline-md': ['Plus Jakarta Sans'], 'headline-sm': ['Plus Jakarta Sans'], 'display-lg': ['Plus Jakarta Sans'], 'currency-md': ['Space Grotesk'], 'body-md': ['Plus Jakarta Sans'], 'label-sm': ['Space Grotesk'], 'body-sm': ['Plus Jakarta Sans'], 'body-lg': ['Plus Jakarta Sans'], 'label-md': ['Space Grotesk'] }, 'fontSize': { 'currency-display': ['32px', { 'lineHeight': '36px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'display-lg-mobile': ['32px', { 'lineHeight': '40px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'headline-lg-mobile': ['24px', { 'lineHeight': '32px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-lg': ['28px', { 'lineHeight': '36px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '28px', 'fontWeight': '700' }], 'headline-sm': ['18px', { 'lineHeight': '24px', 'fontWeight': '600' }], 'display-lg': ['40px', { 'lineHeight': '48px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'currency-md': ['18px', { 'lineHeight': '24px', 'fontWeight': '700' }], 'body-md': ['14px', { 'lineHeight': '20px', 'fontWeight': '400' }], 'label-sm': ['11px', { 'lineHeight': '14px', 'letterSpacing': '0.05em', 'fontWeight': '600' }], 'body-sm': ['12px', { 'lineHeight': '16px', 'fontWeight': '400' }], 'body-lg': ['16px', { 'lineHeight': '24px', 'fontWeight': '500' }], 'label-md': ['13px', { 'lineHeight': '16px', 'letterSpacing': '0.04em', 'fontWeight': '600' }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=admin_panel_settings,bedtime,block,bolt,campaign,chat,check_circle,expand_more,forum,hub,inventory,mark_chat_read,menu_book,pause_circle,person,psychology,qr_code_2,receipt_long,shopping_cart_checkout,smart_toy,storefront,sync,task_alt,translate,trending_up,verified,visibility_off&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra OS Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBZ7vyQW2BQu9Tw6EeFWzwK-UfnJKJ7ZwfjGTOg4ucW3SaMn19YngR_M3IP_WhF4DnTSzyO0YKSK1tnjf_ViszFFgJ2QJY9UYWU46DgcBDLGHce-f1WlCiE6JS1ZF3YfGgJv797VPjuS7vpNj5BnTJmvtPeIdu9m-kYC4keHdNydThDu0sGzB2lA2P3GZ47Q9THNwdEhAEa_Fqs-9LgCMjhFmDBnGyA5QIr7q43bw"/><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-on-surface truncate">Sharma Kirana Store</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span></div><div class="flex items-center gap-space-xs"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary">Munim AI Live</span></div></div></div><div class="flex items-center gap-space-sm shrink-0"><button aria-label="Switch Language" class="h-9 px-space-sm rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center min-w-[44px] hover:bg-surface-container-high transition-colors"><span class="font-bold text-primary">अ</span><span class="text-outline-variant mx-0.5">/</span><span>EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Offline / Meta Sync Ribbon -->
+<section class="px-margin pt-space-md pb-space-xs">
+<div class="bg-surface-container-low rounded-xl p-space-md shadow-sm">
+<div class="flex flex-wrap items-center justify-between gap-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-tertiary-container text-on-tertiary-container">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">hub</span>
+</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-tertiary font-bold flex items-center gap-1">
+              Meta Cloud API v21.0 Active
+              <span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping"></span>
+</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Webhook 99.98% SLA • 12ms latency</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="px-space-xs py-0.5 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm">
+            WABA: <strong class="text-primary font-currency-md">9481029481</strong>
+</span>
+<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-tertiary text-on-tertiary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[12px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+            Jaipur Verified
+          </span>
+</div>
+</div>
+<!-- Autonomous 24x7 Switch Pill -->
+<div class="mt-space-sm pt-space-xs bg-surface-container-lowest rounded-lg p-space-sm flex items-center justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-9 h-9 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">bedtime</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">24×7 Autonomous Store</span>
+<span class="px-1.5 py-0.2 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm uppercase">Active</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">दुकान बंद होने के बाद भी आटोमेटिक आर्डर और UPI बुकिंग ऑन है</p>
+</div>
+</div>
+<button aria-label="Toggle autonomous store runner" class="w-12 h-7 rounded-full bg-primary flex items-center px-0.5 justify-end transition-all cursor-pointer shrink-0" id="toggleAutonomous">
+<span class="w-6 h-6 rounded-full bg-surface-container-lowest shadow-md flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[14px]">bolt</span>
+</span>
+</button>
+</div>
+</div>
+</section>
+<!-- Section 1: WhatsApp Native Catalog Manager -->
+<section class="px-margin py-space-sm">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-start justify-between gap-space-sm mb-space-sm">
+<div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary text-[20px]" style="font-variation-settings: 'FILL' 1;">storefront</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Meta Catalog Manager</h2>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">मेटा कॉमर्स मैनेजर ऑटो-सिंक • Catalog ID #WACAT-98402</p>
+</div>
+<button class="px-space-sm py-1.5 rounded-full bg-surface-container text-primary font-label-md text-label-md flex items-center gap-1 hover:bg-surface-container-high transition-colors" id="resyncCatalogBtn">
+<span class="material-symbols-outlined text-[16px]">sync</span>
+<span>Resync</span>
+</button>
+</div>
+<!-- Real-time metrics bar -->
+<div class="grid grid-cols-3 gap-space-xs mb-space-md">
+<div class="bg-surface-container-low rounded-lg p-space-sm text-center">
+<span class="font-currency-display text-currency-display text-primary block leading-none">342</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Live WhatsApp SKUs</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm text-center">
+<span class="font-currency-display text-currency-display text-error block leading-none">02</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Stock Auto-Hidden</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm text-center">
+<span class="font-currency-display text-currency-display text-tertiary block leading-none">100%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">FMCG Barcodes Match</span>
+</div>
+</div>
+<!-- Live Synced Inventory Showcase Mini-Ticker -->
+<div class="mb-space-md">
+<div class="flex items-center justify-between mb-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface font-bold uppercase tracking-wider">Top Fast-Moving Stock on Meta Feed</span>
+<span class="font-label-sm text-label-sm text-outline">Synced 4m ago</span>
+</div>
+<div class="flex gap-space-sm overflow-x-auto pb-1 -mx-space-xs px-space-xs">
+<!-- Item 1 -->
+<div class="min-w-[130px] bg-surface-container-low rounded-lg p-space-sm flex flex-col justify-between shrink-0">
+<div class="flex items-center justify-between mb-1">
+<span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">Tata Salt</span>
+<span class="material-symbols-outlined text-[14px] text-tertiary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">1kg Pouch</span>
+<span class="font-currency-md text-currency-md text-on-surface mt-1">₹28</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Stock: 48 pkts</span>
+</div>
+<!-- Item 2 -->
+<div class="min-w-[130px] bg-surface-container-low rounded-lg p-space-sm flex flex-col justify-between shrink-0">
+<div class="flex items-center justify-between mb-1">
+<span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">Fortune Oil</span>
+<span class="material-symbols-outlined text-[14px] text-tertiary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">1L Refill</span>
+<span class="font-currency-md text-currency-md text-on-surface mt-1">₹142</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Stock: 19 pouches</span>
+</div>
+<!-- Item 3 -->
+<div class="min-w-[130px] bg-surface-container-low rounded-lg p-space-sm flex flex-col justify-between shrink-0">
+<div class="flex items-center justify-between mb-1">
+<span class="px-1.5 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">Madhur Sugar</span>
+<span class="material-symbols-outlined text-[14px] text-tertiary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">1kg Cleaned</span>
+<span class="font-currency-md text-currency-md text-on-surface mt-1">₹48</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Stock: 35 kg</span>
+</div>
+<!-- Item 4 -->
+<div class="min-w-[130px] bg-surface-container-low rounded-lg p-space-sm flex flex-col justify-between shrink-0">
+<div class="flex items-center justify-between mb-1">
+<span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-sm">Amul Taaza</span>
+<span class="material-symbols-outlined text-[14px] text-error">visibility_off</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">500ml Milk</span>
+<span class="font-currency-md text-currency-md text-on-surface mt-1">₹27</span>
+<span class="font-label-sm text-label-sm text-error mt-0.5">Out of Stock</span>
+</div>
+</div>
+</div>
+<!-- Feature Toggles -->
+<div class="space-y-space-sm pt-space-xs">
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">shopping_cart_checkout</span>
+</div>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface">Native WhatsApp Cart &amp; Checkout</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">ग्राहक बिना किसी ऐप के सीधे WhatsApp पर कार्ट बनाते हैं</div>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm">Enabled</span>
+</div>
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">inventory</span>
+</div>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface">Physical Counter Stock Auto-Deduct</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">WhatsApp पर बिकते ही काउंटर रजिस्टर और खाता से घट जाएगा</div>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm">Live Sync</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 2: 24x7 Munim AI Autonomous Shift & Live Simulator -->
+<section class="px-margin py-space-sm">
+<div class="bg-gradient-to-br from-primary-container via-primary to-primary-container rounded-xl p-space-md text-on-primary shadow-md">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-3 h-3 rounded-full bg-tertiary-fixed animate-ping"></span>
+<h2 class="font-headline-md text-headline-md text-on-primary">Munim AI 24×7 Night &amp; Day Runner</h2>
+</div>
+<span class="px-2.5 py-0.5 rounded-full bg-surface-container-lowest/20 backdrop-blur font-label-sm text-label-sm text-primary-fixed uppercase tracking-wider">0 Human Staff</span>
+</div>
+<p class="font-body-md text-body-md text-primary-fixed-dim mb-space-md">रात 11:00 बजे दुकान का शटर गिराने के बाद भी मुनीम AI ग्राहकों से WhatsApp चैट कर आर्डर लेता है और पेमेंट कलेक्ट करता है।</p>
+<!-- Night Shift Metrics Pill Box -->
+<div class="bg-surface-container-lowest/10 backdrop-blur rounded-lg p-space-sm mb-space-md flex items-center justify-around text-center">
+<div>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim block">Last Night Window</span>
+<span class="font-headline-sm text-headline-sm text-on-primary">11 PM – 6 AM</span>
+</div>
+<div class="h-8 w-px bg-primary-fixed/30"></div>
+<div>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim block">Orders Booked</span>
+<span class="font-currency-md text-currency-md text-tertiary-fixed">7 Orders</span>
+</div>
+<div class="h-8 w-px bg-primary-fixed/30"></div>
+<div>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim block">UPI Auto-Settled</span>
+<span class="font-currency-md text-currency-md text-tertiary-fixed">₹3,840</span>
+</div>
+</div>
+<!-- Conversational Simulation Canvas (What Munim AI does at 1:15 AM) -->
+<div class="bg-surface rounded-xl p-space-sm text-on-surface shadow-inner">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container mb-space-sm">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm text-on-surface font-bold">Live Order Simulation (Sharma Kirana Store)</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Today 01:15 AM</span>
+</div>
+<div class="space-y-space-sm">
+<!-- Customer message bubble -->
+<div class="flex flex-col items-start max-w-[88%]">
+<div class="bg-surface-container rounded-2xl rounded-tl-none p-space-sm text-on-surface">
+<span class="font-label-sm text-label-sm text-primary font-bold block mb-0.5">Ramesh Ji (Neighbourhood regular)</span>
+<p class="font-body-md text-body-md">Bhaiya 1 pouch Fortune Oil aur 1kg Madhur Chini urgent subah 7am delivery chahiye</p>
+</div>
+<span class="font-label-sm text-label-sm text-outline mt-0.5 ml-1">1:15 AM • WhatsApp Audio/Text</span>
+</div>
+<!-- Bot instant automated response -->
+<div class="flex flex-col items-end ml-auto max-w-[90%]">
+<div class="bg-primary-container text-on-primary-container rounded-2xl rounded-tr-none p-space-sm shadow-sm">
+<div class="flex items-center justify-between gap-2 mb-1">
+<span class="font-label-sm text-label-sm text-tertiary-fixed font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+                  Munim AI (Auto-Reply 0.8s)
+                </span>
+<span class="font-label-sm text-label-sm text-on-primary-container/80">#ORD-8921</span>
+</div>
+<p class="font-body-md text-body-md">Namaste Ramesh Ji! Sharma Kirana me swagat hai 🙏 Order confirm ho gaya hai:</p>
+<!-- Ledger / items slip -->
+<div class="bg-surface-container-lowest/15 rounded-md p-space-xs my-1.5 font-label-md text-label-md">
+<div class="flex justify-between">
+<span>1x Fortune Sunflower Oil (1L)</span>
+<span class="font-currency-md">₹142</span>
+</div>
+<div class="flex justify-between">
+<span>1x Madhur Pure Sugar (1kg)</span>
+<span class="font-currency-md">₹40</span>
+</div>
+<div class="flex justify-between font-bold pt-1 border-t border-on-primary-container/20 text-tertiary-fixed">
+<span>Kul Rakam (Total)</span>
+<span class="font-currency-md">₹182</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm mb-1.5">Subah 7:00 AM dispatch boy chhod dega. Instant UPI pay karein:</p>
+<div class="bg-tertiary text-on-tertiary px-3 py-1 rounded font-currency-md text-currency-md flex items-center justify-between">
+<span>[Pay ₹182 via PhonePe/GPay]</span>
+<span class="material-symbols-outlined text-[16px]">qr_code_2</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-outline mt-0.5 mr-1">1:15 AM • Automated Bot SLA</span>
+</div>
+<!-- Bot Autonomous Back-office Execution Tag -->
+<div class="bg-surface-container-high rounded-lg p-space-xs flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-tertiary" style="font-variation-settings: 'FILL' 1;">task_alt</span>
+<div class="font-label-sm text-label-sm text-on-surface">
+<strong>Automated Execution:</strong> Stock reserved on POS • Google Sheets synced • Delivery slip queued for Morning Boy (7:00 AM)
+            </div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 3: Meta Developer Webhook & Template Message Hub -->
+<section class="px-margin py-space-sm">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between mb-space-sm">
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface">Meta Approved Message Templates</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">पूर्व-स्वीकृत ग्रीन-टिक WhatsApp टेम्पलेट्स</p>
+</div>
+<span class="material-symbols-outlined text-primary text-[24px]">mark_chat_read</span>
+</div>
+<!-- Template List -->
+<div class="space-y-space-sm mb-space-md">
+<!-- Template 1 -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-bold font-currency-md">order_confirmation_v3</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+              Meta Approved
+            </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Service Window Category • ₹0.00 Meta Fee within 24h window</p>
+<div class="text-outline font-label-sm text-label-sm truncate">Variables: {{customer_name}}, {{order_id}}, {{item_summary}}, {{amount}}</div>
+</div>
+<!-- Template 2 -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-bold font-currency-md">cart_abandonment_reminder</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+              Marketing Tier
+            </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">WhatsApp कार्ट में सामान छोड़कर जाने पर 30 मिनट में ऑटो-नज भेजेगा</p>
+<div class="text-outline font-label-sm text-label-sm truncate">Variables: {{items}}, {{discount_nudge_upi}}</div>
+</div>
+<!-- Template 3 -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-bold font-currency-md">morning_hisab_wakeup</span>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+              Utility Tier
+            </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">दुकानदार के फ़ोन पर सुबह 6:30 बजे रात भर की कमाई का ऑडियो व बिल सारांश</p>
+</div>
+</div>
+<!-- Diwali Festive Campaign 1-Click Trigger -->
+<div class="bg-secondary-fixed/30 rounded-lg p-space-sm flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">campaign</span>
+</div>
+<div class="min-w-0">
+<span class="font-label-md text-label-md text-secondary font-bold truncate block">Diwali Festive Restock Alert</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">850 verified local customers ready for blast</span>
+</div>
+</div>
+<button class="px-space-md py-2 rounded-lg bg-secondary text-on-secondary font-label-md text-label-md shrink-0 hover:opacity-90" id="broadcastBtn">
+          1-Click Blast
+        </button>
+</div>
+</div>
+</section>
+<!-- Section 4: Pre-Trained Fine-Tuned Retail Intelligence & Guardrails -->
+<section class="px-margin py-space-sm">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-center gap-space-xs mb-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">psychology</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Fine-Tuned NLP &amp; Udhar Guardrails</h2>
+</div>
+<div class="space-y-space-sm">
+<!-- Multi-lingual setting -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[22px]">translate</span>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface font-semibold">Multi-Lingual Audio &amp; Text</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Hindi, Hinglish, Rajasthani/Marwari dialect parsing</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-tertiary text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<!-- Credit / Udhar limit check -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-error text-[22px]">block</span>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface font-semibold">Udhar Safety Gatekeeper</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">&gt;₹2,000 overdue wale WhatsApp se direct udhar nahi le sakte</div>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-bold">Strict Gate</span>
+</div>
+<!-- Live Emergency Bot Pause -->
+<div class="p-space-sm rounded-lg bg-surface-container-high flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-on-surface-variant text-[22px]">pause_circle</span>
+<div>
+<div class="font-body-lg text-body-lg text-on-surface font-semibold">हाथ से चैट करें (Manual Override)</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">जरूरत पड़ने पर AI को तुरंत म्यूट करके खुद बात करें</div>
+</div>
+</div>
+<button class="px-3 py-1 rounded bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-lowest" id="overrideBtn">
+            Mute Bot
+          </button>
+</div>
+</div>
+</div>
+</section>
+<!-- Sticky / Fixed Bottom Quick CTA Bar -->
+<section class="px-margin pt-space-xs pb-space-lg mb-space-md">
+<div class="flex flex-col gap-space-xs">
+<button class="w-full h-13 py-3.5 px-space-md rounded-xl bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-space-xs shadow-md active:scale-[0.99] transition-transform" id="testCatalogBtn">
+<span class="material-symbols-outlined text-[20px]">chat</span>
+<span>Test WhatsApp Catalog Flow (खुद चेक करें)</span>
+</button>
+<button class="w-full py-2.5 px-space-md rounded-xl bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center gap-1 hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-[16px]">admin_panel_settings</span>
+<span>Open Meta Commerce Manager Dashboard</span>
+</button>
+</div>
+</section>
+<!-- Interactive Toast Notification Element -->
+<div class="fixed bottom-20 left-1/2 -translate-x-1/2 bg-inverse-surface text-inverse-on-surface px-space-md py-space-sm rounded-full shadow-lg font-body-sm text-body-sm flex items-center gap-2 opacity-0 pointer-events-none transition-opacity duration-300 z-50" id="toastNotification">
+<span class="material-symbols-outlined text-tertiary-fixed text-[18px]">check_circle</span>
+<span id="toastMessage">Meta Cloud API Sync Completed</span>
+</div>
+</div>
+<script>
+  (function () {
+    const toast = document.getElementById('toastNotification');
+    const toastMsg = document.getElementById('toastMessage');
+
+    function showToast(message) {
+      if (!toast) return;
+      toastMsg.textContent = message;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+        toast.classList.remove('opacity-100');
+      }, 3000);
+    }
+
+    // Catalog Resync Button
+    const resyncBtn = document.getElementById('resyncCatalogBtn');
+    if (resyncBtn) {
+      resyncBtn.addEventListener('click', function () {
+        this.classList.add('animate-spin');
+        setTimeout(() => {
+          this.classList.remove('animate-spin');
+          showToast('Meta Catalog #WACAT-98402 Updated! 342 SKUs Live.');
+        }, 800);
+      });
+    }
+
+    // Autonomous Mode Toggle
+    const toggleAutonomous = document.getElementById('toggleAutonomous');
+    let isAuto = true;
+    if (toggleAutonomous) {
+      toggleAutonomous.addEventListener('click', function () {
+        isAuto = !isAuto;
+        if (isAuto) {
+          this.classList.remove('justify-start', 'bg-surface-variant');
+          this.classList.add('justify-end', 'bg-primary');
+          showToast('24x7 Night Munim AI Activated (शटर बंद होने पर भी लाइव)');
+        } else {
+          this.classList.remove('justify-end', 'bg-primary');
+          this.classList.add('justify-start', 'bg-surface-variant');
+          showToast('Autonomous Mode Paused (मैन्युअल मोड चालू)');
+        }
+      });
+    }
+
+    // Broadcast Campaign Button
+    const broadcastBtn = document.getElementById('broadcastBtn');
+    if (broadcastBtn) {
+      broadcastBtn.addEventListener('click', function () {
+        showToast('Diwali WhatsApp Blast Queued for 850 Customers!');
+      });
+    }
+
+    // Manual Override Mute Button
+    const overrideBtn = document.getElementById('overrideBtn');
+    let isMuted = false;
+    if (overrideBtn) {
+      overrideBtn.addEventListener('click', function () {
+        isMuted = !isMuted;
+        if (isMuted) {
+          this.textContent = 'Resume Bot';
+          this.classList.add('bg-error', 'text-on-error');
+          showToast('AI Bot Muted. You can now chat manually on WhatsApp.');
+        } else {
+          this.textContent = 'Mute Bot';
+          this.classList.remove('bg-error', 'text-on-error');
+          showToast('AI Bot resumed 24x7 listening.');
+        }
+      });
+    }
+
+    // Test Flow CTA
+    const testCatalogBtn = document.getElementById('testCatalogBtn');
+    if (testCatalogBtn) {
+      testCatalogBtn.addEventListener('click', function () {
+        showToast('Opening Live WhatsApp Simulator with Sharma Kirana...');
+      });
+    }
+  })();
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-chat" href="#"><span class="material-symbols-outlined text-[22px]">forum</span><span class="font-label-sm text-label-sm mt-0.5">Munim AI</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="udhar-khata" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm mt-0.5">Khata</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="stock-and-bill" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm mt-0.5">Billing</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="plans-and-growth" href="#"><span class="material-symbols-outlined text-[22px]">trending_up</span><span class="font-label-sm text-label-sm mt-0.5">Growth</span></a></div></nav></body></html>

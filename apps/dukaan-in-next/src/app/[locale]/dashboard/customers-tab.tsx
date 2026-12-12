@@ -7,6 +7,7 @@ import { Loader2, PlusCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { coreApi } from "@/lib/core-api";
 import { Button } from "@/components/ui/button";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import AddCustomerForm from "./add-customer-form";
@@ -37,9 +38,37 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
     }
   }, [shopId]);
 
+  const PAGE_SIZE = 50;
+  const [pageIndex, setPageIndex] = useState(0);
+
+  const refresh = useCallback(
+    (reset = false) => {
+      if (reset) {
+        setPageIndex(0);
+      }
+      void fetchCustomers();
+    },
+    [fetchCustomers]
+  );
+
   useEffect(() => {
-    fetchCustomers();
+    setPageIndex(0);
+    void fetchCustomers();
   }, [fetchCustomers]);
+
+  const totalPages = Math.max(1, Math.ceil(customers.length / PAGE_SIZE));
+  const pagedCustomers = customers.slice(
+    pageIndex * PAGE_SIZE,
+    (pageIndex + 1) * PAGE_SIZE
+  );
+  const hasPrevPage = pageIndex > 0;
+  const hasNextPage = pageIndex + 1 < totalPages;
+  const prevPage = useCallback(() => {
+    setPageIndex((p) => Math.max(0, p - 1));
+  }, []);
+  const nextPage = useCallback(() => {
+    setPageIndex((p) => (p + 1 < totalPages ? p + 1 : p));
+  }, [totalPages]);
 
   return (
     <Card>
@@ -58,14 +87,24 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 <DialogTitle>New Customer</DialogTitle>
                 <DialogDescription>Add a customer manually.</DialogDescription>
                 </DialogHeader>
-                <AddCustomerForm shopId={shopId} onFinished={() => { setAddCustomerOpen(false); fetchCustomers(); }} />
+                <AddCustomerForm
+                  shopId={shopId}
+                  onFinished={() => {
+                    setAddCustomerOpen(false);
+                    refresh(true);
+                  }}
+                />
             </DialogContent>
             </Dialog>
         </div>
       </CardHeader>
       <CardContent>
         {isLoading && <div className="flex justify-center p-12"><Loader2 className="animate-spin" /></div>}
-        {!isLoading && customers?.length === 0 && <p className="text-center py-12 text-muted-foreground">No customers yet.</p>}
+        {!isLoading && customers?.length === 0 && (
+          <p className="text-center py-12 text-muted-foreground">
+            {hasPrevPage ? "No more customers on this page." : "No customers yet."}
+          </p>
+        )}
         {!isLoading && customers && customers.length > 0 && (
             <div className="border rounded-md">
                 <Table>
@@ -78,7 +117,7 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {customers.map((c) => (
+                    {pagedCustomers.map((c) => (
                     <TableRow key={c.id || c.phone}>
                         <TableCell className="font-medium">{c.name || c.phone}</TableCell>
                         <TableCell>{c.phone}</TableCell>
@@ -89,6 +128,16 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 </TableBody>
                 </Table>
             </div>
+        )}
+        {(hasPrevPage || hasNextPage || (customers && customers.length > 0)) && (
+          <PaginationControls
+            hasPrevPage={hasPrevPage}
+            hasNextPage={hasNextPage}
+            isLoading={isLoading}
+            onPrevPage={prevPage}
+            onNextPage={nextPage}
+            onRefresh={() => refresh()}
+          />
         )}
       </CardContent>
     </Card>

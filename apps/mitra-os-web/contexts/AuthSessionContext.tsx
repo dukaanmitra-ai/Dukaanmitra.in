@@ -86,7 +86,7 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
                 role: "merchant",
                 storeId: stores[0].id,
               });
-            } else {
+            } else if (firebaseUser.emailVerified) {
               const store = await coreApi.createStore(
                 {
                   name: `${firebaseUser.displayName || "Merchant"}'s Retail Store`,

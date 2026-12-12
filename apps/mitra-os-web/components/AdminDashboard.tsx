@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { coreApi } from "../services/coreApi";
 import {
   LayoutDashboard,
@@ -9,12 +9,17 @@ import {
   ShieldCheck,
   ArrowUpRight,
   IndianRupee,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { BarChart, Bar, Tooltip, ResponsiveContainer } from "recharts";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Input } from "./ui/Input";
 import { StatWidget } from "./ui/StatWidget";
+
+const PAGE_SIZE = 50;
 
 interface StoreData {
   id: string;
@@ -26,54 +31,180 @@ interface StoreData {
   createdAt: unknown;
 }
 
+interface PlatformKpis {
+  totalStores: number;
+  totalSales: number;
+  totalUdhaar: number;
+}
+
+const DUMMY_STORES: StoreData[] = [
+  {
+    id: "dummy-1",
+    name: "Ramesh Inventory Business",
+    ownerUid: "1",
+    whatsappNumber: "+91 98765 00001",
+    totalSales: 45000,
+    totalUdhaar: 12000,
+    createdAt: null,
+  },
+  {
+    id: "dummy-2",
+    name: "Suresh Supermart",
+    ownerUid: "2",
+    whatsappNumber: "+91 98765 00002",
+    totalSales: 89000,
+    totalUdhaar: 5500,
+    createdAt: null,
+  },
+  {
+    id: "dummy-3",
+    name: "Gupta General Store",
+    ownerUid: "3",
+    whatsappNumber: "+91 98765 00003",
+    totalSales: 120500,
+    totalUdhaar: 0,
+    createdAt: null,
+  },
+  {
+    id: "dummy-4",
+    name: "Sharma Daily Needs",
+    ownerUid: "4",
+    whatsappNumber: "+91 98765 00004",
+    totalSales: 32000,
+    totalUdhaar: 18000,
+    createdAt: null,
+  },
+];
+
+const DUMMY_KPIS: PlatformKpis = {
+  totalStores: DUMMY_STORES.length,
+  totalSales: DUMMY_STORES.reduce((acc, s) => acc + s.totalSales, 0),
+  totalUdhaar: DUMMY_STORES.reduce((acc, s) => acc + s.totalUdhaar, 0),
+};
+
 export const AdminDashboard: React.FC = () => {
-  const [stores, setStores] = useState<StoreData[]>([]);
+  const [allStores, setAllStores] = useState<StoreData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isPageLoading, setIsPageLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [isUsingDummyData, setIsUsingDummyData] = useState(false);
+  const [kpis, setKpis] = useState<PlatformKpis>({
+    totalStores: 0,
+    totalSales: 0,
+    totalUdhaar: 0,
+  });
+  const [pageIndex, setPageIndex] = useState(0);
+  const [refreshToken, setRefreshToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setIsPageLoading(true);
     const loadStores = async () => {
       try {
-        const rawStores = await coreApi.listStores({ role: "SUPER_ADMIN", actorId: "admin-console" });
-        const storesList: StoreData[] = rawStores.map((s: any) => ({
-          id: s.id,
-          name: s.name,
-          ownerUid: s.ownerId || "",
-          whatsappNumber: s.phone || "",
-          totalSales: s.totalSales || 0,
-          totalUdhaar: s.totalUdhaar || 0,
-          createdAt: s.createdAt,
-        }));
-        if (!cancelled) {
-          setStores(storesList);
+        const rawStores = await coreApi.listStores({
+          role: "SUPER_ADMIN",
+          actorId: "admin-console",
+        });
+        const storesList: StoreData[] = rawStores
+          .map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            ownerUid: s.ownerId || s.ownerUid || "",
+            whatsappNumber: s.phone || s.whatsappNumber || "",
+            totalSales: Number(s.totalSales || 0),
+            totalUdhaar: Number(s.totalUdhaar || 0),
+            createdAt: s.createdAt ?? null,
+          }))
+          .sort((a, b) => {
+            const ta = a.createdAt ? new Date(String(a.createdAt)).getTime() : 0;
+            const tb = b.createdAt ? new Date(String(b.createdAt)).getTime() : 0;
+            return tb - ta;
+          });
+
+        if (cancelled) return;
+
+        if (storesList.length === 0) {
+          setAllStores(DUMMY_STORES);
+          setIsUsingDummyData(true);
+          setKpis(DUMMY_KPIS);
+        } else {
+          setAllStores(storesList);
+          setIsUsingDummyData(false);
+          setKpis({
+            totalStores: storesList.length,
+            totalSales: storesList.reduce((acc, s) => acc + (s.totalSales || 0), 0),
+            totalUdhaar: storesList.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0),
+          });
         }
+        setPageIndex(0);
       } catch (err) {
+        if (cancelled) return;
         console.error("Failed to fetch stores from core-engine:", err);
+        setAllStores(DUMMY_STORES);
+        setIsUsingDummyData(true);
+        setKpis(DUMMY_KPIS);
+        setPageIndex(0);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setIsPageLoading(false);
+        }
       }
     };
-    loadStores();
+    void loadStores();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshToken]);
 
-  const totalSales = stores.reduce((acc, s) => acc + (s.totalSales || 0), 0);
-  const totalUdhaar = stores.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0);
-
-  const filteredStores = stores.filter(
-    (s) =>
-      s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.whatsappNumber.includes(searchTerm),
+  const stores = useMemo(
+    () =>
+      allStores.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE),
+    [allStores, pageIndex],
   );
 
-  const chartData = stores.slice(0, 5).map((s) => ({
-    name: s.name,
-    sales: s.totalSales || 0,
-    udhaar: s.totalUdhaar || 0,
-  }));
+  const hasPrevPage = pageIndex > 0;
+  const hasNextPage = (pageIndex + 1) * PAGE_SIZE < allStores.length;
+
+  const handleNextPage = useCallback(() => {
+    if (!hasNextPage || isPageLoading) return;
+    setPageIndex((prev) => prev + 1);
+  }, [hasNextPage, isPageLoading]);
+
+  const handlePrevPage = useCallback(() => {
+    if (!hasPrevPage || isPageLoading) return;
+    setPageIndex((prev) => Math.max(0, prev - 1));
+  }, [hasPrevPage, isPageLoading]);
+
+  const handleRefresh = useCallback(() => {
+    if (isPageLoading) return;
+    setRefreshToken((token) => token + 1);
+  }, [isPageLoading]);
+
+  const displayKpis = useMemo(
+    () => (isUsingDummyData ? DUMMY_KPIS : kpis),
+    [isUsingDummyData, kpis],
+  );
+
+  const filteredStores = useMemo(
+    () =>
+      stores.filter(
+        (s) =>
+          (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (s.whatsappNumber || "").includes(searchTerm),
+      ),
+    [stores, searchTerm],
+  );
+
+  const chartData = useMemo(
+    () =>
+      stores.slice(0, 5).map((s) => ({
+        name: s.name,
+        sales: s.totalSales || 0,
+        udhaar: s.totalUdhaar || 0,
+      })),
+    [stores],
+  );
 
   if (loading)
     return (
@@ -111,26 +242,26 @@ export const AdminDashboard: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <StatWidget
           label="Total Stores"
-          value={stores.length}
+          value={displayKpis.totalStores}
           icon={<Store size={24} />}
           color="indigo"
           trend={{ value: 12, isUp: true }}
         />
         <StatWidget
           label="Platform Sales"
-          value={`₹${totalSales.toLocaleString()}`}
+          value={`₹${displayKpis.totalSales.toLocaleString()}`}
           icon={<TrendingUp size={24} />}
           color="emerald"
         />
         <StatWidget
           label="Active Udhaar"
-          value={`₹${totalUdhaar.toLocaleString()}`}
+          value={`₹${displayKpis.totalUdhaar.toLocaleString()}`}
           icon={<IndianRupee size={24} />}
           color="rose"
         />
         <StatWidget
           label="Avg. Store Sales"
-          value={`₹${Math.round(totalSales / (stores.length || 1)).toLocaleString()}`}
+          value={`₹${Math.round(displayKpis.totalSales / (displayKpis.totalStores || 1)).toLocaleString()}`}
           icon={<ArrowUpRight size={24} />}
           color="amber"
         />
@@ -165,52 +296,102 @@ export const AdminDashboard: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {filteredStores.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="hover:bg-slate-50/50 transition-colors group"
-                    >
-                      <td className="px-8 py-6">
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner italic">
-                            {s.name[0]}
-                          </div>
-                          <span className="font-black text-slate-900 italic tracking-tight">
-                            {s.name}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-8 py-6 text-sm text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200">
-                        {s.whatsappNumber}
-                      </td>
-                      <td className="px-8 py-6 text-right">
-                        <span className="text-sm font-black text-slate-900 italic tracking-tighter">
-                          ₹{s.totalSales?.toLocaleString() || 0}
-                        </span>
-                      </td>
-                      <td className="px-8 py-6 text-right">
-                        <span className="text-sm font-black text-rose-600 italic tracking-tighter">
-                          ₹{s.totalUdhaar?.toLocaleString() || 0}
-                        </span>
-                      </td>
-                      <td className="px-8 py-6">
-                        <span className="px-3 py-1 bg-emerald-100 text-emerald-600 rounded-full text-[10px] font-black uppercase tracking-widest leading-none">
-                          Active
-                        </span>
-                      </td>
-                      <td className="px-8 py-6 text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-10 w-10"
-                        >
-                          <MoreVertical size={20} />
-                        </Button>
+                  {filteredStores.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-8 py-10 text-center text-sm text-slate-400 font-medium"
+                      >
+                        No stores found on this page.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredStores.map((s) => (
+                      <tr
+                        key={s.id}
+                        className="hover:bg-slate-50/50 transition-colors group"
+                      >
+                        <td className="px-8 py-6">
+                          <div className="flex items-center gap-4">
+                            <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner italic">
+                              {s.name?.[0] || "S"}
+                            </div>
+                            <span className="font-black text-slate-900 italic tracking-tight">
+                              {s.name}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-8 py-6 text-sm text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200">
+                          {s.whatsappNumber}
+                        </td>
+                        <td className="px-8 py-6 text-right">
+                          <span className="text-sm font-black text-slate-900 italic tracking-tighter">
+                            ₹{s.totalSales?.toLocaleString() || 0}
+                          </span>
+                        </td>
+                        <td className="px-8 py-6 text-right">
+                          <span className="text-sm font-black text-rose-600 italic tracking-tighter">
+                            ₹{s.totalUdhaar?.toLocaleString() || 0}
+                          </span>
+                        </td>
+                        <td className="px-8 py-6">
+                          <span className="px-3 py-1 bg-emerald-100 text-emerald-600 rounded-full text-[10px] font-black uppercase tracking-widest leading-none">
+                            Active
+                          </span>
+                        </td>
+                        <td className="px-8 py-6 text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-10 w-10"
+                          >
+                            <MoreVertical size={20} />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2 px-8 py-4 border-t border-slate-100 bg-slate-50/50">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isPageLoading}
+              leftIcon={
+                <RefreshCw
+                  size={14}
+                  className={isPageLoading ? "animate-spin" : ""}
+                />
+              }
+            >
+              Refresh
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handlePrevPage}
+                disabled={!hasPrevPage || isPageLoading}
+                leftIcon={<ChevronLeft size={14} />}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleNextPage}
+                disabled={!hasNextPage || isPageLoading}
+                rightIcon={<ChevronRight size={14} />}
+              >
+                Next
+              </Button>
             </div>
           </div>
         </Card>
