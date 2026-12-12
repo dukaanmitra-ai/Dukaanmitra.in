@@ -1,24 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { executeAction } from '@/lib/services/action-engine';
+import { verifyFirebaseRequest, verifyShopMembership } from '@/lib/api-auth';
 
-type ExecuteActionBody = {
-  action?: {
-    type?: string;
-    payload?: {
-      shopId?: string;
-      customerPhone?: string;
-      transaction?: {
-        customer_name?: string;
-        amount?: number;
-        items?: string;
-        type?: 'credit' | 'payment';
-      };
+type ValidatedAction = {
+  type: string;
+  payload: {
+    shopId: string;
+    customerPhone: string;
+    transaction: {
+      customer_name?: string;
+      amount: number;
+      items?: string;
+      type: 'credit' | 'payment';
     };
-  };
-  actor?: {
-    id?: string;
-    role?: string;
-    shopId?: string;
   };
 };
 
@@ -38,29 +32,26 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
-function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
+function validateAndNormalizeAction(body: unknown): { valid: true; action: ValidatedAction } | { valid: false; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
 
-  const parsed = body as ExecuteActionBody;
-  if (!isPlainObject(parsed.action) || !isPlainObject(parsed.actor)) {
-    return { valid: false, message: 'Missing action or actor object.' };
+  const rawAction = body.action;
+  if (!isPlainObject(rawAction)) {
+    return { valid: false, message: 'Missing action object.' };
   }
 
-  const actionType = sanitizeText(parsed.action.type);
-  const actorId = sanitizeText(parsed.actor.id);
-  const actorRole = sanitizeText(parsed.actor.role);
-  const actorShopId = sanitizeText(parsed.actor.shopId);
-  const payload = parsed.action.payload;
+  const actionType = sanitizeText(rawAction.type);
+  const payload = rawAction.payload;
 
-  if (!actionType || !actorId || !actorRole || !isPlainObject(payload)) {
-    return { valid: false, message: 'Invalid required fields in action or actor.' };
+  if (!actionType || !isPlainObject(payload)) {
+    return { valid: false, message: 'Invalid required fields in action.' };
   }
 
   const payloadShopId = sanitizeText(payload.shopId);
   const customerPhone = sanitizeText(payload.customerPhone);
-  const transaction = payload.transaction;
+  const transaction = isPlainObject(payload.transaction) ? payload.transaction : null;
   const transactionType = sanitizeText(transaction?.type);
   const customerName = sanitizeText(transaction?.customer_name);
   const items = sanitizeText(transaction?.items);
@@ -79,24 +70,17 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
 
   return {
     valid: true,
-    data: {
-      action: {
-        type: actionType,
-        payload: {
-          shopId: payloadShopId,
-          customerPhone,
-          transaction: {
-            customer_name: customerName ?? undefined,
-            amount,
-            items: items ?? undefined,
-            type: transactionType as 'credit' | 'payment',
-          },
+    action: {
+      type: actionType,
+      payload: {
+        shopId: payloadShopId,
+        customerPhone,
+        transaction: {
+          customer_name: customerName ?? undefined,
+          amount,
+          items: items ?? undefined,
+          type: transactionType as 'credit' | 'payment',
         },
-      },
-      actor: {
-        id: actorId,
-        role: actorRole,
-        shopId: actorShopId ?? undefined,
       },
     },
   };
@@ -104,8 +88,13 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
 
 export async function POST(request: NextRequest) {
   try {
+    const authResult = await verifyFirebaseRequest(request);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
     const body = await request.json().catch(() => null);
-    const validated = validateAndNormalizeBody(body);
+    const validated = validateAndNormalizeAction(body);
     if (!validated.valid) {
       console.error('[VALIDATION_ERROR] /api/execute-action', validated.message);
       return NextResponse.json(
@@ -114,7 +103,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await executeAction(validated.data.action, validated.data.actor);
+    const membershipResult = await verifyShopMembership(
+      authResult.user.uid,
+      validated.action.payload.shopId
+    );
+    if (!membershipResult.ok) {
+      return membershipResult.response;
+    }
+
+    // Derive actor strictly from verified Firebase token + Firestore shop membership.
+    // Any client-supplied actor object in the request body is completely ignored.
+    const verifiedActor = {
+      id: authResult.user.uid,
+      role: membershipResult.membership.role,
+      shopId: membershipResult.membership.shopId,
+    };
+
+    const result = await executeAction(validated.action, verifiedActor);
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     console.error('[API_ERROR] /api/execute-action', error);

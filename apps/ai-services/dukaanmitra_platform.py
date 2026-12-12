@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Platform Integration Module:
 1. Canonical Domain (dukaanmitra.in) Discovery & Verification
 2. Public Corporate & Merchant Verification System
@@ -186,13 +186,15 @@ class AccessService:
         """, (clean_phone, otp_code, exp_dt, now_ts))
         conn.commit()
 
-        return {
+        response = {
             "success": True,
             "phone": clean_phone,
             "message": "OTP sent successfully to WhatsApp/SMS",
             "expires_in_seconds": 600,
-            "dev_otp": otp_code # exposed for automated testing/fast-track access
         }
+        if os.getenv("ALLOW_DEV_OTP_RESPONSE", "false").lower() == "true":
+            response["dev_otp"] = otp_code
+        return response
 
     @staticmethod
     def verify_otp(conn: sqlite3.Connection, phone: str, otp: str) -> Dict[str, Any]:
@@ -709,8 +711,16 @@ def register_platform_integration_routes(app, db_path: str):
         with sqlite3.connect(db_path) as conn:
             return AccessService.verify_otp(conn, req.phone, req.otp)
 
+    from fastapi import Depends
+    from superintelligence import AuthContext, require_auth
+
+    def _require_admin_auth(auth_ctx: AuthContext = Depends(require_auth)) -> AuthContext:
+        if auth_ctx.role not in {"owner", "manager"}:
+            raise HTTPException(status_code=403, detail=f"Role '{auth_ctx.role}' is not authorized for admin routes")
+        return auth_ctx
+
     @app.post("/api/v1/access/provision")
-    def api_provision_merchant(req: MerchantProvisionIn):
+    def api_provision_merchant(req: MerchantProvisionIn, auth_ctx: AuthContext = Depends(require_auth)):
         with sqlite3.connect(db_path) as conn:
             return AccessService.provision_merchant_shop(conn, req)
 
@@ -767,30 +777,30 @@ def register_platform_integration_routes(app, db_path: str):
 
     # 5. WhatsApp Admin Dev Console & Testing APIs
     @app.get("/api/v1/whatsapp/admin/presets")
-    def api_admin_whatsapp_presets():
+    def api_admin_whatsapp_presets(auth_ctx: AuthContext = Depends(_require_admin_auth)):
         return {"presets": WhatsAppAdminDevConsoleService.get_presets()}
 
     @app.get("/api/v1/whatsapp/admin/sessions")
-    def api_admin_whatsapp_sessions():
+    def api_admin_whatsapp_sessions(auth_ctx: AuthContext = Depends(_require_admin_auth)):
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             return WhatsAppAdminDevConsoleService.list_sessions(conn)
 
     @app.get("/api/v1/whatsapp/admin/telemetry")
-    def api_admin_whatsapp_telemetry(limit: int = 30):
+    def api_admin_whatsapp_telemetry(limit: int = 30, auth_ctx: AuthContext = Depends(_require_admin_auth)):
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit)
 
     @app.post("/api/v1/whatsapp/admin/simulate")
-    async def api_admin_whatsapp_simulate(request: Request):
+    async def api_admin_whatsapp_simulate(request: Request, auth_ctx: AuthContext = Depends(_require_admin_auth)):
         body = await request.json()
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row
             return WhatsAppAdminDevConsoleService.simulate_inbound(conn, body)
 
     @app.post("/api/v1/whatsapp/admin/reset-session")
-    async def api_admin_whatsapp_reset(request: Request):
+    async def api_admin_whatsapp_reset(request: Request, auth_ctx: AuthContext = Depends(_require_admin_auth)):
         body = await request.json()
         with sqlite3.connect(db_path) as conn:
             conn.row_factory = sqlite3.Row

@@ -1,14 +1,152 @@
 import "dotenv/config";
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
 import crypto from "crypto";
 import compression from "compression";
+import { z } from "zod";
 
-async function startServer() {
+export const PLAN_DETAILS: Record<"basic" | "pro", { amount: number; name: string }> = {
+  basic: { amount: 1999, name: "Basic Plan" },
+  pro: { amount: 4999, name: "Pro Plan" },
+};
+
+const createOrderSchema = z.object({
+  plan: z.enum(["basic", "pro"]),
+  receipt: z.string().min(1).max(40).optional(),
+});
+
+const verifyPaymentSchema = z.object({
+  razorpay_order_id: z.string().min(1),
+  razorpay_payment_id: z.string().min(1),
+  razorpay_signature: z.string().min(1),
+});
+
+export interface AuthenticatedUser {
+  uid: string;
+  role?: string;
+}
+
+interface AuthenticatedRequest extends Request {
+  auth?: AuthenticatedUser;
+}
+
+export interface OrderRecord {
+  orderId: string;
+  userId: string;
+  plan: "basic" | "pro";
+  amount: number;
+  currency: string;
+  verified: boolean;
+  paymentId?: string;
+  createdAt: number;
+}
+
+export interface CreateAppOptions {
+  verifyToken?: (token: string) => Promise<AuthenticatedUser | null> | AuthenticatedUser | null;
+  authSecret?: string;
+  razorpayFactory?: (keyId: string, keySecret: string) => {
+    orders: {
+      create: (opts: { amount: number; currency: string; receipt: string; notes?: Record<string, string> }) => Promise<{
+        id: string;
+        amount: number | string;
+        currency: string;
+      }>;
+    };
+  };
+  orderStore?: Map<string, OrderRecord>;
+}
+
+function base64UrlEncode(input: Buffer | string): string {
+  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  return buf.toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function base64UrlDecode(input: string): string {
+  const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (input.length % 4)) % 4);
+  return Buffer.from(padded, "base64").toString("utf8");
+}
+
+export function signBearerToken(
+  payload: { sub: string; role?: string; exp?: number },
+  secret: string
+): string {
+  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const nowSec = Math.floor(Date.now() / 1000);
+  const body = base64UrlEncode(
+    JSON.stringify({
+      sub: payload.sub,
+      role: payload.role ?? "owner",
+      iat: nowSec,
+      exp: payload.exp ?? nowSec + 3600,
+    })
+  );
+  const signature = base64UrlEncode(
+    crypto.createHmac("sha256", secret).update(`${header}.${body}`).digest()
+  );
+  return `${header}.${body}.${signature}`;
+}
+
+export function verifyHs256Token(token: string, secret: string): AuthenticatedUser | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+  if (!headerB64 || !payloadB64 || !sigB64) return null;
+
+  let header: { alg?: string };
+  let payload: Record<string, unknown>;
+  try {
+    header = JSON.parse(base64UrlDecode(headerB64));
+    payload = JSON.parse(base64UrlDecode(payloadB64));
+  } catch {
+    return null;
+  }
+
+  if (header?.alg !== "HS256") return null;
+
+  const expectedSig = base64UrlEncode(
+    crypto.createHmac("sha256", secret).update(`${headerB64}.${payloadB64}`).digest()
+  );
+  const sigBuf = Buffer.from(sigB64, "utf8");
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp === "number" && payload.exp <= nowSec) {
+    return null;
+  }
+
+  const uid =
+    typeof payload.sub === "string"
+      ? payload.sub
+      : typeof payload.uid === "string"
+        ? payload.uid
+        : typeof payload.userId === "string"
+          ? payload.userId
+          : "";
+  if (!uid) return null;
+
+  return {
+    uid,
+    role: typeof payload.role === "string" ? payload.role : "owner",
+  };
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  const aBuf = Buffer.from(a, "utf8");
+  const bBuf = Buffer.from(b, "utf8");
+  if (aBuf.length !== bBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(aBuf, bBuf);
+}
+
+export function createApp(options: CreateAppOptions = {}) {
   const app = express();
-  const PORT = 3000;
+  const orderStore = options.orderStore ?? new Map<string, OrderRecord>();
 
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());
@@ -39,64 +177,151 @@ async function startServer() {
     next();
   });
 
-  // API routes
-  app.get("/api/health", (req, res) => {
+  const requireAuth = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || typeof authHeader !== "string") {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+    if (!match || !match[1]) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
+    const token = match[1].trim();
+    try {
+      let user: AuthenticatedUser | null = null;
+      if (options.verifyToken) {
+        user = await options.verifyToken(token);
+      } else {
+        const secret = (options.authSecret ?? process.env.AUTH_JWT_SECRET ?? process.env.APP_SECRET ?? "").trim();
+        if (!secret) {
+          return res.status(500).json({ error: "Authentication secret is not configured" });
+        }
+        user = verifyHs256Token(token, secret);
+      }
+
+      if (!user) {
+        return res.status(401).json({ error: "Unauthorized" });
+      }
+      req.auth = user;
+      return next();
+    } catch {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+  };
+
+  // Public health endpoint
+  app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });
 
-  app.post("/api/create-order", async (req, res) => {
+  app.post("/api/create-order", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { amount, currency = "INR", receipt } = req.body;
-      if (!amount || amount < 100) {
-        return res.status(400).json({ error: "Amount must be at least 100 paise" });
+      const keyId = (process.env.RAZORPAY_KEY_ID || "").trim();
+      const keySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
+      if (!keyId || !keySecret) {
+        return res.status(500).json({ error: "Payment gateway is not configured" });
       }
 
-      const instance = new Razorpay({
-        key_id: process.env.RAZORPAY_KEY_ID || "",
-        key_secret: process.env.RAZORPAY_KEY_SECRET || "",
+      const parsed = createOrderSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid plan selection. Expected 'basic' or 'pro'." });
+      }
+
+      const { plan, receipt } = parsed.data;
+      const planInfo = PLAN_DETAILS[plan];
+      const amountInPaise = planInfo.amount * 100;
+      const userId = req.auth!.uid;
+
+      const instance = options.razorpayFactory
+        ? options.razorpayFactory(keyId, keySecret)
+        : new Razorpay({
+            key_id: keyId,
+            key_secret: keySecret,
+          });
+
+      const order = await instance.orders.create({
+        amount: amountInPaise,
+        currency: "INR",
+        receipt: receipt || `receipt_${Date.now()}`,
+        notes: { userId, plan },
       });
 
-      const options = {
-        amount,
-        currency,
-        receipt: receipt || `receipt_${Date.now()}`,
-      };
+      orderStore.set(order.id, {
+        orderId: order.id,
+        userId,
+        plan,
+        amount: amountInPaise,
+        currency: order.currency || "INR",
+        verified: false,
+        createdAt: Date.now(),
+      });
 
-      const order = await instance.orders.create(options);
-      res.json({
+      return res.json({
         order_id: order.id,
-        amount: order.amount,
-        currency: order.currency,
+        amount: amountInPaise,
+        currency: order.currency || "INR",
+        plan,
       });
     } catch (error) {
       console.error("Razorpay create-order error:", error);
-      res.status(500).json({ error: "Failed to create order" });
+      return res.status(500).json({ error: "Failed to create order" });
     }
   });
 
-  app.post("/api/verify-payment", (req, res) => {
+  app.post("/api/verify-payment", requireAuth, (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      const secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
+      if (!secret) {
+        return res.status(500).json({ error: "Payment gateway secret is not configured" });
+      }
+
+      const parsed = verifyPaymentSchema.safeParse(req.body);
+      if (!parsed.success) {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      const secret = process.env.RAZORPAY_KEY_SECRET || "";
+      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = parsed.data;
+      const userId = req.auth!.uid;
+
+      const orderRecord = orderStore.get(razorpay_order_id);
+      if (!orderRecord || orderRecord.userId !== userId) {
+        return res.status(403).json({
+          success: false,
+          error: "Order is not associated with the authenticated user",
+        });
+      }
+
       const generated_signature = crypto
         .createHmac("sha256", secret)
-        .update(razorpay_order_id + "|" + razorpay_payment_id)
+        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
         .digest("hex");
 
-      if (generated_signature === razorpay_signature) {
-        res.json({ success: true, message: "Payment verified successfully" });
-      } else {
-        res.status(400).json({ success: false, error: "Invalid signature" });
+      if (timingSafeHexEqual(generated_signature, razorpay_signature.trim())) {
+        orderRecord.verified = true;
+        orderRecord.paymentId = razorpay_payment_id;
+        return res.json({
+          success: true,
+          message: "Payment verified successfully",
+          order_id: razorpay_order_id,
+          plan: orderRecord.plan,
+          user_id: userId,
+        });
       }
+
+      return res.status(400).json({ success: false, error: "Invalid signature" });
     } catch (error) {
       console.error("Razorpay verify-payment error:", error);
-      res.status(500).json({ error: "Verification failed" });
+      return res.status(500).json({ error: "Verification failed" });
     }
   });
+
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
+  const PORT = 3000;
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
@@ -140,4 +365,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VITEST) {
+  startServer();
+}

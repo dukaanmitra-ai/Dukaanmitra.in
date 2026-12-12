@@ -107,7 +107,7 @@ export class InventoryAgent {
       case 'EDIT_PRICE': {
         const product = await this.inventory.resolveProduct(p.storeId, p.productId, p.sku);
         if (!product) throw new Error('Product not found for price edit');
-        await this.inventory.editProduct(product.id, { sellPrice: p.price });
+        await this.inventory.editProduct(product.id, p.storeId, { sellPrice: p.price });
         await this.emitStockMoved(
           { productId: product.id, balance: product.currentStock, lowStock: false },
           { ...p, storeId: p.storeId, sku: product.sku }, 'PRICE_EDIT', event,
@@ -117,7 +117,7 @@ export class InventoryAgent {
       case 'EDIT_PRODUCT': {
         const product = await this.inventory.resolveProduct(p.storeId, p.productId, p.sku);
         if (!product) throw new Error('Product not found for edit');
-        await this.inventory.editProduct(product.id, (p.fields ?? {}) as never);
+        await this.inventory.editProduct(product.id, p.storeId, (p.fields ?? {}) as never);
         break;
       }
       case 'ADD_PRODUCT': {
@@ -135,7 +135,7 @@ export class InventoryAgent {
       }
       case 'ARCHIVE_PRODUCT': {
         const product = await this.inventory.resolveProduct(p.storeId, p.productId, p.sku);
-        if (product) await this.inventory.archiveProduct(product.id);
+        if (product) await this.inventory.archiveProduct(product.id, p.storeId);
         break;
       }
       default:

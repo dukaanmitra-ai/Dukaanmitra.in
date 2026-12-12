@@ -7,7 +7,7 @@ import { useTransition } from "react";
 import { collection, serverTimestamp, doc, getDoc, writeBatch, increment } from "firebase/firestore";
 import { Bot, Loader2 } from "lucide-react";
 
-import { useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { useAuth, useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const firestore = useFirestore();
+  const auth = useAuth();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -38,10 +39,18 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          throw new Error('Authentication required');
+        }
+
         // 1. Parse the natural language query
         const parseResponse = await fetch('/api/parse-transaction', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
           body: JSON.stringify({ query: values.query }),
         });
 

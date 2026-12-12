@@ -13,7 +13,8 @@ import os, sys, sqlite3, uuid, json, re
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, Response, Query
+from fastapi import APIRouter, HTTPException, Request, Response, Query, Depends
+from superintelligence import AuthContext, require_shop_member
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -98,7 +99,7 @@ class OndcBecknService:
                 p_name = p[2]
                 if search_query and search_query not in p_name.lower():
                     continue
-                price = float(p[7])
+                price = float(p[7] if p[7] is not None else 0.0)
                 mrp = round(price * 1.15, 2)
                 items.append({
                     "id": p[0],
@@ -463,7 +464,7 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             conn.close()
 
     @router.post("/catalog/{business_id}/sync")
-    def ondc_catalog_sync(business_id: str):
+    def ondc_catalog_sync(business_id: str, auth_ctx: AuthContext = Depends(require_shop_member)):
         conn = get_db_conn()
         try:
             return OndcBecknService.sync_catalog(conn, business_id)

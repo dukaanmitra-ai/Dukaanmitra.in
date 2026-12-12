@@ -160,14 +160,32 @@ export class InventoryService {
     return product;
   }
 
-  /** Edit any product field — used by app UI and by AI "edit" intents. */
-  async editProduct(productId: string, patch: ProductEditInput) {
-    return this.prisma.product.update({ where: { id: productId }, data: patch as any });
+  /** Edit any product field — scoped by both productId and verified storeId. */
+  async editProduct(productId: string, storeId: string, patch: ProductEditInput) {
+    const existing = await this.prisma.product.findFirst({
+      where: { id: productId, storeId },
+    });
+    if (!existing) {
+      throw new Error('Product not found in store');
+    }
+    return this.prisma.product.update({
+      where: { id: existing.id },
+      data: patch as any,
+    });
   }
 
-  /** Soft-delete (keeps ledger history intact). */
-  async archiveProduct(productId: string) {
-    return this.prisma.product.update({ where: { id: productId }, data: { isActive: false } });
+  /** Soft-delete (keeps ledger history intact) — scoped by both productId and verified storeId. */
+  async archiveProduct(productId: string, storeId: string) {
+    const existing = await this.prisma.product.findFirst({
+      where: { id: productId, storeId },
+    });
+    if (!existing) {
+      throw new Error('Product not found in store');
+    }
+    return this.prisma.product.update({
+      where: { id: existing.id },
+      data: { isActive: false },
+    });
   }
 
   /** Fuzzy SKU/name match so voice & OCR channels can reference products loosely. */

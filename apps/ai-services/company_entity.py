@@ -181,15 +181,16 @@ class CompanyService:
         return {"branch_id": bid, "branch_name": branch_name, "status": "active"}
 
 def register_company_routes(app, db_path: str):
-    from fastapi import HTTPException
+    from fastapi import HTTPException, Depends
+    from superintelligence import AuthContext, require_auth, verify_shop_membership_or_403
 
     @app.post("/api/v1/company/profile")
-    def api_create_or_update_company(req: CompanyProfileRequest):
+    def api_create_or_update_company(req: CompanyProfileRequest, auth_ctx: AuthContext = Depends(require_auth)):
         with sqlite3.connect(db_path) as conn:
             return CompanyService.register_or_update_company(conn, req)
 
     @app.get("/api/v1/company/profile")
-    def api_get_company():
+    def api_get_company(auth_ctx: AuthContext = Depends(require_auth)):
         with sqlite3.connect(db_path) as conn:
             res = CompanyService.get_company_profile(conn)
             if "error" in res:
@@ -198,6 +199,15 @@ def register_company_routes(app, db_path: str):
             return res
 
     @app.post("/api/v1/company/branches")
-    def api_add_branch(company_id: str, business_id: str, branch_name: str, city: str, pincode: str):
+    def api_add_branch(
+        company_id: str,
+        business_id: str,
+        branch_name: str,
+        city: str,
+        pincode: str,
+        auth_ctx: AuthContext = Depends(require_auth),
+    ):
         with sqlite3.connect(db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            verify_shop_membership_or_403(conn, auth_ctx, business_id)
             return CompanyService.add_branch_outlet(conn, company_id, business_id, branch_name, city, pincode)

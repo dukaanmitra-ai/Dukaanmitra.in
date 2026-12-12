@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { insertSupabaseRow } from '@/lib/supabase';
+import { verifyFirebaseRequest, verifyShopMembership } from '@/lib/api-auth';
 
 const IngestionSchema = z.object({
   eventType: z.string().min(1),
@@ -12,7 +13,12 @@ const IngestionSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const authResult = await verifyFirebaseRequest(request);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
+    const body = await request.json().catch(() => null);
     const parsed = IngestionSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -21,6 +27,14 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    if (parsed.data.shopId) {
+      const membershipResult = await verifyShopMembership(authResult.user.uid, parsed.data.shopId);
+      if (!membershipResult.ok) {
+        return membershipResult.response;
+      }
+    }
+
     const row = {
       event_type: parsed.data.eventType,
       shop_id: parsed.data.shopId ?? null,

@@ -1,11 +1,24 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, RequestHandler } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { OndcService } from '../../core/integration/ondc.service';
+import {
+  AuthMiddlewareOptions,
+  createAuthMiddleware,
+  createStoreAccessMiddleware,
+} from '../middleware/auth.middleware';
 
-export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter): Router {
+export function createOndcRoutes(
+  prisma: PrismaClient,
+  eventRouter?: EventRouter,
+  authOptions?: AuthMiddlewareOptions | RequestHandler
+): Router {
   const router = Router();
   const ondcService = new OndcService(prisma, eventRouter);
+  const requireAuth: RequestHandler = typeof authOptions === 'function'
+    ? authOptions
+    : createAuthMiddleware(authOptions);
+  const verifyStoreParam = createStoreAccessMiddleware(prisma, { requireStoreId: true });
 
   // 1. ONDC Protocol Discovery
   router.post('/search', async (req: Request, res: Response) => {
@@ -72,8 +85,8 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
     }
   });
 
-  // 7. Store Catalog Synchronization
-  router.post('/catalog/:storeId/sync', async (req: Request, res: Response) => {
+  // 7. Store Catalog Synchronization (Protected merchant endpoint)
+  router.post('/catalog/:storeId/sync', requireAuth, verifyStoreParam, async (req: Request, res: Response) => {
     try {
       const syncResult = await ondcService.syncCatalog(req.params.storeId);
       res.status(200).json(syncResult);

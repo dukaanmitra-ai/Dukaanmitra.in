@@ -314,9 +314,16 @@ def get_ai_plugin_manifest():
         "legal_info_url": "https://dukaanmitra.in/terms"
     }
 
+from fastapi import Depends, HTTPException
+from superintelligence import AuthContext, require_auth, verify_shop_membership_or_403
+
 @mcp_router.post("/api/v1/mcp/tools/list")
 @mcp_router.get("/api/v1/mcp/tools/list")
-def list_mcp_tools():
+def list_mcp_tools(auth_ctx: AuthContext = Depends(require_auth)):
+    return _list_mcp_tools_impl()
+
+
+def _list_mcp_tools_impl():
     """Returns available Model Context Protocol (MCP) tools for external LLM grounding."""
     extended_tools = list(MCP_TOOL_DEFINITIONS)
     extended_tools.extend([
@@ -365,13 +372,19 @@ def list_mcp_tools():
     }
 
 @mcp_router.post("/api/v1/mcp/tools/call")
-def call_mcp_tool(body: McpToolCallRequest):
+def call_mcp_tool(body: McpToolCallRequest, auth_ctx: AuthContext = Depends(require_auth)):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
+    requested_tenant = body.arguments.get("tenant_id") or auth_ctx.business_id
+    with get_db() as conn:
+        verified_tenant = verify_shop_membership_or_403(conn, auth_ctx, requested_tenant)
+    scoped_args = dict(body.arguments)
+    scoped_args["tenant_id"] = verified_tenant
+
     try:
         # Check Core Brain tools
         if body.tool_name in ["get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"]:
             import core_brain
-            tenant_id = body.arguments.get("tenant_id", "default")
+            tenant_id = verified_tenant
             with get_db() as conn:
                 if body.tool_name == "get_magic_insights":
                     reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, tenant_id)
@@ -389,7 +402,7 @@ def call_mcp_tool(body: McpToolCallRequest):
                         }]
                     }
                 elif body.tool_name == "record_voice_transaction":
-                    voice_text = body.arguments.get("voice_text", "")
+                    voice_text = scoped_args.get("voice_text", "")
                     res = core_brain.VoiceBookkeepingParser.parse_speech_command(conn, tenant_id, voice_text)
                     conn.commit()
                     return {"content": [{"type": "text", "text": res["reply"], "details": res}]}
@@ -397,13 +410,15 @@ def call_mcp_tool(body: McpToolCallRequest):
                     arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, tenant_id)
                     return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}
 
-        res = execute_mcp_tool(body.tool_name, body.arguments)
+        res = execute_mcp_tool(body.tool_name, scoped_args)
         return {
             "content": [{
                 "type": "text",
                 "text": json.dumps(res, ensure_ascii=False)
             }]
         }
+    except HTTPException:
+        raise
     except Exception as e:
         return {
             "isError": True,

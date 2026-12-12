@@ -19,12 +19,15 @@ import csv
 import json
 import uuid
 import re
+import hmac
+import hashlib
 import urllib.parse
 import sqlite3
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from superintelligence import AuthContext, require_shop_member
 
 # ==============================================================================
 # 1. DATABASE SCHEMA & INITIALIZATION
@@ -108,6 +111,20 @@ def init_core_brain_db(db_path: str):
             created_at TEXT NOT NULL,
             FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
+
+        -- Verified Subscription Payments (Required before activating paid tiers)
+        CREATE TABLE IF NOT EXISTS subscription_payments(
+            id TEXT PRIMARY KEY,
+            business_id TEXT NOT NULL,
+            plan_tier TEXT NOT NULL,
+            order_id TEXT NOT NULL,
+            payment_id TEXT NOT NULL UNIQUE,
+            amount REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'verified',
+            verified_at TEXT NOT NULL,
+            FOREIGN KEY(business_id) REFERENCES businesses(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_sub_payments_biz ON subscription_payments(business_id, plan_tier, status);
         """)
         # Seed default Mandi benchmarks if empty
         cur = conn.cursor()
@@ -731,12 +748,15 @@ class VoiceInput(BaseModel):
     actor_id: Optional[str] = None
 
 class AutopilotRequest(BaseModel):
-    openwa_url: Optional[str] = "http://localhost:2785"
+    model_config = ConfigDict(extra="forbid")
     dry_run: bool = True
     customer_phone: Optional[str] = None
 
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
+    order_id: Optional[str] = None
+    payment_id: Optional[str] = None
+    razorpay_signature: Optional[str] = None
 
 def get_db_conn():
     from app import DB_PATH
@@ -750,7 +770,11 @@ def get_db_conn():
 
 
 @router.get("/magic-insights/{business_id}")
-def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_magic_insights(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     The 'Magic Button' (Aaj ki AI Insights) endpoint.
     Aggregates:
@@ -794,7 +818,12 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
 
 
 @router.post("/upload-csv/{business_id}")
-async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
+async def upload_csv(
+    business_id: str,
+    file: UploadFile = File(...),
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
@@ -810,7 +839,12 @@ async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlit
 
 
 @router.post("/voice-bookkeeping/{business_id}")
-def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
+def voice_bookkeeping(
+    business_id: str,
+    body: VoiceInput,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li')
@@ -822,7 +856,11 @@ def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connecti
 
 
 @router.get("/supplier-arbitrage/{business_id}")
-def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_supplier_arbitrage(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """
     Phase 3: Supplier Rate Analyzer.
     Compares internal cost prices against Mandi benchmark rates.
@@ -834,12 +872,17 @@ def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(
 async def autopilot_marketing(
     business_id: str,
     body: AutopilotRequest,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
 ):
     """
     Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
     Sends or previews automated offers to missed customers.
     """
+    openwa_base_url = os.getenv("OPENWA_BASE_URL", "").strip()
+    if not body.dry_run and not openwa_base_url:
+        raise HTTPException(status_code=500, detail="OPENWA_BASE_URL is not configured on the server")
+
     frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
     missed = CoreBrainEngine.detect_missed_customers(frequencies)
 
@@ -864,9 +907,9 @@ async def autopilot_marketing(
                 "preview": off["message_text"]
             })
         else:
-            # Connect to OpenWA on port 2785
+            # Connect to server-configured OpenWA gateway URL
             import urllib.request
-            openwa_endpoint = f"{body.openwa_url.rstrip('/')}/api/sendText"
+            openwa_endpoint = f"{openwa_base_url.rstrip('/')}/api/sendText"
             payload = json.dumps({
                 "chatId": f"{formatted_phone}@c.us",
                 "text": off["message_text"]
@@ -893,7 +936,11 @@ async def autopilot_marketing(
 
 
 @router.get("/subscription/{business_id}")
-def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db_conn)):
+def get_subscription(
+    business_id: str,
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
+):
     """Phase 4: View active monetization plan."""
     return get_or_create_subscription(conn, business_id)
 
@@ -902,12 +949,71 @@ def get_subscription(business_id: str, conn: sqlite3.Connection = Depends(get_db
 def upgrade_subscription(
     business_id: str,
     body: SubscriptionUpgrade,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    auth_ctx: AuthContext = Depends(require_shop_member),
+    conn: sqlite3.Connection = Depends(get_db_conn),
 ):
     """Phase 4: Upgrade subscription tier (Free, Silver ₹299, Gold ₹599)."""
+    if auth_ctx.role != "owner":
+        raise HTTPException(status_code=403, detail="Only shop owners can modify subscription tiers")
+
     now_ts = now_iso()
     exp_ts = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     plan_info = TIER_PLANS[body.target_tier]
+
+    if body.target_tier != "free":
+        verified_row = None
+        if body.payment_id:
+            verified_row = conn.execute(
+                """
+                SELECT * FROM subscription_payments
+                WHERE business_id=? AND plan_tier=? AND payment_id=? AND status='verified'
+                """,
+                (business_id, body.target_tier, body.payment_id),
+            ).fetchone()
+        else:
+            verified_row = conn.execute(
+                """
+                SELECT * FROM subscription_payments
+                WHERE business_id=? AND plan_tier=? AND status='verified'
+                ORDER BY verified_at DESC LIMIT 1
+                """,
+                (business_id, body.target_tier),
+            ).fetchone()
+
+        if not verified_row:
+            if body.order_id and body.payment_id and body.razorpay_signature:
+                razorpay_secret = os.getenv("RAZORPAY_KEY_SECRET", "").strip()
+                if not razorpay_secret:
+                    raise HTTPException(status_code=500, detail="RAZORPAY_KEY_SECRET is not configured")
+                expected_sig = hmac.new(
+                    razorpay_secret.encode("utf-8"),
+                    f"{body.order_id}|{body.payment_id}".encode("utf-8"),
+                    hashlib.sha256,
+                ).hexdigest()
+                if not hmac.compare_digest(expected_sig, body.razorpay_signature.strip()):
+                    raise HTTPException(status_code=402, detail="Invalid payment verification signature")
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO subscription_payments
+                    (id, business_id, plan_tier, order_id, payment_id, amount, status, verified_at)
+                    VALUES(?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        business_id,
+                        body.target_tier,
+                        body.order_id,
+                        body.payment_id,
+                        plan_info["monthly_fee"],
+                        "verified",
+                        now_ts,
+                    ),
+                )
+            else:
+                raise HTTPException(
+                    status_code=402,
+                    detail="Verified payment is required before activating a paid subscription tier",
+                )
 
     conn.execute(
         """

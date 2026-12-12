@@ -1,22 +1,27 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, RequestHandler } from 'express';
 import { WhatsAppWebhookHandler } from '../../channels/whatsapp/webhook.handler';
 import { WhatsAppMunimService } from '../../core/agents/whatsapp-munim.agent';
 import { OpenWABridge } from '../../channels/whatsapp/openwa.bridge';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
+import { AuthMiddlewareOptions, createAuthMiddleware } from '../middleware/auth.middleware';
 
 export function createWhatsAppRoutes(
   webhookHandler: WhatsAppWebhookHandler,
   prisma?: PrismaClient,
-  eventRouter?: EventRouter
+  eventRouter?: EventRouter,
+  authOptions?: AuthMiddlewareOptions | RequestHandler
 ): Router {
   const router = Router();
   const munimService = new WhatsAppMunimService();
   const openWaBridge = (prisma && eventRouter)
     ? new OpenWABridge(prisma, eventRouter)
     : null;
+  const requireAuth: RequestHandler = typeof authOptions === 'function'
+    ? authOptions
+    : createAuthMiddleware(authOptions);
 
-  // ─── Meta WhatsApp Cloud API Endpoints ─────────────────────────────────────
+  // ─── Meta WhatsApp Cloud API Endpoints (Public webhooks) ───────────────────
   router.get('/webhook', (req, res) => webhookHandler.handleVerification(req, res));
   router.post('/webhook', (req, res) => webhookHandler.handleIncoming(req, res));
 
@@ -43,7 +48,7 @@ export function createWhatsAppRoutes(
    * OpenWA Session Status & QR Code for Merchant Onboarding:
    * Returns current connection state (CONNECTED, SCAN_QR_CODE) with base64 QR code
    */
-  router.get('/openwa/status', async (req: Request, res: Response) => {
+  router.get('/openwa/status', requireAuth, async (req: Request, res: Response) => {
     try {
       const session = (req.query.session as string) || 'default';
       if (!openWaBridge) {
@@ -59,7 +64,7 @@ export function createWhatsAppRoutes(
   /**
    * Send WhatsApp text message via OpenWA Gateway
    */
-  router.post('/openwa/send', async (req: Request, res: Response) => {
+  router.post('/openwa/send', requireAuth, async (req: Request, res: Response) => {
     try {
       const { to, message, session } = req.body;
       if (!to || !message) {
@@ -81,7 +86,7 @@ export function createWhatsAppRoutes(
    * Parse natural language billing messages (Hindi, Hinglish, English) into structured intents.
    * e.g. "Ramesh ko 200 ka atta udhaar diya" -> intent: UDHAAR_ENTRY, customer: Ramesh, amount: 200
    */
-  router.post('/munim/parse', (req: Request, res: Response) => {
+  router.post('/munim/parse', requireAuth, (req: Request, res: Response) => {
     try {
       const { text } = req.body;
       if (!text) {
@@ -97,7 +102,7 @@ export function createWhatsAppRoutes(
   /**
    * Generates a WhatsApp-native digital invoice slip with GST breakdown and UPI deep-link.
    */
-  router.post('/munim/invoice', (req: Request, res: Response) => {
+  router.post('/munim/invoice', requireAuth, (req: Request, res: Response) => {
     try {
       const slip = munimService.generateInvoiceSlip(req.body);
       res.status(200).json({ success: true, slip });
@@ -109,7 +114,7 @@ export function createWhatsAppRoutes(
   /**
    * Generates a respectful Udhaar payment reminder slip with 1-tap UPI payment link.
    */
-  router.post('/munim/reminder', (req: Request, res: Response) => {
+  router.post('/munim/reminder', requireAuth, (req: Request, res: Response) => {
     try {
       const slip = munimService.generateReminderSlip(req.body);
       res.status(200).json({ success: true, slip });
@@ -121,7 +126,7 @@ export function createWhatsAppRoutes(
   /**
    * Generates an interactive maker-checker confirmation slip for high-value entries.
    */
-  router.post('/munim/confirm-slip', (req: Request, res: Response) => {
+  router.post('/munim/confirm-slip', requireAuth, (req: Request, res: Response) => {
     try {
       const { proposalId, intent } = req.body;
       const slip = munimService.generateConfirmationSlip(proposalId || 'prop_default', intent);

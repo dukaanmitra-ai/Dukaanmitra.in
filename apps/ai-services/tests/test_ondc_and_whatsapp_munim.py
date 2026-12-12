@@ -215,7 +215,8 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     def test_08_whatsapp_munim_udhaar_and_approval(self):
         phone = f"+91980{uuid.uuid4().hex[:7]}"
         otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        otp_code = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (otp_res["phone"],)).fetchone()["otp_code"]
+        AccessService.verify_otp(self.conn, phone, otp_code)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone, shop_name="Verma Kirana", owner_name="Verma Ji", business_kind="kirana"
         ))

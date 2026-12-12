@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
 import { parseTransaction } from '@/ai/flows/transaction-parser-flow';
+import { verifyFirebaseRequest } from '@/lib/api-auth';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { query?: string };
-    const query = body?.query?.trim();
+    const authResult = await verifyFirebaseRequest(req);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
+    const body = (await req.json().catch(() => null)) as { query?: string } | null;
+    const query = typeof body?.query === 'string' ? body.query.trim() : '';
 
     if (!query) {
       return NextResponse.json({ error: 'Query is required' }, { status: 400 });

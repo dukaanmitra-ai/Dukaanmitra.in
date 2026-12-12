@@ -19,6 +19,7 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createAuthMiddleware } from './api/middleware/auth.middleware';
 
 dotenv.config();
 
@@ -127,9 +128,11 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
-app.use('/api', createAppRoutes(eventRouter, prisma));
-app.use('/ondc', createOndcRoutes(prisma, eventRouter));
+const requireAuth = createAuthMiddleware();
+
+app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter, requireAuth));
+app.use('/api', createAppRoutes(eventRouter, prisma, requireAuth));
+app.use('/ondc', createOndcRoutes(prisma, eventRouter, requireAuth));
 
 app.get('/api/info', (req, res) => {
   res.json({

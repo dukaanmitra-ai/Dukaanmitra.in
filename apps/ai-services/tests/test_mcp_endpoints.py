@@ -6,19 +6,34 @@ import unittest
 import os
 import sys
 import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone, timedelta
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
 
 from fastapi.testclient import TestClient
 from app import app, init_db, DB_PATH
+import superintelligence
 from mcp_server import mcp_router, list_mcp_tools, call_mcp_tool, McpToolCallRequest
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         init_db()
+        superintelligence.init_superintelligence_db(DB_PATH)
         cls.client = TestClient(app)
+        cls.biz_id = "test_store_mcp"
+        cls.user_id = f"usr_mcp_{uuid.uuid4().hex[:6]}"
+        cls.token = f"tok_mcp_{uuid.uuid4().hex}"
+        now_ts = datetime.now(timezone.utc).isoformat()
+        exp_ts = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        with sqlite3.connect(DB_PATH) as conn:
+            conn.execute("INSERT OR IGNORE INTO businesses VALUES(?,?,?,?,?)", (cls.biz_id, "MCP Test Store", "retail", "INR", now_ts))
+            conn.execute("INSERT OR IGNORE INTO users VALUES(?,?,?,?,?)", (cls.user_id, cls.biz_id, "MCP Owner", "owner", now_ts))
+            conn.execute("INSERT OR REPLACE INTO auth_tokens VALUES(?,?,?,?,?,?)", (cls.token, cls.user_id, cls.biz_id, "owner", exp_ts, now_ts))
+        cls.headers = {"Authorization": f"Bearer {cls.token}"}
 
     def test_01_ai_plugin_manifest(self):
         """Verifies /.well-known/ai-plugin.json for ChatGPT & Gemini Extensions."""
@@ -31,7 +46,7 @@ class TestMcpIntegration(unittest.TestCase):
 
     def test_02_mcp_tools_list(self):
         """Verifies MCP tools listing endpoint."""
-        res = self.client.get("/api/v1/mcp/tools/list")
+        res = self.client.get("/api/v1/mcp/tools/list", headers=self.headers)
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertIn("tools", data)
@@ -46,11 +61,11 @@ class TestMcpIntegration(unittest.TestCase):
         payload = {
             "tool_name": "record_voice_transaction",
             "arguments": {
-                "tenant_id": "test_store_mcp",
+                "tenant_id": self.biz_id,
                 "voice_text": "Sharma ji ne 500 jama karwaye"
             }
         }
-        res = self.client.post("/api/v1/mcp/tools/call", json=payload)
+        res = self.client.post("/api/v1/mcp/tools/call", json=payload, headers=self.headers)
         self.assertEqual(res.status_code, 200)
         data = res.json()
         self.assertIn("content", data)

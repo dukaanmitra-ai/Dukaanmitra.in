@@ -1,14 +1,12 @@
 
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
+import { verifyFirebaseRequest, verifyShopMembership } from '@/lib/api-auth';
 import Razorpay from 'razorpay';
 import shortid from 'shortid';
 import { z } from 'zod';
-import { auth } from 'firebase-admin';
 
 export const dynamic = 'force-dynamic';
-
-const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
 
 const planDetails: Record<string, { amount: number, name: string }> = {
     'basic': { amount: 1999, name: 'Basic Plan' },
@@ -16,36 +14,40 @@ const planDetails: Record<string, { amount: number, name: string }> = {
 };
 
 const requestBodySchema = z.object({
-  shopId: z.string(),
+  shopId: z.string().min(1),
   plan: z.enum(['basic', 'pro']),
 });
 
 export async function POST(request: Request) {
   try {
-    const firestore = adminDb;
-    const razorpay = new Razorpay({
-      key_id: RAZORPAY_KEY_ID!,
-      key_secret: RAZORPAY_KEY_SECRET!,
-    });
-
-    const idToken = request.headers.get('Authorization')?.split('Bearer ')[1];
-    if (!idToken) {
-      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    const authResult = await verifyFirebaseRequest(request);
+    if (!authResult.ok) {
+      return authResult.response;
     }
-    const decodedToken = await auth().verifyIdToken(idToken);
-    const userId = decodedToken.uid;
+    const userId = authResult.user.uid;
 
-    const body = await request.json();
+    const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
+    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+      return NextResponse.json({ message: 'Payment gateway not configured' }, { status: 500 });
+    }
+
+    const body = await request.json().catch(() => null);
     const validation = requestBodySchema.safeParse(body);
     if (!validation.success) {
       return NextResponse.json({ message: 'Invalid request' }, { status: 400 });
     }
     const { shopId, plan } = validation.data;
-    
-    const shopDoc = await firestore.collection('shops').doc(shopId).get();
-    if (!shopDoc.exists || shopDoc.data()?.owner_id !== userId) {
-        return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+
+    const membership = await verifyShopMembership(userId, shopId);
+    if (!membership.ok) {
+      return membership.response;
     }
+
+    const firestore = adminDb;
+    const razorpay = new Razorpay({
+      key_id: RAZORPAY_KEY_ID,
+      key_secret: RAZORPAY_KEY_SECRET,
+    });
     
     const amount = planDetails[plan].amount;
     const amountInPaise = amount * 100;

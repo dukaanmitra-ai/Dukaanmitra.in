@@ -67,7 +67,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         phone = f"+91987{uuid.uuid4().hex[:7]}"
         req_res = AccessService.request_otp(self.conn, phone)
         self.assertTrue(req_res["success"])
-        otp_code = req_res["dev_otp"]
+        self.assertNotIn("dev_otp", req_res)
+        otp_code = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (req_res["phone"],)).fetchone()["otp_code"]
 
         # Wrong OTP rejection
         with self.assertRaises(Exception):
@@ -79,8 +80,9 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     def test_04_instant_merchant_provisioning(self):
         phone = f"+91986{uuid.uuid4().hex[:7]}"
-        otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        req_res = AccessService.request_otp(self.conn, phone)
+        otp_code = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (req_res["phone"],)).fetchone()["otp_code"]
+        AccessService.verify_otp(self.conn, phone, otp_code)
 
         prov_req = MerchantProvisionIn(
             phone=phone,
@@ -123,7 +125,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     def test_06_whatsapp_ai_bot_interactive_ledger_write(self):
         phone = f"+91985{uuid.uuid4().hex[:7]}"
         otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        otp_code = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (otp_res["phone"],)).fetchone()["otp_code"]
+        AccessService.verify_otp(self.conn, phone, otp_code)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
             shop_name="Kisan Kirana WhatsApp",
@@ -166,7 +169,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
     def test_07_whatsapp_ai_bot_query_and_rejection(self):
         phone = f"+91984{uuid.uuid4().hex[:7]}"
         otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        otp_code = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (otp_res["phone"],)).fetchone()["otp_code"]
+        AccessService.verify_otp(self.conn, phone, otp_code)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
             shop_name="Ganesh Store WhatsApp",
@@ -220,7 +224,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         phone = f"+91983{uuid.uuid4().hex[:7]}"
         # Seed merchant
         otp_res = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp_res["dev_otp"])
+        otp_code = self.conn.execute("SELECT otp_code FROM otp_verifications WHERE phone=?", (otp_res["phone"],)).fetchone()["otp_code"]
+        AccessService.verify_otp(self.conn, phone, otp_code)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone, shop_name="DevConsole Shop", owner_name="Dev Tester", business_kind="kirana"
         ))
