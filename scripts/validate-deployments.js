@@ -1,7 +1,7 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require("fs");
+const path = require("path");
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, "..");
 let hasErrors = false;
 
 function check(desc, fn) {
@@ -18,138 +18,159 @@ console.log("=== DukaanMitra-OS Multi-Platform Deployment & Dev Console Validato
 
 // 1. GitHub Actions CI/CD
 check("GitHub Actions CI/CD Workflow exists and is configured", () => {
-  const file = path.join(ROOT, '.github', 'workflows', 'ci-cd.yml');
+  const file = path.join(ROOT, ".github", "workflows", "ci-cd.yml");
   if (!fs.existsSync(file)) throw new Error("ci-cd.yml not found");
-  const content = fs.readFileSync(file, 'utf8');
-  if (!content.includes('actions/checkout@v4')) throw new Error("Missing checkout action");
-  if (!content.includes('npm test')) throw new Error("Missing npm test execution");
+  const content = fs.readFileSync(file, "utf8");
+  if (!content.includes("actions/checkout@v4")) throw new Error("Missing checkout action");
+  if (!content.includes("npm test")) throw new Error("Missing npm test execution");
 });
 
 // 2. Vercel Configuration
 check("Root vercel.json is valid JSON with proxy rewrites", () => {
-  const file = path.join(ROOT, 'vercel.json');
-  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!json.rewrites || json.rewrites.length === 0) throw new Error("Missing rewrites in root vercel.json");
+  const file = path.join(ROOT, "vercel.json");
+  const json = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!json.rewrites || json.rewrites.length === 0)
+    throw new Error("Missing rewrites in root vercel.json");
 });
 
 check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration", () => {
-  const file = path.join(ROOT, 'apps', 'mitra-os-web', 'vercel.json');
-  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (json.framework !== 'vite') throw new Error("Expected vite framework");
+  const file = path.join(ROOT, "apps", "mitra-os-web", "vercel.json");
+  const json = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (json.framework !== "vite") throw new Error("Expected vite framework");
 });
 
 check("apps/dukaan-in-next/vercel.json is valid Next.js configuration", () => {
-  const file = path.join(ROOT, 'apps', 'dukaan-in-next', 'vercel.json');
-  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (json.framework !== 'nextjs') throw new Error("Expected nextjs framework");
+  const file = path.join(ROOT, "apps", "dukaan-in-next", "vercel.json");
+  const json = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (json.framework !== "nextjs") throw new Error("Expected nextjs framework");
 });
 
 // 3. Railway Configuration
 check("railway.json is valid JSON with healthcheck", () => {
-  const file = path.join(ROOT, 'railway.json');
-  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-  if (!json.deploy || !json.deploy.healthcheckPath) throw new Error("Missing deploy.healthcheckPath");
+  const file = path.join(ROOT, "railway.json");
+  const json = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!json.deploy || !json.deploy.healthcheckPath)
+    throw new Error("Missing deploy.healthcheckPath");
 });
 
 check("railway.toml and Procfile exist", () => {
-  const toml = path.join(ROOT, 'railway.toml');
-  const proc = path.join(ROOT, 'Procfile');
+  const toml = path.join(ROOT, "railway.toml");
+  const proc = path.join(ROOT, "Procfile");
   if (!fs.existsSync(toml)) throw new Error("Missing railway.toml");
   if (!fs.existsSync(proc)) throw new Error("Missing Procfile");
 });
 
 // 4. Render Blueprint
 check("render.yaml defines services and persistent disks", () => {
-  const file = path.join(ROOT, 'render.yaml');
-  const content = fs.readFileSync(file, 'utf8');
-  if (!content.includes('dukaanmitra-os-enterprise')) throw new Error("Missing enterprise service definition");
-  if (!content.includes('healthCheckPath: /api/v1/health')) throw new Error("Missing health check path");
+  const file = path.join(ROOT, "render.yaml");
+  const content = fs.readFileSync(file, "utf8");
+  if (!content.includes("dukaanmitra-os-enterprise"))
+    throw new Error("Missing enterprise service definition");
+  if (!content.includes("healthCheckPath: /api/v1/health"))
+    throw new Error("Missing health check path");
 });
 
 // 4b. Production Foreground Supervisor Guardrails
 check("scripts/start-production.js runs as foreground PID 1 supervisor without detaching", () => {
-  const file = path.join(ROOT, 'scripts', 'start-production.js');
-  const content = fs.readFileSync(file, 'utf8');
+  const file = path.join(ROOT, "scripts", "start-production.js");
+  const content = fs.readFileSync(file, "utf8");
   if (/\.unref\s*\(/.test(content)) {
     throw new Error("scripts/start-production.js must not call .unref()");
   }
   if (/detached\s*:\s*true/.test(content)) {
     throw new Error("scripts/start-production.js must not spawn children with detached: true");
   }
-  if (!content.includes('SIGTERM') || !content.includes('SIGINT')) {
+  if (!content.includes("SIGTERM") || !content.includes("SIGINT")) {
     throw new Error("scripts/start-production.js must handle SIGTERM and SIGINT");
   }
-  if (!content.includes('DUKAANMITRA_DB')) {
+  if (!content.includes("DUKAANMITRA_DB")) {
     throw new Error("scripts/start-production.js must configure DUKAANMITRA_DB");
   }
 });
 
 // 4c. Cloud Health Paths Match Registered Core Engine Port 3000 Routes
-check("Cloud health check paths (Render, Railway) match a registered port 3000 Core Engine route", () => {
-  const renderContent = fs.readFileSync(path.join(ROOT, 'render.yaml'), 'utf8');
-  const renderMatch = renderContent.match(/healthCheckPath:\s*(\S+)/);
-  if (!renderMatch) throw new Error("Could not extract healthCheckPath from render.yaml");
+check(
+  "Cloud health check paths (Render, Railway) match a registered port 3000 Core Engine route",
+  () => {
+    const renderContent = fs.readFileSync(path.join(ROOT, "render.yaml"), "utf8");
+    const renderMatch = renderContent.match(/healthCheckPath:\s*(\S+)/);
+    if (!renderMatch) throw new Error("Could not extract healthCheckPath from render.yaml");
 
-  const railwayJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'railway.json'), 'utf8'));
-  const railwayJsonPath = railwayJson?.deploy?.healthcheckPath;
-  if (!railwayJsonPath) throw new Error("Could not extract deploy.healthcheckPath from railway.json");
+    const railwayJson = JSON.parse(fs.readFileSync(path.join(ROOT, "railway.json"), "utf8"));
+    const railwayJsonPath = railwayJson?.deploy?.healthcheckPath;
+    if (!railwayJsonPath)
+      throw new Error("Could not extract deploy.healthcheckPath from railway.json");
 
-  const railwayToml = fs.readFileSync(path.join(ROOT, 'railway.toml'), 'utf8');
-  const railwayTomlMatch = railwayToml.match(/healthcheckPath\s*=\s*["']([^"']+)["']/);
-  if (!railwayTomlMatch) throw new Error("Could not extract healthcheckPath from railway.toml");
+    const railwayToml = fs.readFileSync(path.join(ROOT, "railway.toml"), "utf8");
+    const railwayTomlMatch = railwayToml.match(/healthcheckPath\s*=\s*["']([^"']+)["']/);
+    if (!railwayTomlMatch) throw new Error("Could not extract healthcheckPath from railway.toml");
 
-  const coreIndex = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'src', 'index.ts'), 'utf8');
-  const appRoutes = fs.readFileSync(path.join(ROOT, 'apps', 'core-engine', 'src', 'api', 'routes', 'app.routes.ts'), 'utf8');
+    const coreIndex = fs.readFileSync(
+      path.join(ROOT, "apps", "core-engine", "src", "index.ts"),
+      "utf8"
+    );
+    const appRoutes = fs.readFileSync(
+      path.join(ROOT, "apps", "core-engine", "src", "api", "routes", "app.routes.ts"),
+      "utf8"
+    );
 
-  const registeredRoutes = new Set();
-  for (const m of coreIndex.matchAll(/app\.get\(\s*['"]([^'"]+)['"]/g)) {
-    registeredRoutes.add(m[1]);
-  }
-  const appMountMatch = coreIndex.match(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*createAppRoutes\(/);
-  const apiPrefix = appMountMatch ? appMountMatch[1].replace(/\/+$/, '') : '';
-  for (const m of appRoutes.matchAll(/router\.get\(\s*['"]([^'"]+)['"]/g)) {
-    const sub = m[1].startsWith('/') ? m[1] : `/${m[1]}`;
-    registeredRoutes.add(`${apiPrefix}${sub}`);
-  }
+    const registeredRoutes = new Set();
+    for (const m of coreIndex.matchAll(/app\.get\(\s*['"]([^'"]+)['"]/g)) {
+      registeredRoutes.add(m[1]);
+    }
+    const appMountMatch = coreIndex.match(/app\.use\(\s*['"]([^'"]+)['"]\s*,\s*createAppRoutes\(/);
+    const apiPrefix = appMountMatch ? appMountMatch[1].replace(/\/+$/, "") : "";
+    for (const m of appRoutes.matchAll(/router\.get\(\s*['"]([^'"]+)['"]/g)) {
+      const sub = m[1].startsWith("/") ? m[1] : `/${m[1]}`;
+      registeredRoutes.add(`${apiPrefix}${sub}`);
+    }
 
-  const probes = [
-    { source: 'render.yaml', route: renderMatch[1] },
-    { source: 'railway.json', route: railwayJsonPath },
-    { source: 'railway.toml', route: railwayTomlMatch[1] },
-  ];
+    const probes = [
+      { source: "render.yaml", route: renderMatch[1] },
+      { source: "railway.json", route: railwayJsonPath },
+      { source: "railway.toml", route: railwayTomlMatch[1] },
+    ];
 
-  for (const probe of probes) {
-    if (!registeredRoutes.has(probe.route)) {
-      throw new Error(
-        `${probe.source} probes ${probe.route} on port 3000, but Core Engine only registers: ${[...registeredRoutes].join(', ')}`
-      );
+    for (const probe of probes) {
+      if (!registeredRoutes.has(probe.route)) {
+        throw new Error(
+          `${probe.source} probes ${probe.route} on port 3000, but Core Engine only registers: ${[...registeredRoutes].join(", ")}`
+        );
+      }
     }
   }
-});
+);
 
 // 5. Multi-Service Composition & Wiring Guardrails
 check("docker-compose.yml defines multi-service orchestration without wiring regressions", () => {
-  const file = path.join(ROOT, 'docker-compose.yml');
-  const content = fs.readFileSync(file, 'utf8');
-  if (!content.includes('dukaanmitra-enterprise:')) throw new Error("Missing enterprise container");
-  if (!content.includes('mitra-os-web:')) throw new Error("Missing mitra-os-web container");
-  if (!content.includes('dukaan-in-next:')) throw new Error("Missing dukaan-in-next container");
+  const file = path.join(ROOT, "docker-compose.yml");
+  const content = fs.readFileSync(file, "utf8");
+  if (!content.includes("dukaanmitra-enterprise:")) throw new Error("Missing enterprise container");
+  if (!content.includes("mitra-os-web:")) throw new Error("Missing mitra-os-web container");
+  if (!content.includes("dukaan-in-next:")) throw new Error("Missing dukaan-in-next container");
 
   if (/:\s*\/app\/apps\/ai-services\b/.test(content)) {
     throw new Error("docker-compose.yml must not mount a volume over /app/apps/ai-services");
   }
-  if (!content.includes('DUKAANMITRA_DB=/app/data/dukaanmitra.db')) {
-    throw new Error("docker-compose.yml must set DUKAANMITRA_DB=/app/data/dukaanmitra.db on dukaanmitra-enterprise");
+  if (!content.includes("DUKAANMITRA_DB=/app/data/dukaanmitra.db")) {
+    throw new Error(
+      "docker-compose.yml must set DUKAANMITRA_DB=/app/data/dukaanmitra.db on dukaanmitra-enterprise"
+    );
   }
-  if (!content.includes('OPENWA_URL=http://openwa-gateway:2785')) {
-    throw new Error("docker-compose.yml must set OPENWA_URL=http://openwa-gateway:2785 on dukaanmitra-enterprise");
+  if (!content.includes("OPENWA_URL=http://openwa-gateway:2785")) {
+    throw new Error(
+      "docker-compose.yml must set OPENWA_URL=http://openwa-gateway:2785 on dukaanmitra-enterprise"
+    );
   }
 
-  const internalHostPattern = /https?:\/\/(?:dukaanmitra-enterprise|openwa-gateway|mitra-os-web|dukaan-in-next)(?::\d+)?/i;
+  const internalHostPattern =
+    /https?:\/\/(?:dukaanmitra-enterprise|openwa-gateway|mitra-os-web|dukaan-in-next)(?::\d+)?/i;
   for (const line of content.split(/\r?\n/)) {
     if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*=/.test(line)) {
       if (internalHostPattern.test(line)) {
-        throw new Error(`Browser-facing API URL must not use Docker-internal hostname: ${line.trim()}`);
+        throw new Error(
+          `Browser-facing API URL must not use Docker-internal hostname: ${line.trim()}`
+        );
       }
     }
   }
@@ -157,9 +178,15 @@ check("docker-compose.yml defines multi-service orchestration without wiring reg
 
 // 5b. Local Desktop Launcher Completeness
 check("scripts/start-dev.js launches all five local services including web frontends", () => {
-  const file = path.join(ROOT, 'scripts', 'start-dev.js');
-  const content = fs.readFileSync(file, 'utf8');
-  for (const serviceDir of ['core-engine', 'ai-services', 'whatsapp-gateway', 'mitra-os-web', 'dukaan-in-next']) {
+  const file = path.join(ROOT, "scripts", "start-dev.js");
+  const content = fs.readFileSync(file, "utf8");
+  for (const serviceDir of [
+    "core-engine",
+    "ai-services",
+    "whatsapp-gateway",
+    "mitra-os-web",
+    "dukaan-in-next",
+  ]) {
     if (!content.includes(serviceDir)) {
       throw new Error(`scripts/start-dev.js is missing ${serviceDir}`);
     }
@@ -168,32 +195,51 @@ check("scripts/start-dev.js launches all five local services including web front
 
 // 6. WhatsApp Admin Dev Console
 check("WhatsApp Admin Testing Console endpoints and HTML UI present", () => {
-  const platFile = path.join(ROOT, 'apps', 'ai-services', 'dukaanmitra_platform.py');
-  const platContent = fs.readFileSync(platFile, 'utf8');
-  if (!platContent.includes('WhatsAppAdminDevConsoleService')) throw new Error("Missing WhatsAppAdminDevConsoleService");
-  if (!platContent.includes('/api/v1/whatsapp/admin/simulate')) throw new Error("Missing admin simulation route");
+  const platFile = path.join(ROOT, "apps", "ai-services", "dukaanmitra_platform.py");
+  const platContent = fs.readFileSync(platFile, "utf8");
+  if (!platContent.includes("WhatsAppAdminDevConsoleService"))
+    throw new Error("Missing WhatsAppAdminDevConsoleService");
+  if (!platContent.includes("/api/v1/whatsapp/admin/simulate"))
+    throw new Error("Missing admin simulation route");
 
-  const htmlFile = path.join(ROOT, 'apps', 'ai-services', 'static', 'index.html');
-  const htmlContent = fs.readFileSync(htmlFile, 'utf8');
-  if (!htmlContent.includes('tab-whatsapp')) throw new Error("Missing tab-whatsapp container");
-  if (!htmlContent.includes('executeWhatsAppDevMessage')) throw new Error("Missing executeWhatsAppDevMessage JS function");
+  const htmlFile = path.join(ROOT, "apps", "ai-services", "static", "index.html");
+  const htmlContent = fs.readFileSync(htmlFile, "utf8");
+  if (!htmlContent.includes("tab-whatsapp")) throw new Error("Missing tab-whatsapp container");
+  if (!htmlContent.includes("executeWhatsAppDevMessage"))
+    throw new Error("Missing executeWhatsAppDevMessage JS function");
 });
 
 // 7. ONDC Beckn Integration
 check("ONDC Integration Beckn Protocol routes and service configured", () => {
-  const ondcCoreFile = path.join(ROOT, 'apps', 'core-engine', 'src', 'core', 'integration', 'ondc.service.ts');
+  const ondcCoreFile = path.join(
+    ROOT,
+    "apps",
+    "core-engine",
+    "src",
+    "core",
+    "integration",
+    "ondc.service.ts"
+  );
   if (!fs.existsSync(ondcCoreFile)) throw new Error("Missing ondc.service.ts in core-engine");
-  const ondcPyFile = path.join(ROOT, 'apps', 'ai-services', 'ondc_network.py');
+  const ondcPyFile = path.join(ROOT, "apps", "ai-services", "ondc_network.py");
   if (!fs.existsSync(ondcPyFile)) throw new Error("Missing ondc_network.py in ai-services");
 });
 
 // 8. WhatsApp Munim Billing & Slip Generation
 check("WhatsApp Munim Natural Language Billing & Slip Generators configured", () => {
-  const munimFile = path.join(ROOT, 'apps', 'core-engine', 'src', 'core', 'agents', 'whatsapp-munim.agent.ts');
+  const munimFile = path.join(
+    ROOT,
+    "apps",
+    "core-engine",
+    "src",
+    "core",
+    "agents",
+    "whatsapp-munim.agent.ts"
+  );
   if (!fs.existsSync(munimFile)) throw new Error("Missing whatsapp-munim.agent.ts");
-  const content = fs.readFileSync(munimFile, 'utf8');
-  if (!content.includes('generateInvoiceSlip')) throw new Error("Missing generateInvoiceSlip");
-  if (!content.includes('generateReminderSlip')) throw new Error("Missing generateReminderSlip");
+  const content = fs.readFileSync(munimFile, "utf8");
+  if (!content.includes("generateInvoiceSlip")) throw new Error("Missing generateInvoiceSlip");
+  if (!content.includes("generateReminderSlip")) throw new Error("Missing generateReminderSlip");
 });
 
 console.log("\n--------------------------------------------------------------");

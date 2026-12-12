@@ -85,12 +85,8 @@ describe("resolveCityCoords", () => {
   });
 
   it("does not collide with Object.prototype property names", () => {
-    expect(resolveCityCoords("constructor")).toEqual(
-      referenceHashCoords("constructor"),
-    );
-    expect(resolveCityCoords("toString")).toEqual(
-      referenceHashCoords("toString"),
-    );
+    expect(resolveCityCoords("constructor")).toEqual(referenceHashCoords("constructor"));
+    expect(resolveCityCoords("toString")).toEqual(referenceHashCoords("toString"));
   });
 });
 
@@ -131,15 +127,7 @@ describe("buildLocalBusinessSchema", () => {
       },
       openingHoursSpecification: {
         "@type": "OpeningHoursSpecification",
-        dayOfWeek: [
-          "Monday",
-          "Tuesday",
-          "Wednesday",
-          "Thursday",
-          "Friday",
-          "Saturday",
-          "Sunday",
-        ],
+        dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
         opens: "00:00",
         closes: "23:59",
       },
@@ -149,8 +137,7 @@ describe("buildLocalBusinessSchema", () => {
   });
 
   it("matches pre-refactor GlobalCityPage JSON-LD byte-for-byte (unknown city)", () => {
-    const canonicalUrl =
-      "https://dukaanmitra.in/solutions/india/kerala/kochi";
+    const canonicalUrl = "https://dukaanmitra.in/solutions/india/kerala/kochi";
     const coords = resolveCityCoords("Kochi");
     const actual = buildLocalBusinessSchema({
       canonicalUrl,
@@ -165,8 +152,7 @@ describe("buildLocalBusinessSchema", () => {
     const expected = {
       "@context": "https://schema.org",
       "@type": "LocalBusiness",
-      "@id":
-        "https://dukaanmitra.in/solutions/india/kerala/kochi#local-business",
+      "@id": "https://dukaanmitra.in/solutions/india/kerala/kochi#local-business",
       name: "DukaanMitra AI Retail & CRM - Kochi",
       image: "https://dukaanmitra.in/assets/logo.svg",
       description:
@@ -187,15 +173,7 @@ describe("buildLocalBusinessSchema", () => {
       },
       openingHoursSpecification: {
         "@type": "OpeningHoursSpecification",
-        dayOfWeek: [
-          "Monday",
-          "Tuesday",
-          "Wednesday",
-          "Thursday",
-          "Friday",
-          "Saturday",
-          "Sunday",
-        ],
+        dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
         opens: "00:00",
         closes: "23:59",
       },
@@ -274,8 +252,7 @@ describe("buildBreadcrumbSchema", () => {
   });
 
   it("matches pre-refactor GlobalCityPage BreadcrumbList JSON-LD byte-for-byte", () => {
-    const canonicalUrl =
-      "https://dukaanmitra.in/solutions/india/maharashtra/pune";
+    const canonicalUrl = "https://dukaanmitra.in/solutions/india/maharashtra/pune";
     const actual = buildBreadcrumbSchema(canonicalUrl, [
       { name: "Home", item: "https://dukaanmitra.in/" },
       { name: "Coverage", item: "https://dukaanmitra.in/coverage" },
@@ -289,8 +266,7 @@ describe("buildBreadcrumbSchema", () => {
     const expected = {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
-      "@id":
-        "https://dukaanmitra.in/solutions/india/maharashtra/pune#breadcrumb",
+      "@id": "https://dukaanmitra.in/solutions/india/maharashtra/pune#breadcrumb",
       itemListElement: [
         {
           "@type": "ListItem",
@@ -333,14 +309,12 @@ describe("buildFaqSchema", () => {
           "Yes, DukaanMitra is fully available for all retail & wholesale stores in Jaipur. You can manage all transactions, billing and udhaar directly inside WhatsApp.",
       },
       {
-        question:
-          "Do I need to buy computer hardware to use DukaanMitra in Jaipur?",
+        question: "Do I need to buy computer hardware to use DukaanMitra in Jaipur?",
         answer:
           "No computers or laptops are needed! All features run directly on your smartphone inside WhatsApp, making it highly affordable and easy for any shopkeeper in Jaipur.",
       },
       {
-        question:
-          "Can it send automated payment reminders to buyers in Jaipur?",
+        question: "Can it send automated payment reminders to buyers in Jaipur?",
         answer:
           "Absolutely. DukaanMitra tracks all pending customer balances (Udhaar) and lets you send automated, friendly WhatsApp payment reminders to recover credit 3x faster.",
       },
@@ -382,8 +356,7 @@ describe("buildFaqSchema", () => {
   });
 
   it("matches pre-refactor GlobalCityPage FAQPage JSON-LD byte-for-byte", () => {
-    const canonicalUrl =
-      "https://dukaanmitra.in/solutions/india/maharashtra/pune";
+    const canonicalUrl = "https://dukaanmitra.in/solutions/india/maharashtra/pune";
     const selectedFaqs = [
       {
         q: "How does DukaanMitra help shops in Pune?",
@@ -392,7 +365,7 @@ describe("buildFaqSchema", () => {
     ];
     const actual = buildFaqSchema(
       canonicalUrl,
-      selectedFaqs.map((faq) => ({ question: faq.q, answer: faq.a })),
+      selectedFaqs.map((faq) => ({ question: faq.q, answer: faq.a }))
     );
 
     const expected = {

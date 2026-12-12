@@ -53,9 +53,7 @@ vi.mock("../../components/SeoDashboard", () => ({
 }));
 
 vi.mock("../../components/DukaanMitraEngineeringBible", () => ({
-  DukaanMitraEngineeringBible: () => (
-    <div data-testid="engineering-bible">Engineering Bible</div>
-  ),
+  DukaanMitraEngineeringBible: () => <div data-testid="engineering-bible">Engineering Bible</div>,
 }));
 
 import {
@@ -139,9 +137,7 @@ describe("Unified Merchant Login & Session Provider", () => {
         name: /DukaanMitra Merchant Portal/i,
       })
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Terminal authentication/i)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Terminal authentication/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Debug Google Login/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/amit-ahi/i)).not.toBeInTheDocument();
   });
@@ -170,12 +166,8 @@ describe("Unified Merchant Login & Session Provider", () => {
     expect(
       screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Sign In to Store/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Continue with Google/i })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Sign In to Store/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continue with Google/i })).toBeInTheDocument();
 
     expect(screen.queryByText(/SuperAdmin/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Engineering Bible/i)).not.toBeInTheDocument();
@@ -204,17 +196,13 @@ describe("Unified Merchant Login & Session Provider", () => {
     expect(await screen.findByTestId("whatsapp-sim")).toHaveTextContent(
       `WhatsApp Simulator: ${DEMO_STORE_ID}`
     );
-    expect(
-      screen.queryByText(/Synchronizing Data/i)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Synchronizing Data/i)).not.toBeInTheDocument();
   });
 
   it("launches merchant demo from /login, logs out completely on End Session, and blocks /dashboard afterward", async () => {
     renderApp(["/login"]);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i }));
 
     expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
       `Store Dashboard: ${DEMO_STORE_ID}`

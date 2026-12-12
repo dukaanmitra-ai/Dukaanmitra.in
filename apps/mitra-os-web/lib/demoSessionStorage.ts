@@ -92,9 +92,7 @@ export function readDemoSession(): DemoSession | null {
       return null;
     }
 
-    const user: DemoSessionUser = isValidDemoUser(record.user)
-      ? record.user
-      : DEFAULT_DEMO_USER;
+    const user: DemoSessionUser = isValidDemoUser(record.user) ? record.user : DEFAULT_DEMO_USER;
 
     return {
       authenticated: true,

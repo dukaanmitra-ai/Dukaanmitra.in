@@ -24,15 +24,12 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants = {
-    primary:
-      "bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-100",
-    secondary:
-      "bg-slate-900 text-white hover:bg-slate-800 shadow-lg shadow-slate-200",
+    primary: "bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-100",
+    secondary: "bg-slate-900 text-white hover:bg-slate-800 shadow-lg shadow-slate-200",
     outline:
       "border-[3px] border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300",
     ghost: "text-slate-600 hover:bg-slate-100",
-    danger:
-      "bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-100",
+    danger: "bg-rose-600 text-white hover:bg-rose-700 shadow-lg shadow-rose-100",
   };
 
   const sizes = {
@@ -50,7 +47,7 @@ export function Button({
         "inline-flex items-center justify-center gap-3 font-black uppercase tracking-[0.15em] italic transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none select-none",
         variants[variant],
         sizes[size],
-        className,
+        className
       )}
       disabled={isLoading || disabled}
       aria-busy={isLoading}

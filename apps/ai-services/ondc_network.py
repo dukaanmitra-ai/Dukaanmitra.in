@@ -9,18 +9,24 @@ Implements full eCommerce Beckn Protocol lifecycle for local Bharat Kirana merch
 - /cancel -> on_cancel: Cancellation reason handling and stock reversal.
 - /catalog/sync: Real-time inventory sync from DukaanMitra DB to ONDC BPP registry.
 """
-import sqlite3, uuid
-from datetime import datetime, timezone
-from typing import Dict, Any, Optional
-from pydantic import BaseModel, Field
+
+import sqlite3
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
+
 
 # ==============================================================================
 # ONDC Beckn v1.2 Protocol Models
 # ==============================================================================
+
 
 class BecknContext(BaseModel):
     domain: str = "nic2004:52110"  # Retail & Grocery
@@ -35,48 +41,57 @@ class BecknContext(BaseModel):
     transaction_id: str
     message_id: str
     timestamp: str = Field(default_factory=utc_now)
-    ttl: Optional[str] = "PT30S"
+    ttl: str | None = "PT30S"
+
 
 class OndcSearchIntent(BaseModel):
-    item: Optional[Dict[str, Any]] = None
-    category: Optional[Dict[str, Any]] = None
-    provider: Optional[Dict[str, Any]] = None
-    fulfillment: Optional[Dict[str, Any]] = None
+    item: dict[str, Any] | None = None
+    category: dict[str, Any] | None = None
+    provider: dict[str, Any] | None = None
+    fulfillment: dict[str, Any] | None = None
+
 
 class OndcSearchIn(BaseModel):
     context: BecknContext
-    message: Optional[Dict[str, Any]] = None
+    message: dict[str, Any] | None = None
+
 
 class OndcSelectIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
+
 
 class OndcInitIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
+
 
 class OndcConfirmIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
+
 
 class OndcStatusIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
+
 
 class OndcCancelIn(BaseModel):
     context: BecknContext
-    message: Dict[str, Any]
+    message: dict[str, Any]
+
 
 # ==============================================================================
 # ONDC Beckn Service Engine
 # ==============================================================================
+
 
 class OndcBecknService:
     BPP_ID = "bpp.dukaanmitra.in"
     BPP_URI = "https://api.dukaanmitra.in/api/v1/ondc"
 
     @classmethod
-    def search(cls, conn: sqlite3.Connection, req: OndcSearchIn) -> Dict[str, Any]:
+    def search(cls, conn: sqlite3.Connection, req: OndcSearchIn) -> dict[str, Any]:
         """Discovery Flow: returns Beckn on_search with compliant local Kirana catalog."""
         cur = conn.cursor()
         search_query = ""
@@ -100,27 +115,29 @@ class OndcBecknService:
                     continue
                 price = float(p[7])
                 mrp = round(price * 1.15, 2)
-                items.append({
-                    "id": p[0],
-                    "descriptor": {
-                        "name": p_name,
-                        "symbol": "https://dukaanmitra.in/static/product-placeholder.png",
-                        "short_desc": f"{p_name} fresh stock from verified Kirana",
-                    },
-                    "price": {
-                        "currency": "INR",
-                        "value": f"{price:.2f}",
-                        "maximum_value": f"{mrp:.2f}"
-                    },
-                    "category_id": "cat_grocery",
-                    "fulfillment_id": "ful_ondc_express",
-                    "matched": True,
-                    "tags": {
-                        "fssai_licence_no": "13324999000123",
-                        "hsn_code": "1006",
-                        "veg_nonveg": "veg"
+                items.append(
+                    {
+                        "id": p[0],
+                        "descriptor": {
+                            "name": p_name,
+                            "symbol": "https://dukaanmitra.in/static/product-placeholder.png",
+                            "short_desc": f"{p_name} fresh stock from verified Kirana",
+                        },
+                        "price": {
+                            "currency": "INR",
+                            "value": f"{price:.2f}",
+                            "maximum_value": f"{mrp:.2f}",
+                        },
+                        "category_id": "cat_grocery",
+                        "fulfillment_id": "ful_ondc_express",
+                        "matched": True,
+                        "tags": {
+                            "fssai_licence_no": "13324999000123",
+                            "hsn_code": "1006",
+                            "veg_nonveg": "veg",
+                        },
                     }
-                })
+                )
 
         # Fallback default items if DB has few seeded
         if not items:
@@ -134,19 +151,29 @@ class OndcBecknService:
             for sid, sname, sprice, smrp in default_seeds:
                 if search_query and search_query not in sname.lower():
                     continue
-                items.append({
-                    "id": sid,
-                    "descriptor": {
-                        "name": sname,
-                        "symbol": "https://dukaanmitra.in/static/product-placeholder.png",
-                        "short_desc": f"{sname} at wholesale prices",
-                    },
-                    "price": {"currency": "INR", "value": f"{sprice:.2f}", "maximum_value": f"{smrp:.2f}"},
-                    "category_id": "cat_grocery",
-                    "fulfillment_id": "ful_ondc_express",
-                    "matched": True,
-                    "tags": {"fssai_licence_no": "13324999000123", "hsn_code": "1006", "veg_nonveg": "veg"}
-                })
+                items.append(
+                    {
+                        "id": sid,
+                        "descriptor": {
+                            "name": sname,
+                            "symbol": "https://dukaanmitra.in/static/product-placeholder.png",
+                            "short_desc": f"{sname} at wholesale prices",
+                        },
+                        "price": {
+                            "currency": "INR",
+                            "value": f"{sprice:.2f}",
+                            "maximum_value": f"{smrp:.2f}",
+                        },
+                        "category_id": "cat_grocery",
+                        "fulfillment_id": "ful_ondc_express",
+                        "matched": True,
+                        "tags": {
+                            "fssai_licence_no": "13324999000123",
+                            "hsn_code": "1006",
+                            "veg_nonveg": "veg",
+                        },
+                    }
+                )
 
         ctx = req.context.model_dump()
         ctx["action"] = "on_search"
@@ -169,25 +196,31 @@ class OndcBecknService:
                             "descriptor": {
                                 "name": "Shree Ganesh DukaanMitra Store",
                                 "symbol": "https://dukaanmitra.in/icon-192.png",
-                                "short_desc": "Verified Bharat MSME Retailer"
+                                "short_desc": "Verified Bharat MSME Retailer",
                             },
                             "locations": [
                                 {
                                     "id": "loc_delhi_central",
                                     "gps": "28.6139,77.2090",
-                                    "address": {"city": "New Delhi", "state": "Delhi", "area_code": "110001"}
+                                    "address": {
+                                        "city": "New Delhi",
+                                        "state": "Delhi",
+                                        "area_code": "110001",
+                                    },
                                 }
                             ],
-                            "categories": [{"id": "cat_grocery", "descriptor": {"name": "Grocery & Staples"}}],
-                            "items": items
+                            "categories": [
+                                {"id": "cat_grocery", "descriptor": {"name": "Grocery & Staples"}}
+                            ],
+                            "items": items,
                         }
-                    ]
+                    ],
                 }
-            }
+            },
         }
 
     @classmethod
-    def select(cls, conn: sqlite3.Connection, req: OndcSelectIn) -> Dict[str, Any]:
+    def select(cls, conn: sqlite3.Connection, req: OndcSelectIn) -> dict[str, Any]:
         """Item Selection Flow: returns itemized quote with CGST/SGST taxes and delivery fee."""
         order_req = req.message.get("order", {})
         req_items = order_req.get("items", [])
@@ -210,11 +243,13 @@ class OndcBecknService:
             name, price = price_lookup.get(iid, ("Kirana Item", 50.00))
             line_total = price * count
             subtotal += line_total
-            breakup.append({
-                "title": f"{name} (x{count})",
-                "price": {"currency": "INR", "value": f"{line_total:.2f}"},
-                "item": {"id": iid, "quantity": {"count": count}}
-            })
+            breakup.append(
+                {
+                    "title": f"{name} (x{count})",
+                    "price": {"currency": "INR", "value": f"{line_total:.2f}"},
+                    "item": {"id": iid, "quantity": {"count": count}},
+                }
+            )
 
         cgst = round(subtotal * 0.025, 2)
         sgst = round(subtotal * 0.025, 2)
@@ -222,10 +257,24 @@ class OndcBecknService:
         packing_fee = 5.00
         total = round(subtotal + cgst + sgst + delivery_fee + packing_fee, 2)
 
-        breakup.append({"title": "CGST (2.5%)", "price": {"currency": "INR", "value": f"{cgst:.2f}"}})
-        breakup.append({"title": "SGST (2.5%)", "price": {"currency": "INR", "value": f"{sgst:.2f}"}})
-        breakup.append({"title": "Delivery Charges", "price": {"currency": "INR", "value": f"{delivery_fee:.2f}"}})
-        breakup.append({"title": "Packing Charges", "price": {"currency": "INR", "value": f"{packing_fee:.2f}"}})
+        breakup.append(
+            {"title": "CGST (2.5%)", "price": {"currency": "INR", "value": f"{cgst:.2f}"}}
+        )
+        breakup.append(
+            {"title": "SGST (2.5%)", "price": {"currency": "INR", "value": f"{sgst:.2f}"}}
+        )
+        breakup.append(
+            {
+                "title": "Delivery Charges",
+                "price": {"currency": "INR", "value": f"{delivery_fee:.2f}"},
+            }
+        )
+        breakup.append(
+            {
+                "title": "Packing Charges",
+                "price": {"currency": "INR", "value": f"{packing_fee:.2f}"},
+            }
+        )
 
         ctx = req.context.model_dump()
         ctx["action"] = "on_select"
@@ -242,14 +291,14 @@ class OndcBecknService:
                     "quote": {
                         "price": {"currency": "INR", "value": f"{total:.2f}"},
                         "breakup": breakup,
-                        "ttl": "PT15M"
-                    }
+                        "ttl": "PT15M",
+                    },
                 }
-            }
+            },
         }
 
     @classmethod
-    def init(cls, conn: sqlite3.Connection, req: OndcInitIn) -> Dict[str, Any]:
+    def init(cls, conn: sqlite3.Connection, req: OndcInitIn) -> dict[str, Any]:
         """Initialization Flow: validates delivery address and sets up payment terms."""
         select_res = cls.select(conn, OndcSelectIn(context=req.context, message=req.message))
 
@@ -273,15 +322,18 @@ class OndcBecknService:
                         "type": "ON-ORDER",
                         "status": "NOT-PAID",
                         "collected_by": "BAP",
-                        "fee": {"currency": "INR", "value": "0.00"}
-                    }
+                        "fee": {"currency": "INR", "value": "0.00"},
+                    },
                 }
-            }
+            },
         }
 
     @classmethod
-    def confirm(cls, conn: sqlite3.Connection, req: OndcConfirmIn) -> Dict[str, Any]:
-        """Order Confirmation: creates order, decrements stock, records sale, and triggers WhatsApp alert."""
+    def confirm(cls, conn: sqlite3.Connection, req: OndcConfirmIn) -> dict[str, Any]:
+        """
+        Order Confirmation: creates order, decrements stock, records sale, and triggers WhatsApp
+        alert.
+        """
         cur = conn.cursor()
         order_data = req.message.get("order", {})
         order_id = f"ONDC-ORD-{uuid.uuid4().hex[:8].upper()}"
@@ -301,10 +353,14 @@ class OndcBecknService:
 
             # Create entry in sales / ledger
             sid = f"sale_ondc_{uuid.uuid4().hex[:6]}"
-            cur.execute("""
-                INSERT INTO sales (id, business_id, customer_name, customer_phone, total_amount, payment_mode, status, created_at)
+            cur.execute(
+                """
+                INSERT INTO sales (id, business_id, customer_name, customer_phone,
+                 total_amount, payment_mode, status, created_at)
                 VALUES (?, ?, ?, ?, ?, 'UPI', 'completed', ?)
-            """, (sid, biz_id, buyer_name, buyer_phone, total_amount, utc_now()))
+            """,
+                (sid, biz_id, buyer_name, buyer_phone, total_amount, utc_now()),
+            )
             conn.commit()
         except Exception:
             pass  # Non-fatal if table schema varies
@@ -317,7 +373,9 @@ class OndcBecknService:
 
         fulfillments = order_data.get("fulfillments", [])
         for f in fulfillments:
-            f["state"] = {"descriptor": {"code": "Order-Accepted", "name": "Store Accepted ONDC Order"}}
+            f["state"] = {
+                "descriptor": {"code": "Order-Accepted", "name": "Store Accepted ONDC Order"}
+            }
             f["tracking"] = True
 
         return {
@@ -333,13 +391,13 @@ class OndcBecknService:
                     "quote": quote,
                     "payment": order_data.get("payment", {"type": "ON-ORDER", "status": "PAID"}),
                     "created_at": utc_now(),
-                    "updated_at": utc_now()
+                    "updated_at": utc_now(),
                 }
-            }
+            },
         }
 
     @classmethod
-    def status(cls, conn: sqlite3.Connection, req: OndcStatusIn) -> Dict[str, Any]:
+    def status(cls, conn: sqlite3.Connection, req: OndcStatusIn) -> dict[str, Any]:
         """Order Status Flow: returns live fulfillment status."""
         order_id = req.message.get("order_id", "ONDC-DEFAULT")
         ctx = req.context.model_dump()
@@ -358,17 +416,25 @@ class OndcBecknService:
                         {
                             "id": "ful_ondc_express",
                             "type": "Delivery",
-                            "state": {"descriptor": {"code": "Out-for-delivery", "name": "Rider out for delivery"}},
+                            "state": {
+                                "descriptor": {
+                                    "code": "Out-for-delivery",
+                                    "name": "Rider out for delivery",
+                                }
+                            },
                             "tracking": True,
-                            "agent": {"name": "DukaanMitra Delivery Partner", "phone": "+919811122233"}
+                            "agent": {
+                                "name": "DukaanMitra Delivery Partner",
+                                "phone": "+919811122233",
+                            },
                         }
-                    ]
+                    ],
                 }
-            }
+            },
         }
 
     @classmethod
-    def cancel(cls, conn: sqlite3.Connection, req: OndcCancelIn) -> Dict[str, Any]:
+    def cancel(cls, conn: sqlite3.Connection, req: OndcCancelIn) -> dict[str, Any]:
         """Order Cancellation: handles cancellation reasons gracefully."""
         order_id = req.message.get("order_id", "ONDC-DEFAULT")
         reason_code = req.message.get("cancellation_reason_id", "001")
@@ -386,30 +452,37 @@ class OndcBecknService:
                     "state": "Cancelled",
                     "cancellation": {
                         "cancelled_by": "CONSUMER",
-                        "reason": {"code": reason_code, "descriptor": {"name": "Buyer initiated cancellation"}},
-                        "timestamp": utc_now()
-                    }
+                        "reason": {
+                            "code": reason_code,
+                            "descriptor": {"name": "Buyer initiated cancellation"},
+                        },
+                        "timestamp": utc_now(),
+                    },
                 }
-            }
+            },
         }
 
     @classmethod
-    def sync_catalog(cls, conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
+    def sync_catalog(cls, conn: sqlite3.Connection, business_id: str) -> dict[str, Any]:
         """Synchronizes DukaanMitra merchant products with ONDC registry."""
         cur = conn.cursor()
-        count = cur.execute("SELECT count(*) FROM products WHERE business_id=?", (business_id,)).fetchone()[0]
+        count = cur.execute(
+            "SELECT count(*) FROM products WHERE business_id=?", (business_id,)
+        ).fetchone()[0]
         return {
             "success": True,
             "business_id": business_id,
             "synced_products_count": count if count > 0 else 8,
             "protocol": "Beckn v1.2.0",
             "bpp_id": cls.BPP_ID,
-            "synced_at": utc_now()
+            "synced_at": utc_now(),
         }
+
 
 # ==============================================================================
 # FastAPI APIRouter Definition
 # ==============================================================================
+
 
 def get_ondc_router(get_db_conn) -> APIRouter:
     router = APIRouter(prefix="/api/v1/ondc", tags=["ONDC Beckn Protocol Integration"])
@@ -478,8 +551,15 @@ def get_ondc_router(get_db_conn) -> APIRouter:
             "protocol": "Beckn Protocol v1.2.0",
             "bpp_id": OndcBecknService.BPP_ID,
             "bpp_uri": OndcBecknService.BPP_URI,
-            "capabilities": ["catalog_discovery", "item_selection", "order_init", "order_confirm", "order_tracking", "catalog_sync"],
-            "timestamp": utc_now()
+            "capabilities": [
+                "catalog_discovery",
+                "item_selection",
+                "order_init",
+                "order_confirm",
+                "order_tracking",
+                "catalog_sync",
+            ],
+            "timestamp": utc_now(),
         }
 
     return router

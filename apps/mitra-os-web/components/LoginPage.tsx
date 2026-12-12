@@ -2,18 +2,11 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Sparkles, ShieldCheck, ArrowRight, AlertCircle } from "lucide-react";
-import {
-  GoogleAuthProvider,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-} from "firebase/auth";
+import { GoogleAuthProvider, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
 import { auth } from "../firebase";
 import { useAuthSession } from "../contexts/AuthSessionContext";
 
-function getMerchantFriendlyAuthError(
-  error: unknown,
-  method: "google" | "email"
-): string {
+function getMerchantFriendlyAuthError(error: unknown, method: "google" | "email"): string {
   const code =
     typeof error === "object" && error !== null && "code" in error
       ? String((error as { code?: unknown }).code ?? "")
@@ -118,9 +111,7 @@ export const LoginPage: React.FC = () => {
           aria-labelledby="merchant-portal-heading"
         >
           <div className="w-12 h-12 rounded-2xl bg-[#5235F5] flex items-center justify-center shadow-lg shadow-indigo-500/30 mb-5">
-            <span className="text-white font-extrabold italic text-2xl leading-none">
-              D
-            </span>
+            <span className="text-white font-extrabold italic text-2xl leading-none">D</span>
           </div>
 
           <h1
@@ -142,18 +133,14 @@ export const LoginPage: React.FC = () => {
             }}
           >
             <div className="flex items-center gap-2.5 mb-2">
-              <Sparkles
-                className="w-4 h-4 text-indigo-400 shrink-0"
-                aria-hidden="true"
-              />
+              <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" aria-hidden="true" />
               <h2 className="text-sm font-extrabold tracking-wide uppercase text-white">
                 Try Live Kirana Demo
               </h2>
             </div>
 
             <p className="text-sm text-slate-300 leading-relaxed mb-5">
-              Explore Sharma Kirana Store, digital Khata, and WhatsApp Munim
-              with no signup.
+              Explore Sharma Kirana Store, digital Khata, and WhatsApp Munim with no signup.
             </p>
 
             <button
@@ -169,10 +156,7 @@ export const LoginPage: React.FC = () => {
         </section>
 
         {/* Right Column: Merchant Account Login Card */}
-        <section
-          className="lg:col-span-6 w-full"
-          aria-labelledby="merchant-login-heading"
-        >
+        <section className="lg:col-span-6 w-full" aria-labelledby="merchant-login-heading">
           <div
             className="w-full rounded-2xl border border-slate-800/90 p-7 sm:p-8"
             style={{
@@ -199,19 +183,12 @@ export const LoginPage: React.FC = () => {
                 role="alert"
                 className="mb-5 p-3.5 bg-red-950/60 border border-red-900/60 rounded-xl text-xs text-red-200 flex items-start gap-2.5 leading-relaxed"
               >
-                <AlertCircle
-                  className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            <form
-              id="merchant-login-form"
-              onSubmit={handleEmailLogin}
-              className="space-y-4"
-            >
+            <form id="merchant-login-form" onSubmit={handleEmailLogin} className="space-y-4">
               <div>
                 <label
                   htmlFor="email"
@@ -276,11 +253,7 @@ export const LoginPage: React.FC = () => {
               disabled={loading}
               className="w-full bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 text-sm font-bold py-3 px-5 rounded-xl transition-colors flex items-center justify-center gap-3 shadow-sm cursor-pointer"
             >
-              <svg
-                aria-hidden="true"
-                className="w-4 h-4 shrink-0"
-                viewBox="0 0 24 24"
-              >
+              <svg aria-hidden="true" className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                 <path
                   fill="#4285F4"
                   d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"

@@ -142,15 +142,9 @@ export const GlobalCityPage: React.FC = () => {
   }>();
 
   // Use raw parameters or format them
-  const formattedCity = city
-    ? encodeURIComponent(city.replace(/-/g, " "))
-    : "City";
-  const formattedState = state
-    ? encodeURIComponent(state.replace(/-/g, " "))
-    : "State";
-  const formattedCountry = country
-    ? encodeURIComponent(country.replace(/-/g, " "))
-    : "Country";
+  const formattedCity = city ? encodeURIComponent(city.replace(/-/g, " ")) : "City";
+  const formattedState = state ? encodeURIComponent(state.replace(/-/g, " ")) : "State";
+  const formattedCountry = country ? encodeURIComponent(country.replace(/-/g, " ")) : "Country";
 
   const decodedCity = decodeURIComponent(formattedCity)
     .split(" ")
@@ -175,9 +169,7 @@ export const GlobalCityPage: React.FC = () => {
       industry?: string;
     }[]
   ).find(
-    (loc) =>
-      loc.city === city ||
-      loc.display_name.toLowerCase() === decodedCity.toLowerCase(),
+    (loc) => loc.city === city || loc.display_name.toLowerCase() === decodedCity.toLowerCase()
   );
 
   if (!geoNode) {
@@ -188,18 +180,12 @@ export const GlobalCityPage: React.FC = () => {
   const tier = geoNode?.population_tier || "Tier-X";
 
   // Content Spintax / RNG based on city hash to make templates unique but deterministic per city
-  const hash = getStringHash(
-    `${decodedCity}-${decodedState}-${decodedCountry}`,
-  );
+  const hash = getStringHash(`${decodedCity}-${decodedState}-${decodedCountry}`);
 
   // Use geoNode industry if available, else fallback to RNG
-  const localIndustry =
-    geoNode?.industry || industries[hash % industries.length];
+  const localIndustry = geoNode?.industry || industries[hash % industries.length];
 
-  const h1Text = h1Templates[hash % h1Templates.length].replace(
-    /{city}/g,
-    decodedCity,
-  );
+  const h1Text = h1Templates[hash % h1Templates.length].replace(/{city}/g, decodedCity);
   const valuePropText = valueProps[hash % valueProps.length]
     .replace(/{city}/g, decodedCity)
     .replace(/{industry}/g, localIndustry)
@@ -231,7 +217,7 @@ export const GlobalCityPage: React.FC = () => {
   // Markets Logic
   const numMarkets = (hash % 3) + 2;
   const localMarkets = Array.from({ length: numMarkets }).map(
-    (_, i) => marketNamesTemplate[(hash + i) % marketNamesTemplate.length],
+    (_, i) => marketNamesTemplate[(hash + i) % marketNamesTemplate.length]
   );
 
   // Semantic Mesh logic: Fetch sister cities from the same state
@@ -243,11 +229,8 @@ export const GlobalCityPage: React.FC = () => {
       display_name: string;
     }[]
   )
-    .filter(
-      (loc) =>
-        loc.state === state && loc.country === country && loc.city !== city,
-    )
-    .sort(() => 0.5 - Math.random()) // Randomize slightly or use hash-based if strict determinism needed
+    .filter((loc) => loc.state === state && loc.country === country && loc.city !== city)
+    .sort((a, b) => a.city.localeCompare(b.city))
     .slice(0, 8); // Take up to 8
 
   const title = `AI-Powered Business & Billing Software in ${decodedCity}, ${decodedState} | DukaanMitra`;
@@ -325,7 +308,7 @@ export const GlobalCityPage: React.FC = () => {
 
   const faqSchema = buildFaqSchema(
     canonicalUrl,
-    selectedFaqs.map((faq) => ({ question: faq.q, answer: faq.a })),
+    selectedFaqs.map((faq) => ({ question: faq.q, answer: faq.a }))
   );
 
   return (
@@ -353,21 +336,11 @@ export const GlobalCityPage: React.FC = () => {
             rel="canonical"
             href={`https://dukaanmitra.in/solutions/${country}/${state}/${city}`}
           />
-          <script type="application/ld+json">
-            {JSON.stringify(schemaJson)}
-          </script>
-          <script type="application/ld+json">
-            {JSON.stringify(localBusinessSchema)}
-          </script>
-          <script type="application/ld+json">
-            {JSON.stringify(serviceSchema)}
-          </script>
-          <script type="application/ld+json">
-            {JSON.stringify(breadcrumbSchema)}
-          </script>
-          <script type="application/ld+json">
-            {JSON.stringify(faqSchema)}
-          </script>
+          <script type="application/ld+json">{JSON.stringify(schemaJson)}</script>
+          <script type="application/ld+json">{JSON.stringify(localBusinessSchema)}</script>
+          <script type="application/ld+json">{JSON.stringify(serviceSchema)}</script>
+          <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
+          <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
         </Helmet>
 
         {/* Hero Section */}
@@ -384,10 +357,7 @@ export const GlobalCityPage: React.FC = () => {
                 Home
               </Link>
               <span>/</span>
-              <Link
-                to="/coverage"
-                className="hover:text-emerald-400 transition-colors"
-              >
+              <Link to="/coverage" className="hover:text-emerald-400 transition-colors">
                 Coverage
               </Link>
               <span>/</span>
@@ -409,15 +379,13 @@ export const GlobalCityPage: React.FC = () => {
             </div>
             <h1 className="text-5xl md:text-6xl lg:text-7xl font-black italic tracking-tighter leading-[1.1] uppercase text-white">
               {h1Text.split("{city}")[0]}
-              {h1Text.includes("{city}") && (
-                <span className="text-emerald-400">{decodedCity}</span>
-              )}
+              {h1Text.includes("{city}") && <span className="text-emerald-400">{decodedCity}</span>}
               {h1Text.split("{city}")[1]}
             </h1>
             <p className="text-xl text-slate-400 font-bold max-w-3xl mx-auto">
-              DukaanMitra is bringing next-gen AI billing and inventory tools to{" "}
-              {localIndustry} businesses in {decodedCity}, {decodedCountry}.
-              Transform your daily khata into a smart automated engine.
+              DukaanMitra is bringing next-gen AI billing and inventory tools to {localIndustry}{" "}
+              businesses in {decodedCity}, {decodedCountry}. Transform your daily khata into a smart
+              automated engine.
             </p>
             <div className="pt-8 flex flex-col sm:flex-row justify-center items-center gap-4">
               <Link
@@ -454,12 +422,11 @@ export const GlobalCityPage: React.FC = () => {
                 </div>
               </div>
               <p>
-                Whether you are running a Inventory Business, a hardware shop,
-                or a local boutique in {decodedState}, moving to conversational
-                AI billing saves you an average of 14 hours a week. Simply type
-                or speak into WhatsApp, and the system automatically updates
-                your ledgers, syncs your inventory, and manages your Udhaar
-                (credit) recovery.
+                Whether you are running a Inventory Business, a hardware shop, or a local boutique
+                in {decodedState}, moving to conversational AI billing saves you an average of 14
+                hours a week. Simply type or speak into WhatsApp, and the system automatically
+                updates your ledgers, syncs your inventory, and manages your Udhaar (credit)
+                recovery.
               </p>
             </div>
 
@@ -469,9 +436,8 @@ export const GlobalCityPage: React.FC = () => {
                   Zero Learning Curve
                 </h3>
                 <p className="text-slate-600">
-                  If you know how to send a WhatsApp message in {decodedCity},
-                  you already know how to use DukaanMitra. It understands
-                  natural local languages.
+                  If you know how to send a WhatsApp message in {decodedCity}, you already know how
+                  to use DukaanMitra. It understands natural local languages.
                 </p>
               </div>
               <div className="bg-white p-8 rounded-[2rem] shadow-sm border border-slate-200 hover:border-indigo-300 transition-colors">
@@ -479,9 +445,8 @@ export const GlobalCityPage: React.FC = () => {
                   Cloud Secure Tracking
                 </h3>
                 <p className="text-slate-600">
-                  Your customer data and accounts are safely backed up to
-                  enterprise cloud databases. Never lose a ledger book to damage
-                  again.
+                  Your customer data and accounts are safely backed up to enterprise cloud
+                  databases. Never lose a ledger book to damage again.
                 </p>
               </div>
             </div>
@@ -496,13 +461,8 @@ export const GlobalCityPage: React.FC = () => {
             </h2>
             <div className="space-y-6">
               {selectedFaqs.map((faq, idx) => (
-                <div
-                  key={idx}
-                  className="bg-slate-50 p-8 rounded-3xl border border-slate-100"
-                >
-                  <h3 className="text-xl font-black text-slate-900 mb-2">
-                    {faq.q}
-                  </h3>
+                <div key={idx} className="bg-slate-50 p-8 rounded-3xl border border-slate-100">
+                  <h3 className="text-xl font-black text-slate-900 mb-2">{faq.q}</h3>
                   <p className="text-slate-600 font-medium">{faq.a}</p>
                 </div>
               ))}
@@ -553,8 +513,7 @@ export const GlobalCityPage: React.FC = () => {
               >
                 Amit Sharma
               </a>{" "}
-              — Revolutionizing {localIndustry} Retail in {decodedCity},{" "}
-              {decodedState}.
+              — Revolutionizing {localIndustry} Retail in {decodedCity}, {decodedState}.
             </p>
           </div>
         </footer>

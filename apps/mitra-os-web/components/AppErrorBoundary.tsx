@@ -54,8 +54,8 @@ export class AppErrorBoundary extends React.Component<
                 Something went wrong
               </h1>
               <p className="text-sm text-slate-300 leading-relaxed">
-                DukaanMitra hit an unexpected display issue. Your shop records
-                are safe. Reload the page to get back to your store console.
+                DukaanMitra hit an unexpected display issue. Your shop records are safe. Reload the
+                page to get back to your store console.
               </p>
             </div>
 

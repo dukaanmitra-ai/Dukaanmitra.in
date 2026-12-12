@@ -38,7 +38,7 @@ describe("UI primitives (React 19 ref props)", () => {
           rightIcon={<span data-testid="right-icon">R</span>}
         >
           Action
-        </Button>,
+        </Button>
       );
 
       expect(screen.getByTestId("left-icon")).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe("UI primitives (React 19 ref props)", () => {
           label="GSTIN"
           error="Invalid GST number"
           helperText="15 character code"
-        />,
+        />
       );
 
       const input = screen.getByLabelText("GSTIN");
@@ -79,21 +79,12 @@ describe("UI primitives (React 19 ref props)", () => {
       expect(alert).toHaveTextContent("Invalid GST number");
       expect(alert).toHaveAttribute("id", "gst-input-error");
       expect(input).toHaveAttribute("aria-invalid", "true");
-      expect(input).toHaveAttribute(
-        "aria-describedby",
-        expect.stringContaining("gst-input-error"),
-      );
+      expect(input).toHaveAttribute("aria-describedby", expect.stringContaining("gst-input-error"));
       expect(screen.queryByText("15 character code")).not.toBeInTheDocument();
     });
 
     it("renders helperText and links aria-describedby when no error is present", () => {
-      render(
-        <Input
-          id="phone-input"
-          label="Phone Number"
-          helperText="10-digit mobile number"
-        />,
-      );
+      render(<Input id="phone-input" label="Phone Number" helperText="10-digit mobile number" />);
 
       const input = screen.getByLabelText("Phone Number");
       const helper = screen.getByText("10-digit mobile number");
@@ -124,7 +115,7 @@ describe("UI primitives (React 19 ref props)", () => {
           </Card.Header>
           <Card.Content ref={contentRef}>Body content</Card.Content>
           <Card.Footer ref={footerRef}>Footer actions</Card.Footer>
-        </Card>,
+        </Card>
       );
 
       expect(cardRef.current).toBeInstanceOf(HTMLDivElement);
@@ -152,7 +143,7 @@ describe("UI primitives (React 19 ref props)", () => {
             <Card.Title ref={titleCb}>Inventory</Card.Title>
             <Card.Description ref={descCb}>Low stock alerts</Card.Description>
           </Card.Header>
-        </Card>,
+        </Card>
       );
 
       expect(cardCb).toHaveBeenCalledTimes(1);

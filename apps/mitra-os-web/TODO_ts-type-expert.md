@@ -1,6 +1,7 @@
 # TypeScript Type Expert Tasks
 
 ## Context
+
 - **Files affected**: `types.ts`, `services/geminiService.ts`, `components/WhatsAppSimulation.tsx`.
 - **Current State**: The project uses TypeScript but has some loose types, out-of-sync interfaces (e.g., `Transaction` in `types.ts` vs what is actually saved in Firestore), and uses `any` in service functions.
 - **Goal**: Introduce discriminated unions, remove `any`, and align types with the actual data model to make illegal states unrepresentable.
@@ -32,7 +33,7 @@
   - **Proposed Code Changes**:
     ```typescript
     // In types.ts
-    import { FieldValue, Timestamp } from 'firebase/firestore';
+    import { FieldValue, Timestamp } from "firebase/firestore";
 
     export interface StoreCustomer {
       id?: string;
@@ -46,7 +47,7 @@
       id?: string;
       storeId: string;
       customerId: string;
-      type: 'sale' | 'udhaar' | 'payment';
+      type: "sale" | "udhaar" | "payment";
       amount: number;
       description: string;
       timestamp: Timestamp | FieldValue;
@@ -74,11 +75,15 @@
     ```typescript
     // In services/geminiService.ts
     export interface ChatHistoryMessage {
-      role: 'user' | 'model';
+      role: "user" | "model";
       parts: { text: string }[];
     }
 
-    export async function generateAssistantResponse(query: string, role: string, history: ChatHistoryMessage[]) {
+    export async function generateAssistantResponse(
+      query: string,
+      role: string,
+      history: ChatHistoryMessage[]
+    ) {
       // ...
     }
     ```
@@ -93,21 +98,22 @@
       | {
           id: string;
           text: string;
-          sender: 'user';
+          sender: "user";
           timestamp: Date;
-          status: 'sent' | 'delivered' | 'read';
+          status: "sent" | "delivered" | "read";
         }
       | {
           id: string;
           text: string;
-          sender: 'bot';
+          sender: "bot";
           timestamp: Date;
-          status?: 'read';
+          status?: "read";
           parsed?: ParsedTransaction;
         };
     ```
 
 ## Quality Assurance Task Checklist
+
 - [ ] All `any` usage is eliminated or explicitly justified with a comment.
 - [ ] Generic constraints are tested with both valid and invalid type arguments.
 - [ ] Discriminated unions have exhaustive handling verified with never checks.

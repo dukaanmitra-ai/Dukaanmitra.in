@@ -95,25 +95,14 @@ export function buildLocalBusinessSchema({
     },
     openingHoursSpecification: {
       "@type": "OpeningHoursSpecification",
-      dayOfWeek: [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-      ],
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
       opens: "00:00",
       closes: "23:59",
     },
   };
 }
 
-export function buildBreadcrumbSchema(
-  canonicalUrl: string,
-  items: readonly BreadcrumbItem[],
-) {
+export function buildBreadcrumbSchema(canonicalUrl: string, items: readonly BreadcrumbItem[]) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -127,10 +116,7 @@ export function buildBreadcrumbSchema(
   };
 }
 
-export function buildFaqSchema(
-  canonicalUrl: string,
-  faqs: readonly FaqItem[],
-) {
+export function buildFaqSchema(canonicalUrl: string, faqs: readonly FaqItem[]) {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",

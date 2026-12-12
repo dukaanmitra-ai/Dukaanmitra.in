@@ -13,10 +13,8 @@ Design goals:
 - Structured clarification flags when exact amounts are omitted (no invented defaults).
 """
 
-from dataclasses import dataclass
 import re
-from typing import Optional
-
+from dataclasses import dataclass
 
 # Strict keyword boundaries: payments (credit) vs debt (debit)
 PAYMENT_KEYWORDS = ("jama", "diye", "paid", "chukaaye")
@@ -26,7 +24,9 @@ PAYMENT_KW_PATTERN = r"(?:jama|diye|paid|chukaaye)"
 DEBT_KW_PATTERN = r"(?:udhaari|udhari|udhaar|debt|baaki)"
 
 CURRENCY_PATTERN = r"(?:rs\.?|inr|₹|rupaye|rupees)"
-UNIT_PATTERN = r"(?:kg|kilo|gram|gms?|liter|litre|ltr|l|packet|pkt|unit|pcs|bag|bottle|pouch|strip|box)"
+UNIT_PATTERN = (
+    r"(?:kg|kilo|gram|gms?|liter|litre|ltr|l|packet|pkt|unit|pcs|bag|bottle|pouch|strip|box)"
+)
 
 NAME_CHARS = r"a-zA-Z\u0900-\u097F"
 
@@ -70,19 +70,19 @@ class ParsedIntent:
     intent: str
     raw_text: str
     # Ledger fields
-    entry_type: Optional[str] = None  # "credit" or "debit"
-    customer_name: Optional[str] = None
-    amount: Optional[float] = None
+    entry_type: str | None = None  # "credit" or "debit"
+    customer_name: str | None = None
+    amount: float | None = None
     # Item-based udhaar fields (e.g., "5kg daal")
-    quantity: Optional[float] = None
-    unit: Optional[str] = None
-    item_name: Optional[str] = None
+    quantity: float | None = None
+    unit: str | None = None
+    item_name: str | None = None
     # Inventory fields
-    product_name: Optional[str] = None
-    delta: Optional[float] = None
+    product_name: str | None = None
+    delta: float | None = None
     # Clarification metadata
     needs_clarification: bool = False
-    clarification_reason: Optional[str] = None
+    clarification_reason: str | None = None
 
 
 def clean_customer_name(raw_name: str, preserve_ji: bool = False) -> str:
@@ -90,7 +90,9 @@ def clean_customer_name(raw_name: str, preserve_ji: bool = False) -> str:
     name = raw_name.strip()
     if preserve_ji:
         # Remove leading/trailing postpositions but keep honorific 'ji' if present
-        name = re.sub(r"\b(?:ka|ki|ko|ke|ne|for|to|from|by|of|add|record)\b", " ", name, flags=re.IGNORECASE)
+        name = re.sub(
+            r"\b(?:ka|ki|ko|ke|ne|for|to|from|by|of|add|record)\b", " ", name, flags=re.IGNORECASE
+        )
     else:
         name = _CUSTOMER_STOPWORDS.sub(" ", name)
     name = re.sub(r"\s+", " ", name).strip()
@@ -101,7 +103,7 @@ def _has_keyword(low: str, keywords: tuple) -> bool:
     return any(re.search(rf"\b{re.escape(kw)}\b", low) for kw in keywords)
 
 
-def _parse_stock_update(low: str, raw_text: str) -> Optional[ParsedIntent]:
+def _parse_stock_update(low: str, raw_text: str) -> ParsedIntent | None:
     """
     Matches Hinglish and English inventory stock adjustment commands:
     - 'add Maggi by 5', 'increase Tata Salt by 10', 'badhao Maggi se 5'
@@ -133,7 +135,7 @@ def _parse_stock_update(low: str, raw_text: str) -> Optional[ParsedIntent]:
     return None
 
 
-def _parse_payment_credit(low: str, raw_text: str) -> Optional[ParsedIntent]:
+def _parse_payment_credit(low: str, raw_text: str) -> ParsedIntent | None:
     """
     Matches payment / credit commands (jama, diye, paid, chukaaye).
     Always produces entry_type='credit'.
@@ -142,7 +144,8 @@ def _parse_payment_credit(low: str, raw_text: str) -> Optional[ParsedIntent]:
         return None
 
     # Pattern 1: "<name> [ji] [ka/ki/ko/ne] [currency] <amount> [currency] <payment_kw> ..."
-    # e.g. "Ramesh ka 500 jama likho", "Sharma ji ne 500 rupaye jama karwaye", "Mishra ji ne 200 rupaye jama kiye"
+    # e.g. "Ramesh ka 500 jama likho", "Sharma ji ne 500 rupaye jama karwaye", "Mishra ji ne 200
+    # rupaye jama kiye"
     m = re.search(
         rf"([{NAME_CHARS}\s]+?)\s+(?:ji\s+)?(?:ka|ki|ko|ne)\s+(?:{CURRENCY_PATTERN}\s*)?(\d+(?:\.\d+)?)\s*(?:{CURRENCY_PATTERN}\s*)?{PAYMENT_KW_PATTERN}\b",
         low,
@@ -235,7 +238,7 @@ def _parse_payment_credit(low: str, raw_text: str) -> Optional[ParsedIntent]:
     return None
 
 
-def _parse_debt_debit(low: str, raw_text: str) -> Optional[ParsedIntent]:
+def _parse_debt_debit(low: str, raw_text: str) -> ParsedIntent | None:
     """
     Matches debt / udhaari commands (udhaari, udhari, udhaar, debt, baaki).
     Always produces entry_type='debit'.
@@ -247,7 +250,9 @@ def _parse_debt_debit(low: str, raw_text: str) -> Optional[ParsedIntent]:
     # Pattern 1: Item-based udhaar with explicit product unit
     # e.g. "Mishra ji ne 5kg daal udhaar li", "Sharma ji ne 2 liter oil udhaar liya"
     m_item = re.search(
-        rf"([{NAME_CHARS}\s]+?)\s+(?:ji\s+)?(?:ne|ko|ka|ki)?\s*(\d+(?:\.\d+)?)\s*({UNIT_PATTERN})\b\s*([\w\u0900-\u097F .-]+?)\s*{DEBT_KW_PATTERN}\b",
+        rf"([{NAME_CHARS}\s]+?)\s+(?:ji\s+)?(?:ne|ko|ka|ki)?\s*"
+        rf"(\d+(?:\.\d+)?)\s*({UNIT_PATTERN})\b\s*"
+        rf"([\w\u0900-\u097F .-]+?)\s*{DEBT_KW_PATTERN}\b",
         low,
     )
     if m_item:
@@ -304,7 +309,8 @@ def _parse_debt_debit(low: str, raw_text: str) -> Optional[ParsedIntent]:
             )
 
     # Pattern 4: "<name> [ji] [ka/ki/ko/ne] [currency] <amount> [currency] <debt_kw>"
-    # e.g. "Ramesh ki 500 udhaari likho", "Mishra ji ne 500 rupaye udhaar li", "Verma ji 400 rupaye udhaar le gaye"
+    # e.g. "Ramesh ki 500 udhaari likho", "Mishra ji ne 500 rupaye udhaar li", "Verma ji 400 rupaye
+    # udhaar le gaye"
     m_std = re.search(
         rf"([{NAME_CHARS}\s]+?)\s+(?:ji\s+)?(?:ka|ki|ko|ne)?\s*(?:{CURRENCY_PATTERN}\s*)?(\d+(?:\.\d+)?)\s*(?:{CURRENCY_PATTERN}\s*)?{DEBT_KW_PATTERN}\b",
         low,

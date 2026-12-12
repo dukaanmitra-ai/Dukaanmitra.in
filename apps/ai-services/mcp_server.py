@@ -3,13 +3,25 @@ DukaanMitra MCP Tool Gateway & Agent Interface
 Implements standard Model Context Protocol (MCP) typed tools with Zero Trust tenant scoping,
 policy checks, and maker-checker approval controls.
 """
-import json, sqlite3, os
-from typing import Dict, Any, Optional
-from datetime import datetime, timezone
-from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
+
+import json
+import os
+import sqlite3
+from datetime import UTC, datetime
+from typing import Any
+
+from compliance_rules import (
+    calculate_gst_breakdown,
+    get_compliance_calendar,
+    match_gstr2b,
+    validate_gstin,
+)
+from fastapi import APIRouter
+from pydantic import BaseModel
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
+
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -17,15 +29,22 @@ def get_db():
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
+
 class SecurityPolicyException(Exception):
     pass
 
-def verify_tenant_access(conn: sqlite3.Connection, tenant_id: str, actor_role: Optional[str] = None):
+
+def verify_tenant_access(conn: sqlite3.Connection, tenant_id: str, actor_role: str | None = None):
     row = conn.execute("SELECT id FROM businesses WHERE id=?", (tenant_id,)).fetchone()
     if not row:
-        raise SecurityPolicyException(f"Tenant isolation error: Business '{tenant_id}' does not exist or access denied.")
+        raise SecurityPolicyException(
+            f"Tenant isolation error: Business '{tenant_id}' does not exist or access denied."
+        )
     if actor_role and actor_role not in ["owner", "manager", "staff"]:
-        raise SecurityPolicyException(f"Authorization error: Role '{actor_role}' does not have sufficient permissions.")
+        raise SecurityPolicyException(
+            f"Authorization error: Role '{actor_role}' does not have sufficient permissions."
+        )
+
 
 # ==============================================================================
 # MCP Tool Registry & Declarations
@@ -34,30 +53,37 @@ def verify_tenant_access(conn: sqlite3.Connection, tenant_id: str, actor_role: O
 MCP_TOOL_DEFINITIONS = [
     {
         "name": "get_inventory_summary",
-        "description": "Returns current inventory levels, items below reorder threshold, and total valuation for an authorized tenant.",
+        "description": (
+            "Returns current inventory levels, items below reorder threshold, and total valuation "
+            "for an authorized tenant."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "tenant_id": {"type": "string", "description": "Tenant/Business ID"},
-                "low_stock_only": {"type": "boolean", "default": False}
+                "low_stock_only": {"type": "boolean", "default": False},
             },
-            "required": ["tenant_id"]
-        }
+            "required": ["tenant_id"],
+        },
     },
     {
         "name": "detect_stockout_risk",
-        "description": "Calculates stockout risks based on current inventory, safety stock, and recent sales velocity.",
+        "description": (
+            "Calculates stockout risks based on current inventory, safety stock, and recent sales "
+            "velocity."
+        ),
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "tenant_id": {"type": "string", "description": "Tenant/Business ID"}
-            },
-            "required": ["tenant_id"]
-        }
+            "properties": {"tenant_id": {"type": "string", "description": "Tenant/Business ID"}},
+            "required": ["tenant_id"],
+        },
     },
     {
         "name": "create_purchase_order_draft",
-        "description": "Prepares a draft purchase order (Level 3 Prepare). Does NOT finalize or disburse funds.",
+        "description": (
+            "Prepares a draft purchase order (Level 3 Prepare). Does NOT finalize or disburse "
+            "funds."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -70,33 +96,39 @@ MCP_TOOL_DEFINITIONS = [
                         "properties": {
                             "product_id": {"type": "string"},
                             "quantity": {"type": "number"},
-                            "unit_cost": {"type": "number"}
+                            "unit_cost": {"type": "number"},
                         },
-                        "required": ["product_id", "quantity", "unit_cost"]
-                    }
+                        "required": ["product_id", "quantity", "unit_cost"],
+                    },
                 },
-                "notes": {"type": "string"}
+                "notes": {"type": "string"},
             },
-            "required": ["tenant_id", "supplier_name", "items"]
-        }
+            "required": ["tenant_id", "supplier_name", "items"],
+        },
     },
     {
         "name": "approve_purchase_order",
-        "description": "Maker-checker approval: Authorizes or rejects a draft purchase order. Restricted to owner or manager.",
+        "description": (
+            "Maker-checker approval: Authorizes or rejects a draft purchase order. Restricted to "
+            "owner or manager."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "tenant_id": {"type": "string"},
                 "order_id": {"type": "string"},
                 "action": {"type": "string", "enum": ["approve", "reject"]},
-                "approver_role": {"type": "string", "description": "Role of approving user"}
+                "approver_role": {"type": "string", "description": "Role of approving user"},
             },
-            "required": ["tenant_id", "order_id", "action", "approver_role"]
-        }
+            "required": ["tenant_id", "order_id", "action", "approver_role"],
+        },
     },
     {
         "name": "validate_gst_invoice",
-        "description": "Validates GST invoice data, GSTIN format, tax calculation (CGST/SGST vs IGST), and mandatory tax rules.",
+        "description": (
+            "Validates GST invoice data, GSTIN format, tax calculation (CGST/SGST vs IGST), and "
+            "mandatory tax rules."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -104,41 +136,50 @@ MCP_TOOL_DEFINITIONS = [
                 "supplier_gstin": {"type": "string"},
                 "recipient_gstin": {"type": "string"},
                 "taxable_value": {"type": "number"},
-                "gst_rate": {"type": "number"}
+                "gst_rate": {"type": "number"},
             },
-            "required": ["tenant_id", "supplier_gstin", "recipient_gstin", "taxable_value", "gst_rate"]
-        }
+            "required": [
+                "tenant_id",
+                "supplier_gstin",
+                "recipient_gstin",
+                "taxable_value",
+                "gst_rate",
+            ],
+        },
     },
     {
         "name": "reconcile_gstr2b",
-        "description": "Performs automated reconciliation between purchase register and GSTR-2B ITC download.",
+        "description": (
+            "Performs automated reconciliation between purchase register and GSTR-2B ITC download."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "tenant_id": {"type": "string"},
                 "purchase_register": {"type": "array"},
-                "gstr2b_records": {"type": "array"}
+                "gstr2b_records": {"type": "array"},
             },
-            "required": ["tenant_id", "purchase_register", "gstr2b_records"]
-        }
+            "required": ["tenant_id", "purchase_register", "gstr2b_records"],
+        },
     },
     {
         "name": "get_compliance_deadlines",
-        "description": "Returns upcoming statutory deadlines for GST, Advance Tax, and Direct Taxes.",
+        "description": (
+            "Returns upcoming statutory deadlines for GST, Advance Tax, and Direct Taxes."
+        ),
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "financial_year": {"type": "string", "default": "2026-27"}
-            }
-        }
-    }
+            "properties": {"financial_year": {"type": "string", "default": "2026-27"}},
+        },
+    },
 ]
 
 # ==============================================================================
 # MCP Tool Execution Functions
 # ==============================================================================
 
-def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+
+def execute_mcp_tool(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     with get_db() as conn:
         tenant_id = arguments.get("tenant_id")
         if tenant_id:
@@ -157,50 +198,62 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
                 "tenant_id": tenant_id,
                 "total_products": total_items,
                 "total_valuation": round(total_valuation, 2),
-                "products": products
+                "products": products,
             }
 
         elif tool_name == "detect_stockout_risk":
             rows = conn.execute(
-                "SELECT id, name, sku, quantity, reorder_level, cost_price, selling_price FROM products WHERE business_id=? AND quantity <= reorder_level",
-                (tenant_id,)
+                "SELECT id, name, sku, quantity, reorder_level, cost_price, selling_price "
+                "FROM products WHERE business_id=? AND quantity <= reorder_level",
+                (tenant_id,),
             ).fetchall()
             risks = []
             for r in rows:
                 p = dict(r)
                 shortfall = max(0, p["reorder_level"] - p["quantity"])
-                risks.append({
-                    "product_id": p["id"],
-                    "product_name": p["name"],
-                    "sku": p["sku"],
-                    "current_stock": p["quantity"],
-                    "reorder_level": p["reorder_level"],
-                    "shortfall": shortfall,
-                    "recommended_reorder_qty": shortfall + (p["reorder_level"] * 2),
-                    "evidence": f"Current stock ({p['quantity']}) has reached or fallen below safety stock ({p['reorder_level']})."
-                })
-            return {
-                "tenant_id": tenant_id,
-                "at_risk_count": len(risks),
-                "items_at_risk": risks
-            }
+                risks.append(
+                    {
+                        "product_id": p["id"],
+                        "product_name": p["name"],
+                        "sku": p["sku"],
+                        "current_stock": p["quantity"],
+                        "reorder_level": p["reorder_level"],
+                        "shortfall": shortfall,
+                        "recommended_reorder_qty": shortfall + (p["reorder_level"] * 2),
+                        "evidence": (
+                            f"Current stock ({p['quantity']}) has reached or fallen below safety "
+                            f"stock ({p['reorder_level']})."
+                        ),
+                    }
+                )
+            return {"tenant_id": tenant_id, "at_risk_count": len(risks), "items_at_risk": risks}
 
         elif tool_name == "create_purchase_order_draft":
             supplier = arguments["supplier_name"]
             items = arguments["items"]
             total_amount = sum(float(i["quantity"]) * float(i["unit_cost"]) for i in items)
-            po_id = "po_" + str(int(datetime.now(timezone.utc).timestamp()))
-            now_iso = datetime.now(timezone.utc).isoformat()
+            po_id = "po_" + str(int(datetime.now(UTC).timestamp()))
+            now_iso = datetime.now(UTC).isoformat()
 
             conn.execute(
-                """INSERT INTO purchase_orders (id, business_id, supplier_name, items_json, total_amount, status, created_at)
+                """INSERT INTO purchase_orders (id, business_id, supplier_name, items_json,
+                total_amount, status, created_at)
                    VALUES (?, ?, ?, ?, ?, 'draft', ?)""",
-                (po_id, tenant_id, supplier, json.dumps(items), total_amount, now_iso)
+                (po_id, tenant_id, supplier, json.dumps(items), total_amount, now_iso),
             )
             # Log audit
             conn.execute(
-                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                ("aud_" + po_id, tenant_id, "PO_DRAFT_CREATED", "purchase_order", po_id, json.dumps({"total": total_amount, "supplier": supplier}), now_iso)
+                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, "
+                "details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "aud_" + po_id,
+                    tenant_id,
+                    "PO_DRAFT_CREATED",
+                    "purchase_order",
+                    po_id,
+                    json.dumps({"total": total_amount, "supplier": supplier}),
+                    now_iso,
+                ),
             )
             conn.commit()
             return {
@@ -210,7 +263,10 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
                 "supplier_name": supplier,
                 "total_amount": round(total_amount, 2),
                 "items_count": len(items),
-                "message": "Draft purchase order created. Requires authorized owner/manager approval before execution."
+                "message": (
+                    "Draft purchase order created. Requires authorized owner/manager approval "
+                    "before execution."
+                ),
             }
 
         elif tool_name == "approve_purchase_order":
@@ -221,26 +277,40 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
             if role not in ["owner", "manager"]:
                 return {
                     "success": False,
-                    "error": f"Security Policy Violation: Approvals require 'owner' or 'manager' role. Actor has '{role}'."
+                    "error": (
+                        "Security Policy Violation: Approvals require 'owner' or 'manager' role. "
+                        f"Actor has '{role}'."
+                    ),
                 }
 
-            row = conn.execute("SELECT * FROM purchase_orders WHERE id=? AND business_id=?", (order_id, tenant_id)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM purchase_orders WHERE id=? AND business_id=?", (order_id, tenant_id)
+            ).fetchone()
             if not row:
                 return {"success": False, "error": f"Purchase order '{order_id}' not found."}
 
             new_status = "approved" if action == "approve" else "rejected"
             conn.execute("UPDATE purchase_orders SET status=? WHERE id=?", (new_status, order_id))
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
             conn.execute(
-                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                ("aud_" + str(int(datetime.now(timezone.utc).timestamp())), tenant_id, f"PO_{new_status.upper()}", "purchase_order", order_id, json.dumps({"role": role}), now_iso)
+                "INSERT INTO audit_log (id, business_id, action, entity_type, entity_id, "
+                "details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "aud_" + str(int(datetime.now(UTC).timestamp())),
+                    tenant_id,
+                    f"PO_{new_status.upper()}",
+                    "purchase_order",
+                    order_id,
+                    json.dumps({"role": role}),
+                    now_iso,
+                ),
             )
             conn.commit()
             return {
                 "success": True,
                 "order_id": order_id,
                 "status": new_status,
-                "approved_by_role": role
+                "approved_by_role": role,
             }
 
         elif tool_name == "validate_gst_invoice":
@@ -255,13 +325,13 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
                 supplier_state_code=s_val["state_code"],
                 recipient_state_code=r_val["state_code"],
                 taxable_value=arguments["taxable_value"],
-                rate_percent=arguments["gst_rate"]
+                rate_percent=arguments["gst_rate"],
             )
             return {
                 "valid": True,
                 "supplier": s_val,
                 "recipient": r_val,
-                "tax_breakdown": breakdown
+                "tax_breakdown": breakdown,
             }
 
         elif tool_name == "reconcile_gstr2b":
@@ -283,17 +353,17 @@ def execute_mcp_tool(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any
 # Model Context Protocol (MCP) Router & AI Plugin Gateway
 # ==============================================================================
 
-from fastapi import APIRouter
-from pydantic import BaseModel
-
 mcp_router = APIRouter(tags=["Model Context Protocol (MCP) & External AI Integration"])
+
 
 class McpToolCallRequest(BaseModel):
     tool_name: str
-    arguments: Dict[str, Any] = {}
+    arguments: dict[str, Any] = {}
+
 
 class McpListToolsRequest(BaseModel):
-    cursor: Optional[str] = None
+    cursor: str | None = None
+
 
 @mcp_router.get("/.well-known/ai-plugin.json")
 def get_ai_plugin_manifest():
@@ -302,91 +372,122 @@ def get_ai_plugin_manifest():
         "schema_version": "v1",
         "name_for_human": "DukaanMitra AI Business OS",
         "name_for_model": "dukaanmitra_business_os",
-        "description_for_human": "Manage retail store inventory, record Udhaar Khata, and run WhatsApp marketing using DukaanMitra.",
-        "description_for_model": "Plugin and MCP toolset allowing users to manage MSME retail shops. Supports checking stockouts, recording voice/text Khata udhaar, running supplier Mandi price arbitrage, and sending WhatsApp offers via DukaanMitra.",
+        "description_for_human": (
+            "Manage retail store inventory, record Udhaar Khata, and run WhatsApp marketing using "
+            "DukaanMitra."
+        ),
+        "description_for_model": (
+            "Plugin and MCP toolset allowing users to manage MSME retail shops. Supports checking "
+            "stockouts, recording voice/text Khata udhaar, running supplier Mandi price "
+            "arbitrage, and sending WhatsApp offers via DukaanMitra."
+        ),
         "auth": {"type": "none"},
-        "api": {
-            "type": "openapi",
-            "url": "https://api.dukaanmitra.in/openapi.json"
-        },
+        "api": {"type": "openapi", "url": "https://api.dukaanmitra.in/openapi.json"},
         "logo_url": "https://dukaanmitra.in/logo.svg",
         "contact_email": "support@dukaanmitra.in",
-        "legal_info_url": "https://dukaanmitra.in/terms"
+        "legal_info_url": "https://dukaanmitra.in/terms",
     }
+
 
 @mcp_router.post("/api/v1/mcp/tools/list")
 @mcp_router.get("/api/v1/mcp/tools/list")
 def list_mcp_tools():
     """Returns available Model Context Protocol (MCP) tools for external LLM grounding."""
     extended_tools = list(MCP_TOOL_DEFINITIONS)
-    extended_tools.extend([
-        {
-            "name": "get_magic_insights",
-            "description": "The 'Magic Button' (Aaj ki AI Insights). Returns low stock reorders, missed regular customers, and Hinglish WhatsApp ready offers.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "tenant_id": {"type": "string", "description": "Business ID of the shop"}
+    extended_tools.extend(
+        [
+            {
+                "name": "get_magic_insights",
+                "description": (
+                    "The 'Magic Button' (Aaj ki AI Insights). Returns low stock reorders, missed "
+                    "regular customers, and Hinglish WhatsApp ready offers."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "tenant_id": {"type": "string", "description": "Business ID of the shop"}
+                    },
+                    "required": ["tenant_id"],
                 },
-                "required": ["tenant_id"]
-            }
-        },
-        {
-            "name": "record_voice_transaction",
-            "description": "Processes voice or text bookkeeping command (e.g. 'Mishra ji ne 5kg daal udhaar li' or 'Sharma ji ne 500 jama kiye') and updates digital ledger.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "tenant_id": {"type": "string", "description": "Business ID of the shop"},
-                    "voice_text": {"type": "string", "description": "Hindi or Hinglish natural speech command"}
+            },
+            {
+                "name": "record_voice_transaction",
+                "description": (
+                    "Processes voice or text bookkeeping command (e.g. 'Mishra ji ne 5kg daal "
+                    "udhaar li' or 'Sharma ji ne 500 jama kiye') and updates digital ledger."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "tenant_id": {"type": "string", "description": "Business ID of the shop"},
+                        "voice_text": {
+                            "type": "string",
+                            "description": "Hindi or Hinglish natural speech command",
+                        },
+                    },
+                    "required": ["tenant_id", "voice_text"],
                 },
-                "required": ["tenant_id", "voice_text"]
-            }
-        },
-        {
-            "name": "get_supplier_mandi_arbitrage",
-            "description": "Compares shop's current purchase costs against local Mandi wholesale benchmark rates to identify margin savings.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "tenant_id": {"type": "string", "description": "Business ID of the shop"}
+            },
+            {
+                "name": "get_supplier_mandi_arbitrage",
+                "description": (
+                    "Compares shop's current purchase costs against local Mandi wholesale "
+                    "benchmark rates to identify margin savings."
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "tenant_id": {"type": "string", "description": "Business ID of the shop"}
+                    },
+                    "required": ["tenant_id"],
                 },
-                "required": ["tenant_id"]
-            }
-        }
-    ])
+            },
+        ]
+    )
     return {
         "tools": extended_tools,
         "protocolVersion": "2024-11-05",
-        "serverInfo": {
-            "name": "dukaanmitra-mcp-gateway",
-            "version": "1.0.0"
-        }
+        "serverInfo": {"name": "dukaanmitra-mcp-gateway", "version": "1.0.0"},
     }
+
 
 @mcp_router.post("/api/v1/mcp/tools/call")
 def call_mcp_tool(body: McpToolCallRequest):
     """Executes a tool call submitted by Gemini, ChatGPT, Claude or Antigravity."""
     try:
         # Check Core Brain tools
-        if body.tool_name in ["get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"]:
+        if body.tool_name in [
+            "get_magic_insights",
+            "record_voice_transaction",
+            "get_supplier_mandi_arbitrage",
+        ]:
             import core_brain
+
             tenant_id = body.arguments.get("tenant_id", "default")
             with get_db() as conn:
                 if body.tool_name == "get_magic_insights":
                     reorders = core_brain.CoreBrainEngine.detect_urgent_reorders(conn, tenant_id)
-                    freqs = core_brain.CoreBrainEngine.calculate_customer_frequencies(conn, tenant_id)
+                    freqs = core_brain.CoreBrainEngine.calculate_customer_frequencies(
+                        conn, tenant_id
+                    )
                     missed = core_brain.CoreBrainEngine.detect_missed_customers(freqs)
-                    offers = core_brain.CoreBrainEngine.generate_ready_offers(missed, "DukaanMitra Store")
+                    offers = core_brain.CoreBrainEngine.generate_ready_offers(
+                        missed, "DukaanMitra Store"
+                    )
                     return {
-                        "content": [{
-                            "type": "text",
-                            "text": json.dumps({
-                                "urgent_reorders": reorders,
-                                "missed_customers": missed,
-                                "ready_offers": offers
-                            }, ensure_ascii=False)
-                        }]
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(
+                                    {
+                                        "urgent_reorders": reorders,
+                                        "missed_customers": missed,
+                                        "ready_offers": offers,
+                                    },
+                                    ensure_ascii=False,
+                                ),
+                            }
+                        ]
                     }
                 elif body.tool_name == "record_voice_transaction":
                     voice_text = body.arguments.get("voice_text", "")
@@ -397,29 +498,37 @@ def call_mcp_tool(body: McpToolCallRequest):
                     if res.get("type") == "business_not_found":
                         return {
                             "isError": True,
-                            "content": [{"type": "text", "text": res.get("reply") or res.get("message", "Business not found"), "details": res}],
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": res.get("reply")
+                                    or res.get("message", "Business not found"),
+                                    "details": res,
+                                }
+                            ],
                         }
                     conn.commit()
                     return {
-                        "content": [{
-                            "type": "text",
-                            "text": res.get("reply") or res.get("message", ""),
-                            "details": res,
-                        }]
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": res.get("reply") or res.get("message", ""),
+                                "details": res,
+                            }
+                        ]
                     }
                 elif body.tool_name == "get_supplier_mandi_arbitrage":
-                    arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(conn, tenant_id)
-                    return {"content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]}
+                    arb = core_brain.SupplierRateAnalyzer.analyze_margins_and_savings(
+                        conn, tenant_id
+                    )
+                    return {
+                        "content": [{"type": "text", "text": json.dumps(arb, ensure_ascii=False)}]
+                    }
 
         res = execute_mcp_tool(body.tool_name, body.arguments)
-        return {
-            "content": [{
-                "type": "text",
-                "text": json.dumps(res, ensure_ascii=False)
-            }]
-        }
+        return {"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False)}]}
     except Exception as e:
         return {
             "isError": True,
-            "content": [{"type": "text", "text": f"MCP execution error: {str(e)}"}]
+            "content": [{"type": "text", "text": f"MCP execution error: {str(e)}"}],
         }
