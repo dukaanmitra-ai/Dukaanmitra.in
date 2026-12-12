@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Master Blueprint Phase 1: Vertical Slice & Compliance OS Test Suite
 Validates:
 1. Zero Trust Multi-Tenant Isolation
@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app
 from mcp_server import execute_mcp_tool, SecurityPolicyException
+from superintelligence import AuthContext
 
 class TestVerticalSlice(unittest.TestCase):
     @classmethod
@@ -32,6 +33,17 @@ class TestVerticalSlice(unittest.TestCase):
 
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_a_id, "Shop A Kirana", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_b_id, "Shop B Pharmacy", "pharmacy", "INR", now_ts))
+
+        # Create authenticated users for Shop A and Shop B
+        self.owner_a_id = f"owner_a_{uuid.uuid4().hex[:6]}"
+        self.staff_a_id = f"staff_a_{uuid.uuid4().hex[:6]}"
+        self.owner_b_id = f"owner_b_{uuid.uuid4().hex[:6]}"
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a_id, self.biz_a_id, "Owner A", "owner", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a_id, self.biz_a_id, "Staff A", "staff", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b_id, self.biz_b_id, "Owner B", "owner", now_ts))
+        self.owner_a_ctx = AuthContext(user_id=self.owner_a_id, business_id=self.biz_a_id, role="owner")
+        self.staff_a_ctx = AuthContext(user_id=self.staff_a_id, business_id=self.biz_a_id, role="staff")
+        self.owner_b_ctx = AuthContext(user_id=self.owner_b_id, business_id=self.biz_b_id, role="owner")
 
         # Create products in Shop A
         self.prod_a_id = f"prod_a_{uuid.uuid4().hex[:6]}"
@@ -57,7 +69,9 @@ class TestVerticalSlice(unittest.TestCase):
         self.conn.execute("DELETE FROM outbox_events WHERE business_id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
         self.conn.execute("DELETE FROM stock_movements WHERE business_id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
         self.conn.execute("DELETE FROM purchase_orders WHERE business_id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
+        self.conn.execute("DELETE FROM audit_log WHERE business_id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
         self.conn.execute("DELETE FROM products WHERE business_id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
+        self.conn.execute("DELETE FROM users WHERE business_id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
         self.conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", (self.biz_a_id, self.biz_b_id))
         self.conn.commit()
         self.conn.close()
@@ -70,9 +84,19 @@ class TestVerticalSlice(unittest.TestCase):
         self.assertIn(self.prod_a_id, prod_ids_a)
         self.assertNotIn(self.prod_b_id, prod_ids_a)
 
-        # Cross-tenant MCP access rejection
-        with self.assertRaises(SecurityPolicyException):
-            execute_mcp_tool("get_inventory_summary", {"tenant_id": "non_existent_or_unauthorized_shop"})
+        # Unauthenticated MCP access rejection (401)
+        with self.assertRaises(SecurityPolicyException) as ctx_unauth:
+            execute_mcp_tool("get_inventory_summary", {"tenant_id": self.biz_a_id})
+        self.assertEqual(ctx_unauth.exception.code, 401)
+
+        # Cross-tenant MCP access rejection (403)
+        with self.assertRaises(SecurityPolicyException) as ctx_cross:
+            execute_mcp_tool("get_inventory_summary", {"tenant_id": self.biz_a_id}, auth_ctx=self.owner_b_ctx)
+        self.assertEqual(ctx_cross.exception.code, 403)
+
+        with self.assertRaises(SecurityPolicyException) as ctx_nonexistent:
+            execute_mcp_tool("get_inventory_summary", {"tenant_id": "non_existent_or_unauthorized_shop"}, auth_ctx=self.owner_a_ctx)
+        self.assertEqual(ctx_nonexistent.exception.code, 403)
 
     def test_atomic_sale_and_inventory_ledger(self):
         """Sale, stock movement, outbox event and audit log commit atomically."""
@@ -134,7 +158,7 @@ class TestVerticalSlice(unittest.TestCase):
         self.conn.execute("UPDATE products SET quantity=8 WHERE id=?", (self.prod_a_id,))
         self.conn.commit()
 
-        result = execute_mcp_tool("detect_stockout_risk", {"tenant_id": self.biz_a_id})
+        result = execute_mcp_tool("detect_stockout_risk", {"tenant_id": self.biz_a_id}, auth_ctx=self.owner_a_ctx)
         self.assertEqual(result["at_risk_count"], 1)
         item = result["items_at_risk"][0]
         self.assertEqual(item["product_id"], self.prod_a_id)
@@ -142,34 +166,51 @@ class TestVerticalSlice(unittest.TestCase):
         self.assertTrue("safety stock" in item["evidence"])
 
     def test_maker_checker_purchase_order_approval(self):
-        """Draft PO cannot be approved by staff; requires owner or manager role."""
+        """Draft PO cannot be approved by staff; requires owner or manager role from AuthContext."""
         draft = execute_mcp_tool("create_purchase_order_draft", {
             "tenant_id": self.biz_a_id,
             "supplier_name": "Tata Consumer Products",
             "items": [{"product_id": self.prod_a_id, "quantity": 50, "unit_cost": 18.0}]
-        })
+        }, auth_ctx=self.staff_a_ctx)
         self.assertEqual(draft["status"], "draft")
         po_id = draft["order_id"]
 
-        # Staff approval fails policy check
-        staff_attempt = execute_mcp_tool("approve_purchase_order", {
-            "tenant_id": self.biz_a_id,
-            "order_id": po_id,
-            "action": "approve",
-            "approver_role": "staff"
-        })
-        self.assertFalse(staff_attempt["success"])
-        self.assertIn("Security Policy Violation", staff_attempt["error"])
+        draft_audit = self.conn.execute(
+            "SELECT actor_id FROM audit_log WHERE entity_id=? AND action='PO_DRAFT_CREATED'",
+            (po_id,)
+        ).fetchone()
+        self.assertIsNotNone(draft_audit)
+        self.assertEqual(draft_audit["actor_id"], self.staff_a_id)
 
-        # Owner approval succeeds
+        # Staff approval fails policy check with 403 even if approver_role is spoofed as owner
+        with self.assertRaises(SecurityPolicyException) as ctx_staff:
+            execute_mcp_tool("approve_purchase_order", {
+                "tenant_id": self.biz_a_id,
+                "order_id": po_id,
+                "action": "approve",
+                "approver_role": "owner"
+            }, auth_ctx=self.staff_a_ctx)
+        self.assertEqual(ctx_staff.exception.code, 403)
+
+        po_status = self.conn.execute("SELECT status FROM purchase_orders WHERE id=?", (po_id,)).fetchone()["status"]
+        self.assertEqual(po_status, "draft")
+
+        # Owner approval succeeds using server-derived role
         owner_approval = execute_mcp_tool("approve_purchase_order", {
             "tenant_id": self.biz_a_id,
             "order_id": po_id,
-            "action": "approve",
-            "approver_role": "owner"
-        })
+            "action": "approve"
+        }, auth_ctx=self.owner_a_ctx)
         self.assertTrue(owner_approval["success"])
         self.assertEqual(owner_approval["status"], "approved")
+        self.assertEqual(owner_approval["approved_by_role"], "owner")
+
+        approval_audit = self.conn.execute(
+            "SELECT actor_id FROM audit_log WHERE entity_id=? AND action='PO_APPROVED'",
+            (po_id,)
+        ).fetchone()
+        self.assertIsNotNone(approval_audit)
+        self.assertEqual(approval_audit["actor_id"], self.owner_a_id)
 
     def test_gst_invoice_validation(self):
         """Validates GSTIN formatting and calculates intra-state vs inter-state tax breakdown."""
@@ -180,7 +221,7 @@ class TestVerticalSlice(unittest.TestCase):
             "recipient_gstin": "27AABCS1429B1ZB",
             "taxable_value": 1000.0,
             "gst_rate": 18.0
-        })
+        }, auth_ctx=self.owner_a_ctx)
         self.assertTrue(res_intra["valid"])
         tax = res_intra["tax_breakdown"]
         self.assertFalse(tax["is_interstate"])
@@ -196,7 +237,7 @@ class TestVerticalSlice(unittest.TestCase):
             "recipient_gstin": "07AAAAA0000A1Z5",
             "taxable_value": 1000.0,
             "gst_rate": 18.0
-        })
+        }, auth_ctx=self.owner_a_ctx)
         self.assertTrue(res_inter["valid"])
         tax_inter = res_inter["tax_breakdown"]
         self.assertTrue(tax_inter["is_interstate"])
@@ -220,7 +261,7 @@ class TestVerticalSlice(unittest.TestCase):
             "tenant_id": self.biz_a_id,
             "purchase_register": purchase_register,
             "gstr2b_records": gstr2b_download
-        })
+        }, auth_ctx=self.owner_a_ctx)
 
         summary = result["summary"]
         self.assertEqual(summary["matched_count"], 1)
