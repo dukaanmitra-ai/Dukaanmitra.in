@@ -1,5 +1,7 @@
 
 import { GoogleGenAI } from "@google/genai";
+import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { db } from "../firebase";
 import { 
   ParsedBill, 
   Transaction, 
@@ -9,6 +11,25 @@ import {
   ChatHistoryMessage
 } from "../types";
 import { memoryService } from "./memoryService";
+
+export interface TemporalMrrSnapshot {
+  periodKey: string;
+  mrr: number;
+  forecastedMrr?: number;
+  varianceAmount?: number;
+  variancePct?: number;
+  capturedAtMs?: number;
+}
+
+export interface TemporalForecastResult {
+  predicted_revenue: number[];
+  confidence_interval: string;
+  growth_strategy: string;
+  variance_summary: string;
+  snapshots_used: number;
+}
+
+const MAX_MRR_SNAPSHOTS_FOR_FORECAST = 6;
 
 const DUKAAN_MITRA_v2_SYSTEM_PROMPT = `
 Role: DukaanMitra v2.0 "Bharat OS" AI Orchestrator.
@@ -369,12 +390,6 @@ Return ONLY valid TSX code for a single file. No markdown block.
   return text || "";
 };
 
-export interface TemporalForecastResult {
-  predicted_revenue: number[];
-  confidence_interval: string;
-  growth_strategy: string;
-}
-
 function normalizeTransactionDateKey(rawDate: string): string | null {
   if (!rawDate || typeof rawDate !== 'string') return null;
   const trimmed = rawDate.trim();
@@ -389,7 +404,10 @@ function normalizeTransactionDateKey(rawDate: string): string | null {
   return parsed.toISOString().slice(0, 10);
 }
 
-function buildDeterministicForecast(transactions: Transaction[]): {
+function buildDeterministicForecast(
+  transactions: Transaction[],
+  horizon = 7
+): {
   result: TemporalForecastResult;
   dailyTotals: { date: string; revenue: number }[];
   averageDailyRevenue: number;
@@ -410,10 +428,12 @@ function buildDeterministicForecast(transactions: Transaction[]): {
   if (sortedDates.length === 0) {
     return {
       result: {
-        predicted_revenue: [0, 0, 0, 0, 0, 0, 0],
+        predicted_revenue: Array.from({ length: horizon }, () => 0),
         confidence_interval: '0% (Insufficient data)',
         growth_strategy:
           'Insufficient sales or payment history to forecast revenue. Record daily sales or payments to generate a grounded 7-day projection.',
+        variance_summary: 'No historical MRR snapshots available yet.',
+        snapshots_used: 0,
       },
       dailyTotals: [],
       averageDailyRevenue: 0,
@@ -466,7 +486,7 @@ function buildDeterministicForecast(transactions: Transaction[]): {
     recentWindow.reduce((sum, v) => sum + v, 0) / recentWindow.length;
   const dampenedSlope = slope * 0.5;
 
-  const predictedRevenue = Array.from({ length: 7 }, (_, idx) => {
+  const predictedRevenue = Array.from({ length: horizon }, (_, idx) => {
     const projected = recentBaseline + dampenedSlope * (idx + 1);
     return Math.max(0, Math.round(projected));
   });
@@ -508,6 +528,8 @@ function buildDeterministicForecast(transactions: Transaction[]): {
       predicted_revenue: predictedRevenue,
       confidence_interval: confidenceInterval,
       growth_strategy: fallbackStrategy,
+      variance_summary: 'No historical MRR snapshots available yet.',
+      snapshots_used: 0,
     },
     dailyTotals,
     averageDailyRevenue: mean,
@@ -515,9 +537,158 @@ function buildDeterministicForecast(transactions: Transaction[]): {
   };
 }
 
+async function loadRecentMrrSnapshots(maxSnapshots = MAX_MRR_SNAPSHOTS_FOR_FORECAST): Promise<TemporalMrrSnapshot[]> {
+  try {
+    const snapshotsRef = collection(db, "metrics", "global", "mrr_snapshots");
+    const q = query(snapshotsRef, orderBy("capturedAtMs", "desc"), limit(maxSnapshots));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data() || {};
+        return {
+          periodKey: String(data.periodKey || d.id),
+          mrr: typeof data.mrr === "number" && Number.isFinite(data.mrr) ? data.mrr : 0,
+          forecastedMrr:
+            typeof data.forecastedMrr === "number" && Number.isFinite(data.forecastedMrr)
+              ? data.forecastedMrr
+              : undefined,
+          varianceAmount:
+            typeof data.varianceAmount === "number" && Number.isFinite(data.varianceAmount)
+              ? data.varianceAmount
+              : undefined,
+          variancePct:
+            typeof data.variancePct === "number" && Number.isFinite(data.variancePct)
+              ? data.variancePct
+              : undefined,
+          capturedAtMs:
+            typeof data.capturedAtMs === "number" && Number.isFinite(data.capturedAtMs)
+              ? data.capturedAtMs
+              : 0,
+        };
+      })
+      .reverse();
+  } catch (err) {
+    console.warn("[getTemporalForecast] Unable to read metrics/global/mrr_snapshots:", err);
+    return [];
+  }
+}
+
+export function computeVarianceAdjustedForecast(
+  snapshots: TemporalMrrSnapshot[],
+  transactions: Transaction[] = [],
+  horizon = 7
+): TemporalForecastResult {
+  const bounded = snapshots.slice(-MAX_MRR_SNAPSHOTS_FOR_FORECAST);
+
+  if (bounded.length > 0) {
+    const latest = bounded[bounded.length - 1];
+    const variances = bounded
+      .map((s) => (typeof s.varianceAmount === "number" ? s.varianceAmount : 0))
+      .filter((v) => Number.isFinite(v));
+    const avgVariance =
+      variances.length > 0
+        ? variances.reduce((sum, v) => sum + v, 0) / variances.length
+        : 0;
+
+    let avgStep = 0;
+    if (bounded.length >= 2) {
+      let totalDelta = 0;
+      for (let i = 1; i < bounded.length; i++) {
+        totalDelta += bounded[i].mrr - bounded[i - 1].mrr;
+      }
+      avgStep = totalDelta / (bounded.length - 1);
+    }
+
+    // Apply variance-error correction factor (dampened to avoid oscillation)
+    const adjustedStep = avgStep + avgVariance * 0.25;
+    const predicted_revenue: number[] = [];
+    for (let i = 1; i <= horizon; i++) {
+      predicted_revenue.push(Math.max(0, Math.round(latest.mrr + adjustedStep * i)));
+    }
+
+    const absVariancePcts = bounded
+      .map((s) => Math.abs(s.variancePct ?? 0))
+      .filter((v) => Number.isFinite(v));
+    const meanAbsErrPct =
+      absVariancePcts.length > 0
+        ? absVariancePcts.reduce((a, b) => a + b, 0) / absVariancePcts.length
+        : 5;
+    const confidencePct = Math.max(60, Math.min(98, Math.round(100 - meanAbsErrPct)));
+
+    const varianceDirection = avgVariance >= 0 ? "above" : "below";
+    const growth_strategy =
+      adjustedStep >= 0
+        ? `MRR trending up (${Math.round(adjustedStep)}/period after variance adjustment); focus on trial-to-paid retention.`
+        : `MRR decelerating (${Math.round(adjustedStep)}/period after variance adjustment); prioritize churn recovery and udhaar follow-ups.`;
+
+    return {
+      predicted_revenue,
+      confidence_interval: `${confidencePct}%`,
+      growth_strategy,
+      variance_summary: `Computed from ${bounded.length} MRR snapshots; average actuals ran ₹${Math.abs(Math.round(avgVariance))} ${varianceDirection} prior forecasts (MAPE ${meanAbsErrPct.toFixed(1)}%).`,
+      snapshots_used: bounded.length,
+    };
+  }
+
+  // Fallback when no MRR snapshots exist yet: derive deterministically from live sale/payment transactions
+  return buildDeterministicForecast(transactions, horizon).result;
+}
+
 export const getTemporalForecast = async (
-  transactions: Transaction[]
+  transactions: Transaction[],
+  options?: { snapshots?: TemporalMrrSnapshot[] }
 ): Promise<TemporalForecastResult> => {
+  const snapshots = (
+    options?.snapshots ?? (await loadRecentMrrSnapshots(MAX_MRR_SNAPSHOTS_FOR_FORECAST))
+  ).slice(-MAX_MRR_SNAPSHOTS_FOR_FORECAST);
+
+  if (snapshots.length > 0) {
+    const baseline = computeVarianceAdjustedForecast(snapshots, transactions);
+
+    // If GEMINI_API_KEY is configured and we have snapshots, enrich strategy explanation via Gemini
+    if (typeof process !== "undefined" && process.env?.GEMINI_API_KEY) {
+      try {
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const snapshotContext = snapshots
+          .map(
+            (s) =>
+              `${s.periodKey}: actual_mrr=${s.mrr}, forecasted_mrr=${s.forecastedMrr ?? s.mrr}, variance=${s.varianceAmount ?? 0} (${s.variancePct ?? 0}%)`
+          )
+          .join("\n");
+
+        const response = await ai.models.generateContent({
+          model: "gemini-1.5-flash",
+          contents: `You are a SaaS finance analyst for DukaanMitra.
+Recent MRR snapshots and forecast variance deltas:
+${snapshotContext}
+
+Deterministic variance-adjusted 7-period projection: ${JSON.stringify(baseline.predicted_revenue)}
+Variance summary: ${baseline.variance_summary}
+
+Return JSON with keys: predicted_revenue (array of 7 integers), confidence_interval (string like "88%"), growth_strategy (concise actionable advice referencing the variance), variance_summary (short explanation of prior prediction error).`,
+          config: {
+            responseMimeType: "application/json",
+          },
+        });
+
+        const parsed = JSON.parse(response.text || "{}");
+        if (Array.isArray(parsed.predicted_revenue) && parsed.predicted_revenue.length > 0) {
+          return {
+            predicted_revenue: parsed.predicted_revenue.map((n: unknown) => Math.max(0, Math.round(Number(n) || 0))),
+            confidence_interval: String(parsed.confidence_interval || baseline.confidence_interval),
+            growth_strategy: String(parsed.growth_strategy || baseline.growth_strategy),
+            variance_summary: String(parsed.variance_summary || baseline.variance_summary),
+            snapshots_used: snapshots.length,
+          };
+        }
+      } catch (err) {
+        console.warn("[getTemporalForecast] Falling back to deterministic variance-adjusted forecast:", err);
+      }
+    }
+
+    return baseline;
+  }
+
   const { result, dailyTotals, averageDailyRevenue, slope } =
     buildDeterministicForecast(transactions);
 

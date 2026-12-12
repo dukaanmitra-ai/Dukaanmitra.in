@@ -874,10 +874,10 @@ const BlogPost: React.FC = () => {
 
       <header className="mb-12 space-y-6">
         <div className="flex items-center gap-4">
-          <span className="bg-indigo-100 text-indigo-600 px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
+          <span className="bg-indigo-100 text-indigo-600 px-4 py-1 rounded-full text-xs font-black uppercase tracking-widest">
             {post.tag}
           </span>
-          <span className="text-slate-400 text-[10px] font-black uppercase tracking-widest">
+          <span className="text-slate-400 text-xs font-black uppercase tracking-widest">
             {post.date}
           </span>
         </div>
@@ -892,7 +892,7 @@ const BlogPost: React.FC = () => {
             <p className="text-sm font-black italic text-slate-900">
               {post.author}
             </p>
-            <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
+            <p className="text-xs text-slate-400 font-black uppercase tracking-widest">
               Founder, DukaanMitra
             </p>
           </div>
@@ -930,7 +930,7 @@ const BlogPost: React.FC = () => {
                   type="button"
                   onClick={() => handleShare(platform)}
                   aria-label={`Share on ${platform}`}
-                  className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all cursor-pointer"
+                  className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all cursor-pointer"
                 >
                   {platform}
                 </button>

@@ -30,6 +30,7 @@ from datetime import date, datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
+from shared_runtime import open_db, utc_now as now_iso
 
 from extensions import init_extended_db
 from hinglish_parser import parse_hinglish_command
@@ -45,15 +46,11 @@ from superintelligence import (
 # 1. DATABASE SCHEMA & INITIALIZATION
 # ==============================================================================
 
-def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
 def init_core_brain_db(db_path: str):
     """Initializes tables required for the Core Brain and all roadmap phases."""
     init_superintelligence_db(db_path)
     init_extended_db(db_path)
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         conn.executescript("""
         -- Covering index for CoreBrainEngine.calculate_customer_frequencies
@@ -1207,12 +1204,7 @@ class SubscriptionUpgrade(BaseModel):
 
 def _open_db_conn() -> sqlite3.Connection:
     from app import DB_PATH
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    return open_db(DB_PATH, check_same_thread=False)
 
 
 def get_db_conn():

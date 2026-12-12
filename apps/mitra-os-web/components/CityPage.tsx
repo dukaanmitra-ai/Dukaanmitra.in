@@ -537,7 +537,7 @@ const CityPage: React.FC = () => {
               className="inline-flex items-center space-x-3 bg-white/10 px-5 py-2 rounded-full border border-white/10 backdrop-blur-md"
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span className="text-[10px] font-black text-white uppercase tracking-[0.3em]">
+              <span className="text-xs font-black text-white uppercase tracking-[0.3em]">
                 Local SEO Spotlight: {data.name}
               </span>
             </motion.div>
@@ -615,7 +615,7 @@ const CityPage: React.FC = () => {
                   <p className="text-sm font-black italic text-slate-900">
                     {(data as { author?: string }).author || "Local Merchant"}
                   </p>
-                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
+                  <p className="text-xs text-slate-400 font-black uppercase tracking-widest">
                     {(data as { stats?: string }).stats || "500+ Shops"}
                   </p>
                 </div>
