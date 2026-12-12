@@ -8,6 +8,11 @@ import {
 } from '@dukaanmitra/workflow-guard';
 import { BaseEvent, EventType, EventStatus } from './types';
 import { EventStore } from './event-store';
+import {
+  ConfigurationError,
+  isExplicitMemoryQueueEnabled,
+  isValidPostgresUrl,
+} from '../config/runtime-config';
 
 export interface IQueue {
   name?: string;
@@ -16,6 +21,10 @@ export interface IQueue {
   close(): Promise<void>;
 }
 
+/**
+ * Non-production development queue. Only permitted when NODE_ENV !== 'production'
+ * and an explicit non-production memory flag is enabled.
+ */
 export class InMemoryQueue implements IQueue {
   private handlers: Array<(job: Queue.Job<BaseEvent>) => Promise<void>> = [];
 
@@ -44,14 +53,57 @@ export class InMemoryQueue implements IQueue {
   }
 }
 
+/**
+ * PostgreSQL-backed internal agent dispatcher queue for environments that
+ * persist events in PostgreSQL without running a separate Redis cluster.
+ * Events are already durably persisted in EventStore before dispatch; handler
+ * failures update the durable Event status to FAILED instead of dropping silently.
+ */
+export class PostgresEventQueue implements IQueue {
+  private handlers: Array<(job: Queue.Job<BaseEvent>) => Promise<void>> = [];
+
+  constructor(public name: string, private eventStore: EventStore) {}
+
+  process(handler: (job: Queue.Job<BaseEvent>) => Promise<void>): void {
+    this.handlers.push(handler);
+  }
+
+  async add(data: BaseEvent, opts?: { jobId?: string }): Promise<any> {
+    const job = { id: opts?.jobId || data.id || String(Date.now()), data };
+    setImmediate(async () => {
+      for (const handler of this.handlers) {
+        try {
+          await handler(job as unknown as Queue.Job<BaseEvent>);
+        } catch (err) {
+          console.error(`[PostgresEventQueue:${this.name}] Handler error:`, err);
+          if (data.id) {
+            await this.eventStore.updateStatus(data.id, EventStatus.FAILED).catch(() => {});
+          }
+        }
+      }
+    });
+    return job;
+  }
+
+  async close(): Promise<void> {
+    this.handlers = [];
+  }
+}
+
+export interface EventRouterOptions {
+  allowMemoryQueue?: boolean;
+}
+
 export class EventRouter {
   private queues: Map<string, IQueue>;
   private eventStore: EventStore;
-  private redisUrl: string;
+  private redisUrl?: string;
+  private allowMemoryQueue: boolean;
 
-  constructor(eventStore: EventStore, redisUrl: string) {
+  constructor(eventStore: EventStore, redisUrl?: string, options: EventRouterOptions = {}) {
     this.eventStore = eventStore;
-    this.redisUrl = redisUrl;
+    this.redisUrl = redisUrl?.trim() || undefined;
+    this.allowMemoryQueue = Boolean(options.allowMemoryQueue);
     this.queues = new Map();
     this.initializeQueues();
   }
@@ -72,36 +124,53 @@ export class EventRouter {
       'knowledge_agent',
     ];
 
-    const useMemory = !this.redisUrl || this.redisUrl === 'memory' || process.env.QUEUE_MODE === 'memory';
+    const isProd = process.env.NODE_ENV === 'production';
+    const wantsMemory =
+      this.allowMemoryQueue ||
+      this.redisUrl === 'memory' ||
+      isExplicitMemoryQueueEnabled();
+
+    if (isProd && wantsMemory) {
+      throw new ConfigurationError(
+        'InMemoryQueue is forbidden in production (NODE_ENV=production). Provide a valid DATABASE_URL (and optionally REDIS_URL).'
+      );
+    }
+
+    const hasValidRedis = Boolean(this.redisUrl && this.redisUrl !== 'memory');
+    const useMemory = !isProd && wantsMemory && !hasValidRedis;
+
+    if (!useMemory && !hasValidRedis && !isValidPostgresUrl(process.env.DATABASE_URL)) {
+      throw new ConfigurationError(
+        'EventRouter requires a valid DATABASE_URL or REDIS_URL. Set ALLOW_IN_MEMORY_DEV=true only in non-production development.'
+      );
+    }
 
     for (const name of queueNames) {
       if (useMemory) {
         this.queues.set(name, new InMemoryQueue(name));
-      } else {
-        try {
-          const queue = new Queue(name, this.redisUrl, {
-            defaultJobOptions: {
-              attempts: 3,
-              backoff: {
-                type: 'exponential',
-                delay: 2000,
-              },
-              removeOnComplete: true,
-              removeOnFail: false,
+      } else if (hasValidRedis && this.redisUrl) {
+        const queue = new Queue(name, this.redisUrl, {
+          defaultJobOptions: {
+            attempts: 3,
+            backoff: {
+              type: 'exponential',
+              delay: 2000,
             },
-          });
-          queue.on('error', (_err) => {
-            // Quietly absorb Redis connection retry errors when Redis is not running
-          });
-          this.queues.set(name, queue as unknown as IQueue);
-        } catch {
-          this.queues.set(name, new InMemoryQueue(name));
-        }
+            removeOnComplete: true,
+            removeOnFail: false,
+          },
+        });
+        queue.on('error', (err) => {
+          console.error(`[EventRouter:${name}] Redis queue error:`, err.message);
+        });
+        this.queues.set(name, queue as unknown as IQueue);
+      } else {
+        this.queues.set(name, new PostgresEventQueue(name, this.eventStore));
       }
     }
   }
 
-  async route(event: BaseEvent): Promise<void> {
+  async route(event: BaseEvent): Promise<BaseEvent> {
     const normalizedGuard = createGuardContext(event.guardContext, { mode: 'event' });
     const eventNodeSignature = `event:${event.type}`;
     const routeDecision = evaluateGuard(normalizedGuard, eventNodeSignature, { mode: 'event' });
@@ -123,10 +192,11 @@ export class EventRouter {
       };
       if (event.id) {
         await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
-      } else {
-        await this.eventStore.save(failedEvent);
+        return failedEvent;
       }
-      return;
+      const savedFailed = await this.eventStore.save(failedEvent);
+      savedFailed.guardContext = routeDecision.context;
+      return savedFailed;
     }
 
     const eventWithGuard: BaseEvent = {
@@ -134,10 +204,22 @@ export class EventRouter {
       guardContext: routeDecision.context,
     };
 
-    const savedEvent = await this.eventStore.save(eventWithGuard);
+    const { event: savedEvent, duplicate } = await this.eventStore.saveWithIdempotency(eventWithGuard);
     savedEvent.guardContext = routeDecision.context;
+    if (duplicate) {
+      return savedEvent;
+    }
 
-    switch (event.type) {
+    await this.dispatchInternal(savedEvent);
+    return savedEvent;
+  }
+
+  /**
+   * Routes an already-persisted event to internal agent queues without
+   * creating a duplicate Event row.
+   */
+  async dispatchInternal(savedEvent: BaseEvent): Promise<void> {
+    switch (savedEvent.type) {
       case EventType.WHATSAPP_MESSAGE_RECEIVED:
         await this.enqueue('bill_parser', savedEvent);
         break;
@@ -164,9 +246,13 @@ export class EventRouter {
         break;
 
       case EventType.MEDIA_RECEIVED:
-        // media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
-        await this.enqueue('ocr_agent', savedEvent);
-        await this.enqueue('vision_agent', savedEvent);
+        if (savedEvent.payload?.kind === 'audio') {
+          await this.enqueue('voice_agent', savedEvent);
+        } else {
+          // image media goes to OCR (documents/bills) and vision (shelf/product photos) in parallel
+          await this.enqueue('ocr_agent', savedEvent);
+          await this.enqueue('vision_agent', savedEvent);
+        }
         break;
 
       case EventType.OCR_COMPLETED:
@@ -199,8 +285,17 @@ export class EventRouter {
         await this.enqueue('knowledge_agent', savedEvent);
         break;
 
+      // Outbox-driven n8n automation events (handled by WorkflowOutbox / OutboxWorker)
+      case EventType.KHATA_PARSED:
+      case EventType.MERCHANT_ONBOARDING_HANDOFF:
+      case EventType.DELIVERY_STATUS_UPDATED:
+      case EventType.MRR_REPORT_SCHEDULED:
+      case EventType.APPROVAL_REQUIRED:
+      case EventType.APPROVAL_RESOLVED:
+        break;
+
       default:
-        console.warn(`No route defined for event type: ${event.type}`);
+        console.warn(`No route defined for event type: ${savedEvent.type}`);
     }
   }
 

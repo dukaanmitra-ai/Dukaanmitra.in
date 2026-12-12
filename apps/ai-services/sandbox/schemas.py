@@ -58,6 +58,7 @@ class AgentRunResponse(BaseModel):
     recommendation: Optional[AgentRecommendation] = None
     approval_ticket_id: Optional[str] = None
     simulated_action_taken: bool = False
+    webhook_dispatched: bool = False
     audit_logged: bool = True
     guard_context: Optional[Dict[str, Any]] = None
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())

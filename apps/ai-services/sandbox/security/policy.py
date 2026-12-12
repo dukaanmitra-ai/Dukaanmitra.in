@@ -5,7 +5,7 @@ Enforces Deny-by-Default authorization, sensitive keyword guards, and immutable 
 
 import os
 import sys
-from typing import Dict, Any, List, Optional, Union
+from typing import Dict, Any, Optional, Union
 from ..schemas import PolicyEvaluationResult
 
 _ADK_ROOT = os.path.abspath(

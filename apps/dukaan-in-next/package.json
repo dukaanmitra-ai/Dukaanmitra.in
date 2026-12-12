@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --test tests/execute-action.security.test.ts",
+    "test:rules": "firebase emulators:exec --project dukaanmitra-rules-test --only firestore \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "@dukaanmitra/workflow-guard": "file:../../packages/workflow-guard",
@@ -55,21 +57,21 @@
     "posthog-js": "^1.372.1",
     "razorpay": "^2.9.4",
     "react": "^18.3.1",
-    "react-day-picker": "^8.10.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.53.0",
     "recharts": "^2.12.7",
-    "shortid": "^2.2.16",
     "tailwind-merge": "^2.5.2",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
     "@types/animejs": "^3.1.12",
     "@types/node": "^20.16.5",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
-    "@types/shortid": "^0.0.32",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^14.2.35",
     "next-sitemap": "^4.2.3",
     "postcss": "^8.4.45",
     "tailwindcss": "^3.4.10",
