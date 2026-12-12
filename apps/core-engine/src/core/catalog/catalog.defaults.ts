@@ -96,7 +96,7 @@ export const DEFAULT_BRAND_COPY_CATALOG: BrandCopyCatalogData = {
   locales: {
     en: {
       login: {
-        title: 'DukaanMitra Login',
+        title: 'DukaanMitra Merchant Portal',
         subtitle: 'Universal AI Business OS for Bharat MSMEs',
         liveInrBadge: 'Live INR Pricing',
         demoTitle: 'Instant 1-Click Demo Access',
@@ -147,7 +147,7 @@ export const DEFAULT_BRAND_COPY_CATALOG: BrandCopyCatalogData = {
     },
     hinglish: {
       login: {
-        title: 'DukaanMitra Login',
+        title: 'DukaanMitra Merchant Portal',
         subtitle: 'Bharat ke MSMEs ke liye Aapka Digital Munim',
         liveInrBadge: 'Live INR Pricing',
         demoTitle: '1-Click Instant Demo',

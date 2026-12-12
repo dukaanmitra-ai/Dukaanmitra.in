@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import {
   Sparkles,
@@ -9,43 +9,74 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
+import {
+  GoogleAuthProvider,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+} from "firebase/auth";
 import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { auth } from "../firebase";
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from "firebase/auth";
+import { useAuthSession } from "../contexts/AuthSessionContext";
 import { useCatalog } from "../hooks/useCatalog";
 
-interface LoginPageProps {
-  onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
+function getMerchantFriendlyAuthError(
+  error: unknown,
+  method: "google" | "email"
+): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+
+  if (code === "auth/popup-closed-by-user") {
+    return "Google sign-in was cancelled. Please try again or launch the live Kirana demo.";
+  }
+
+  if (
+    code === "auth/popup-blocked" ||
+    code === "auth/unauthorized-domain" ||
+    code === "auth/operation-not-allowed"
+  ) {
+    return "Google sign-in is currently unavailable in this browser. Please sign in with your email and password or launch the live Kirana demo.";
+  }
+
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/wrong-password" ||
+    code === "auth/user-not-found" ||
+    code === "auth/invalid-email"
+  ) {
+    return "We couldn't match that email and password. Please double-check your details or try the live Kirana demo.";
+  }
+
+  if (code === "auth/too-many-requests") {
+    return "Too many sign-in attempts. Please wait a few minutes before trying again, or explore the live Kirana demo.";
+  }
+
+  if (code === "auth/network-request-failed") {
+    return "Network connection looks unstable. Please check your internet and try again.";
+  }
+
+  if (method === "google") {
+    return "We couldn't complete Google sign-in right now. Please try again or launch the live Kirana demo.";
+  }
+
+  return "We couldn't sign you in right now. Please check your email and password or try the live Kirana demo.";
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const { startDemoSession } = useAuthSession();
   const { plans, brand, copy, locale, setLocale } = useCatalog();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleInstantDemoLogin = () => {
-    localStorage.setItem(
-      "dm_demo_auth",
-      JSON.stringify({
-        authenticated: true,
-        role: "merchant",
-        storeId: "sharma-kirana-demo",
-        user: {
-          displayName: "Sharma Ji (Kirana Store)",
-          email: "sharma.kirana@dukaanmitra.in",
-          uid: "usr_demo_merchant_1",
-        },
-      })
-    );
-
-    if (onLoginSuccess) {
-      onLoginSuccess("merchant", "sharma-kirana-demo");
-    }
-
+  const handleLaunchMerchantDemo = () => {
+    setErrorMsg(null);
+    startDemoSession();
     navigate("/dashboard");
   };
 
@@ -56,13 +87,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       navigate("/dashboard");
-    } catch (err: any) {
-      console.warn("Google sign in notice:", err);
-      if (err.code === "auth/unauthorized-domain") {
-        setErrorMsg("Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login above.");
-      } else {
-        setErrorMsg(err.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
-      }
+    } catch (err: unknown) {
+      setErrorMsg(getMerchantFriendlyAuthError(err, "google"));
     } finally {
       setLoading(false);
     }
@@ -70,17 +96,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
-      setErrorMsg("Please enter email and password.");
+    if (!email.trim() || !password) {
+      setErrorMsg("Please enter your email address and password.");
       return;
     }
     setLoading(true);
     setErrorMsg(null);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
       navigate("/dashboard");
-    } catch (err: any) {
-      setErrorMsg(err.message || "Invalid credentials. Use 1-Click Demo Login to preview.");
+    } catch (err: unknown) {
+      setErrorMsg(getMerchantFriendlyAuthError(err, "email"));
     } finally {
       setLoading(false);
     }
@@ -89,10 +115,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   return (
     <div className="min-h-screen bg-[#050814] text-slate-100 pt-8 pb-14 px-4 flex flex-col items-center font-sans">
       <Helmet>
-        <title>{copy.login.title} | {brand.wordmark} AI Business OS</title>
+        <title>
+          {copy.login.title} | {brand.wordmark} AI Business OS
+        </title>
         <meta
           name="description"
-          content="Login to your DukaanMitra merchant console, access your AI Munim dashboard, or launch a live 1-click demo."
+          content="Sign in to your DukaanMitra merchant account or try the live Sharma Kirana Store demo with digital Khata and WhatsApp Munim."
         />
       </Helmet>
 
@@ -135,7 +163,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#5b47ff] to-[#3f2bff] flex items-center justify-center font-black text-2xl italic text-white shadow-[0_8px_25px_-4px_rgba(79,61,255,0.55)] mb-4">
             {brand.monogram}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-white mb-1.5">
+          <h1
+            id="merchant-portal-heading"
+            className="text-2xl sm:text-3xl font-extrabold uppercase tracking-tight text-white mb-1.5"
+          >
             {copy.login.title}
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 font-medium">
@@ -147,7 +178,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         {/* Instant 1-Click Demo Access Card (Merchant Demo Only) */}
         <section className="bg-[#0c1222] border border-[#4f3dff]/40 rounded-2xl p-6 space-y-4 shadow-[0_0_40px_-10px_rgba(79,61,255,0.25)]">
           <div className="flex items-center gap-2 text-indigo-300">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
+            <Sparkles className="w-4 h-4 text-indigo-400" aria-hidden="true" />
             <h2 className="text-xs font-bold uppercase tracking-widest text-indigo-300">
               {copy.login.demoTitle}
             </h2>
@@ -157,39 +188,58 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </p>
           <button
             type="button"
-            onClick={handleInstantDemoLogin}
-            className="w-full py-3.5 px-4 rounded-xl bg-[#4f3dff] hover:bg-[#4332e6] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-lg shadow-[#4f3dff]/25 transition-all"
+            id="launch-demo-btn"
+            onClick={handleLaunchMerchantDemo}
+            className="w-full py-3.5 px-4 rounded-xl bg-[#4f3dff] hover:bg-[#4332e6] text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2.5 shadow-lg shadow-[#4f3dff]/25 transition-all cursor-pointer"
           >
-            <Store className="w-4 h-4" />
+            <Store className="w-4 h-4" aria-hidden="true" />
             <span>{copy.login.demoCta}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </section>
 
         {/* Merchant Account Login Card */}
         <Card className="bg-[#0c1222] border border-[#1a243d] p-6 space-y-4 rounded-2xl">
           <div className="flex items-center justify-between border-b border-[#1a243d] pb-3.5">
-            <h2 className="text-xs font-bold uppercase tracking-widest text-slate-200">
+            <h2
+              id="merchant-login-heading"
+              className="text-xs font-bold uppercase tracking-widest text-slate-200"
+            >
               {copy.login.accountLoginTitle}
             </h2>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck
+              className="w-4 h-4 text-emerald-400"
+              aria-label="Secure Login"
+            />
           </div>
 
           {errorMsg && (
-            <div className="p-3 bg-red-950/50 border border-red-900/50 rounded-xl text-xs text-red-300 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+            <div
+              role="alert"
+              className="p-3 bg-red-950/60 border border-red-900/60 rounded-xl text-xs text-red-200 flex items-start gap-2.5 leading-relaxed"
+            >
+              <AlertCircle
+                className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          <form onSubmit={handleEmailLogin} className="space-y-4">
+          <form
+            id="merchant-login-form"
+            onSubmit={handleEmailLogin}
+            className="space-y-4"
+          >
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-300" htmlFor="mobile-email">
                 {copy.login.mobileEmailLabel}
               </label>
               <input
                 id="mobile-email"
+                name="email"
                 type="text"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={copy.login.mobileEmailPlaceholder}
@@ -203,7 +253,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </label>
               <input
                 id="pin-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••"
@@ -216,23 +268,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               disabled={loading}
               className="w-full py-3 bg-slate-800 hover:bg-[#4f3dff] text-white font-bold text-xs uppercase tracking-wider rounded-xl border border-slate-700 hover:border-[#4f3dff] transition-all"
             >
-              {loading ? "Authenticating..." : copy.login.signInCta}
+              {loading ? "Signing In..." : copy.login.signInCta}
             </Button>
           </form>
 
           <div className="relative flex py-0.5 items-center">
-            <div className="flex-grow border-t border-[#1a243d]"></div>
-            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-bold uppercase tracking-wider">Or</span>
-            <div className="flex-grow border-t border-[#1a243d]"></div>
+            <div className="flex-grow border-t border-[#1a243d]" />
+            <span className="flex-shrink mx-3 text-slate-500 text-[10px] font-bold uppercase tracking-wider">
+              Or
+            </span>
+            <div className="flex-grow border-t border-[#1a243d]" />
           </div>
 
           <button
             type="button"
+            id="google-signin-btn"
             onClick={handleGoogleLogin}
             disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2.5 transition-all shadow-sm"
+            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs flex items-center justify-center gap-2.5 transition-all shadow-sm cursor-pointer"
           >
-            <svg className="w-4 h-4" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24">
               <path
                 fill="#4285F4"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -297,6 +352,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
         </section>
       </div>
+
+      {/* Compact Footer Links */}
+      <footer className="mt-8 pt-4 text-center">
+        <nav
+          aria-label="Portal Footer Links"
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400"
+        >
+          <Link to="/pricing" className="hover:text-white transition-colors">
+            Pricing Plans
+          </Link>
+          <span aria-hidden="true" className="text-slate-700">
+            •
+          </span>
+          <Link to="/terms" className="hover:text-white transition-colors">
+            Terms of Service
+          </Link>
+          <span aria-hidden="true" className="text-slate-700">
+            •
+          </span>
+          <Link to="/privacy" className="hover:text-white transition-colors">
+            Privacy Policy
+          </Link>
+        </nav>
+      </footer>
     </div>
   );
 };

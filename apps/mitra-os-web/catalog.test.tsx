@@ -6,6 +6,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { LoginPage } from "./components/LoginPage";
 import Pricing from "./components/Pricing";
 import { RazorpayCheckoutButton } from "./components/RazorpayCheckoutButton";
+import { AuthSessionProvider } from "./contexts/AuthSessionContext";
 import { clearCatalogClientCache } from "./lib/catalogClient";
 
 describe("Runtime Pricing & Copy Catalog UI", () => {
@@ -21,7 +22,9 @@ describe("Runtime Pricing & Copy Catalog UI", () => {
     render(
       <HelmetProvider>
         <MemoryRouter>
-          <LoginPage />
+          <AuthSessionProvider>
+            <LoginPage />
+          </AuthSessionProvider>
         </MemoryRouter>
       </HelmetProvider>
     );
