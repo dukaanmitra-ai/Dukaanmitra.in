@@ -20,6 +20,7 @@ export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { query?: string; message?: string; shopId?: string; locale?: string };
     const query = (body?.query || body?.message || '').trim();
+    const shopId = body?.shopId?.trim() || undefined;
 
     if (!query) {
       return NextResponse.json({ error: 'Query is required' }, { status: 400 });
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
         message: query,
         locale: body.locale || 'hi-IN',
         channel: 'dukaan-in-next',
+        context: shopId ? `shopId:${shopId}` : undefined,
       }),
       signal: AbortSignal.timeout(2000),
     });

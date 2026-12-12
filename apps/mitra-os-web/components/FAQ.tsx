@@ -97,7 +97,7 @@ const FAQ: React.FC = () => {
 
       <div className="max-w-5xl mx-auto">
         <div className="text-center space-y-6 mb-16">
-          <div className="inline-block px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-bold uppercase tracking-widest text-[10px] mb-4">
+          <div className="inline-block px-4 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-bold uppercase tracking-widest text-xs mb-4">
             Help Center
           </div>
           <h1 className="text-5xl md:text-7xl font-black text-slate-900 italic tracking-tighter uppercase leading-none">
