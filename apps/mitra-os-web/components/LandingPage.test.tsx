@@ -1,8 +1,32 @@
 import React from "react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
+
+vi.mock("firebase/auth", () => ({
+  getAuth: vi.fn(() => ({})),
+  onAuthStateChanged: vi.fn((_auth, cb: (user: unknown) => void) => {
+    cb(null);
+    return vi.fn();
+  }),
+  signOut: vi.fn().mockResolvedValue(undefined),
+  GoogleAuthProvider: vi.fn(),
+  signInWithPopup: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(),
+}));
+
+vi.mock("firebase/firestore", () => ({
+  getFirestore: vi.fn(() => ({})),
+  doc: vi.fn(),
+  getDoc: vi.fn().mockResolvedValue({ exists: () => false, data: () => ({}) }),
+  setDoc: vi.fn(),
+  collection: vi.fn(),
+  addDoc: vi.fn(),
+  serverTimestamp: vi.fn(),
+}));
+
+import { AuthSessionProvider } from "../contexts/AuthSessionContext";
 import LandingPage from "./LandingPage";
 import Layout from "./Layout";
 
@@ -10,9 +34,11 @@ function renderLandingPage() {
   return render(
     <HelmetProvider>
       <MemoryRouter initialEntries={["/"]}>
-        <Layout>
-          <LandingPage />
-        </Layout>
+        <AuthSessionProvider>
+          <Layout>
+            <LandingPage />
+          </Layout>
+        </AuthSessionProvider>
       </MemoryRouter>
     </HelmetProvider>,
   );
