@@ -1,4 +1,4 @@
-﻿/**
+/**
  * DukaanMitra-OS Domain Routing & Verification Gate Validator
  * Verifies production DNS, Nginx, Vercel, and API verification gateways for dukaanmitra.in
  */
@@ -26,28 +26,54 @@ const nginxPath = path.join(ROOT_DIR, 'nginx', 'dukaanmitra.in.conf');
 assert(fs.existsSync(nginxPath), 'nginx/dukaanmitra.in.conf exists');
 const nginxConf = fs.readFileSync(nginxPath, 'utf8');
 
-assert(nginxConf.includes('server_name dukaanmitra.in www.dukaanmitra.in'), 'Includes canonical root and www server_name');
 assert(nginxConf.includes('server_name api.dukaanmitra.in'), 'Includes api.dukaanmitra.in subdomain server_name');
+assert(nginxConf.includes('server_name whatsapp.dukaanmitra.in'), 'Includes whatsapp.dukaanmitra.in subdomain server_name');
+const nginxServerHosts = nginxConf
+  .split('\n')
+  .map(line => line.trim())
+  .filter(line => line.startsWith('server_name '))
+  .flatMap(line => line.replace(/^server_name\s+/, '').replace(/;$/, '').split(/\s+/));
+assert(
+  !nginxServerHosts.includes('dukaanmitra.in') && !nginxServerHosts.includes('www.dukaanmitra.in'),
+  'Does not claim apex dukaanmitra.in or www.dukaanmitra.in in Nginx'
+);
+assert(nginxConf.includes('Access-Control-Allow-Origin "https://dukaanmitra.in"'), 'Locks API CORS to canonical https://dukaanmitra.in origin');
 assert(nginxConf.includes('upstream dukaanmitra_ai_web'), 'Defines dukaanmitra_ai_web upstream on :8000');
 assert(nginxConf.includes('upstream dukaanmitra_core_engine'), 'Defines dukaanmitra_core_engine upstream on :3000');
 assert(nginxConf.includes('limit_req_zone $binary_remote_addr zone=api_rate_limit'), 'Defines API rate limiting zone');
 assert(nginxConf.includes('limit_req_zone $binary_remote_addr zone=webhook_rate_limit'), 'Defines Webhook rate limiting zone');
 assert(nginxConf.includes('Strict-Transport-Security'), 'Enforces HSTS security header');
-assert(nginxConf.includes('location = /.well-known/dukaanmitra-verification.json'), 'Includes corporate cryptographic discovery route');
-assert(nginxConf.includes('location /verify'), 'Includes public verification gate route');
 assert(nginxConf.includes('location /webhook'), 'Includes WhatsApp Meta webhook route with burst protection');
 
-// 2. Vercel Edge Rewrites & Cloudflare Compatibility
-console.log('\n[2/4] Checking Vercel Edge Rewrites (vercel.json)...');
+// 2. Vercel Edge Redirects & Rewrites
+console.log('\n[2/4] Checking Vercel Edge Redirects & Rewrites (vercel.json)...');
 const vercelPath = path.join(ROOT_DIR, 'vercel.json');
 assert(fs.existsSync(vercelPath), 'vercel.json exists');
 const vercelConf = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
 
+const redirects = vercelConf.redirects || [];
+const wwwRedirect = redirects.find(
+  r =>
+    r.source === '/:path*' &&
+    r.destination === 'https://dukaanmitra.in/:path*' &&
+    r.statusCode === 301 &&
+    Array.isArray(r.has) &&
+    r.has.some(h => h.type === 'host' && h.value === 'www.dukaanmitra.in')
+);
+assert(!!wwwRedirect, 'Vercel redirects www.dukaanmitra.in to https://dukaanmitra.in/:path* with HTTP 301');
+assert(vercelConf.trailingSlash === false, 'Vercel enforces trailingSlash: false');
+
 const rewrites = vercelConf.rewrites || [];
 const apiRewrite = rewrites.find(r => r.source === '/api/v1/:path*');
-assert(!!apiRewrite, 'Vercel rewrites /api/v1/* to https://api.dukaanmitra.in/api/v1/:path*');
+assert(
+  !!apiRewrite && apiRewrite.destination === 'https://api.dukaanmitra.in/api/v1/:path*',
+  'Vercel rewrites /api/v1/* to https://api.dukaanmitra.in/api/v1/:path*'
+);
 const webhookRewrite = rewrites.find(r => r.source === '/webhook');
-assert(!!webhookRewrite, 'Vercel rewrites /webhook to https://api.dukaanmitra.in/webhook');
+assert(
+  !!webhookRewrite && webhookRewrite.destination === 'https://api.dukaanmitra.in/webhook',
+  'Vercel rewrites /webhook to https://api.dukaanmitra.in/webhook'
+);
 
 // 3. Application Route Handlers & Static Gateway
 console.log('\n[3/4] Checking FastAPI & SPA Verification Gate Route Handlers...');

@@ -1,13 +1,19 @@
 # DukaanMitra-OS Monorepo Agent & Verification Guide
 
-This repository contains six active packages verified in parallel by `.github/workflows/ci-cd.yml` on every pull request and push to `main`/`master`.
+This repository contains six active packages verified in parallel by `.github/workflows/ci-cd.yml` (on `push` to `main`/`master` and `merge_group`) and `.github/workflows/pr-verify.yml` (path-filtered PR verification matrix).
 
 Before pushing changes, run the exact local build and test commands below for the packages you modified (or all six for cross-cutting changes).
+
+## Repository Layout Notes
+
+- Root `package.json` defines npm workspaces and scripts, with no root `dependencies`, `devDependencies`, or root `package-lock.json`.
+- Node.js dependencies for the core engine live in `apps/core-engine/package.json` and `apps/core-engine/package-lock.json`.
+- Python AI service dependencies live in `apps/ai-services/requirements.txt`.
 
 ## CI Verification Commands by Package
 
 ### 1. Core Engine (`apps/core-engine`) — `core-engine-verify`
-Installs dependencies from lockfile, builds TypeScript, runs the three `tsx` tests (`apps/core-engine/test/`), both Jest suites (`apps/core-engine/tests/`), and the root Node integration/deployment/domain validation scripts:
+Installs dependencies from lockfile, builds TypeScript, runs the `tsx` tests (`apps/core-engine/test/`), Jest suites (`apps/core-engine/tests/`), and the root Node integration/deployment/domain/n8n/font validation scripts:
 
 ```bash
 npm --prefix apps/core-engine ci
@@ -22,7 +28,7 @@ npm --prefix apps/core-engine run test:jest
 ```
 
 ### 2. AI Services (`apps/ai-services`) — `ai-services-verify`
-Installs Python dependencies plus `pytest` and `httpx`, then runs all 13 Python test files under `apps/ai-services/tests/`:
+Installs Python dependencies plus `pytest` and `httpx`, then runs all Python test files under `apps/ai-services/tests/`:
 
 ```bash
 python -m pip install --upgrade pip
@@ -69,16 +75,26 @@ npm --prefix sdks/dukaan-mitra-sdk install
 npm --prefix sdks/dukaan-mitra-sdk run build
 ```
 
-### 7. Docker Composition Check — `docker-composition-check`
-Runs after all five verification jobs succeed:
+### 7. Groq Provider & n8n Webhook Contracts — `ai-n8n-contracts`
+Validates versioned n8n workflows/JSON schemas and runs Groq + HMAC webhook contract tests:
 
 ```bash
-docker compose config
+node scripts/validate-n8n-contracts.js
+pytest apps/ai-services/tests/test_groq_and_n8n_contracts.py apps/ai-services/tests/test_sandbox_api.py apps/ai-services/tests/test_sandbox_policy.py
+```
+
+### 8. Docker Composition Check — `docker-composition-check`
+Runs after all verification jobs succeed:
+
+```bash
 docker compose -f docker-compose.yml config
 docker build -t dukaanmitra-os:latest .
 ```
 
-## Notes
+## CI Guardrails & Notes
+
+- `.github/workflows/ci-cd.yml` is checked by `scripts/validate-deployments.js`, which requires `actions/checkout@v4`, `npm test`, and `ai-n8n-contracts` to remain present.
+- Workflow concurrency uses `cancel-in-progress: ${{ github.event_name == 'pull_request' }}` so superseded PR runs cancel while pushes to `main`/`master` run to completion.
 - Use `npm ci` only for packages with committed lockfiles (`apps/core-engine`, `apps/mitra-os-web`, `apps/dukaan-in-next`).
 - Use `npm install` for packages without committed lockfiles (`apps/whatsapp-gateway`, `sdks/dukaan-mitra-sdk`).
 - Always invoke Vitest via `(cd apps/mitra-os-web && npx vitest run)` rather than `npm --prefix apps/mitra-os-web test` so runs load `apps/mitra-os-web/vite.config.ts` and exit instead of entering watch mode.

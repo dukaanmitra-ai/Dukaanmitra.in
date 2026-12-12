@@ -5,6 +5,9 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { validateRuntimeConfig } from './core/config/runtime-config';
+import { OutboxService } from './core/outbox/outbox.service';
+import { OutboxWorker } from './core/outbox/outbox-worker';
 import { BillParserAgent } from './core/agents/bill-parser.agent';
 import { CustomerIntelligenceAgent } from './core/agents/customer-intelligence.agent';
 import { ReplyGeneratorAgent } from './core/agents/reply-generator.agent';
@@ -14,13 +17,25 @@ import { VoiceAgent } from './core/agents/voice.agent';
 import { OcrAgent } from './core/agents/ocr.agent';
 import { VisionAgent } from './core/agents/vision.agent';
 import { KnowledgeAgent } from './core/agents/knowledge.agent';
+import { createMediaProviders } from './core/providers/media-providers';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
+
+let runtimeConfig;
+try {
+  runtimeConfig = validateRuntimeConfig(process.env);
+} catch (err) {
+  console.error(
+    `❌ [Startup Configuration Error] ${err instanceof Error ? err.message : String(err)}`
+  );
+  process.exit(1);
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -35,9 +50,14 @@ app.use(
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
-const eventStore = new EventStore(prisma);
-const redisUrl = process.env.REDIS_URL || 'memory';
-const eventRouter = new EventRouter(eventStore, redisUrl);
+const eventStore = new EventStore(prisma, {
+  allowMemory: runtimeConfig.useMemoryStore,
+});
+const eventRouter = new EventRouter(eventStore, runtimeConfig.redisUrl, {
+  allowMemoryQueue: runtimeConfig.useMemoryQueue,
+});
+const outboxService = new OutboxService(prisma);
+const outboxWorker = new OutboxWorker(prisma);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -50,10 +70,9 @@ const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-// Multi-modal providers are injected adapters; null = "not configured yet"
+// Multi-modal providers are environment-driven adapters; null = "not configured yet"
 // and each agent degrades gracefully with a clear log line.
-const sttProvider = null;        // e.g. new WhisperSttProvider(...)  — voice notes
-const ocrProvider = null;        // e.g. new TesseractOcrProvider(...) — bill/invoice photos
+const { sttProvider, ocrProvider } = createMediaProviders();
 const detectorProvider = null;   // e.g. new YoloDetectionProvider(...) — shelf detection/annotation
 const voiceAgent = new VoiceAgent(prisma, eventRouter, sttProvider);
 const ocrAgent = new OcrAgent(prisma, eventRouter, ocrProvider);
@@ -146,6 +165,7 @@ if (knowledgeQueue) {
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
+app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
 app.get('/api/info', (req, res) => {
   res.json({
@@ -155,19 +175,26 @@ app.get('/api/info', (req, res) => {
   });
 });
 
+if (!runtimeConfig.useMemoryStore) {
+  outboxWorker.start();
+}
+
 const server = app.listen(PORT, () => {
   console.log(`🚀 DukaanMitra server running on port ${PORT}`);
   console.log(`📱 Web UI: http://localhost:${PORT}`);
   console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
   console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
+  console.log(`🔁 Integrations endpoint: http://localhost:${PORT}/integrations`);
 });
 
 process.on('SIGTERM', async () => {
   console.log('Shutting down gracefully...');
+  outboxWorker.stop();
   server.close(async () => {
+    await eventRouter.close();
     await prisma.$disconnect();
     process.exit(0);
   });
 });
 
-export { app, eventRouter, prisma };
+export { app, eventRouter, outboxService, outboxWorker, prisma };

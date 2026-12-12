@@ -3,8 +3,8 @@ name: DukaanMitra-OS CI/CD Pipeline
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+  merge_group:
+    types: [ checks_requested ]
   workflow_dispatch:
 
 permissions:
@@ -140,6 +140,44 @@ jobs:
           npm --prefix sdks/dukaan-mitra-sdk install
           npm --prefix sdks/dukaan-mitra-sdk run build
 
+      - name: Validate Stitch Material Symbols Font Subsetting
+        run: |
+          npm run validate:stitch-fonts
+          npm run test:stitch-fonts
+
+  ai-n8n-contracts:
+    name: Groq Provider & n8n Webhook Contract Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: apps/ai-services/requirements.txt
+
+      - name: Install Python AI & Test Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements.txt pytest httpx
+
+      - name: Validate Versioned n8n Workflows & JSON Schemas
+        run: |
+          node scripts/validate-n8n-contracts.js
+
+      - name: Run Groq Llama-3.3-70b & HMAC Webhook Contract Tests
+        run: |
+          pytest apps/ai-services/tests/test_groq_and_n8n_contracts.py apps/ai-services/tests/test_sandbox_api.py apps/ai-services/tests/test_sandbox_policy.py
+
   docker-composition-check:
     name: Docker & Multi-Service Composition Check
     runs-on: ubuntu-latest
@@ -149,6 +187,7 @@ jobs:
       - mitra-os-web-verify
       - dukaan-in-next-verify
       - gateway-and-sdk-verify
+      - ai-n8n-contracts
 
     steps:
       - name: Checkout Code
@@ -156,7 +195,6 @@ jobs:
 
       - name: Validate Docker Compose Configuration
         run: |
-          docker compose config
           docker compose -f docker-compose.yml config
 
       - name: Build Unified Production Container
