@@ -524,7 +524,7 @@ const LandingPage: React.FC = () => {
                         {f.desc}
                       </p>
                       <div className="pt-4 border-t border-slate-100 group-hover:border-indigo-400">
-                        <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 group-hover:text-emerald-300 mb-1">
+                        <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 group-hover:text-white mb-1">
                           Bharat Advantage
                         </p>
                         <p className="text-sm font-bold text-slate-800 group-hover:text-white">
@@ -573,7 +573,14 @@ const LandingPage: React.FC = () => {
                       <span className="text-4xl font-black italic tracking-tighter">
                         {p.price}
                       </span>
-                      <span className="text-[10px] font-black uppercase tracking-[0.25em] opacity-50 mt-1 italic">
+                      <span
+                        className={cn(
+                          "text-[10px] font-black uppercase tracking-[0.25em] mt-1 italic",
+                          p.name === "Growth + Supply"
+                            ? "text-muted-on-dark"
+                            : "text-muted-on-light",
+                        )}
+                      >
                         per shop / month
                       </span>
                     </div>
@@ -599,7 +606,14 @@ const LandingPage: React.FC = () => {
                           : "bg-slate-50 border-slate-100",
                       )}
                     >
-                      <p className="text-[9px] font-black uppercase tracking-widest opacity-50 mb-1">
+                      <p
+                        className={cn(
+                          "text-[9px] font-black uppercase tracking-widest mb-1",
+                          p.name === "Growth + Supply"
+                            ? "text-muted-on-dark"
+                            : "text-muted-on-light",
+                        )}
+                      >
                         Mission Fit
                       </p>
                       <p className="text-xs font-bold tracking-tight leading-relaxed">
@@ -631,7 +645,7 @@ const LandingPage: React.FC = () => {
                 </Card>
               ))}
             </div>
-            <p className="text-center text-slate-500 font-medium">
+            <p className="text-center text-muted-on-light font-medium">
               Note: All plans include free onboarding and 24/7 WhatsApp support.
             </p>
           </div>
