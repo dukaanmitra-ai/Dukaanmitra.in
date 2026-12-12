@@ -303,6 +303,153 @@ export const generateLandingPage = async (params: {
   return `export default function GeneratedLanding() { return <main><h1>${params.product}</h1><p>${params.tagline}</p></main>; }`;
 };
 
+function normalizeTransactionDateKey(rawDate: string): string | null {
+  if (!rawDate || typeof rawDate !== "string") return null;
+  const trimmed = rawDate.trim();
+  const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoPrefix) {
+    return isoPrefix[1];
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
+function buildDeterministicForecast(
+  transactions: Transaction[],
+  horizon = 7,
+): {
+  result: TemporalForecastResult;
+  dailyTotals: { date: string; revenue: number }[];
+  averageDailyRevenue: number;
+  slope: number;
+} {
+  const dailyMap = new Map<string, number>();
+
+  for (const tx of transactions || []) {
+    if (!tx || (tx.type !== "sale" && tx.type !== "payment")) continue;
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const dateKey = normalizeTransactionDateKey(tx.date);
+    if (!dateKey) continue;
+    dailyMap.set(dateKey, (dailyMap.get(dateKey) || 0) + amount);
+  }
+
+  const sortedDates = Array.from(dailyMap.keys()).sort();
+  if (sortedDates.length === 0) {
+    return {
+      result: {
+        predicted_revenue: Array.from({ length: horizon }, () => 0),
+        confidence_interval: "0% (Insufficient data)",
+        growth_strategy:
+          "Insufficient sales or payment history to forecast revenue. Record daily sales or payments to generate a grounded 7-day projection.",
+        variance_summary: "No historical MRR snapshots available yet.",
+        snapshots_used: 0,
+      },
+      dailyTotals: [],
+      averageDailyRevenue: 0,
+      slope: 0,
+    };
+  }
+
+  // Build dense chronological daily series (capped at the most recent 60 days)
+  const endDate = new Date(`${sortedDates[sortedDates.length - 1]}T00:00:00Z`);
+  const earliestDate = new Date(`${sortedDates[0]}T00:00:00Z`);
+  const minWindowDate = new Date(endDate.getTime() - 59 * 24 * 60 * 60 * 1000);
+  const startDate = earliestDate > minWindowDate ? earliestDate : minWindowDate;
+
+  const dailyTotals: { date: string; revenue: number }[] = [];
+  for (
+    let cursor = new Date(startDate.getTime());
+    cursor <= endDate;
+    cursor = new Date(cursor.getTime() + 24 * 60 * 60 * 1000)
+  ) {
+    const key = cursor.toISOString().slice(0, 10);
+    dailyTotals.push({ date: key, revenue: dailyMap.get(key) || 0 });
+  }
+
+  const values = dailyTotals.map((d) => d.revenue);
+  const n = values.length;
+  const mean = values.reduce((sum, v) => sum + v, 0) / n;
+
+  // Population standard deviation for variance-based confidence band
+  const variance =
+    values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / n;
+  const stdDev = Math.sqrt(variance);
+
+  // Linear regression slope across the dense daily series
+  let slope = 0;
+  if (n >= 2) {
+    const xMean = (n - 1) / 2;
+    let numerator = 0;
+    let denominator = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = i - xMean;
+      numerator += dx * (values[i] - mean);
+      denominator += dx * dx;
+    }
+    slope = denominator > 0 ? numerator / denominator : 0;
+  }
+
+  // Recent baseline (last 7 days or full series if shorter) + dampened trend
+  const recentWindow = values.slice(-Math.min(7, n));
+  const recentBaseline =
+    recentWindow.reduce((sum, v) => sum + v, 0) / recentWindow.length;
+  const dampenedSlope = slope * 0.5;
+
+  const predictedRevenue = Array.from({ length: horizon }, (_, idx) => {
+    const projected = recentBaseline + dampenedSlope * (idx + 1);
+    return Math.max(0, Math.round(projected));
+  });
+
+  // Variance-based confidence percentage & INR band
+  const cv = mean > 0 ? stdDev / mean : 1;
+  let confidencePct: number;
+  if (n === 1) {
+    confidencePct = 55;
+  } else if (n === 2) {
+    confidencePct = 65;
+  } else {
+    confidencePct = Math.round(
+      Math.max(50, Math.min(95, (1 - Math.min(cv, 0.5)) * 100)),
+    );
+  }
+  const bandInr = Math.round(stdDev);
+  const confidenceInterval =
+    bandInr > 0
+      ? `${confidencePct}% (±₹${bandInr.toLocaleString("en-IN")}/day)`
+      : `${confidencePct}% (±₹0/day)`;
+
+  const trendLabel =
+    slope > mean * 0.03
+      ? "upward"
+      : slope < -mean * 0.03
+        ? "downward"
+        : "steady";
+
+  const fallbackStrategy =
+    trendLabel === "upward"
+      ? `Revenue is trending upward around ₹${Math.round(recentBaseline).toLocaleString("en-IN")}/day across ${n} day(s). Keep fast-moving staples stocked to sustain momentum.`
+      : trendLabel === "downward"
+        ? `Daily revenue has softened near ₹${Math.round(recentBaseline).toLocaleString("en-IN")}/day over ${n} day(s). Follow up on pending udhaar collections and run WhatsApp repeat-buyer offers.`
+        : `Daily revenue is steady around ₹${Math.round(recentBaseline).toLocaleString("en-IN")}/day across ${n} day(s). Bundle high-margin items to lift average basket value.`;
+
+  return {
+    result: {
+      predicted_revenue: predictedRevenue,
+      confidence_interval: confidenceInterval,
+      growth_strategy: fallbackStrategy,
+      variance_summary: "No historical MRR snapshots available yet.",
+      snapshots_used: 0,
+    },
+    dailyTotals,
+    averageDailyRevenue: mean,
+    slope,
+  };
+}
+
 async function loadRecentMrrSnapshots(
   maxSnapshots = MAX_MRR_SNAPSHOTS_FOR_FORECAST,
 ): Promise<TemporalMrrSnapshot[]> {
@@ -417,29 +564,8 @@ export function computeVarianceAdjustedForecast(
     };
   }
 
-  // Fallback when no MRR snapshots exist yet: derive from live transactions (never static stub)
-  const txAmounts = (transactions || [])
-    .map((t) => Number((t as { amount?: unknown }).amount || 0))
-    .filter((a) => Number.isFinite(a) && a > 0);
-  const baseDaily =
-    txAmounts.length > 0
-      ? txAmounts.reduce((sum, a) => sum + a, 0) /
-        Math.max(1, Math.min(txAmounts.length, 7))
-      : 0;
-  const predicted_revenue = Array.from({ length: horizon }, (_, idx) =>
-    Math.round(baseDaily * (1 + idx * 0.03)),
-  );
-
-  return {
-    predicted_revenue,
-    confidence_interval: txAmounts.length > 0 ? "75%" : "50%",
-    growth_strategy:
-      txAmounts.length > 0
-        ? "Baseline derived from live transactions; run metricsAggregatorFlow to unlock variance-calibrated MRR forecasts."
-        : "Insufficient MRR snapshot history; capture at least two MRR snapshots to calibrate forecast variance.",
-    variance_summary: "No historical MRR snapshots available yet.",
-    snapshots_used: 0,
-  };
+  // Fallback when no MRR snapshots exist yet: derive deterministically from live sale/payment transactions
+  return buildDeterministicForecast(transactions, horizon).result;
 }
 
 export const getTemporalForecast = async (

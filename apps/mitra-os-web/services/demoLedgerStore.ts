@@ -170,6 +170,7 @@ export function subscribeDemoLedger(listener: Listener): () => void {
 export function logDemoTransaction(
   parsed: ParsedTransaction,
   storeId = "sharma-kirana-demo",
+  options?: { hasPendingWrites?: boolean },
 ): Transaction {
   const current = readFromStorage();
   const now = Date.now();
@@ -195,6 +196,7 @@ export function logDemoTransaction(
     customerName,
     date: "Just now",
     timestamp: now,
+    ...(options?.hasPendingWrites ? { hasPendingWrites: true } : {}),
   };
 
   const nextStore: DemoStoreData = {
@@ -252,6 +254,20 @@ export function logDemoTransaction(
   writeToStorage(nextSnapshot);
   notifyAll(nextSnapshot);
   return newTx;
+}
+
+export function clearDemoPendingWrites(): void {
+  const current = readFromStorage();
+  const hadPending = current.transactions.some((tx) => tx.hasPendingWrites);
+  if (!hadPending) return;
+  const nextSnapshot: DemoLedgerSnapshot = {
+    ...current,
+    transactions: current.transactions.map((tx) =>
+      tx.hasPendingWrites ? { ...tx, hasPendingWrites: false } : tx,
+    ),
+  };
+  writeToStorage(nextSnapshot);
+  notifyAll(nextSnapshot);
 }
 
 export function resetDemoLedger(): void {

@@ -3,6 +3,15 @@
  * 20 Specialized Autonomous Multi-Agents for Retail Superintelligence & MSME Operations
  */
 
+import {
+  advanceGuardContext,
+  createGuardContext,
+  evaluateGuard,
+  logGuardAudit,
+  type ExecutionGuardContext,
+  type GuardBlockReason,
+} from '../workflow-guard/src/index';
+
 export interface AgentDescriptor {
   id: string;
   name: string;
@@ -29,12 +38,50 @@ export class BaseEnterpriseAgent {
     this.maxSpendingLimit = descriptor.maxSpendingLimit;
   }
 
-  async executeTask(task: { type: string; payload: any; tenantId: string }): Promise<{
+  async executeTask(task: {
+    type: string;
+    payload: any;
+    tenantId: string;
+    guardContext?: Partial<ExecutionGuardContext>;
+  }): Promise<{
     agentId: string;
     status: 'COMPLETED' | 'APPROVAL_REQUIRED' | 'REJECTED';
     result: any;
     reasoning: string[];
+    guardContext?: ExecutionGuardContext;
+    guardReason?: GuardBlockReason;
   }> {
+    const guardCtx = createGuardContext(task.guardContext, { mode: 'agent' });
+    const nodeSignature = `enterprise_agent:${this.id}:${task.type}`;
+    const decision = evaluateGuard(guardCtx, nodeSignature, { mode: 'agent' });
+
+    if (!decision.allowed) {
+      if (decision.auditEvent) {
+        logGuardAudit(decision.auditEvent);
+      }
+      return {
+        agentId: this.id,
+        status: 'REJECTED',
+        result: {
+          success: false,
+          blocked: true,
+          reason: decision.reason,
+          correlationId: decision.context.correlationId,
+          timestamp: new Date().toISOString(),
+        },
+        reasoning: [
+          `[${this.name}] Blocked by recursion guard (${decision.reason}) at depth ${decision.context.depth}/${decision.context.maxDepth}`,
+        ],
+        guardContext: decision.context,
+        guardReason: decision.reason as GuardBlockReason,
+      };
+    }
+
+    const nextGuard = advanceGuardContext(decision.context, nodeSignature, {
+      causationId: `${this.id}:${task.type}`,
+      mode: 'agent',
+    });
+
     const reasoning: string[] = [
       `[${this.name}] Received task: ${task.type} for tenant: ${task.tenantId}`,
       `[${this.name}] Validating permissions against: ${this.permissions.join(', ')}`,
@@ -46,6 +93,7 @@ export class BaseEnterpriseAgent {
       status: 'COMPLETED',
       result: { success: true, timestamp: new Date().toISOString(), echo: task.payload },
       reasoning,
+      guardContext: nextGuard,
     };
   }
 }
@@ -233,7 +281,15 @@ export class AgentSwarmManager {
     }));
   }
 
-  async dispatch(agentId: string, task: { type: string; payload: any; tenantId: string }) {
+  async dispatch(
+    agentId: string,
+    task: {
+      type: string;
+      payload: any;
+      tenantId: string;
+      guardContext?: Partial<ExecutionGuardContext>;
+    },
+  ) {
     const agent = this.agents[agentId];
     if (!agent) {
       throw new Error(`Agent ${agentId} not found in enterprise swarm`);

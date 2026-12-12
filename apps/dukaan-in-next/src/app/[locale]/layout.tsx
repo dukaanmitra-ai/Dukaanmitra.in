@@ -7,7 +7,6 @@ import { SkipLink } from '@/components/layout/skip-link';
 import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
-import HoldVerificationGate from '@/components/security/hold-verification-gate';
 import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import {NextIntlClientProvider} from 'next-intl';
 import {getMessages, getTranslations, setRequestLocale} from 'next-intl/server';
@@ -162,21 +161,19 @@ export default async function RootLayout({
               disableTransitionOnChange
           >
               <FirebaseClientProvider>
-                  <AnalyticsProvider />
-                  <HoldVerificationGate>
-                    <SkipLink label={tA11y('skipToMain')} />
-                    <Header />
-                    <main
-                      id="main-content"
-                      tabIndex={-1}
-                      className="flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-                    >
-                      {children}
-                    </main>
-                    <Footer />
-                    <MarketingWidgets />
-                    <Toaster />
-                  </HoldVerificationGate>
+                <AnalyticsProvider />
+                <SkipLink label={tA11y('skipToMain')} />
+                <Header />
+                <main
+                  id="main-content"
+                  tabIndex={-1}
+                  className="flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                >
+                  {children}
+                </main>
+                <Footer />
+                <MarketingWidgets />
+                <Toaster />
               </FirebaseClientProvider>
           </ThemeProvider>
         </NextIntlClientProvider>

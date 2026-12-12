@@ -6,6 +6,7 @@ import Razorpay from "razorpay";
 import compression from "compression";
 import { processMunimChat } from "./server/munimChat";
 import crypto from "crypto";
+import { createSupportTicketHandler } from "./server/supportTickets";
 import {
   extractClientIp,
   handleLeadSubmission,
@@ -224,6 +225,8 @@ async function startServer() {
     }
   });
 
+  app.post("/api/support-tickets", createSupportTicketHandler());
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -239,9 +242,17 @@ async function startServer() {
       maxAge: "1y",
       immutable: true,
       setHeaders: (res, filePath) => {
-        // Force revalidation for HTML, XML sitemaps, and robots.txt files
+        // Force revalidation for HTML, XML sitemaps, robots.txt, service worker, and PWA manifest
         const ext = path.extname(filePath);
-        if (ext === ".html" || ext === ".xml" || filePath.endsWith("robots.txt")) {
+        const baseName = path.basename(filePath);
+        if (
+          ext === ".html" ||
+          ext === ".xml" ||
+          baseName === "robots.txt" ||
+          baseName === "sw.js" ||
+          baseName === "manifest.json" ||
+          baseName === "manifest.webmanifest"
+        ) {
           res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
         } else {
           // Cache fingerprinted and static assets (images, js, css, etc.) immutably

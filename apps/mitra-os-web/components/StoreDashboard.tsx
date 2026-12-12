@@ -18,10 +18,13 @@ import {
   DocumentSnapshot,
   QuerySnapshot,
 } from "firebase/firestore";
-import { Clock, Users } from "lucide-react";
+import { Clock, CloudOff, RefreshCw, Users } from "lucide-react";
+import { cn } from "../lib/utils";
+import { useOfflineSync } from "../hooks/useOfflineSync";
 import { generateAlertAction } from "../services/geminiService";
 import { logTransaction } from "../services/storeService";
 import {
+  clearDemoPendingWrites,
   getDemoLedgerSnapshot,
   isDemoStore,
   logDemoTransaction,
@@ -130,6 +133,8 @@ const StoreDashboardShell: React.FC<{
   basePath: string;
   inRouter: boolean;
 }> = ({ storeId, staffRole, basePath, inRouter }) => {
+  const { isOnline, pendingLedgerWrites, setPendingLedgerWrites } =
+    useOfflineSync();
   const isDemoMode = isDemoStore(storeId);
   const { toast, dismissToast } = useToast();
   const [demoSnapshot, setDemoSnapshot] = useState(() =>
@@ -171,7 +176,12 @@ const StoreDashboardShell: React.FC<{
       transform: (snapshot) => {
         const querySnap = snapshot as QuerySnapshot<DocumentData>;
         const txs = querySnap.docs.map(
-          (item) => ({ id: item.id, ...item.data() }) as Transaction,
+          (item) =>
+            ({
+              id: item.id,
+              ...item.data(),
+              hasPendingWrites: Boolean(item.metadata?.hasPendingWrites),
+            }) as Transaction,
         );
         txs.sort(
           (a, b) =>
@@ -275,15 +285,30 @@ const StoreDashboardShell: React.FC<{
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
 
+  // Sync pending write count with OfflineSyncProvider
+  useEffect(() => {
+    const pendingCount = transactions.filter((tx) => tx.hasPendingWrites).length;
+    setPendingLedgerWrites(pendingCount);
+    return () => {
+      setPendingLedgerWrites(0);
+    };
+  }, [transactions, setPendingLedgerWrites]);
+
+  // Clear local demo pending flags when back online
+  useEffect(() => {
+    if (!isOnline || !isDemoMode) return;
+    clearDemoPendingWrites();
+  }, [isOnline, isDemoMode]);
+
   const recordTransaction = useCallback(
     async (parsed: ParsedTransaction) => {
       if (!isDemoMode) {
         await logTransaction(storeId, parsed);
         return;
       }
-      logDemoTransaction(parsed, storeId);
+      logDemoTransaction(parsed, storeId, { hasPendingWrites: !isOnline });
     },
-    [isDemoMode, storeId],
+    [isDemoMode, isOnline, storeId],
   );
 
   const addInventoryItem = useCallback(
@@ -520,9 +545,37 @@ const StoreDashboardShell: React.FC<{
                 <span>Team &amp; Billing</span>
               </Link>
             )}
-            <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#EEF0FF] text-[#4F39F6] text-xs font-bold">
-              <Clock size={16} />
-              <span>Live Updates</span>
+            <div
+              className={cn(
+                "inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold",
+                !isOnline
+                  ? "bg-rose-100 text-rose-800"
+                  : pendingLedgerWrites > 0
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-[#EEF0FF] text-[#4F39F6]",
+              )}
+            >
+              {!isOnline ? (
+                <>
+                  <CloudOff size={16} />
+                  <span>
+                    Offline Cache
+                    {pendingLedgerWrites > 0
+                      ? ` (${pendingLedgerWrites} queued)`
+                      : ""}
+                  </span>
+                </>
+              ) : pendingLedgerWrites > 0 ? (
+                <>
+                  <RefreshCw size={16} className="animate-spin" />
+                  <span>Syncing {pendingLedgerWrites} changes...</span>
+                </>
+              ) : (
+                <>
+                  <Clock size={16} />
+                  <span>Live Updates</span>
+                </>
+              )}
             </div>
           </div>
         </header>

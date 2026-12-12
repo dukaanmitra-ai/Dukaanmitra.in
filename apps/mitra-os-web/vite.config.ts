@@ -7,6 +7,7 @@ const reactDir = path.dirname(require.resolve('react/package.json'));
 const reactDomDir = path.dirname(require.resolve('react-dom/package.json'));
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { validateAnalyticsEnv, validateEnv } from './lib/env';
 
 export default defineConfig(({ mode }) => {
@@ -28,7 +29,33 @@ export default defineConfig(({ mode }) => {
         port: 3000,
         host: '0.0.0.0',
       },
-      plugins: [react(), tailwindcss()],
+      plugins: [
+        react(),
+        tailwindcss(),
+        VitePWA({
+          registerType: 'autoUpdate',
+          manifest: false,
+          includeAssets: ['favicon.svg', 'logo.svg', 'manifest.json'],
+          workbox: {
+            globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+            maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+            navigateFallback: '/index.html',
+            navigateFallbackDenylist: [/^\/api\//],
+            runtimeCaching: [
+              {
+                // Never cache Razorpay checkout scripts
+                urlPattern: /^https:\/\/checkout\.razorpay\.com\/.*/i,
+                handler: 'NetworkOnly',
+              },
+              {
+                // Never cache authenticated API calls or mutations
+                urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
+                handler: 'NetworkOnly',
+              },
+            ],
+          },
+        }),
+      ],
       build: {
         rollupOptions: {
           output: {

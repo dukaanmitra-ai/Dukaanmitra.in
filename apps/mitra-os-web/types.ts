@@ -84,6 +84,7 @@ export interface Transaction {
   customerId?: string;
   intent?: 'NEW_BILL' | 'PAYMENT_RECEIVED' | 'SKIP' | 'ADD_ENTRY' | 'RECOVERY_NUDGE';
   runId?: string;
+  hasPendingWrites?: boolean;
 }
 
 export type ParsedTransaction =
