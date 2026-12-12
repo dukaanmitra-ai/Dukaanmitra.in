@@ -6,7 +6,6 @@
  * registered before any agent runs.
  */
 import { toolRegistry } from "./toolRegistry";
-import { verifyHumanTool } from "./tools/verifyHuman";
 import { shopSearchTool } from "./tools/shopSearch";
 import { Orchestrator } from "./orchestrator";
 import { AgentTrainer } from "./training/agent-trainer";
@@ -17,7 +16,6 @@ export { Orchestrator, AgentTrainer, DeterministicAgent };
 // Register core tools – add new imports above and call register() here.
 export function registerAiTools() {
   try {
-    toolRegistry.register(verifyHumanTool);
     toolRegistry.register(shopSearchTool);
     // future tools can be added similarly
   } catch (e) {

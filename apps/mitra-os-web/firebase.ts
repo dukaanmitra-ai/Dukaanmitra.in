@@ -1,5 +1,6 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
 /**
  * Firebase Auth initialization (optional identity provider only).
@@ -17,4 +18,4 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 export const auth: Auth = getAuth(app);
-export const db = null;
+export const db: Firestore | null = null;
