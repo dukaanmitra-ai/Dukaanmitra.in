@@ -14,12 +14,9 @@ import json
 import re
 import uuid
 import pathlib
-from datetime import datetime, UTC
 from typing import Any
 from pydantic import BaseModel, Field
-
-def utc_now() -> str:
-    return datetime.now(UTC).isoformat()
+from shared_runtime import utc_now
 
 SANDBOX_BASE_DIR = pathlib.Path(__file__).resolve().parent / "data" / "mowglai-sandboxes"
 
