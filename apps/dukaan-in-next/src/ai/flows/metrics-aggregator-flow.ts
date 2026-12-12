@@ -4,12 +4,15 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
-import { AggregateField, FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
+import { aggregateGlobalMetrics, type FirestoreDbLike } from './metrics-aggregator-core';
 
 /**
  * Platform-wide metrics aggregator.
- * Calculates MRR, shop counts, and conversion rates using Firestore server-side
- * aggregation queries to avoid full collection scans and document count caps.
+ * Paginates through all shops via cursor pagination (`startAfter`), filters for
+ * verified active subscriptions, writes append-only daily snapshots under
+ * `metrics/daily/snapshots/{YYYY-MM-DD}`, and updates `metrics/global` with
+ * computed deltas, trends, and deterministic 30-day MRR forecasts.
  */
 const metricsAggregatorFlow = ai.defineFlow(
   {
@@ -18,54 +21,33 @@ const metricsAggregatorFlow = ai.defineFlow(
     outputSchema: z.object({
       success: z.boolean(),
       shopsProcessed: z.number(),
+      pagesProcessed: z.number(),
+      snapshotDate: z.string(),
+      dailySnapshotCreated: z.boolean(),
     }),
   },
   async () => {
-    console.log('[MetricsAggregator] Starting global platform aggregation...');
+    console.log('[MetricsAggregator] Starting paginated global platform aggregation...');
 
-    const shopsCollection = adminDb.collection('shops');
-    const [totalSnap, activeSnap, trialSnap, churnedSnap] = await Promise.all([
-      shopsCollection.count().get(),
-      shopsCollection
-        .where('status', '==', 'active')
-        .aggregate({
-          count: AggregateField.count(),
-          mrr: AggregateField.sum('mrr'),
-        })
-        .get(),
-      shopsCollection.where('status', '==', 'trial').count().get(),
-      shopsCollection.where('status', '==', 'cancelled').count().get(),
-    ]);
-
-    const totalShops = totalSnap.data().count;
-    const activeSubscriptions = activeSnap.data().count;
-    const totalMrr = Number(activeSnap.data().mrr ?? 0);
-    const activeTrials = trialSnap.data().count;
-    const churnedShops = churnedSnap.data().count;
-
-    const funnelTotal = activeSubscriptions + activeTrials + churnedShops;
-    const conversionRate =
-      activeSubscriptions + churnedShops > 0 && funnelTotal > 0
-        ? (activeSubscriptions / funnelTotal) * 100
-        : 0;
-
-    const metricsDoc = adminDb.collection('metrics').doc('global');
-    await metricsDoc.set({
-      id: 'global',
-      version: 1,
-      mrr: totalMrr,
-      activeSubscriptions,
-      activeTrials,
-      churnedShops,
-      totalShops,
-      trialToPaidConversionRate: conversionRate,
-      updatedAt: FieldValue.serverTimestamp(),
+    const result = await aggregateGlobalMetrics(adminDb as unknown as FirestoreDbLike, {
+      pageSize: 500,
+      serverTimestamp: () => FieldValue.serverTimestamp(),
     });
 
-    return { success: true, shopsProcessed: totalShops };
+    console.log(
+      `[MetricsAggregator] Processed ${result.shopsProcessed} shops across ${result.pagesProcessed} page(s) for ${result.snapshotDate}.`
+    );
+
+    return {
+      success: result.success,
+      shopsProcessed: result.shopsProcessed,
+      pagesProcessed: result.pagesProcessed,
+      snapshotDate: result.snapshotDate,
+      dailySnapshotCreated: result.dailySnapshotCreated,
+    };
   }
 );
 
 export async function runGlobalMetrics() {
-    return metricsAggregatorFlow();
+  return metricsAggregatorFlow();
 }
