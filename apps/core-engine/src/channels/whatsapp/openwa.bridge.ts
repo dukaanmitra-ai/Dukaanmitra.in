@@ -156,37 +156,41 @@ export class OpenWABridge {
     const messageId = msg.id || `openwa_${fromPhone}_${msg.timestamp || Date.now()}`;
 
     // Deduplicate inbound webhook deliveries (matches WhatsAppWebhookHandler idempotency pattern)
-    const existing = await this.prisma.whatsAppMessage.findUnique({
-      where: { messageId },
-    });
-    if (existing) {
-      console.log(`[OpenWA Webhook] Message ${messageId} already processed`);
-      return { handled: false, duplicate: true };
-    }
-
-    try {
-      await this.prisma.whatsAppMessage.create({
-        data: {
-          messageId,
-          phone: fromPhone,
-          direction: 'INBOUND',
-          content: this.extractInboundContent(bodyText, messageType),
-          contentType: messageType,
-          status: 'RECEIVED',
-          metadata: {
-            channel: 'WHATSAPP_OPENWA',
-            session,
-            hasMedia: Boolean(msg.hasMedia),
-            mediaUrl: msg.mediaUrl,
-          },
-        },
+    if (this.prisma?.whatsAppMessage?.findUnique) {
+      const existing = await this.prisma.whatsAppMessage.findUnique({
+        where: { messageId },
       });
-    } catch (err: any) {
-      if (err?.code === 'P2002') {
-        console.log(`[OpenWA Webhook] Concurrent duplicate message ${messageId} ignored`);
+      if (existing) {
+        console.log(`[OpenWA Webhook] Message ${messageId} already processed`);
         return { handled: false, duplicate: true };
       }
-      throw err;
+    }
+
+    if (this.prisma?.whatsAppMessage?.create) {
+      try {
+        await this.prisma.whatsAppMessage.create({
+          data: {
+            messageId,
+            phone: fromPhone,
+            direction: 'INBOUND',
+            content: this.extractInboundContent(bodyText, messageType),
+            contentType: messageType,
+            status: 'RECEIVED',
+            metadata: {
+              channel: 'WHATSAPP_OPENWA',
+              session,
+              hasMedia: Boolean(msg.hasMedia),
+              mediaUrl: msg.mediaUrl,
+            },
+          },
+        });
+      } catch (err: any) {
+        if (err?.code === 'P2002') {
+          console.log(`[OpenWA Webhook] Concurrent duplicate message ${messageId} ignored`);
+          return { handled: false, duplicate: true };
+        }
+        throw err;
+      }
     }
 
     console.log(`[OpenWA Webhook] Received ${messageType} from ${fromPhone} (${customerName}): "${bodyText}"`);
@@ -332,7 +336,122 @@ export class OpenWABridge {
       }
     }
 
-    // 3. Kirana Khata / Munim entries parsed via WhatsAppMunimService and persisted via EventRouter
+    // 3a. Canonical Hinglish Khata Parsing via ai-services (Groq Llama-3.3-70b + deterministic fallback)
+    let canonicalParsed: any = null;
+    try {
+      const headers = this.aiServicesToken
+        ? { Authorization: `Bearer ${this.aiServicesToken}` }
+        : undefined;
+      const khataRes = await axios.post(
+        `${this.aiServicesUrl}/api/v1/ai/khata/parse`,
+        {
+          message: text,
+          channel: 'WHATSAPP_OPENWA',
+          phone: fromPhone,
+        },
+        { timeout: 2000, headers }
+      );
+      canonicalParsed = khataRes.data;
+    } catch (err: any) {
+      console.warn(
+        `[OpenWABridge] Canonical khata parser unavailable, falling back to local WhatsAppMunimService:`,
+        err?.message || err
+      );
+    }
+
+    if (canonicalParsed) {
+      const isKhataWrite =
+        (canonicalParsed.intent === 'UDHAAR_ENTRY' ||
+          canonicalParsed.intent === 'JAMA_ENTRY' ||
+          canonicalParsed.intent === 'INSTANT_SALE') &&
+        typeof canonicalParsed.amount === 'number' &&
+        canonicalParsed.amount > 0 &&
+        typeof canonicalParsed.confidence === 'number' &&
+        canonicalParsed.confidence >= 0.7;
+
+      if (isKhataWrite) {
+        const entryIntent = canonicalParsed.intent as 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE';
+        const entryType = canonicalParsed.entry_type || (entryIntent === 'UDHAAR_ENTRY' ? 'debit' : 'credit');
+        const resolvedCustomer = canonicalParsed.customer_name || customerName;
+        const resolvedPhone = canonicalParsed.phone || fromPhone;
+        const itemsList: string[] = Array.isArray(canonicalParsed.items) ? canonicalParsed.items : [];
+
+        try {
+          // Persist and route the event BEFORE sending any WhatsApp confirmation
+          await this.eventRouter.route({
+            type: EventType.BILL_PARSED,
+            source: EventSource.WHATSAPP,
+            payload: {
+              amount: canonicalParsed.amount,
+              mode: canonicalParsed.mode || (entryIntent === 'UDHAAR_ENTRY' ? 'UDHAAR' : 'CASH'),
+              confidence: canonicalParsed.confidence,
+              phone: resolvedPhone,
+              customerName: resolvedCustomer,
+              entryIntent,
+              entryType,
+              intent: entryIntent,
+              items: itemsList,
+              requiresApproval: Boolean(canonicalParsed.requires_approval),
+              requiresConfirmation: Boolean(canonicalParsed.requires_approval),
+              originalMessageId: messageId,
+            },
+            metadata: {
+              channel: 'WHATSAPP_OPENWA',
+              session,
+              storeId: store?.id,
+              rawText: text,
+            },
+          });
+
+          const entryLabel =
+            entryIntent === 'JAMA_ENTRY'
+              ? 'Jama (Credit / Payment Received)'
+              : entryIntent === 'UDHAAR_ENTRY'
+                ? 'Udhaar (Debit)'
+                : 'Instant Sale';
+          const statusLine = canonicalParsed.requires_approval
+            ? '⏳ *Pending owner approval*'
+            : '✅ *Persisted to ledger*';
+          const note = itemsList.length > 0 ? itemsList.join(', ') : 'General items';
+
+          const khataReply =
+            `✅ *Khata Entry Recorded!*\n\n` +
+            `👤 Customer: *${resolvedCustomer}*\n` +
+            `📌 Type: *${entryLabel}*\n` +
+            `💰 Amount: *₹${canonicalParsed.amount}*\n` +
+            `📝 Items/Note: ${note}\n` +
+            `🕒 Date: ${new Date().toLocaleDateString('en-IN')}\n` +
+            `${statusLine}`;
+
+          await this.sendText(fromPhone, khataReply, session);
+          return { handled: true, reply: khataReply };
+        } catch (err: any) {
+          console.error(`[OpenWABridge] Canonical khata persistence failed:`, err?.message || err);
+          const errorReply =
+            '⚠️ Khata entry abhi save nahi ho paayi. Kripya thodi der baad dobara bhejein — koi galat confirmation nahi bheja gaya hai.';
+          await this.sendText(fromPhone, errorReply, session);
+          return { handled: false, reply: errorReply };
+        }
+      }
+
+      if (canonicalParsed.intent === 'CLARIFICATION_REQUIRED') {
+        const clarifyReply =
+          canonicalParsed.message ||
+          '❓ Kripya customer ka naam, exact rupee amount, aur udhaar/jama spasht likhein (e.g., "Rahul 500 chini udhaar").';
+        await this.sendText(fromPhone, clarifyReply, session);
+        return { handled: true, reply: clarifyReply };
+      }
+
+      if (canonicalParsed.intent === 'BALANCE_INQUIRY') {
+        const balanceReply =
+          canonicalParsed.message ||
+          `📊 ${canonicalParsed.customer_name || customerName} ka khata balance check kiya ja raha hai.`;
+        await this.sendText(fromPhone, balanceReply, session);
+        return { handled: true, reply: balanceReply };
+      }
+    }
+
+    // 3b. Local fallback: Kirana Khata / Munim entries parsed via WhatsAppMunimService and persisted via EventRouter
     const parsedMunim = this.munimService.parseMunimMessage(text);
     if (
       (parsedMunim.intent === 'UDHAAR_ENTRY' ||
@@ -352,7 +471,10 @@ export class OpenWABridge {
             confidence: parsedMunim.confidence,
             phone: fromPhone,
             customerName: parsedMunim.customerName,
+            entryIntent: parsedMunim.intent,
+            entryType: parsedMunim.intent === 'UDHAAR_ENTRY' ? 'debit' : 'credit',
             intent: parsedMunim.intent,
+            requiresApproval: Boolean(parsedMunim.requiresConfirmation),
             requiresConfirmation: Boolean(parsedMunim.requiresConfirmation),
             originalMessageId: messageId,
           },

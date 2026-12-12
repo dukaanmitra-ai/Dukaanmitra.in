@@ -36,6 +36,8 @@ from shared_runtime import open_db, utc_now as now_iso
 from extensions import init_extended_db
 from hinglish_parser import parse_hinglish_command
 from superintelligence import (
+    AuthContext,
+    CanonicalKhataParser,
     Guardrails,
     ProposalEngine,
     SecurityPolicyException,
@@ -137,6 +139,7 @@ def init_core_brain_db(db_path: str):
             ]
             cur.executemany("INSERT INTO supplier_benchmarks VALUES(?,?,?,?,?,?,?)", benchmarks)
     conn.close()
+    init_superintelligence_db(db_path)
 
 
 # ==============================================================================
@@ -565,9 +568,10 @@ class CsvImporter:
 
 class VoiceBookkeepingParser:
     """
-    Parses natural Hindi and Hinglish voice bookkeeping inputs via the unified
-    Hinglish parser and routes all ledger/sale mutations through ProposalEngine
-    (Level 3 Maker-Checker) with zero direct SQL ledger writes.
+    Parses natural Hindi and Hinglish voice bookkeeping inputs via CanonicalKhataParser
+    (with quantity-based product lookup fallback via hinglish_parser) and routes all
+    ledger/sale mutations through ProposalEngine (Level 3 Maker-Checker) with zero
+    direct SQL ledger writes.
     """
     @staticmethod
     def parse_speech_command(
@@ -575,6 +579,7 @@ class VoiceBookkeepingParser:
         business_id: str,
         voice_text: str,
         actor_id: str = "voice_agent",
+        approver_ctx: Optional[AuthContext] = None,
     ) -> Dict[str, Any]:
         text = (voice_text or "").strip()
         now_ts = now_iso()
@@ -591,128 +596,168 @@ class VoiceBookkeepingParser:
                 "reply": f"Business '{business_id}' records mein nahi mila.",
             }
 
-        # Enforce AI safety guardrails on all voice inputs
-        Guardrails.check_prompt_injection(text)
-        if Guardrails.check_ambiguous_amount(text):
-            msg = "Kripya nishchit rashi (exact amount) batayein. Udhaaran: 'Mishra ji ne 500 rupaye udhaar li'."
+        # 1. Delegate parsing to CanonicalKhataParser (enforces prompt-injection & ambiguous-amount guardrails)
+        parsed = CanonicalKhataParser.parse(text)
+        hinglish_parsed = parse_hinglish_command(text)
+
+        # Handle quantity-priced item udhaar (e.g. "Kiran ji ne 2kg daal udhaar li") when no explicit rupee amount was given
+        item_desc: Optional[str] = None
+        sale_items: Optional[List[Dict[str, Any]]] = None
+        resolved_intent: Optional[str] = None
+        resolved_amount: Optional[float] = None
+        raw_name = ""
+
+        if (
+            parsed.intent in ("UDHAAR_ENTRY", "JAMA_ENTRY")
+            and parsed.amount is not None
+            and parsed.amount > 0
+            and parsed.confidence >= CanonicalKhataParser.MIN_WRITE_CONFIDENCE
+        ):
+            resolved_intent = parsed.intent
+            resolved_amount = float(parsed.amount)
+            raw_name = (parsed.customer_name or hinglish_parsed.customer_name or "").strip()
+            if resolved_intent == "UDHAAR_ENTRY":
+                item_desc = ", ".join(parsed.items) if parsed.items else (hinglish_parsed.item_name or "Kirana Item").strip()
+                sale_items = [{"name": item_desc, "quantity": 1, "price": resolved_amount}]
+        elif (
+            hinglish_parsed.intent == "ledger_debit"
+            and hinglish_parsed.amount is None
+            and hinglish_parsed.quantity is not None
+            and not Guardrails.check_ambiguous_amount(text)
+        ):
+            item_cand = (hinglish_parsed.item_name or "").strip()
+            prod = None
+            if item_cand:
+                prod = conn.execute(
+                    """
+                    SELECT id, name, selling_price
+                    FROM products
+                    WHERE business_id=? AND LOWER(name) LIKE ?
+                      AND selling_price IS NOT NULL AND selling_price > 0
+                    """,
+                    (business_id, f"%{item_cand.lower()}%"),
+                ).fetchone()
+            if not prod:
+                msg = f"'{item_cand or 'item'}' ka selling price records mein nahi mila. Kripya sahi rate ya exact amount batayein."
+                return {
+                    "type": "clarification_needed",
+                    "action": "clarification_required",
+                    "requires_clarification": True,
+                    "reason": "unpriced_item",
+                    "item": item_cand,
+                    "message": msg,
+                    "reply": msg,
+                    "parsed": parsed.model_dump(),
+                }
+            resolved_intent = "UDHAAR_ENTRY"
+            resolved_amount = round(float(hinglish_parsed.quantity) * float(prod["selling_price"]), 2)
+            raw_name = (hinglish_parsed.customer_name or parsed.customer_name or "").strip()
+            item_desc = f"{hinglish_parsed.quantity:g} {hinglish_parsed.unit or ''} {prod['name']}".strip()
+            sale_items = [{"name": prod["name"], "quantity": hinglish_parsed.quantity, "price": resolved_amount}]
+        elif (
+            parsed.intent == "CLARIFICATION_REQUIRED"
+            or hinglish_parsed.intent in ("ledger_credit", "ledger_debit")
+        ):
+            msg = (
+                parsed.message
+                or "Kripya nishchit rashi (exact amount) batayein. "
+                   "Udhaaran: 'Mishra ji ne 500 rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye'."
+            )
             return {
                 "type": "clarification_needed",
-                "action": "clarification_needed",
+                "action": "clarification_required",
                 "requires_clarification": True,
-                "reason": "ambiguous_amount",
+                "reason": hinglish_parsed.clarification_reason or "missing_amount",
                 "message": msg,
                 "reply": msg,
+                "parsed": parsed.model_dump(),
+            }
+        else:
+            # Fallback for unrecognized voice commands (no database writes)
+            return {
+                "type": "general_voice_noted",
+                "action": "general_voice_noted",
+                "reply": f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 5kg daal udhaar li' ya 'Sharma ji ne 500 jama kiye' bolein.",
+                "parsed": parsed.model_dump(),
             }
 
-        parsed = parse_hinglish_command(text)
+        if not raw_name:
+            msg = "Kripya grahak ka naam batayein."
+            return {
+                "type": "clarification_needed",
+                "action": "clarification_required",
+                "requires_clarification": True,
+                "reason": "missing_customer",
+                "message": msg,
+                "reply": msg,
+                "parsed": parsed.model_dump(),
+            }
 
-        if parsed.intent in ("ledger_credit", "ledger_debit"):
-            if parsed.needs_clarification or (parsed.amount is None and parsed.quantity is None):
-                msg = "Kripya nishchit rashi (exact amount) batayein. Udhaaran: 'Mishra ji ne 500 rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye'."
+        # Read-only customer lookup (no customer row is written until proposal approval)
+        cust = SharedAIBrain.find_customer_live(conn, business_id, raw_name)
+        if not cust and parsed.phone:
+            cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.phone)
+        if cust:
+            cust_id = cust["id"]
+            cust_name = cust["name"]
+            curr_balance = cust["current_balance"]
+        else:
+            cust_id = None
+            titled = re.sub(r"\bji\b", "", raw_name, flags=re.IGNORECASE).strip().title() or raw_name.title()
+            cust_name = titled if titled.lower().endswith(" ji") else f"{titled} ji"
+            curr_balance = 0.0
+
+        is_debit = resolved_intent == "UDHAAR_ENTRY"
+        entry_type = "debit" if is_debit else "credit"
+        proposal_res = ProposalEngine.create_ledger_proposal(
+            conn=conn,
+            business_id=business_id,
+            actor_id=actor_id or "voice_agent",
+            customer_id=cust_id,
+            customer_name=cust_name,
+            current_balance=curr_balance,
+            entry_type=entry_type,
+            amount=resolved_amount,
+            notes=f"Voice Udhaar: {text}" if is_debit else f"Voice Bookkeeping: {text}",
+            source="voice",
+            record_sale=is_debit,
+            sale_items=sale_items,
+            payment_mode="udhaar",
+            sale_date=now_ts[:10],
+            item_recorded=item_desc,
+        )
+        proposal_res["parsed"] = parsed.model_dump()
+
+        if approver_ctx is not None:
+            approval_res = ProposalEngine.approve(conn, proposal_res["proposal_id"], approver_ctx)
+            exec_res = approval_res["execution_result"]
+            new_balance = exec_res["current_balance"]
+            if entry_type == "credit":
                 return {
-                    "type": "clarification_needed",
-                    "action": "clarification_needed",
-                    "requires_clarification": True,
-                    "reason": parsed.clarification_reason or "missing_amount",
-                    "message": msg,
-                    "reply": msg,
+                    "action": "payment_received",
+                    "proposal_id": proposal_res["proposal_id"],
+                    "entry_id": exec_res["entry_id"],
+                    "entry_type": "credit",
+                    "customer_name": cust_name,
+                    "amount": resolved_amount,
+                    "new_balance": new_balance,
+                    "reply": f"✅ {cust_name} ne ₹{resolved_amount:g} jama karwaye. Naya baaki balance: ₹{new_balance:g}",
+                    "parsed": parsed.model_dump(),
                 }
+            return {
+                "action": "udhaar_recorded",
+                "proposal_id": proposal_res["proposal_id"],
+                "entry_id": exec_res["entry_id"],
+                "entry_type": "debit",
+                "customer_name": cust_name,
+                "item_recorded": item_desc,
+                "amount": resolved_amount,
+                "new_balance": new_balance,
+                "reply": f"✅ {cust_name} ke khate me {item_desc} (₹{resolved_amount:g}) udhaar darj ho gayi hai. Naya udhaar baaki: ₹{new_balance:g}",
+                "parsed": parsed.model_dump(),
+            }
 
-            raw_name = (parsed.customer_name or "").strip()
-            if not raw_name:
-                msg = "Kripya grahak ka naam batayein."
-                return {
-                    "type": "clarification_needed",
-                    "action": "clarification_needed",
-                    "requires_clarification": True,
-                    "reason": "missing_customer",
-                    "message": msg,
-                    "reply": msg,
-                }
-
-            item_desc: Optional[str] = None
-            sale_items: Optional[List[Dict[str, Any]]] = None
-
-            if parsed.intent == "ledger_debit" and parsed.amount is None and parsed.quantity is not None:
-                item_cand = (parsed.item_name or "").strip()
-                prod = None
-                if item_cand:
-                    prod = conn.execute(
-                        """
-                        SELECT id, name, selling_price
-                        FROM products
-                        WHERE business_id=? AND LOWER(name) LIKE ?
-                          AND selling_price IS NOT NULL AND selling_price > 0
-                        """,
-                        (business_id, f"%{item_cand.lower()}%"),
-                    ).fetchone()
-                if not prod:
-                    msg = f"'{item_cand or 'item'}' ka selling price records mein nahi mila. Kripya sahi rate ya exact amount batayein."
-                    return {
-                        "type": "clarification_needed",
-                        "action": "clarification_needed",
-                        "requires_clarification": True,
-                        "reason": "unpriced_item",
-                        "item": item_cand,
-                        "message": msg,
-                        "reply": msg,
-                    }
-                amount = round(float(parsed.quantity) * float(prod["selling_price"]), 2)
-                item_desc = f"{parsed.quantity:g} {parsed.unit or ''} {prod['name']}".strip()
-                sale_items = [{"name": prod["name"], "quantity": parsed.quantity, "price": amount}]
-            else:
-                amount = float(parsed.amount or 0.0)
-                if amount <= 0:
-                    msg = "Kripya 0 se zyada nishchit rashi (exact amount) batayein."
-                    return {
-                        "type": "clarification_needed",
-                        "action": "clarification_needed",
-                        "requires_clarification": True,
-                        "reason": "invalid_amount",
-                        "message": msg,
-                        "reply": msg,
-                    }
-                if parsed.intent == "ledger_debit":
-                    item_desc = (parsed.item_name or "Kirana Item").strip()
-                    sale_items = [{"name": item_desc, "quantity": 1, "price": amount}]
-
-            # Read-only customer lookup (no customer row is written until proposal approval)
-            cust = SharedAIBrain.find_customer_live(conn, business_id, raw_name)
-            if cust:
-                cust_id = cust["id"]
-                cust_name = cust["name"]
-                curr_balance = cust["current_balance"]
-            else:
-                cust_id = None
-                titled = raw_name.title()
-                cust_name = titled if titled.lower().endswith(" ji") else f"{titled} ji"
-                curr_balance = 0.0
-
-            is_debit = parsed.intent == "ledger_debit"
-            return ProposalEngine.create_ledger_proposal(
-                conn=conn,
-                business_id=business_id,
-                actor_id=actor_id,
-                customer_id=cust_id,
-                customer_name=cust_name,
-                current_balance=curr_balance,
-                entry_type="debit" if is_debit else "credit",
-                amount=amount,
-                notes=f"Voice Udhaar: {text}" if is_debit else f"Voice Bookkeeping: {text}",
-                source="voice",
-                record_sale=is_debit,
-                sale_items=sale_items,
-                payment_mode="udhaar",
-                sale_date=now_ts[:10],
-                item_recorded=item_desc,
-            )
-
-        # Fallback for unrecognized voice commands (no database writes)
-        return {
-            "type": "general_voice_noted",
-            "action": "general_voice_noted",
-            "reply": f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 5kg daal udhaar li' ya 'Sharma ji ne 500 jama kiye' bolein."
-        }
+        return proposal_res
 
 
 class SupplierRateAnalyzer:
@@ -1355,8 +1400,9 @@ def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connecti
     """
     Phase 3: Voice Bookkeeping.
     Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li') and creates
-    a pending ledger proposal requiring Owner/Manager approval, or returns a
-    structured clarification response without writing to the database.
+    a pending ledger proposal requiring Owner/Manager approval via CanonicalKhataParser
+    and ProposalEngine, or returns a structured clarification response without writing
+    to the database.
     """
     try:
         result = VoiceBookkeepingParser.parse_speech_command(

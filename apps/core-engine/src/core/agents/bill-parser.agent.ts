@@ -1,7 +1,7 @@
 import { Job } from 'bull';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
+import { BaseEvent, EventType, EventSource, KhataEntryIntent } from '../events/types';
 import { WhatsAppMunimService, MunimParsedIntent } from './whatsapp-munim.agent';
 import { QuotaService } from '../services/quota.service';
 
@@ -12,7 +12,12 @@ export interface ParsedBillResult {
   customerName?: string;
   intent?: MunimParsedIntent['intent'];
   requiresConfirmation?: boolean;
+  entryIntent?: KhataEntryIntent;
+  entryType?: 'debit' | 'credit';
+  requiresApproval?: boolean;
 }
+
+export type ParsedBillTextResult = ParsedBillResult;
 
 export interface PendingProposal {
   proposalId: string;
@@ -81,11 +86,10 @@ export class BillParserAgent {
 
     const parsedBill = this.parseBillFromText(rawText);
 
-    if (parsedBill) {
+    if (parsedBill && parsedBill.amount > 0 && parsedBill.confidence >= 0.7) {
       const parentGuard = event.guardContext
         ? { ...event.guardContext, causationId: event.id ?? event.guardContext.causationId }
         : undefined;
-
       const storeId = event.payload.storeId || (await this.resolveStoreIdForPhone(phone));
       if (storeId && this.quotaService) {
         const quota = await this.quotaService.consumeMonthlyEntry(storeId);
@@ -118,6 +122,9 @@ export class BillParserAgent {
           phone,
           storeId: storeId || undefined,
           customerName: parsedBill.customerName,
+          entryIntent: parsedBill.entryIntent,
+          entryType: parsedBill.entryType,
+          requiresApproval: parsedBill.requiresApproval,
           intent: parsedBill.intent,
           requiresConfirmation: parsedBill.requiresConfirmation,
           originalMessageId: messageId,
@@ -140,7 +147,7 @@ export class BillParserAgent {
     messageId?: string
   ): Promise<boolean> {
     const match = rawText.match(/^(1|haan|2|nahi)(?:\s+([a-z0-9_-]+))?$/i);
-    if (!match || !phone || !this.prisma) {
+    if (!match || !phone || !this.prisma?.customer?.findUnique) {
       return false;
     }
 
@@ -207,6 +214,7 @@ export class BillParserAgent {
     });
 
     if (isApproved) {
+      const entryType: 'debit' | 'credit' = proposal.intent === 'UDHAAR_ENTRY' ? 'debit' : 'credit';
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
         source: proposal.source || eventSource,
@@ -217,6 +225,8 @@ export class BillParserAgent {
           phone,
           customerName: proposal.customerName,
           intent: proposal.intent,
+          entryIntent: proposal.intent,
+          entryType,
           requiresConfirmation: false,
           originalMessageId: proposal.originalMessageId || messageId,
         },
@@ -247,12 +257,23 @@ export class BillParserAgent {
   public parseBillFromText(text: string): ParsedBillResult | null {
     // First, check with comprehensive WhatsApp Munim parser (handles Udhaar, Jama, Cash, UPI, Hindi/Hinglish)
     const munimIntent = this.munimService.parseMunimMessage(text);
-    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== 'UNKNOWN') {
+    if (
+      munimIntent.amount &&
+      munimIntent.amount > 0 &&
+      (munimIntent.intent === 'UDHAAR_ENTRY' ||
+        munimIntent.intent === 'JAMA_ENTRY' ||
+        munimIntent.intent === 'INSTANT_SALE')
+    ) {
+      const entryIntent: KhataEntryIntent = munimIntent.intent;
+      const entryType: 'debit' | 'credit' = entryIntent === 'UDHAAR_ENTRY' ? 'debit' : 'credit';
       return {
         amount: munimIntent.amount,
         mode: munimIntent.mode,
         confidence: munimIntent.confidence,
         customerName: munimIntent.customerName,
+        entryIntent,
+        entryType,
+        requiresApproval: entryIntent === 'UDHAAR_ENTRY' || entryIntent === 'JAMA_ENTRY',
         intent: munimIntent.intent,
         requiresConfirmation: munimIntent.requiresConfirmation,
       };
@@ -264,7 +285,7 @@ export class BillParserAgent {
 
     if (match) {
       const amount = parseFloat(match[1].replace(/,/g, ''));
-      
+
       let mode = 'UNKNOWN';
       let confidence = 0.7;
 
@@ -288,6 +309,8 @@ export class BillParserAgent {
         amount,
         mode,
         confidence: Math.min(confidence, 0.95),
+        entryIntent: 'INSTANT_SALE',
+        entryType: 'credit',
         intent: 'INSTANT_SALE',
         requiresConfirmation: false,
       };

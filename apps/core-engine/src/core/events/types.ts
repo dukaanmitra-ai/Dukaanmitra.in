@@ -107,6 +107,9 @@ export const WhatsAppMessageReceivedSchema = BaseEventSchema.extend({
 
 export type WhatsAppMessageReceived = z.infer<typeof WhatsAppMessageReceivedSchema>;
 
+export const KhataEntryIntentSchema = z.enum(['UDHAAR_ENTRY', 'JAMA_ENTRY', 'INSTANT_SALE']);
+export type KhataEntryIntent = z.infer<typeof KhataEntryIntentSchema>;
+
 export const BillParsedSchema = BaseEventSchema.extend({
   type: z.literal(EventType.BILL_PARSED),
   payload: z.object({
@@ -114,9 +117,13 @@ export const BillParsedSchema = BaseEventSchema.extend({
     mode: z.string(),
     confidence: z.number(),
     phone: z.string(),
+    customerName: z.string().optional(),
+    entryIntent: KhataEntryIntentSchema.optional(),
+    entryType: z.enum(['debit', 'credit']).optional(),
+    items: z.array(z.string()).optional(),
+    requiresApproval: z.boolean().optional(),
     originalMessageId: z.string().optional(),
     intent: z.enum(['UDHAAR_ENTRY', 'JAMA_ENTRY', 'INSTANT_SALE', 'BALANCE_INQUIRY', 'DAILY_SUMMARY', 'UNKNOWN']).optional(),
-    customerName: z.string().optional(),
     requiresConfirmation: z.boolean().optional(),
   }),
 });

@@ -34,9 +34,16 @@ export class CustomerIntelligenceAgent {
       phone,
       intent,
       customerName,
+      entryIntent,
+      entryType,
       requiresConfirmation,
       originalMessageId,
     } = event.payload;
+
+    if (typeof amount !== 'number' || amount <= 0 || (typeof confidence === 'number' && confidence < 0.7)) {
+      console.warn('Skipping invalid or low-confidence BILL_PARSED event:', { amount, confidence, intent: entryIntent || intent });
+      return;
+    }
 
     let customer = await this.prisma.customer.findUnique({
       where: { phone },
@@ -49,20 +56,24 @@ export class CustomerIntelligenceAgent {
           ...(customerName ? { name: customerName } : {}),
           totalSales: 0,
           totalOrders: 0,
+          metadata: { creditBalance: 0, udhaarBalance: 0 },
         },
       });
     }
 
-    const existingMetadata = (customer.metadata && typeof customer.metadata === 'object'
+    const existingMetadata = (customer.metadata && typeof customer.metadata === 'object' && !Array.isArray(customer.metadata)
       ? { ...(customer.metadata as Record<string, any>) }
       : {}) as Record<string, any>;
 
+    const rawIntent = entryIntent || intent;
     const resolvedIntent: 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE' =
-      intent === 'UDHAAR_ENTRY' || intent === 'JAMA_ENTRY' || intent === 'INSTANT_SALE'
-        ? intent
+      rawIntent === 'UDHAAR_ENTRY' || rawIntent === 'JAMA_ENTRY' || rawIntent === 'INSTANT_SALE'
+        ? rawIntent
         : mode === 'UDHAAR'
           ? 'UDHAAR_ENTRY'
           : 'INSTANT_SALE';
+    const resolvedEntryType: 'debit' | 'credit' =
+      entryType || (resolvedIntent === 'UDHAAR_ENTRY' ? 'debit' : 'credit');
 
     // Maker-checker gate: hold high-value/unconfirmed entries as pending proposals
     if (requiresConfirmation === true) {
@@ -124,10 +135,12 @@ export class CustomerIntelligenceAgent {
     }
 
     const saleSource = event.source || EventSource.WHATSAPP;
+    const previousCreditBalance = Number(
+      existingMetadata.creditBalance ?? existingMetadata.udhaarBalance ?? 0
+    );
 
     if (resolvedIntent === 'UDHAAR_ENTRY') {
-      const previousCreditBalance = Number(existingMetadata.creditBalance || 0);
-      const nextCreditBalance = previousCreditBalance + amount;
+      const nextCreditBalance = Math.round((previousCreditBalance + amount) * 100) / 100;
 
       const sale = await this.prisma.sale.create({
         data: {
@@ -140,9 +153,12 @@ export class CustomerIntelligenceAgent {
           metadata: {
             ledgerType: 'UDHAAR_ENTRY',
             intent: 'UDHAAR_ENTRY',
+            entryIntent: 'UDHAAR_ENTRY',
+            entryType: resolvedEntryType,
             customerName: customerName || customer.name || undefined,
             previousCreditBalance,
             creditBalance: nextCreditBalance,
+            udhaarBalanceAfter: nextCreditBalance,
             originalMessageId,
           },
         },
@@ -156,6 +172,9 @@ export class CustomerIntelligenceAgent {
           metadata: {
             ...existingMetadata,
             creditBalance: nextCreditBalance,
+            udhaarBalance: nextCreditBalance,
+            lastEntryIntent: 'UDHAAR_ENTRY',
+            lastEntryType: resolvedEntryType,
           } as any,
         },
       });
@@ -174,16 +193,18 @@ export class CustomerIntelligenceAgent {
           parentEventId: event.id,
           saleId: sale.id,
           intent: 'UDHAAR_ENTRY',
+          entryIntent: 'UDHAAR_ENTRY',
+          entryType: resolvedEntryType,
           creditBalance: nextCreditBalance,
+          udhaarBalance: nextCreditBalance,
         },
       });
       return;
     }
 
     if (resolvedIntent === 'JAMA_ENTRY') {
-      const previousCreditBalance = Number(existingMetadata.creditBalance || 0);
-      const nextCreditBalance = Math.max(0, previousCreditBalance - amount);
-      const overpayment = Math.max(0, amount - previousCreditBalance);
+      const nextCreditBalance = Math.round(Math.max(0, previousCreditBalance - amount) * 100) / 100;
+      const overpayment = Math.round(Math.max(0, amount - previousCreditBalance) * 100) / 100;
 
       const sale = await this.prisma.sale.create({
         data: {
@@ -196,10 +217,13 @@ export class CustomerIntelligenceAgent {
           metadata: {
             ledgerType: 'JAMA_ENTRY',
             intent: 'JAMA_ENTRY',
+            entryIntent: 'JAMA_ENTRY',
+            entryType: resolvedEntryType,
             customerName: customerName || customer.name || undefined,
             settlementAmount: amount,
             previousCreditBalance,
             creditBalance: nextCreditBalance,
+            udhaarBalanceAfter: nextCreditBalance,
             overpayment,
             originalMessageId,
           },
@@ -214,6 +238,9 @@ export class CustomerIntelligenceAgent {
           metadata: {
             ...existingMetadata,
             creditBalance: nextCreditBalance,
+            udhaarBalance: nextCreditBalance,
+            lastEntryIntent: 'JAMA_ENTRY',
+            lastEntryType: resolvedEntryType,
           } as any,
         },
       });
@@ -232,7 +259,10 @@ export class CustomerIntelligenceAgent {
           parentEventId: event.id,
           saleId: sale.id,
           intent: 'JAMA_ENTRY',
+          entryIntent: 'JAMA_ENTRY',
+          entryType: resolvedEntryType,
           creditBalance: nextCreditBalance,
+          udhaarBalance: nextCreditBalance,
           settlementAmount: amount,
         },
       });
@@ -248,17 +278,36 @@ export class CustomerIntelligenceAgent {
         source: saleSource,
         confidence,
         eventId: event.id,
+        metadata: {
+          entryIntent: resolvedIntent,
+          entryType: resolvedEntryType,
+          customerName: customerName || customer.name,
+          udhaarBalanceAfter: previousCreditBalance,
+        },
       },
     });
 
+    const customerUpdateData: Record<string, any> = {
+      lastOrderAt: new Date(),
+      preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
+      totalSales: { increment: amount },
+      totalOrders: { increment: 1 },
+      metadata: {
+        ...existingMetadata,
+        creditBalance: previousCreditBalance,
+        udhaarBalance: previousCreditBalance,
+        lastEntryIntent: resolvedIntent,
+        lastEntryType: resolvedEntryType,
+      },
+    };
+
+    if (customerName && !customer.name) {
+      customerUpdateData.name = customerName;
+    }
+
     const updatedCustomer = await this.prisma.customer.update({
       where: { id: customer.id },
-      data: {
-        totalSales: { increment: amount },
-        totalOrders: { increment: 1 },
-        lastOrderAt: new Date(),
-        preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
-      },
+      data: customerUpdateData,
     });
 
     const averageOrderValue = updatedCustomer.totalOrders > 0
@@ -283,6 +332,9 @@ export class CustomerIntelligenceAgent {
       metadata: {
         parentEventId: event.id,
         saleId: sale.id,
+        entryIntent: resolvedIntent,
+        entryType: resolvedEntryType,
+        udhaarBalance: previousCreditBalance,
       },
     });
   }

@@ -59,7 +59,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
-        // 1. Parse the natural language query with tenant-scoped corrections
+        // 1. Parse the natural language query via server API route (proxies to canonical ai-services parser)
         const parseResponse = await fetch("/api/parse-transaction", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -67,12 +67,18 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         });
 
         if (!parseResponse.ok) {
-          throw new Error("Failed to parse transaction");
+          const errPayload = await parseResponse.json().catch(() => ({}));
+          throw new Error(errPayload?.error || "Failed to parse transaction");
         }
 
-        const parsed = (await parseResponse.json()) as ParsedTransactionResult;
+        const parsed = (await parseResponse.json()) as ParsedTransactionResult & {
+          intent?: string;
+          entry_type?: "debit" | "credit" | null;
+          requires_approval?: boolean;
+          message?: string | null;
+        };
 
-        // Always open the editable confirmation card, including low-confidence (< 0.7) parses
+        // Always open the editable confirmation card, including low-confidence (< 0.7) or clarification parses
         setPendingReview({
           rawQuery: values.query.trim(),
           originalParse: parsed,
@@ -83,10 +89,17 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           type: parsed.type,
         });
 
-        if (parsed.confidence_score < 0.7) {
+        if (
+          parsed.intent === "CLARIFICATION_REQUIRED" ||
+          !parsed.amount ||
+          parsed.amount <= 0 ||
+          parsed.confidence_score < 0.7
+        ) {
           toast({
             title: "Low Confidence — Review & Edit",
-            description: "Please verify or correct the parsed fields below before saving. Your edit will improve future parses.",
+            description:
+              parsed.message ||
+              "Please verify or correct the parsed fields (including a positive rupee amount) below before saving. Your edit will improve future parses.",
           });
         }
       } catch (error: any) {
