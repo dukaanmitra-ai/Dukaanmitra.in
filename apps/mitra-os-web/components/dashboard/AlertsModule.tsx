@@ -67,7 +67,7 @@ export const AlertsModule: React.FC = () => {
           <p className="text-4xl sm:text-5xl font-black italic tracking-tighter text-indigo-300">
             ₹{(totalPendingUdhaar || 4000).toLocaleString()}
           </p>
-          <p className="text-[10px] font-black uppercase tracking-[0.3em] opacity-60 mt-3 leading-none">
+          <p className="text-xs font-black uppercase tracking-[0.3em] opacity-60 mt-3 leading-none">
             Potential Recovery
           </p>
         </div>
@@ -108,7 +108,7 @@ export const AlertsModule: React.FC = () => {
                   </div>
                   <span
                     className={cn(
-                      "px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest shadow-sm",
+                      "px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-widest shadow-sm",
                       alert.priority === "Urgent"
                         ? "bg-rose-100 text-rose-600"
                         : alert.priority === "High"

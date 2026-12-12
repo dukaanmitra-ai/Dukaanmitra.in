@@ -60,7 +60,7 @@ app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type,Authorization,Idempotency-Key,X-Idempotency-Key,X-Actor-Id,X-Actor-Role,X-Store-Id,X-Client-Source'
+    'Content-Type,Authorization,Idempotency-Key,X-Idempotency-Key,X-Actor-Id,X-Actor-Role,X-Store-Id,X-Client-Source,x-staff-token,x-staff-id,x-razorpay-signature'
   );
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);

@@ -234,6 +234,9 @@ model Store {
   annotations    Annotation[]
   knowledgeDocs  KnowledgeDoc[]
   sales          Sale[]
+  staffMembers   StaffMember[]
+  subscription   Subscription?
+  usageCounters  UsageCounter[]
 
   @@index([templateId])
   @@index([type])
@@ -472,3 +475,96 @@ model N8nDispatchLog {
   @@index([proposalId])
 }
 
+// ─── RBAC, Plans, Razorpay Subscriptions & Monthly Quota ────────────────────
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  CASHIER
+  VIEWER
+}
+
+enum StaffStatus {
+  INVITED
+  ACTIVE
+  REVOKED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+model Plan {
+  id                String         @id @default(cuid())
+  key               String         @unique // khata_basic | merchant_pro | growth_supply
+  name              String
+  priceInr          Int            @default(0)
+  monthlyEntryLimit Int? // null = unlimited
+  maxStaffSeats     Int            @default(1)
+  razorpayPlanId    String?
+  features          Json
+  isActive          Boolean        @default(true)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  subscriptions Subscription[]
+
+  @@index([isActive])
+}
+
+model Subscription {
+  id                     String             @id @default(cuid())
+  storeId                String             @unique
+  store                  Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  planId                 String
+  plan                   Plan               @relation(fields: [planId], references: [id])
+  status                 SubscriptionStatus @default(ACTIVE)
+  razorpaySubscriptionId String?            @unique
+  razorpayCustomerId     String?
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  cancelAtPeriodEnd      Boolean            @default(false)
+  cancelledAt            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@index([planId])
+  @@index([status])
+}
+
+model StaffMember {
+  id           String      @id @default(cuid())
+  storeId      String
+  store        Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  name         String
+  phone        String
+  role         StaffRole   @default(CASHIER)
+  status       StaffStatus @default(INVITED)
+  inviteToken  String?     @unique
+  inviteSentAt DateTime?
+  acceptedAt   DateTime?
+  revokedAt    DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([storeId, phone])
+  @@index([phone])
+  @@index([storeId, status])
+}
+
+model UsageCounter {
+  id           String   @id @default(cuid())
+  storeId      String
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  monthKey     String // YYYY-MM
+  entriesCount Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([storeId, monthKey])
+  @@index([storeId])
+}

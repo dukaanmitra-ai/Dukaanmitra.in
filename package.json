@@ -31,6 +31,7 @@
     "test:mitraos": "npm --prefix apps/mitra-os-web run build && npx --prefix apps/mitra-os-web vitest run",
     "test:ondc-munim": "tsx apps/core-engine/test/ondc-munim.test.ts && python apps/ai-services/tests/test_ondc_and_whatsapp_munim.py",
     "test:stitch-fonts": "node scripts/test-stitch-fonts.js",
+    "test:stitch-a11y": "npm --prefix apps/stitch-site run test:a11y",
     "validate:deploy": "node scripts/validate-deployments.js",
     "validate:domain": "node scripts/validate-domain-routing.js",
     "validate:brand": "node scripts/validate-brand-and-pricing.js",
