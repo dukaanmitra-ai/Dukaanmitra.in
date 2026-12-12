@@ -3,7 +3,41 @@ import { DeterministicAgent } from '@/ai/free/deterministic-agent';
 import type { ShopContext } from '@/ai/schemas';
 
 const mockSet = vi.fn();
-const mockGet = vi.fn();
+let currentShopFixtures: Array<{ status: string; mrr: number }> = [];
+
+function createShopsQuery(docs: Array<{ status: string; mrr: number }>) {
+  return {
+    where: vi.fn((field: string, op: string, value: unknown) => {
+      const filtered = docs.filter((d) =>
+        op === '==' ? (d as Record<string, unknown>)[field] === value : true
+      );
+      return createShopsQuery(filtered);
+    }),
+    count: vi.fn(() => ({
+      get: vi.fn(async () => ({
+        data: () => ({ count: docs.length }),
+      })),
+    })),
+    aggregate: vi.fn((spec: Record<string, { type: string; field?: string }>) => ({
+      get: vi.fn(async () => ({
+        data: () => {
+          const result: Record<string, number> = {};
+          for (const [key, agg] of Object.entries(spec)) {
+            if (agg.type === 'count') {
+              result[key] = docs.length;
+            } else if (agg.type === 'sum' && agg.field) {
+              result[key] = docs.reduce(
+                (sum, d) => sum + Number((d as Record<string, unknown>)[agg.field!] ?? 0),
+                0
+              );
+            }
+          }
+          return result;
+        },
+      })),
+    })),
+  };
+}
 
 vi.mock('@/ai/genkit', () => ({
   ai: {
@@ -16,11 +50,7 @@ vi.mock('@/lib/firebase-admin', () => ({
   adminDb: {
     collection: vi.fn((name: string) => {
       if (name === 'shops') {
-        return {
-          limit: vi.fn(() => ({
-            get: mockGet,
-          })),
-        };
+        return createShopsQuery(currentShopFixtures);
       }
       if (name === 'metrics') {
         return {
@@ -35,6 +65,10 @@ vi.mock('@/lib/firebase-admin', () => ({
 }));
 
 vi.mock('firebase-admin/firestore', () => ({
+  AggregateField: {
+    count: vi.fn(() => ({ type: 'count' })),
+    sum: vi.fn((field: string) => ({ type: 'sum', field })),
+  },
   FieldValue: {
     serverTimestamp: vi.fn(() => 'MOCK_SERVER_TIMESTAMP'),
   },
@@ -165,23 +199,17 @@ describe('ParseTransactionOutputSchema (Hinglish transaction parser contract)', 
 
 describe('metricsAggregatorFlow / runGlobalMetrics (MRR aggregation)', () => {
   beforeEach(() => {
-    mockGet.mockReset();
+    currentShopFixtures = [];
     mockSet.mockReset();
   });
 
   it('aggregates MRR, subscription counts, and trial-to-paid conversion rate from shop fixtures', async () => {
-    const shopFixtures = [
-      { data: () => ({ status: 'active', mrr: 1500 }) },
-      { data: () => ({ status: 'active', mrr: 2500 }) },
-      { data: () => ({ status: 'trial', mrr: 0 }) },
-      { data: () => ({ status: 'cancelled', mrr: 0 }) },
+    currentShopFixtures = [
+      { status: 'active', mrr: 1500 },
+      { status: 'active', mrr: 2500 },
+      { status: 'trial', mrr: 0 },
+      { status: 'cancelled', mrr: 0 },
     ];
-
-    mockGet.mockResolvedValueOnce({
-      size: shopFixtures.length,
-      forEach: (cb: (doc: { data: () => Record<string, unknown> }) => void) =>
-        shopFixtures.forEach(cb),
-    });
     mockSet.mockResolvedValueOnce(undefined);
 
     const result = await runGlobalMetrics();
@@ -205,10 +233,7 @@ describe('metricsAggregatorFlow / runGlobalMetrics (MRR aggregation)', () => {
   });
 
   it('handles zero shops safely without dividing by zero', async () => {
-    mockGet.mockResolvedValueOnce({
-      size: 0,
-      forEach: () => {},
-    });
+    currentShopFixtures = [];
     mockSet.mockResolvedValueOnce(undefined);
 
     const result = await runGlobalMetrics();
