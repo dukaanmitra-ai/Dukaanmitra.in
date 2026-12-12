@@ -9,6 +9,9 @@ import {
   Star,
   BookOpen,
   Menu,
+  HelpCircle,
+  CloudOff,
+  RefreshCw,
   Receipt,
   Package,
   Bell,
@@ -18,6 +21,8 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
+import { SupportDrawer } from "./SupportDrawer";
+import { useOfflineSync } from "../hooks/useOfflineSync";
 import { SocialIconLink } from "./ui/SocialIconLink";
 import { COMPANY_LINKEDIN_URL } from "../lib/brandLinks";
 import { SkipLink } from "./ui/SkipLink";
@@ -35,7 +40,8 @@ interface NavItem {
   id: string;
   label: string;
   icon: React.ReactNode;
-  path: string;
+  path?: string;
+  action?: "open-support";
   premium?: boolean;
 }
 
@@ -43,6 +49,7 @@ interface LayoutProps {
   children: React.ReactNode;
   isAdmin?: boolean;
   user?: User | null;
+  storeId?: string;
   onLogin?: () => void;
 }
 
@@ -50,6 +57,7 @@ const Layout: React.FC<LayoutProps> = ({
   children,
   isAdmin: isAdminProp,
   user: userProp,
+  storeId,
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -68,6 +76,9 @@ const Layout: React.FC<LayoutProps> = ({
   const hasActiveProfile = Boolean(user || demoSession);
   const activePath = location.pathname;
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
+  const [supportDrawerOpen, setSupportDrawerOpen] = React.useState(false);
+  const { isOnline, totalPendingWrites, isSyncing, syncStatusMessage, syncNow } =
+    useOfflineSync();
 
   const closeMobileDrawer = () => setMobileDrawerOpen(false);
 
@@ -119,6 +130,12 @@ const Layout: React.FC<LayoutProps> = ({
       label: "Marketing & QR",
       icon: <QrCode size={18} />,
       path: "/dashboard/marketing",
+    },
+    {
+      id: "support",
+      label: "Help & Support",
+      icon: <HelpCircle size={20} className="text-emerald-400" />,
+      action: "open-support",
     },
   ];
 
@@ -184,7 +201,8 @@ const Layout: React.FC<LayoutProps> = ({
     }
   };
 
-  const isNavItemActive = (itemPath: string) => {
+  const isNavItemActive = (itemPath?: string) => {
+    if (!itemPath) return false;
     if (itemPath === "/dashboard") {
       return activePath === "/dashboard" || activePath === "/dashboard/" || activePath === "/demo";
     }
@@ -238,13 +256,13 @@ const Layout: React.FC<LayoutProps> = ({
           <div className="bg-indigo-600 text-white px-6 py-3 flex items-center justify-center gap-6 relative z-[110] border-b border-indigo-500/30">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-              <span className="text-[10px] font-black uppercase tracking-[0.3em] italic">
+              <span className="text-xs font-black uppercase tracking-[0.3em]">
                 India's AI Business Operating System
               </span>
             </div>
             <Link
               to="/#waitlist"
-              className="px-4 py-1 bg-white text-indigo-600 text-[9px] font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg"
+              className="px-4 py-1 bg-white text-indigo-600 text-xs font-black uppercase tracking-widest rounded-full hover:bg-emerald-400 hover:text-slate-900 transition-all hover:scale-105 active:scale-95 shadow-lg"
             >
               Claim Exclusive Spot
             </Link>
@@ -614,7 +632,7 @@ const Layout: React.FC<LayoutProps> = ({
             WhatsApp First • DukaanMitra • Jahan Inventory, Wahan DukaanMitra •
             AI Business OS • WhatsApp First
           </div>
-          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest text-muted-on-dark">
+          <div className="mt-8 text-center text-xs font-black uppercase tracking-widest text-muted-on-dark">
             © 2026 DukaanMitra. All Rights Reserved.
           </div>
         </footer>
@@ -672,25 +690,45 @@ const Layout: React.FC<LayoutProps> = ({
               </DrawerClose>
             </div>
             <nav aria-label="Mobile navigation" className="flex-1 space-y-2">
-              {navItems.map((item) => (
-                <Link
-                  key={item.id}
-                  to={item.path}
-                  aria-current={isNavItemActive(item.path) ? "page" : undefined}
-                  onClick={() => setMobileDrawerOpen(false)}
-                  className={cn(
-                    "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400",
-                    isNavItemActive(item.path)
-                      ? "bg-[#4F39F6] text-white font-black"
-                      : "text-slate-400 hover:bg-white/5 hover:text-white font-bold",
-                  )}
-                >
-                  {item.icon}
-                  <span className="text-xs uppercase tracking-widest">
-                    {item.label}
-                  </span>
-                </Link>
-              ))}
+              {navItems.map((item) =>
+                item.action === "open-support" ? (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      setSupportDrawerOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-white/10 text-white font-bold hover:bg-white/15 transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                  >
+                    <span className="flex items-center gap-4">
+                      {item.icon}
+                      <span className="text-xs uppercase tracking-widest">
+                        {item.label}
+                      </span>
+                    </span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  </button>
+                ) : (
+                  <Link
+                    key={item.id}
+                    to={item.path || "/"}
+                    aria-current={isNavItemActive(item.path) ? "page" : undefined}
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className={cn(
+                      "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400",
+                      isNavItemActive(item.path)
+                        ? "bg-[#4F39F6] text-white font-black"
+                        : "text-slate-400 hover:bg-white/5 hover:text-white font-bold",
+                    )}
+                  >
+                    {item.icon}
+                    <span className="text-xs uppercase tracking-widest">
+                      {item.label}
+                    </span>
+                  </Link>
+                ),
+              )}
             </nav>
             <div className="p-4 mt-auto border-t border-white/10 space-y-3">
               {hasActiveProfile && (
@@ -735,7 +773,7 @@ const Layout: React.FC<LayoutProps> = ({
           <div className="text-2xl lg:text-3xl font-black tracking-tight italic text-white">
             DukaanMitra
           </div>
-          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-[10px] font-bold uppercase tracking-widest border border-indigo-400/20">
+          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-xs font-bold uppercase tracking-widest border border-indigo-400/20">
             {isAdmin ? "🛡️ Infrastructure Ops" : "⚙️ Retail Merchant"}
           </div>
         </Link>
@@ -744,17 +782,38 @@ const Layout: React.FC<LayoutProps> = ({
           aria-label="Primary"
           className="flex-1 px-4 pt-6 space-y-1.5 overflow-y-auto no-scrollbar"
         >
-          <div className="px-3 mb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-muted-on-dark italic flex items-center justify-between">
+          <div className="px-3 mb-4 text-xs font-bold uppercase tracking-[0.15em] text-muted-on-dark flex items-center justify-between">
             <span>Core Navigation</span>
             <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
           </div>
 
           {navItems.map((item) => {
+            if (item.action === "open-support") {
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  id="open-help-btn"
+                  onClick={() => setSupportDrawerOpen(true)}
+                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl bg-white/10 text-white hover:bg-white/15 transition-all duration-200 group"
+                >
+                  <span className="flex items-center gap-3.5">
+                    <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-emerald-500/20 group-hover:bg-emerald-500/30 transition-colors">
+                      {item.icon}
+                    </div>
+                    <span className="font-bold text-xs uppercase tracking-wider italic">
+                      {item.label}
+                    </span>
+                  </span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
+                </button>
+              );
+            }
             const active = isNavItemActive(item.path);
             return (
               <Link
                 key={item.id}
-                to={item.path}
+                to={item.path || "/"}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "w-full flex items-center gap-3.5 px-3.5 py-3 rounded-2xl transition-all duration-200 group",
@@ -792,7 +851,7 @@ const Layout: React.FC<LayoutProps> = ({
               <div className="overflow-hidden">
                 <p className="text-xs font-bold truncate">{displayName}</p>
                 {displayEmail && (
-                  <p className="text-[10px] text-slate-400 truncate font-medium">
+                  <p className="text-xs text-slate-400 truncate font-medium">
                     {displayEmail}
                   </p>
                 )}
@@ -825,11 +884,63 @@ const Layout: React.FC<LayoutProps> = ({
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 bg-slate-50 relative min-h-screen"
+        className="flex-1 bg-slate-50 relative min-h-screen flex flex-col"
       >
+        {/* Real-time Connectivity & Pending-Sync Banner */}
+        {(!isOnline || totalPendingWrites > 0) && (
+          <div
+            id="offline-banner"
+            role="status"
+            aria-live="polite"
+            className={cn(
+              "relative z-20 w-full px-4 md:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 border-b",
+              !isOnline
+                ? "bg-rose-50 border-rose-200 text-rose-950"
+                : "bg-indigo-50 border-indigo-200 text-indigo-950",
+            )}
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {!isOnline ? (
+                <CloudOff size={18} className="text-rose-700 shrink-0" />
+              ) : (
+                <RefreshCw
+                  size={16}
+                  className={cn(
+                    "text-indigo-700 shrink-0",
+                    isSyncing && "animate-spin",
+                  )}
+                />
+              )}
+              <p className="text-xs md:text-sm font-medium leading-snug">
+                {!isOnline
+                  ? totalPendingWrites > 0
+                    ? `Offline mode active · ${totalPendingWrites} ledger ${totalPendingWrites === 1 ? "change" : "changes"} saved locally in browser cache · Will sync automatically on reconnect`
+                    : "Offline mode active · Viewing cached ledger from browser storage · New entries will sync automatically on reconnect"
+                  : `Back online · Syncing ${totalPendingWrites} pending ${totalPendingWrites === 1 ? "change" : "changes"} to cloud...`}
+              </p>
+            </div>
+            <button
+              type="button"
+              id="sync-btn"
+              onClick={() => void syncNow()}
+              disabled={isSyncing}
+              className="bg-white text-slate-900 border border-slate-300 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-50 disabled:opacity-60 transition-colors shrink-0"
+            >
+              {syncStatusMessage || (isSyncing ? "Syncing..." : "Sync Now")}
+            </button>
+          </div>
+        )}
         <div className="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-indigo-50/50 to-transparent pointer-events-none" />
-        <div className="relative z-10">{children}</div>
+        <div className="relative z-10 flex-1">{children}</div>
       </main>
+
+      {/* Help & Support Slide-Over Drawer */}
+      <SupportDrawer
+        isOpen={supportDrawerOpen}
+        onClose={() => setSupportDrawerOpen(false)}
+        defaultShopName={user?.displayName || ""}
+        storeId={storeId}
+      />
     </div>
   );
 };
