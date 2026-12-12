@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { recordVerifiedPaymentOnLead } from "../lib/leads-service";
 import { verifyRazorpaySignature } from "../lib/verifyRazorpaySignature";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -49,6 +50,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if ("error" in result) {
       return res.status(result.status).json({ success: false, error: result.error });
+    }
+
+    const {
+      razorpay_order_id,
+      lead_id,
+      plan_name,
+      amount,
+    } = body as Record<string, unknown>;
+
+    if (typeof lead_id === "string" && lead_id.trim()) {
+      await recordVerifiedPaymentOnLead({
+        leadId: lead_id.trim(),
+        orderId: String(razorpay_order_id || razorpay_subscription_id || ""),
+        paymentId: String(razorpay_payment_id || ""),
+        planName: typeof plan_name === "string" ? plan_name : undefined,
+        amount: typeof amount === "number" ? amount : undefined,
+      });
     }
 
     return res.status(result.status).json({

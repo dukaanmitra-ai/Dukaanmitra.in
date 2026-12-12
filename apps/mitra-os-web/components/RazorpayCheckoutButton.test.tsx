@@ -33,20 +33,34 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     vi.useRealTimers();
   });
 
-  it("does not inject the Razorpay script until the button is clicked, then loads it once and opens checkout", async () => {
+  it("does not inject the Razorpay script until lead capture completes, then loads it once and opens checkout", async () => {
     const openMock = vi.fn();
     const onMock = vi.fn();
     const RazorpayCtor = vi.fn().mockImplementation(function () {
       return { open: openMock, on: onMock };
     });
 
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        subscription_id: "sub_test_123",
-        amount: 99900,
-        currency: "INR",
-      }),
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === "/api/leads") {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            leadId: "DM-20261211-RZP01",
+            referenceId: "DM-20261211-RZP01",
+            webhookStatus: "delivered",
+            message: "Saved",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          subscription_id: "sub_test_123",
+          amount: 99900,
+          currency: "INR",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
     });
     globalThis.fetch = fetchMock as any;
 
@@ -59,9 +73,28 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     const button = screen.getByRole("button", { name: "Subscribe ₹999/mo" });
     fireEvent.click(button);
 
-    // Script should now be dynamically injected
+    // Opening the lead capture modal should still not inject the script yet
+    expect(
+      document.querySelector(`script[src="${RAZORPAY_URL}"]`),
+    ).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/your name/i), {
+      target: { value: "Ramesh Merchant" },
+    });
+    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
+      target: { value: "9876543210" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to pay ₹999/i }),
+    );
+
+    // Script should now be dynamically injected after lead capture succeeds
+    await waitFor(() => {
+      expect(
+        document.querySelectorAll(`script[src="${RAZORPAY_URL}"]`),
+      ).toHaveLength(1);
+    });
     const scripts = document.querySelectorAll(`script[src="${RAZORPAY_URL}"]`);
-    expect(scripts).toHaveLength(1);
     expect((scripts[0] as HTMLScriptElement).async).toBe(true);
 
     // Simulate script finishing load and registering window.Razorpay
@@ -83,11 +116,16 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
       }),
     );
     expect(onMock).toHaveBeenCalledWith("payment.failed", expect.any(Function));
-    expect(window.gtag).toHaveBeenCalledWith("event", "subscription_initiated", {
-      plan_name: "Pro Plan",
-      plan_key: "growth_supply",
-      amount: 999,
-    });
+    expect(window.gtag).toHaveBeenCalledWith(
+      "event",
+      "subscription_initiated",
+      expect.objectContaining({
+        plan_name: "Pro Plan",
+        plan_key: "growth_supply",
+        amount: 999,
+        lead_id: "DM-20261211-RZP01",
+      }),
+    );
     expect(button).not.toBeDisabled();
   });
 
@@ -108,14 +146,28 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     ]);
   });
 
-  it("alerts, tracks error, resets button state on script load failure, and allows retry", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        subscription_id: "sub_retry_456",
-        amount: 49900,
-        currency: "INR",
-      }),
+  it("shows inline error status, tracks error, resets button state on script load failure, and allows retry", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === "/api/leads") {
+        return new Response(
+          JSON.stringify({
+            success: true,
+            leadId: "DM-20261211-RZP02",
+            referenceId: "DM-20261211-RZP02",
+            webhookStatus: "delivered",
+            message: "Saved",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          subscription_id: "sub_retry_456",
+          amount: 49900,
+          currency: "INR",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
     });
     globalThis.fetch = fetchMock as any;
 
@@ -124,8 +176,23 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     const button = screen.getByRole("button", { name: "Subscribe ₹499/mo" });
     fireEvent.click(button);
 
+    fireEvent.change(screen.getByLabelText(/your name/i), {
+      target: { value: "Suresh Kirana" },
+    });
+    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
+      target: { value: "9811223344" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to pay ₹499/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector(`script[src="${RAZORPAY_URL}"]`),
+      ).not.toBeNull();
+    });
+
     const script = document.querySelector(`script[src="${RAZORPAY_URL}"]`);
-    expect(script).not.toBeNull();
     script!.dispatchEvent(new Event("error"));
 
     await waitFor(() => {
@@ -141,10 +208,14 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
       expect.objectContaining({
         plan_name: "Starter Plan",
         amount: 499,
+        lead_id: "DM-20261211-RZP02",
         error: expect.stringContaining("Failed to load Razorpay checkout script"),
       }),
     );
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/create-subscription",
+      expect.anything(),
+    );
     expect(button).not.toBeDisabled();
     // Failed script tag is cleaned up so retry can inject a fresh one
     expect(
@@ -158,8 +229,22 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     });
 
     fireEvent.click(button);
+    fireEvent.change(screen.getByLabelText(/your name/i), {
+      target: { value: "Suresh Kirana" },
+    });
+    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
+      target: { value: "9811223344" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /continue to pay ₹499/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector(`script[src="${RAZORPAY_URL}"]`),
+      ).not.toBeNull();
+    });
     const retryScript = document.querySelector(`script[src="${RAZORPAY_URL}"]`);
-    expect(retryScript).not.toBeNull();
     (window as any).Razorpay = RazorpayCtor;
     retryScript!.dispatchEvent(new Event("load"));
 
