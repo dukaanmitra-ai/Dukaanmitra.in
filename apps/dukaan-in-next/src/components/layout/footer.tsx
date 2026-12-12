@@ -1,19 +1,23 @@
 
 "use client";
 
-import Link from 'next/link';
+import { Link, useRouter, usePathname } from '@/i18n/routing';
 import { Twitter, MessageSquare, ShieldCheck, Zap, Globe } from 'lucide-react';
 import { Button } from '../ui/button';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 export default function Footer() {
   const router = useRouter();
+  const pathname = usePathname();
   const [year, setYear] = useState<number | null>(null);
 
   useEffect(() => {
     setYear(new Date().getFullYear());
   }, []);
+
+  if (pathname?.startsWith('/dashboard') || pathname?.startsWith('/demo')) {
+    return null;
+  }
 
   return (
     <footer className="relative bg-[#050505] border-t border-white/5 overflow-hidden">

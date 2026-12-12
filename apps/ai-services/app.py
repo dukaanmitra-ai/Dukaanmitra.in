@@ -1,8 +1,10 @@
-import os, sys, json, re, sqlite3, uuid, hmac, hashlib
+import asyncio, os, sys, json, sqlite3, uuid, hmac, hashlib
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
+import httpx
 from fastapi import Depends, FastAPI, Request, HTTPException, UploadFile, File, Header
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -32,7 +34,13 @@ WA_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
 WA_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 
-app = FastAPI(title="DukaanMitra Universal Business AI", version="0.2.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with httpx.AsyncClient() as client:
+        app.state.http_client = client
+        yield
+
+app = FastAPI(title="DukaanMitra Universal Business AI", version="0.2.0", lifespan=lifespan)
 
 # Mount DukaanMitra AI Engineering Sandbox Router
 try:
@@ -54,6 +62,8 @@ def now():
 def db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
@@ -477,20 +487,19 @@ def find_product(c, bid, query):
 
 def interpret_command(c, bid, command, actor_id):
     """Deterministic starter agent. Always queues mutations for finance/super_admin sign-off."""
+    from hinglish_parser import parse_hinglish_command
+
     text = command.strip()
-    low = text.lower()
-    if any(x in low for x in ["low stock", "stock low", "khatam", "kam stock", "reorder"]):
+    parsed = parse_hinglish_command(text)
+    if parsed.intent == "low_stock_query":
         rows = c.execute("SELECT name,quantity,unit,reorder_level FROM products WHERE business_id=? AND quantity<=reorder_level ORDER BY quantity", (bid,)).fetchall()
         if not rows:
             return {"reply": "Abhi kisi item ka stock reorder level se neeche nahi hai.", "type": "answer"}
         items = ", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
         return {"reply": "Low-stock items: " + items, "type": "answer"}
-    m = re.search(r"(?:add|increase|jodo|badhao|bhar do)\s+([\w .-]+?)\s+(?:by|se|ka)\s+(-?\d+(?:\.\d+)?)", low)
-    if not m:
-        m = re.search(r"([\w .-]+?)\s+(?:stock\s+)?(\d+(?:\.\d+)?)\s+(?:add|badhao|jodo)", low)
-    if m:
-        pname = m.group(1).strip()
-        delta = float(m.group(2))
+    if parsed.intent == "stock_update" and parsed.product_name and parsed.delta is not None:
+        pname = parsed.product_name
+        delta = float(parsed.delta)
         p = find_product(c, bid, pname)
         if not p:
             return {"reply": f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.', "type": "clarification"}
@@ -502,12 +511,11 @@ def interpret_command(c, bid, command, actor_id):
             "type": "confirmation_required",
             "pending_action_id": aid,
         }
-    if any(x in low for x in ["how many", "kitna stock", "stock of", "stock mein", "stock hai"]):
+    if parsed.intent == "stock_query":
         p = find_product(c, bid, text)
         if p:
             return {"reply": f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.', "type": "answer"}
     return {"reply": "Main abhi inventory aur store-knowledge commands handle karta hoon. Try: “low stock batao”, “Maggi stock 5 badhao”, ya exact product name ke saath stock poochhein. Ambiguous commands ko main execute nahi karta.", "type": "help"}
-
 
 @app.post("/api/agent/command")
 def agent_command(body: CommandIn, auth: AuthContext = Depends(verify_request_auth)):
@@ -610,17 +618,8 @@ def audit_history(business_id: str, limit: int = 100, auth: AuthContext = Depend
         return [{**dict(r), "details": json.loads(r["details_json"])} for r in rows]
 
 
-@app.post("/api/uploads")
-async def upload(file: UploadFile = File(...), auth: AuthContext = Depends(verify_request_auth)):
-    enforce_tenant_and_permission(auth, "inventory:write")
-    data = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "File exceeds 8 MB limit")
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".txt", ".csv"}:
-        raise HTTPException(415, "Supported files: PNG, JPG, WEBP, PDF, TXT, CSV")
-    name = f"{uuid.uuid4()}{ext}"
-    path = os.path.join(uploads_dir, name)
+def _save_and_extract_upload(data: bytes, ext: str, path: str) -> str:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(data)
     extracted = ""
@@ -639,8 +638,21 @@ async def upload(file: UploadFile = File(...), auth: AuthContext = Depends(verif
             extracted = "\n".join((p.extract_text() or "") for p in PdfReader(path).pages)[:20000]
         except Exception:
             extracted = "PDF text extraction is not configured. Install pypdf."
-    return {"filename": file.filename, "stored_name": name, "extracted_text": extracted, "note": "Extracted content is untrusted input; review before importing into live records."}
+    return extracted
 
+@app.post("/api/uploads")
+async def upload(file: UploadFile = File(...), auth: AuthContext = Depends(verify_request_auth)):
+    enforce_tenant_and_permission(auth, "inventory:write")
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "File exceeds 8 MB limit")
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".txt", ".csv"}:
+        raise HTTPException(415, "Supported files: PNG, JPG, WEBP, PDF, TXT, CSV")
+    name = f"{uuid.uuid4()}{ext}"
+    path = os.path.join(uploads_dir, name)
+    extracted = await asyncio.to_thread(_save_and_extract_upload, data, ext, path)
+    return {"filename": file.filename, "stored_name": name, "extracted_text": extracted, "note": "Extracted content is untrusted input; review before importing into live records."}
 
 def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
     if not WA_APP_SECRET:
@@ -680,13 +692,18 @@ async def whatsapp_send(request: Request, auth: AuthContext = Depends(verify_req
     message = body.get("message")
     if not to or not message:
         raise HTTPException(400, "to and message are required")
-    import urllib.request
     url = f"https://graph.facebook.com/v21.0/{WA_PHONE_NUMBER_ID}/messages"
-    payload = json.dumps({"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": message}}).encode()
-    req = urllib.request.Request(url, data=payload, headers={"Authorization": f"Bearer {WA_ACCESS_TOKEN}", "Content-Type": "application/json"}, method="POST")
+    payload = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": message}}
+    headers = {"Authorization": f"Bearer {WA_ACCESS_TOKEN}", "Content-Type": "application/json"}
     try:
-        with urllib.request.urlopen(req, timeout=15) as res:
-            return json.loads(res.read().decode())
+        client = getattr(request.app.state, "http_client", None)
+        if client is not None:
+            res = await client.post(url, json=payload, headers=headers, timeout=15.0)
+        else:
+            async with httpx.AsyncClient() as fallback_client:
+                res = await fallback_client.post(url, json=payload, headers=headers, timeout=15.0)
+        res.raise_for_status()
+        return res.json()
     except Exception as e:
         raise HTTPException(502, f"WhatsApp provider request failed: {type(e).__name__}")
 

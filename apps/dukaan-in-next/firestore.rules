@@ -198,7 +198,6 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || belongsToTenant(shopId);
       allow update: if isSuperAdmin() || (isClient() && belongsToTenant(shopId) && isValidShopClientUpdate());
       allow delete: if isSuperAdmin();
-
       match /customers/{customerId} {
         allow read: if isSuperAdmin() || (belongsToTenant(shopId) && (isClient() || isFinance() || isDeliveryLead() || isSalesRep()));
         allow create, update: if isSuperAdmin() || (belongsToTenant(shopId) && isClient() && isShopOperational(shopId));
@@ -227,6 +226,7 @@ service cloud.firestore {
       }
     }
 
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
     match /{document=**} {
       allow read, write: if false;
     }

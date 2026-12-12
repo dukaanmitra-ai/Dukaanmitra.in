@@ -1,19 +1,29 @@
+// =========================================================================
+// UNIFIED PRODUCTION FIRESTORE RULES (Canonical copy of apps/dukaan-in-next/firestore.rules)
+// Legacy mitra-os-web collections (stores, merchants, admins) are retired.
+// Migrate existing records with: node scripts/migrate-mitra-os-to-unified-schema.js
+// =========================================================================
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===============================================================
-    // MitraOS Web — Canonical 5-Tier RBAC Firestore Rules
-    // Uses signed Firebase Auth custom claims (`role`, `tenantId`,
-    // `status`, `tierVersion`). Hardcoded admin emails removed.
-    // ===============================================================
+    // =========================================================================
+    // DukaanMitra Canonical 5-Tier RBAC Firestore Rules (tierVersion == 1)
+    // Enforces signed Firebase Auth custom claims:
+    //   role: 'super_admin' | 'sales_rep' | 'delivery_lead' | 'finance' | 'client'
+    //   tenantId: string | null
+    //   status: 'active' | 'pending' | 'suspended'
+    //   tierVersion: 1
+    // Zero extra get() hops for role checks. Blocks owner self-registration
+    // and cross-tenant reads.
+    // =========================================================================
 
-    function isSignedIn() {
+    function isAuthenticated() {
       return request.auth != null && request.auth.uid is string;
     }
 
     function hasValidClaims() {
-      return isSignedIn() &&
+      return isAuthenticated() &&
         request.auth.token.tierVersion == 1 &&
         request.auth.token.status == 'active' &&
         request.auth.token.role in ['super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'];
@@ -43,109 +53,187 @@ service cloud.firestore {
       return hasRole('client');
     }
 
-    function belongsToTenant(storeId) {
+    function canApproveLedger() {
+      return isSuperAdmin() || isFinance();
+    }
+
+    function isSelf(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function belongsToTenant(shopId) {
       return hasValidClaims() &&
         request.auth.token.tenantId is string &&
-        request.auth.token.tenantId == storeId;
+        request.auth.token.tenantId == shopId;
     }
 
-    function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    function isShopOperational(shopId) {
+      return exists(/databases/$(database)/documents/shops/$(shopId)) &&
+        !(get(/databases/$(database)/documents/shops/$(shopId)).data.status in ['locked', 'suspended', 'cancelled', 'integrity_lock']);
     }
 
-    function incoming() {
-      return request.resource.data;
+    function isValidUserSelfCreate(userId) {
+      let data = request.resource.data;
+      return isSelf(userId) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'status', 'shopId', 'tenantId', 'createdAt', 'lastLogin', 'updated_at']) &&
+        data.uid == request.auth.uid &&
+        data.role == 'client' &&
+        data.status == 'pending' &&
+        (!('shopId' in data) || data.shopId == null) &&
+        (!('tenantId' in data) || data.tenantId == null);
     }
 
-    function existing() {
-      return resource.data;
+    function isValidUserSelfUpdate(userId) {
+      let diff = request.resource.data.diff(resource.data);
+      return isSelf(userId) &&
+        hasValidClaims() &&
+        !diff.affectedKeys().hasAny(['uid', 'role', 'status', 'shopId', 'tenantId', 'tierVersion', 'sessionRevokedAt', 'createdAt']) &&
+        diff.affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLogin', 'updated_at']);
     }
 
-    function isValidStore(data) {
-      return data.keys().hasAll(['name', 'ownerUid', 'whatsappNumber']) &&
-        data.name is string && data.name.size() > 0 && data.name.size() < 100;
+    function isValidShopClientUpdate() {
+      let diff = request.resource.data.diff(resource.data);
+      return !diff.affectedKeys().hasAny([
+          'id', 'owner_id', 'plan', 'status', 'mrr', 'paid_till',
+          'trial_ends_at', 'created_at', 'integrityStatus',
+          'lastVerifiedAt', 'ledgerRootHash', 'impact_metrics'
+        ]) &&
+        diff.affectedKeys().hasOnly([
+          'name', 'phone', 'whatsapp', 'owner_name',
+          'address', 'city', 'state', 'pincode', 'settings', 'updated_at'
+        ]) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() >= 2 &&
+        request.resource.data.name.size() <= 120;
     }
 
-    function isValidTransaction(data) {
-      return data.keys().hasAll(['type', 'amount', 'approvedBy', 'approvalRole']) &&
-        data.type in ['sale', 'udhaar', 'payment'] &&
-        data.amount is number && data.amount > 0 &&
+    function isValidLedgerCreate(shopId) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['shop_id', 'customerPhone', 'amount', 'type', 'approvedBy', 'approvalRole', 'approvalId', 'createdAt']) &&
+        data.shop_id == shopId &&
         data.approvedBy == request.auth.uid &&
         data.approvalRole == request.auth.token.role &&
-        data.approvalRole in ['super_admin', 'finance'];
+        data.approvalRole in ['super_admin', 'finance'] &&
+        data.approvalId is string && data.approvalId.size() > 0 &&
+        data.customerPhone is string &&
+        data.customerPhone.size() >= 10 &&
+        data.customerPhone.size() <= 16 &&
+        data.type in ['credit', 'payment'] &&
+        data.amount is number &&
+        data.amount > 0 &&
+        data.amount <= 10000000;
     }
 
-    function isValidCustomer(data) {
-      return data.keys().hasAll(['name']) &&
-        data.name is string && data.name.size() > 0 && data.name.size() < 100;
+    // =========================================================================
+    // Public & System Collections
+    // =========================================================================
+    match /posts/{postId} {
+      allow read: if true;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().size() == 1 &&
+        ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes']) &&
+          request.resource.data.likes is int &&
+          request.resource.data.likes == resource.data.likes + 1) ||
+         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['views']) &&
+          request.resource.data.views is int &&
+          request.resource.data.views == resource.data.views + 1));
+      allow create, delete: if isSuperAdmin();
     }
 
-    // Default Deny
-    match /{document=**} {
-      allow read, write: if false;
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if hasValidClaims() && request.resource.data.authorId == request.auth.uid;
+      allow update, delete: if isSuperAdmin();
     }
 
-    // Stores (tenant-scoped by custom claim tenantId)
-    match /stores/{storeId} {
-      allow read: if isSuperAdmin() || belongsToTenant(storeId);
-      allow create: if isSuperAdmin() && isValidStore(incoming()) && isValidId(storeId);
-      allow update: if (isSuperAdmin() || (isClient() && belongsToTenant(storeId))) &&
-        isValidStore(incoming()) &&
-        incoming().ownerUid == existing().ownerUid &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'totalSales', 'totalUdhaar']);
+    match /contactFormSubmissions/{submissionId} {
+      allow create: if request.resource.data.keys().hasOnly(['name', 'email', 'phone', 'message', 'createdAt']) &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() > 0 &&
+        request.resource.data.message.size() <= 2000;
+      allow read, update, delete: if isSuperAdmin();
+    }
+
+    match /interactions/{interactionId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || (isSalesRep() && belongsToTenant(resource.data.shopId));
+    }
+
+    match /logs/{logId} {
+      allow write: if false;
+      allow read: if isSuperAdmin();
+    }
+
+    match /auditLogs/{auditLogId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || (isFinance() && belongsToTenant(resource.data.shopId));
+    }
+
+    match /notifications/{notificationId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() || (resource.data.shopId is string && belongsToTenant(resource.data.shopId));
+    }
+
+    match /metrics/{docId=**} {
+      allow read: if isSuperAdmin() || isSalesRep() || isFinance();
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // User & Order Collections
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isSelf(userId) || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      // Block owner/privileged self-registration; only pending client records permitted
+      allow create: if isValidUserSelfCreate(userId);
+      allow update: if isSuperAdmin() || isValidUserSelfUpdate(userId);
       allow delete: if isSuperAdmin();
+    }
 
-      // Transactions (financial ledger — only super_admin or tenant finance can commit)
-      match /transactions/{transactionId} {
-        allow read: if isSuperAdmin() || (belongsToTenant(storeId) && (isClient() || isFinance()));
-        allow create: if (isSuperAdmin() || (isFinance() && belongsToTenant(storeId))) &&
-          isValidTransaction(incoming()) &&
-          isValidId(transactionId);
+    match /orders/{orderId} {
+      allow read: if isSuperAdmin() || (hasValidClaims() && resource.data.userId == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // Multi-Tenant Shop Collections (Strict 5-Tier Isolation)
+    // =========================================================================
+    match /shops/{shopId} {
+      allow create: if isSuperAdmin();
+      allow read: if isSuperAdmin() || belongsToTenant(shopId);
+      allow update: if isSuperAdmin() || (isClient() && belongsToTenant(shopId) && isValidShopClientUpdate());
+      allow delete: if isSuperAdmin();
+      match /customers/{customerId} {
+        allow read: if isSuperAdmin() || (belongsToTenant(shopId) && (isClient() || isFinance() || isDeliveryLead() || isSalesRep()));
+        allow create, update: if isSuperAdmin() || (belongsToTenant(shopId) && isClient() && isShopOperational(shopId));
+        allow delete: if isSuperAdmin();
+      }
+
+      match /ledger/{ledgerId} {
+        // sales_rep and delivery_lead cannot read raw financial ledgers
+        allow read: if isSuperAdmin() || (belongsToTenant(shopId) && (isClient() || isFinance()));
+        // sales_rep, delivery_lead, and client cannot mutate ledger documents directly
+        allow create: if canApproveLedger() &&
+          (isSuperAdmin() || belongsToTenant(shopId)) &&
+          isShopOperational(shopId) &&
+          isValidLedgerCreate(shopId);
         allow update, delete: if false;
       }
 
-      // Customers
-      match /customers/{customerId} {
-        allow read: if isSuperAdmin() || (belongsToTenant(storeId) && (isClient() || isFinance() || isDeliveryLead() || isSalesRep()));
-        allow create: if (isSuperAdmin() || (isClient() && belongsToTenant(storeId))) &&
-          isValidCustomer(incoming()) &&
-          isValidId(customerId);
-        allow update: if (isSuperAdmin() || (isClient() && belongsToTenant(storeId))) &&
-          isValidCustomer(incoming()) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'whatsappNumber', 'balance', 'lastTransactionAt']);
-        allow delete: if isSuperAdmin();
+      match /insights/{insightId} {
+        allow read: if isSuperAdmin() || (belongsToTenant(shopId) && (isClient() || isFinance() || isSalesRep() || isDeliveryLead()));
+        allow create, update: if false;
+        allow delete: if isSuperAdmin() || (belongsToTenant(shopId) && isClient());
+      }
+
+      match /{subcollection}/{docId=**} {
+        allow read, write: if false;
       }
     }
 
-    // Mem0g Graph Memory (strictly tenant-scoped, no public demo-mode bypass)
-    match /memory_nodes/{nodeId} {
-      allow read: if isSuperAdmin() || (resource.data.storeId is string && belongsToTenant(resource.data.storeId));
-      allow create: if isSuperAdmin() || (incoming().storeId is string && belongsToTenant(incoming().storeId) && (isClient() || isFinance()));
-      allow update: if isSuperAdmin() || (resource.data.storeId is string && belongsToTenant(resource.data.storeId) && (isClient() || isFinance()));
-      allow delete: if isSuperAdmin();
-    }
-
-    match /memory_relations/{relId} {
-      allow read: if isSuperAdmin() || (resource.data.storeId is string && belongsToTenant(resource.data.storeId));
-      allow create: if isSuperAdmin() || (incoming().storeId is string && belongsToTenant(incoming().storeId) && (isClient() || isFinance()));
-      allow update: if isSuperAdmin() || (resource.data.storeId is string && belongsToTenant(resource.data.storeId) && (isClient() || isFinance()));
-      allow delete: if isSuperAdmin();
-    }
-
-    // Admins (super_admin only)
-    match /admins/{adminUid} {
-      allow read: if isSuperAdmin() || (hasValidClaims() && request.auth.uid == adminUid);
-      allow write: if isSuperAdmin();
-    }
-
-    // Merchants (strictly self-read or super_admin; no role/status self-escalation)
-    match /merchants/{merchantUid} {
-      allow read: if isSuperAdmin() || (hasValidClaims() && request.auth.uid == merchantUid);
-      allow create: if false;
-      allow update: if isSuperAdmin() ||
-        (hasValidClaims() && request.auth.uid == merchantUid &&
-          !incoming().diff(existing()).affectedKeys().hasAny(['role', 'status', 'tenantId', 'shopId', 'tierVersion']));
-      allow delete: if isSuperAdmin();
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

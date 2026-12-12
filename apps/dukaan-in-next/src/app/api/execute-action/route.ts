@@ -7,6 +7,22 @@ import {
 } from '@/lib/server-auth';
 import { hasPermission } from '@/lib/rbac';
 
+type ExecuteActionPayload = {
+  shopId: string;
+  customerPhone: string;
+  transaction: {
+    customer_name?: string;
+    amount: number;
+    items?: string;
+    type: 'credit' | 'payment';
+  };
+};
+
+type NormalizedExecuteAction = {
+  type: string;
+  payload: ExecuteActionPayload;
+};
+
 type ExecuteActionBody = {
   action?: {
     type?: string;
@@ -44,13 +60,12 @@ function sanitizeText(value: unknown): string | null {
 
 function validateAndNormalizeBody(
   body: unknown,
-): { valid: true; data: ExecuteActionBody } | { valid: false; status: number; message: string } {
+): { valid: true; data: { action: NormalizedExecuteAction; approvalToken?: string } } | { valid: false; status: number; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, status: 400, message: 'Payload must be a JSON object.' };
   }
 
   const parsed = body as ExecuteActionBody;
-
   // Explicitly reject client-supplied actor.role or actor spoofing attempts.
   if (isPlainObject(parsed.actor) && parsed.actor.role !== undefined) {
     return {
@@ -136,8 +151,8 @@ export async function handleExecuteActionPost(
       );
     }
 
-    const action = validated.data.action!;
-    const targetShopId = action.payload!.shopId!;
+    const action = validated.data.action;
+    const targetShopId = action.payload.shopId;
 
     // 2. Enforce 5-tier RBAC permissions
     if (action.type === 'ADD_LEDGER_ENTRY' && !hasPermission(authCtx.role, 'ledger:propose')) {
