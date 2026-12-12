@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, writeBatch } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +18,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useUser, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { useUser } from "@/firebase";
+import { coreApi } from "@/lib/core-api";
 import { Sparkles, ArrowRight } from "lucide-react";
 
 const formSchema = z.object({
@@ -32,7 +32,6 @@ type FormValues = z.infer<typeof formSchema>;
 export default function CreateShopForm({ onShopCreated }: { onShopCreated: (id: string) => void }) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
   const { user } = useUser();
 
   const form = useForm<FormValues>({
@@ -44,47 +43,35 @@ export default function CreateShopForm({ onShopCreated }: { onShopCreated: (id: 
     if (!user) return;
 
     startTransition(async () => {
-        const batch = writeBatch(firestore!);
-        const newShopRef = doc(collection(firestore!, "shops"));
-        const shopId = newShopRef.id;
-
-        const shopData = {
-            id: shopId,
-            owner_id: user.uid,
+      try {
+        const store = await coreApi.createStore(
+          {
+            ownerId: user.uid,
             name: values.name,
             phone: values.phone,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            plan: 'basic',
-            status: 'trial',
-            // MARKET PILOT: Auto-assign 90 days trial
-            trial_ends_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), 
+            type: "retail",
             settings: {
-                language: "hinglish",
-                currency: "INR",
-                timezone: "Asia/Kolkata",
-                allow_credit: true,
-                credit_limit_per_transaction: 10000,
+              language: "hinglish",
+              currency: "INR",
+              timezone: "Asia/Kolkata",
+              allow_credit: true,
+              credit_limit_per_transaction: 10000,
+              plan: "basic",
+              status: "trial",
+              trial_ends_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
             },
-        };
-        batch.set(newShopRef, shopData);
-
-        const userProfileRef = doc(firestore!, "users", user.uid);
-        batch.set(userProfileRef, { shopId: shopId }, { merge: true });
-
-        try {
-             await batch.commit();
-             toast({ title: "Dukaan Ready!", description: "WhatsApp Munim set up ho gaya hai." });
-             onShopCreated(shopId);
-        } catch(serverError) {
-             const permissionError = new FirestorePermissionError({
-                 path: newShopRef.path,
-                 operation: 'write',
-                 requestResourceData: {shop: shopData},
-             });
-             errorEmitter.emit('permission-error', permissionError);
-             toast({ title: "Error", description: "Could not create shop. Try again.", variant: "destructive" });
-        }
+          },
+          { actorId: user.uid, role: "STORE_OWNER" }
+        );
+        toast({ title: "Dukaan Ready!", description: "WhatsApp Munim set up ho gaya hai." });
+        onShopCreated(store.id);
+      } catch (err: any) {
+        toast({
+          title: "Error",
+          description: err?.message || "Could not create shop. Try again.",
+          variant: "destructive",
+        });
+      }
     });
   };
 

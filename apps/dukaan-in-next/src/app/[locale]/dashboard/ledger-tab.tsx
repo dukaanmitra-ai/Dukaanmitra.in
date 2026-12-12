@@ -1,16 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import { collection, query, orderBy, limit } from "firebase/firestore";
+import { useCallback, useEffect, useState } from "react";
 import { Loader2, PlusCircle, IndianRupee, MessageSquare, Zap } from "lucide-react";
 import { format } from "date-fns";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
-import type { LedgerEntry } from "@/docs/backend-types";
+import { coreApi } from "@/lib/core-api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import AddLedgerEntryForm from "./add-ledger-entry-form";
 import { Badge } from "@/components/ui/badge";
 import QuickAddLedger from "./quick-add-ledger";
@@ -20,19 +17,33 @@ interface LedgerTabProps {
 }
 
 export default function LedgerTab({ shopId }: LedgerTabProps) {
-  const firestore = useFirestore();
   const [isAddEntryOpen, setAddEntryOpen] = useState(false);
+  const [entries, setEntries] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const queryRef = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return query(collection(firestore, "shops", shopId, "ledger"), orderBy("createdAt", "desc"), limit(20));
-  }, [firestore, shopId]);
+  const fetchEntries = useCallback(async () => {
+    if (!shopId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const rows = await coreApi.listLedger(shopId, 20, { storeId: shopId, role: "STORE_OWNER" });
+      setEntries(rows);
+    } catch {
+      setEntries([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [shopId]);
 
-  const { data: entries, isLoading } = useCollection<LedgerEntry>(queryRef);
+  useEffect(() => {
+    fetchEntries();
+  }, [fetchEntries]);
 
   return (
     <div className="space-y-6">
-      <QuickAddLedger shopId={shopId} onEntryAdded={() => {}} />
+      <QuickAddLedger shopId={shopId} onEntryAdded={fetchEntries} />
       
       <Card className="rounded-[2rem] border-none shadow-sm overflow-hidden bg-card">
         <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -50,7 +61,7 @@ export default function LedgerTab({ shopId }: LedgerTabProps) {
                         <DialogTitle className="font-headline text-2xl uppercase">New Entry</DialogTitle>
                         <DialogDescription className="text-sm">Record a credit or payment.</DialogDescription>
                     </DialogHeader>
-                    <AddLedgerEntryForm shopId={shopId} onFinished={() => setAddEntryOpen(false)} />
+                    <AddLedgerEntryForm shopId={shopId} onFinished={() => { setAddEntryOpen(false); fetchEntries(); }} />
                 </DialogContent>
             </Dialog>
           </div>
@@ -60,28 +71,31 @@ export default function LedgerTab({ shopId }: LedgerTabProps) {
           
           {!isLoading && entries && entries.length > 0 && (
             <div className="space-y-3">
-                {entries.map((e) => (
+                {entries.map((e) => {
+                    const isCredit = e.type === 'credit' || e.type === 'UDHAAR';
+                    return (
                     <div key={e.id} className="flex items-center justify-between p-4 rounded-2xl bg-muted/30 border border-border/50">
                         <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-xl ${e.type === 'credit' ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success'}`}>
-                                {e.type === 'credit' ? <TrendingDown size={16}/> : <IndianRupee size={16}/>}
+                            <div className={`p-2 rounded-xl ${isCredit ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success'}`}>
+                                {isCredit ? <TrendingDown size={16}/> : <IndianRupee size={16}/>}
                             </div>
                             <div>
-                                <p className="text-sm font-bold">{e.customerName || e.customerPhone}</p>
+                                <p className="text-sm font-bold">{e.customerName || e.customerPhone || 'Walk-in'}</p>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                    <span className="text-[10px] font-bold text-muted-foreground uppercase">{format(e.createdAt?.toDate?.() || new Date(), "HH:mm, PP")}</span>
-                                    {e.source === 'whatsapp' && <Badge variant="outline" className="text-[8px] font-black uppercase h-4 px-1 border-primary/20 text-primary"><MessageSquare size={8} className="mr-1"/> WA</Badge>}
+                                    <span className="text-[10px] font-bold text-muted-foreground uppercase">{format(e.createdAt ? new Date(e.createdAt) : new Date(), "HH:mm, PP")}</span>
+                                    {(e.source === 'whatsapp' || e.source === 'WHATSAPP') && <Badge variant="outline" className="text-[8px] font-black uppercase h-4 px-1 border-primary/20 text-primary"><MessageSquare size={8} className="mr-1"/> WA</Badge>}
                                 </div>
                             </div>
                         </div>
                         <div className="text-right">
-                            <p className={`text-lg font-black tracking-tighter ${e.type === 'credit' ? 'text-destructive' : 'text-success'}`}>
-                                {e.type === 'credit' ? '-' : '+'}₹{e.amount.toLocaleString('en-IN')}
+                            <p className={`text-lg font-black tracking-tighter ${isCredit ? 'text-destructive' : 'text-success'}`}>
+                                {isCredit ? '-' : '+'}₹{Number(e.amount || 0).toLocaleString('en-IN')}
                             </p>
                             <span className="text-[8px] font-black uppercase text-muted-foreground tracking-widest">{e.type}</span>
                         </div>
                     </div>
-                ))}
+                    );
+                })}
             </div>
           )}
 

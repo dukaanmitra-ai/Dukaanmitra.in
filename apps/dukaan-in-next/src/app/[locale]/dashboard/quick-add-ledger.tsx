@@ -4,10 +4,9 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, getDoc, writeBatch, increment } from "firebase/firestore";
 import { Bot, Loader2 } from "lucide-react";
 
-import { useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { coreApi } from "@/lib/core-api";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -28,7 +27,6 @@ interface QuickAddLedgerProps {
 export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -76,77 +74,21 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
             return;
         }
 
-        const batch = writeBatch(firestore);
-        
-        // 2. Determine Customer and Prepare updates
-        const customersCollection = collection(firestore, "shops", shopId, "customers");
-        const customerRef = doc(customersCollection, parsed.phone || parsed.customer_name.toLowerCase().replace(/ /g,'-'));
-        const customerDoc = await getDoc(customerRef);
-
-        const udhaarAmount = parsed.type === 'credit' ? parsed.amount : -parsed.amount;
-
-        if (!customerDoc.exists()) {
-            if (!parsed.phone) {
-                 toast({
-                    title: "Phone Number Required",
-                    description: `To create a new customer '${parsed.customer_name}', please include their 10-digit phone number.`,
-                    variant: "destructive"
-                });
-                return;
-            }
-            // Case 1: NEW CUSTOMER
-            const newCustomerData = {
-                phone: parsed.phone,
-                name: parsed.customer_name,
-                shop_id: shopId,
-                totalUdhaar: udhaarAmount,
-                total_spent: parsed.amount,
-                visit_count: 1,
-                status: 'new',
-                first_visit: serverTimestamp(),
-                last_visit: serverTimestamp(),
-                lastPaymentDate: parsed.type === 'payment' ? serverTimestamp() : null,
-                created_at: serverTimestamp(),
-                updated_at: serverTimestamp(),
-                reminderCount: 0,
-            };
-            batch.set(customerRef, newCustomerData);
-        } else {
-            // Case 2: EXISTING CUSTOMER
-            const updatedCustomerData: any = {
-                totalUdhaar: increment(udhaarAmount),
-                total_spent: increment(parsed.amount),
-                visit_count: increment(1),
-                last_visit: serverTimestamp(),
-                updated_at: serverTimestamp(),
-            };
-
-            if (parsed.type === 'payment') {
-                updatedCustomerData.lastPaymentDate = serverTimestamp();
-                updatedCustomerData.reminderCount = 0; // Reset on payment
-            }
-
-            batch.update(customerRef, updatedCustomerData);
-        }
-
-        // 3. Create Ledger Entry
-        const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
-        const newLedgerRef = doc(ledgerCollection);
-        const ledgerData = {
-            id: newLedgerRef.id,
-            shop_id: shopId,
-            customerPhone: parsed.phone || customerDoc.data()?.phone,
-            customerName: parsed.customer_name,
+        // 2. Persist atomically via canonical core-engine ledger API
+        await coreApi.createLedgerEntry(
+          shopId,
+          {
+            type: parsed.type === "credit" ? "UDHAAR" : "PAYMENT",
             amount: parsed.amount,
-            item: parsed.items,
-            type: parsed.type,
-            createdAt: serverTimestamp(),
-            source: 'app-ai',
-        };
-        batch.set(newLedgerRef, ledgerData);
-
-        // 4. Commit the batch
-        await batch.commit();
+            customerPhone: parsed.phone,
+            customerName: parsed.customer_name,
+            note: parsed.items,
+            source: "AI",
+            mode: parsed.type === "credit" ? "UDHAAR" : "CASH",
+            confidence: parsed.confidence_score,
+          },
+          { storeId: shopId, role: "STORE_OWNER" }
+        );
 
         toast({
           title: "AI Entry Added!",
@@ -158,14 +100,6 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
       } catch (error: any) {
         console.error("Error with AI ledger add: ", error);
-        if (error.code) { // Check if it's a Firestore error
-             const permissionError = new FirestorePermissionError({
-                path: `shops/${shopId}/ (batched AI write)`,
-                operation: 'write',
-                requestResourceData: { query: values.query }
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        }
         toast({
           title: "Error",
           description: error.message || "Failed to add ledger entry with AI. Please try again.",

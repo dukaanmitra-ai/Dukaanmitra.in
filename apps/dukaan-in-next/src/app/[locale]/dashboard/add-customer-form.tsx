@@ -5,7 +5,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, setDoc } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +17,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { coreApi } from "@/lib/core-api";
 
 const formSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters."),
@@ -35,7 +34,6 @@ interface AddCustomerFormProps {
 export default function AddCustomerForm({ shopId, onFinished }: AddCustomerFormProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -43,42 +41,29 @@ export default function AddCustomerForm({ shopId, onFinished }: AddCustomerFormP
   });
 
   const onSubmit = (values: FormValues) => {
-    startTransition(() => {
-        const customerRef = doc(firestore, "shops", shopId, "customers", values.phone);
-        
-        const customerData = {
-            shop_id: shopId,
+    startTransition(async () => {
+      try {
+        await coreApi.createCustomer(
+          shopId,
+          {
             name: values.name,
             phone: values.phone,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            status: 'new',
-            visit_count: 0,
-            total_spent: 0,
-            totalUdhaar: 0,
-        };
-
-        setDoc(customerRef, customerData)
-            .then(() => {
-                toast({
-                    title: "Customer Added!",
-                    description: `${values.name} has been added to your customer list.`,
-                });
-                onFinished();
-            })
-            .catch(serverError => {
-                const permissionError = new FirestorePermissionError({
-                    path: customerRef.path,
-                    operation: 'create',
-                    requestResourceData: customerData,
-                });
-                errorEmitter.emit('permission-error', permissionError);
-                toast({
-                    title: "Error",
-                    description: "Failed to add customer. Please try again.",
-                    variant: "destructive",
-                });
-            });
+            status: "new",
+          },
+          { storeId: shopId, role: "STORE_OWNER" }
+        );
+        toast({
+          title: "Customer Added!",
+          description: `${values.name} has been added to your customer list.`,
+        });
+        onFinished();
+      } catch (err: any) {
+        toast({
+          title: "Error",
+          description: err?.message || "Failed to add customer. Please try again.",
+          variant: "destructive",
+        });
+      }
     });
   };
 

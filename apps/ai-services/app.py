@@ -306,22 +306,24 @@ def find_product(products, query):
     return matches[0] if len(matches) == 1 else None
 
 def interpret_command(bid, command, actor_id, actor_role=None):
-    """Deterministic starter agent backed by canonical core-engine API."""
+    """Deterministic starter agent backed by canonical core-engine API and unified Hinglish parser."""
+    from hinglish_parser import parse_hinglish_command
+
     text = command.strip()
-    low = text.lower()
+    parsed = parse_hinglish_command(text)
     products = [_canonical_product_to_legacy(p) for p in core_api.list_products(bid, actor_id=actor_id, actor_role=actor_role or "VIEWER")]
-    if any(x in low for x in ["low stock", "stock low", "khatam", "kam stock", "reorder"]):
-        rows = [r for r in products if r["quantity"] <= r["reorder_level"]]
+    if parsed.intent == "low_stock_query":
+        rows = sorted(
+            [r for r in products if r["quantity"] <= r["reorder_level"]],
+            key=lambda r: r["quantity"],
+        )
         if not rows:
             return {"reply": "Abhi kisi item ka stock reorder level se neeche nahi hai.", "type": "answer"}
         items = ", ".join(f'{r["name"]}: {r["quantity"]} {r["unit"]} (reorder at {r["reorder_level"]})' for r in rows)
         return {"reply": "Low-stock items: " + items, "type": "answer"}
-    m = re.search(r"(?:add|increase|jodo|badhao|bhar do)\s+([\w .-]+?)\s+(?:by|se|ka)\s+(-?\d+(?:\.\d+)?)", low)
-    if not m:
-        m = re.search(r"([\w .-]+?)\s+(?:stock\s+)?(\d+(?:\.\d+)?)\s+(?:add|badhao|jodo)", low)
-    if m:
-        pname = m.group(1).strip()
-        delta = float(m.group(2))
+    if parsed.intent == "stock_update" and parsed.product_name and parsed.delta is not None:
+        pname = parsed.product_name
+        delta = float(parsed.delta)
         p = find_product(products, pname)
         if not p:
             return {"reply": f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.', "type": "clarification"}
@@ -335,7 +337,7 @@ def interpret_command(bid, command, actor_id, actor_role=None):
             "payload": {"product_id": p["id"], "delta": delta, "reason": "AI command: " + text},
         }
         return {"reply": f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?', "type": "confirmation_required", "pending_action_id": aid}
-    if any(x in low for x in ["how many", "kitna stock", "stock of", "stock mein", "stock hai"]):
+    if parsed.intent == "stock_query":
         p = find_product(products, text)
         if p:
             return {"reply": f'{p["name"]}: {p["quantity"]} {p["unit"]}. Reorder level: {p["reorder_level"]}.', "type": "answer"}

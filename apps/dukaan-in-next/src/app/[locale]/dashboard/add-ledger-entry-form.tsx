@@ -4,8 +4,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useTransition } from "react";
-import { collection, serverTimestamp, doc, writeBatch, increment } from "firebase/firestore";
+import { useEffect, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,8 +24,7 @@ import {
 } from "@/components/ui/select"
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useCollection, useMemoFirebase, FirestorePermissionError, errorEmitter } from "@/firebase";
-import type { Customer } from "@/docs/backend-types";
+import { coreApi } from "@/lib/core-api";
 import { Loader2 } from "lucide-react";
 
 const formSchema = z.object({
@@ -46,14 +44,30 @@ interface AddLedgerEntryFormProps {
 export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntryFormProps) {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
-  const firestore = useFirestore();
+  const [customers, setCustomers] = useState<Array<{ id: string; name?: string; phone: string }>>([]);
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
 
-  const customersQuery = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return collection(firestore, "shops", shopId, "customers");
-  }, [firestore, shopId]);
-
-  const { data: customers, isLoading: isLoadingCustomers } = useCollection<Customer>(customersQuery);
+  useEffect(() => {
+    let active = true;
+    if (!shopId) {
+      setIsLoadingCustomers(false);
+      return;
+    }
+    coreApi
+      .listCustomers(shopId, { storeId: shopId, role: "STORE_OWNER" })
+      .then((rows) => {
+        if (active) setCustomers(rows);
+      })
+      .catch(() => {
+        if (active) setCustomers([]);
+      })
+      .finally(() => {
+        if (active) setIsLoadingCustomers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [shopId]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -66,63 +80,38 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
     if (!customers) return;
 
     startTransition(async () => {
-      const customer = customers.find(c => c.phone === values.customer_phone);
+      const customer = customers.find((c) => c.phone === values.customer_phone);
       if (!customer) {
         toast({ title: "Error", description: "Customer not found.", variant: "destructive" });
         return;
       }
-      
-      const batch = writeBatch(firestore);
-
-      // 1. Create Ledger Entry
-      const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
-      const newLedgerRef = doc(ledgerCollection);
-      const ledgerData = {
-          id: newLedgerRef.id,
-          shop_id: shopId,
-          customerPhone: values.customer_phone,
-          customerName: customer.name,
-          amount: values.amount,
-          item: values.item,
-          type: values.type,
-          createdAt: serverTimestamp(),
-          source: 'app',
-      };
-      batch.set(newLedgerRef, ledgerData);
-
-      // 2. Update Customer Stats
-      const customerRef = doc(firestore, "shops", shopId, "customers", values.customer_phone);
-      const udhaarAmount = values.type === 'credit' ? values.amount : -values.amount;
-      const updatedCustomerData: any = {
-        visit_count: increment(1),
-        total_spent: increment(values.amount),
-        totalUdhaar: increment(udhaarAmount),
-        last_visit: serverTimestamp(),
-        updated_at: serverTimestamp(),
-      };
-      
-      if (values.type === 'payment') {
-          updatedCustomerData.lastPaymentDate = serverTimestamp();
-          updatedCustomerData.reminderCount = 0;
-      }
-
-      batch.update(customerRef, updatedCustomerData);
 
       try {
-        await batch.commit();
+        await coreApi.createLedgerEntry(
+          shopId,
+          {
+            type: values.type === "credit" ? "UDHAAR" : "PAYMENT",
+            amount: values.amount,
+            customerId: customer.id,
+            customerPhone: values.customer_phone,
+            customerName: customer.name || values.customer_phone,
+            note: values.item,
+            source: "WEB",
+            mode: values.type === "credit" ? "UDHAAR" : "CASH",
+          },
+          { storeId: shopId, role: "STORE_OWNER" }
+        );
         toast({
-            title: "Ledger Entry Added!",
-            description: `A new transaction for ${customer.name} has been recorded.`,
+          title: "Ledger Entry Added!",
+          description: `A new transaction for ${customer.name || customer.phone} has been recorded.`,
         });
         onFinished();
-      } catch (serverError) {
-        const permissionError = new FirestorePermissionError({
-            path: `shops/${shopId}/ledger (batched write)`,
-            operation: 'write',
-            requestResourceData: { ledger: ledgerData, customerUpdate: updatedCustomerData },
+      } catch (err: any) {
+        toast({
+          title: "Error",
+          description: err?.message || "Could not save entry.",
+          variant: "destructive",
         });
-        errorEmitter.emit('permission-error', permissionError);
-        toast({ title: "Error", description: "Could not save entry.", variant: "destructive" });
       }
     });
   };

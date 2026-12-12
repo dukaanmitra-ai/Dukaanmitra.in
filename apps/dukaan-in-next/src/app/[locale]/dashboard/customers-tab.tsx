@@ -1,14 +1,11 @@
 
 "use client";
 
-import { useState } from "react";
-import { collection, query, orderBy } from "firebase/firestore";
-import { Loader2, PlusCircle, Download, Users } from "lucide-react";
-import { format } from "date-fns";
+import { useCallback, useEffect, useState } from "react";
+import { Loader2, PlusCircle } from "lucide-react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
-import type { Customer } from "@/docs/backend-types";
+import { coreApi } from "@/lib/core-api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,20 +17,29 @@ interface CustomersTabProps {
 }
 
 export default function CustomersTab({ shopId }: CustomersTabProps) {
-  const firestore = useFirestore();
   const [isAddCustomerOpen, setAddCustomerOpen] = useState(false);
+  const [customers, setCustomers] = useState<Array<{ id: string; name?: string; phone: string; status?: string; balance?: number; totalUdhaar?: number }>>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const queryRef = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return query(collection(firestore, "shops", shopId, "customers"), orderBy("created_at", "desc"));
-  }, [firestore, shopId]);
+  const fetchCustomers = useCallback(async () => {
+    if (!shopId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const rows = await coreApi.listCustomers(shopId, { storeId: shopId, role: "STORE_OWNER" });
+      setCustomers(rows);
+    } catch {
+      setCustomers([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [shopId]);
 
-  const { data: customers, isLoading } = useCollection<Customer>(queryRef);
-
-  const formatDate = (date: any) => {
-    if (!date) return 'N/A';
-    return format(date.toDate ? date.toDate() : new Date(date), "PPP");
-  }
+  useEffect(() => {
+    fetchCustomers();
+  }, [fetchCustomers]);
 
   return (
     <Card>
@@ -52,7 +58,7 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 <DialogTitle>New Customer</DialogTitle>
                 <DialogDescription>Add a customer manually.</DialogDescription>
                 </DialogHeader>
-                <AddCustomerForm shopId={shopId} onFinished={() => setAddCustomerOpen(false)} />
+                <AddCustomerForm shopId={shopId} onFinished={() => { setAddCustomerOpen(false); fetchCustomers(); }} />
             </DialogContent>
             </Dialog>
         </div>
@@ -73,11 +79,11 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 </TableHeader>
                 <TableBody>
                     {customers.map((c) => (
-                    <TableRow key={c.phone}>
-                        <TableCell className="font-medium">{c.name}</TableCell>
+                    <TableRow key={c.id || c.phone}>
+                        <TableCell className="font-medium">{c.name || c.phone}</TableCell>
                         <TableCell>{c.phone}</TableCell>
-                        <TableCell><Badge variant="secondary">{c.status}</Badge></TableCell>
-                        <TableCell className="text-right font-bold">₹{(c.totalUdhaar || 0).toFixed(2)}</TableCell>
+                        <TableCell><Badge variant="secondary">{c.status || "active"}</Badge></TableCell>
+                        <TableCell className="text-right font-bold">₹{((c.balance ?? c.totalUdhaar) || 0).toFixed(2)}</TableCell>
                     </TableRow>
                     ))}
                 </TableBody>
