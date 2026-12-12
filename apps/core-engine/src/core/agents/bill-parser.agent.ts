@@ -87,6 +87,9 @@ export class BillParserAgent {
     const parsedBill = this.parseBillFromText(rawText);
 
     if (parsedBill && parsedBill.amount > 0 && parsedBill.confidence >= 0.7) {
+      const parentGuard = event.guardContext
+        ? { ...event.guardContext, causationId: event.id ?? event.guardContext.causationId }
+        : undefined;
       const storeId = event.payload.storeId || (await this.resolveStoreIdForPhone(phone));
       if (storeId && this.quotaService) {
         const quota = await this.quotaService.consumeMonthlyEntry(storeId);
@@ -103,6 +106,7 @@ export class BillParserAgent {
               storeId,
               reason: 'QUOTA_EXCEEDED',
             },
+            guardContext: parentGuard,
           });
           return;
         }
@@ -128,6 +132,7 @@ export class BillParserAgent {
         metadata: {
           parentEventId: event.id,
         },
+        guardContext: parentGuard,
       });
     } else {
       console.log(`Could not parse bill from message: ${rawText}`);
