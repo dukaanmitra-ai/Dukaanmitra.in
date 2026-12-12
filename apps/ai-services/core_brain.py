@@ -26,8 +26,9 @@ import time
 import urllib.parse
 import sqlite3
 import httpx
+from collections import deque
 from datetime import date, datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
 from shared_runtime import open_db, utc_now as now_iso
@@ -720,6 +721,52 @@ class SupplierRateAnalyzer:
     Alerts shopkeeper when their distributor is overcharging.
     """
     @staticmethod
+    def _build_keyword_automaton(
+        bm_list: List[Tuple[str, Dict[str, Any]]]
+    ) -> Tuple[List[Dict[str, int]], List[int], List[int]]:
+        """
+        Compiles lowercase benchmark keywords (len > 3) into an Aho-Corasick
+        automaton where each state stores the minimum bm_list index matching at
+        or as a suffix of that state.
+        """
+        no_match = len(bm_list)
+        goto: List[Dict[str, int]] = [{}]
+        min_rank: List[int] = [no_match]
+
+        for rank, (bm_name, _) in enumerate(bm_list):
+            for word in bm_name.split():
+                if len(word) <= 3:
+                    continue
+                state = 0
+                for ch in word:
+                    nxt = goto[state].get(ch)
+                    if nxt is None:
+                        nxt = len(goto)
+                        goto[state][ch] = nxt
+                        goto.append({})
+                        min_rank.append(no_match)
+                    state = nxt
+                if rank < min_rank[state]:
+                    min_rank[state] = rank
+
+        fail = [0] * len(goto)
+        queue = deque(goto[0].values())
+        while queue:
+            state = queue.popleft()
+            f_state = fail[state]
+            for ch, nxt in goto[state].items():
+                queue.append(nxt)
+                fb = f_state
+                while fb and ch not in goto[fb]:
+                    fb = fail[fb]
+                fail_nxt = goto[fb].get(ch, 0)
+                fail[nxt] = fail_nxt
+                if min_rank[fail_nxt] < min_rank[nxt]:
+                    min_rank[nxt] = min_rank[fail_nxt]
+
+        return goto, fail, min_rank
+
+    @staticmethod
     def analyze_margins_and_savings(
         conn: sqlite3.Connection,
         business_id: str,
@@ -735,13 +782,24 @@ class SupplierRateAnalyzer:
 
         benchmarks = conn.execute("SELECT * FROM supplier_benchmarks").fetchall()
         bm_map = {b["item_name"].lower(): dict(b) for b in benchmarks}
+        bm_list = list(bm_map.items())
+        no_match = len(bm_list)
 
-        # Pre-tokenize benchmarks once into an inverted index preserving first-match order
-        token_index: Dict[str, tuple[int, Dict[str, Any]]] = {}
-        for idx, (bm_name, bm) in enumerate(bm_map.items()):
-            for w in bm_name.split():
-                if len(w) > 3 and w not in token_index:
-                    token_index[w] = (idx, bm)
+        if not shop_prods or not bm_list:
+            return {
+                "total_monthly_saving_potential": 0.0,
+                "arbitrage_count": 0,
+                "opportunities": []
+            }
+
+        goto, fail, min_rank = SupplierRateAnalyzer._build_keyword_automaton(bm_list)
+        root_goto = goto[0]
+        if not root_goto:
+            return {
+                "total_monthly_saving_potential": 0.0,
+                "arbitrage_count": 0,
+                "opportunities": []
+            }
 
         arbitrage_opportunities = []
         total_monthly_saving_potential = 0.0
@@ -753,19 +811,26 @@ class SupplierRateAnalyzer:
 
             p_name = p["name"].lower()
 
-            # Match benchmark by pre-tokenized keyword index (deterministic earliest benchmark)
-            best_idx = None
-            matched_bm = None
-            for tok in p_name.split():
-                if len(tok) <= 3:
-                    continue
-                hit = token_index.get(tok)
-                if hit is None:
-                    stripped = tok.strip(".,;:()[]{}/-")
-                    if len(stripped) > 3:
-                        hit = token_index.get(stripped)
-                if hit is not None and (best_idx is None or hit[0] < best_idx):
-                    best_idx, matched_bm = hit
+            # Match earliest benchmark in bm_map by keyword substring via Aho-Corasick
+            state = 0
+            best = no_match
+            for ch in p_name:
+                while state:
+                    nxt = goto[state].get(ch)
+                    if nxt is not None:
+                        state = nxt
+                        break
+                    state = fail[state]
+                else:
+                    state = root_goto.get(ch, 0)
+
+                rank = min_rank[state]
+                if rank < best:
+                    best = rank
+                    if best == 0:
+                        break
+
+            matched_bm = bm_list[best][1] if best < no_match else None
 
             if matched_bm:
                 mandi_rate = matched_bm["mandi_rate"]
