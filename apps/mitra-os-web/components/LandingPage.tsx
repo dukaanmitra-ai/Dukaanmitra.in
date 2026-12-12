@@ -3,6 +3,7 @@ import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ChevronDown, Play } from "lucide-react";
+import { DEFAULT_OG_IMAGE_URL } from "../lib/brandLinks";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
@@ -351,10 +352,12 @@ const LandingPage: React.FC = () => {
           />
           <meta property="og:type" content="website" />
           <meta property="og:url" content="https://dukaanmitra.in/" />
-          <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
+          <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+          <meta property="og:image:width" content="1200" />
+          <meta property="og:image:height" content="630" />
           <meta
             name="twitter:image"
-            content="https://dukaanmitra.in/logo.svg"
+            content={DEFAULT_OG_IMAGE_URL}
           />
           <meta property="og:site_name" content="DukaanMitra" />
           <meta name="twitter:card" content="summary_large_image" />
