@@ -22,8 +22,8 @@ class AgentRunRequest(BaseModel):
 
     agent: str = Field(..., description="Target agent identifier: inventory, procurement, pricing, marketing, shopping, credit_recovery")
     question: str = Field(..., description="User query or business problem to solve")
-    tenant_id: Optional[str] = Field("tenant_sandbox_default", description="Multi-tenant shop identifier")
-    user_id: Optional[str] = Field("user_sandbox_operator", description="Authenticated user initiating request")
+    tenant_id: Optional[str] = Field(None, description="Optional multi-tenant shop identifier (must match authenticated tenant)")
+    user_id: Optional[str] = Field(None, description="Ignored client field; derived from authenticated Bearer token")
     context: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Optional tenant or runtime context")
     guard_context: Optional[ExecutionGuardContextModel] = Field(default=None, alias="guardContext", description="Optional recursion guard lineage context")
 
@@ -59,9 +59,24 @@ class AgentRunResponse(BaseModel):
     approval_ticket_id: Optional[str] = None
     simulated_action_taken: bool = False
     webhook_dispatched: bool = False
-    audit_logged: bool = True
+    audit_logged: bool = False
     guard_context: Optional[Dict[str, Any]] = None
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class ApprovalDecisionRequest(BaseModel):
+    decision: str = Field(..., description="Approval decision: 'APPROVED' or 'REJECTED'")
+    notes: Optional[str] = Field(None, description="Optional reviewer decision notes")
+
+class ApprovalDecisionResponse(BaseModel):
+    ticket_id: str
+    run_id: str
+    tenant_id: str
+    status: str
+    requested_by_user: str
+    decided_by_user: str
+    decision_notes: Optional[str] = None
+    audit_logged: bool = False
+    resolved_at: str
 
 class HealthStatus(BaseModel):
     status: str

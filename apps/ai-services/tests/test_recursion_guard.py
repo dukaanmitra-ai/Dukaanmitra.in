@@ -183,36 +183,67 @@ class TestRecursionGuardParityAndRuntimes(unittest.TestCase):
         self.assertTrue(pol_fin.approval_required)
         self.assertTrue(pol_fin.requires_maker_checker)
 
-        # FastAPI run_agent handler rejects MAX_DEPTH_EXCEEDED
-        req_depth = AgentRunRequest.model_validate(
-            {
-                "agent": "inventory",
-                "question": "Check slow moving stock",
-                "guardContext": {
-                    "correlationId": "corr-api-1",
-                    "depth": 3,
-                    "maxDepth": 3,
-                    "visitedNodes": ["sandbox_agent:pricing"],
-                },
-            }
-        )
-        resp_depth = run_agent(req_depth)
-        self.assertEqual(resp_depth.status, "REJECTED")
-        self.assertFalse(resp_depth.policy.allowed)
-        self.assertIn("MAX_DEPTH_EXCEEDED", resp_depth.policy.flagged_terms)
+        # FastAPI run_agent handler requires authenticated AuthContext & tenant membership
+        import uuid
+        import app as app_module
+        from sandbox import store as sandbox_store
+        from superintelligence import AuthContext, init_superintelligence_db, utc_now
 
-        # FastAPI run_agent handler succeeds at depth 0 and returns advanced guard_context
-        req_ok = AgentRunRequest.model_validate(
-            {
-                "agent": "inventory",
-                "question": "Check slow moving stock",
-            }
-        )
-        resp_ok = run_agent(req_ok)
-        self.assertEqual(resp_ok.status, "COMPLETED")
-        self.assertIsNotNone(resp_ok.guard_context)
-        self.assertEqual(resp_ok.guard_context["depth"], 1)
-        self.assertIn("sandbox_agent:inventory", resp_ok.guard_context["visitedNodes"])
+        app_module.init_db()
+        init_superintelligence_db(sandbox_store.get_db_path())
+        conn = sandbox_store.get_connection()
+        sandbox_store.init_sandbox_db(conn)
+        biz_id = f"shop_rg_{uuid.uuid4().hex[:8]}"
+        user_id = f"usr_rg_{uuid.uuid4().hex[:8]}"
+        now_ts = utc_now()
+        conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_id, "Guard Test Shop", "retail", "INR", now_ts))
+        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_id, biz_id, "Owner Guard", "owner", now_ts))
+        conn.commit()
+        conn.close()
+
+        auth_ctx = AuthContext(user_id=user_id, business_id=biz_id, role="owner")
+
+        try:
+            # FastAPI run_agent handler rejects MAX_DEPTH_EXCEEDED
+            req_depth = AgentRunRequest.model_validate(
+                {
+                    "agent": "inventory",
+                    "question": "Check slow moving stock",
+                    "tenant_id": biz_id,
+                    "guardContext": {
+                        "correlationId": "corr-api-1",
+                        "depth": 3,
+                        "maxDepth": 3,
+                        "visitedNodes": ["sandbox_agent:pricing"],
+                    },
+                }
+            )
+            resp_depth = run_agent(req_depth, auth_ctx=auth_ctx)
+            self.assertEqual(resp_depth.status, "REJECTED")
+            self.assertFalse(resp_depth.policy.allowed)
+            self.assertIn("MAX_DEPTH_EXCEEDED", resp_depth.policy.flagged_terms)
+
+            # FastAPI run_agent handler succeeds at depth 0 and returns advanced guard_context
+            req_ok = AgentRunRequest.model_validate(
+                {
+                    "agent": "inventory",
+                    "question": "Check slow moving stock",
+                    "tenant_id": biz_id,
+                }
+            )
+            resp_ok = run_agent(req_ok, auth_ctx=auth_ctx)
+            self.assertEqual(resp_ok.status, "COMPLETED")
+            self.assertIsNotNone(resp_ok.guard_context)
+            self.assertEqual(resp_ok.guard_context["depth"], 1)
+            self.assertIn("sandbox_agent:inventory", resp_ok.guard_context["visitedNodes"])
+        finally:
+            cleanup_conn = sandbox_store.get_connection()
+            cleanup_conn.execute("DELETE FROM sandbox_audit_events WHERE tenant_id = ?", (biz_id,))
+            cleanup_conn.execute("DELETE FROM sandbox_approvals WHERE tenant_id = ?", (biz_id,))
+            cleanup_conn.execute("DELETE FROM users WHERE business_id = ?", (biz_id,))
+            cleanup_conn.execute("DELETE FROM businesses WHERE id = ?", (biz_id,))
+            cleanup_conn.commit()
+            cleanup_conn.close()
 
 
 if __name__ == "__main__":
