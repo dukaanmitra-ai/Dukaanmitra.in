@@ -7,26 +7,49 @@ import {
   where, 
   getDocs, 
   doc, 
+  getDoc,
   updateDoc, 
-  serverTimestamp
+  serverTimestamp,
+  type Firestore
 } from "firebase/firestore";
 import { MemoryNode } from "../types";
 
+export function getShopMemoryCollectionPaths(shopId: string) {
+  const cleanShopId = shopId.trim();
+  if (!cleanShopId) {
+    throw new Error("shopId is required for tenant-scoped graph memory.");
+  }
+  return {
+    nodesPath: `shops/${cleanShopId}/memory_nodes`,
+    relationsPath: `shops/${cleanShopId}/memory_relations`,
+  };
+}
+
 export const memoryService = {
-  // Extract and store memory triplets from text
-  async remember(storeId: string, entityName: string, type: MemoryNode['type'], relationship: string, targetEntityName: string, _properties: Record<string, unknown> = {}) {
+  // Extract and store memory triplets from text under tenant-scoped shops/{shopId}/memory_*
+  async remember(
+    shopId: string,
+    entityName: string,
+    type: MemoryNode['type'],
+    relationship: string,
+    targetEntityName: string,
+    _properties: Record<string, unknown> = {},
+    firestoreDb: Firestore = db
+  ) {
     try {
+      const cleanShopId = shopId.trim();
+      if (!cleanShopId) return false;
+
       // 1. Find or create source node
-      const sourceNode = await this.getOrCreateNode(storeId, entityName, type);
+      const sourceNode = await this.getOrCreateNode(cleanShopId, entityName, type, firestoreDb);
       
       // 2. Find or create target node (usually general or specific)
-      const targetNode = await this.getOrCreateNode(storeId, targetEntityName, 'preference');
+      const targetNode = await this.getOrCreateNode(cleanShopId, targetEntityName, 'preference', firestoreDb);
 
-      // 3. Create or update relation
-      const relationsRef = collection(db, 'memory_relations');
+      // 3. Create or update relation under shops/{shopId}/memory_relations
+      const relationsRef = collection(firestoreDb, 'shops', cleanShopId, 'memory_relations');
       const q = query(
         relationsRef, 
-        where('storeId', '==', storeId),
         where('sourceId', '==', sourceNode.id),
         where('targetId', '==', targetNode.id),
         where('relationship', '==', relationship)
@@ -35,7 +58,8 @@ export const memoryService = {
       const existingRel = await getDocs(q);
       if (existingRel.empty) {
         await addDoc(relationsRef, {
-          storeId,
+          shop_id: cleanShopId,
+          storeId: cleanShopId,
           sourceId: sourceNode.id,
           targetId: targetNode.id,
           relationship,
@@ -45,7 +69,7 @@ export const memoryService = {
         });
       } else {
         const relDoc = existingRel.docs[0];
-        await updateDoc(doc(db, 'memory_relations', relDoc.id), {
+        await updateDoc(doc(firestoreDb, 'shops', cleanShopId, 'memory_relations', relDoc.id), {
           strength: (relDoc.data().strength || 1) + 1,
           updatedAt: serverTimestamp()
         });
@@ -58,9 +82,15 @@ export const memoryService = {
     }
   },
 
-  async getOrCreateNode(storeId: string, entity: string, type: MemoryNode['type']): Promise<MemoryNode> {
-    const nodesRef = collection(db, 'memory_nodes');
-    const q = query(nodesRef, where('storeId', '==', storeId), where('entity', '==', entity.toLowerCase()));
+  async getOrCreateNode(
+    shopId: string,
+    entity: string,
+    type: MemoryNode['type'],
+    firestoreDb: Firestore = db
+  ): Promise<MemoryNode> {
+    const cleanShopId = shopId.trim();
+    const nodesRef = collection(firestoreDb, 'shops', cleanShopId, 'memory_nodes');
+    const q = query(nodesRef, where('entity', '==', entity.toLowerCase()));
     const existing = await getDocs(q);
 
     if (!existing.empty) {
@@ -69,7 +99,8 @@ export const memoryService = {
     }
 
     const newNode = {
-      storeId,
+      shop_id: cleanShopId,
+      storeId: cleanShopId,
       entity: entity.toLowerCase(),
       type,
       properties: {},
@@ -80,26 +111,35 @@ export const memoryService = {
     return { id: docRef.id, ...newNode };
   },
 
-  // Retrieve relevant semantic triplets for a customer
-  async getContext(storeId: string, entityName: string): Promise<string[]> {
+  // Retrieve relevant semantic triplets for a customer scoped to shops/{shopId}
+  async getContext(
+    shopId: string,
+    entityName: string,
+    firestoreDb: Firestore = db
+  ): Promise<string[]> {
     try {
-      const nodesRef = collection(db, 'memory_nodes');
-      const qNode = query(nodesRef, where('storeId', '==', storeId), where('entity', '==', entityName.toLowerCase()));
+      const cleanShopId = shopId.trim();
+      if (!cleanShopId) return [];
+
+      const nodesRef = collection(firestoreDb, 'shops', cleanShopId, 'memory_nodes');
+      const qNode = query(nodesRef, where('entity', '==', entityName.toLowerCase()));
       const nodeRes = await getDocs(qNode);
       
       if (nodeRes.empty) return [];
 
       const nodeId = nodeRes.docs[0].id;
-      const relsRef = collection(db, 'memory_relations');
-      const qRel = query(relsRef, where('storeId', '==', storeId), where('sourceId', '==', nodeId));
+      const relsRef = collection(firestoreDb, 'shops', cleanShopId, 'memory_relations');
+      const qRel = query(relsRef, where('sourceId', '==', nodeId));
       const relRes = await getDocs(qRel);
 
       const triplets: string[] = [];
       for (const relDoc of relRes.docs) {
         const relData = relDoc.data();
-        const targetDoc = await getDocs(query(nodesRef, where('storeId', '==', storeId), where('__name__', '==', relData.targetId)));
-        if (!targetDoc.empty) {
-          const targetData = targetDoc.docs[0].data();
+        const targetSnap = await getDoc(
+          doc(firestoreDb, 'shops', cleanShopId, 'memory_nodes', relData.targetId)
+        );
+        if (targetSnap.exists()) {
+          const targetData = targetSnap.data();
           triplets.push(`${entityName} ${relData.relationship} ${targetData.entity}`);
         }
       }
