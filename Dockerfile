@@ -3,6 +3,7 @@
 FROM node:20-alpine AS core-builder
 WORKDIR /app
 COPY apps/core-engine/package*.json ./apps/core-engine/
+COPY apps/core-engine/prisma ./apps/core-engine/prisma
 RUN npm --prefix apps/core-engine ci
 COPY apps/core-engine ./apps/core-engine
 RUN npm --prefix apps/core-engine run prisma:generate && npm --prefix apps/core-engine run build
@@ -31,9 +32,12 @@ COPY apps/ai-services ./apps/ai-services
 COPY scripts ./scripts
 COPY package.json ./
 
+RUN mkdir -p /app/data
+
 ENV NODE_ENV=production
 ENV PYTHONUNBUFFERED=1
 ENV PORT=3000
+ENV DUKAANMITRA_DB=/app/data/dukaanmitra.db
 
 EXPOSE 3000 8000
 
