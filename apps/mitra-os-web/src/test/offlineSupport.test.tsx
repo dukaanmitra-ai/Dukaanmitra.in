@@ -9,11 +9,24 @@ import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from '../../lib/supportConfig';
 import Contact from '../../components/Contact';
 import Layout from '../../components/Layout';
 import { OfflineSyncProvider } from '../../hooks/useOfflineSync';
+import { AuthSessionProvider } from '../../contexts/AuthSessionContext';
 
 vi.mock('../../firebase', () => ({
   db: {},
   auth: { currentUser: null },
 }));
+
+vi.mock('firebase/auth', async () => {
+  const actual = await vi.importActual<typeof import('firebase/auth')>('firebase/auth');
+  return {
+    ...actual,
+    onAuthStateChanged: vi.fn((_auth, cb) => {
+      cb(null);
+      return () => {};
+    }),
+    signOut: vi.fn(() => Promise.resolve()),
+  };
+});
 
 vi.mock('firebase/firestore', async () => {
   const actual = await vi.importActual<typeof import('firebase/firestore')>('firebase/firestore');
@@ -239,11 +252,13 @@ describe('Authenticated Layout offline banner and Help & Support drawer', () => 
   it('renders Help & Support in both desktop sidebar and mobile drawer and opens SupportDrawer', () => {
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
-        <OfflineSyncProvider>
-          <Layout isAdmin={false} storeId="sharma-kirana-demo">
-            <div>Dashboard Content</div>
-          </Layout>
-        </OfflineSyncProvider>
+        <AuthSessionProvider>
+          <OfflineSyncProvider>
+            <Layout isAdmin={false} storeId="sharma-kirana-demo">
+              <div>Dashboard Content</div>
+            </Layout>
+          </OfflineSyncProvider>
+        </AuthSessionProvider>
       </MemoryRouter>
     );
 
@@ -263,11 +278,13 @@ describe('Authenticated Layout offline banner and Help & Support drawer', () => 
   it('displays the offline status banner when browser goes offline', async () => {
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
-        <OfflineSyncProvider>
-          <Layout isAdmin={false} storeId="sharma-kirana-demo">
-            <div>Dashboard Content</div>
-          </Layout>
-        </OfflineSyncProvider>
+        <AuthSessionProvider>
+          <OfflineSyncProvider>
+            <Layout isAdmin={false} storeId="sharma-kirana-demo">
+              <div>Dashboard Content</div>
+            </Layout>
+          </OfflineSyncProvider>
+        </AuthSessionProvider>
       </MemoryRouter>
     );
 

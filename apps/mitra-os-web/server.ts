@@ -3,13 +3,13 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
-import crypto from "crypto";
 import compression from "compression";
 import { createSupportTicketHandler } from "./server/supportTickets";
+import { verifyRazorpaySignature } from "./lib/verifyRazorpaySignature";
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Gzip compression for all text-based assets (HTML, CSS, JS, etc.)
   app.use(compression());
@@ -77,25 +77,16 @@ async function startServer() {
 
   app.post("/api/verify-payment", (req, res) => {
     try {
-      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-        return res.status(400).json({ error: "Missing required fields" });
+      const result = verifyRazorpaySignature(req.body, process.env.RAZORPAY_KEY_SECRET);
+
+      if ("error" in result) {
+        return res.status(result.status).json({ success: false, error: result.error });
       }
 
-      const secret = process.env.RAZORPAY_KEY_SECRET || "";
-      const generated_signature = crypto
-        .createHmac("sha256", secret)
-        .update(razorpay_order_id + "|" + razorpay_payment_id)
-        .digest("hex");
-
-      if (generated_signature === razorpay_signature) {
-        res.json({ success: true, message: "Payment verified successfully" });
-      } else {
-        res.status(400).json({ success: false, error: "Invalid signature" });
-      }
+      return res.status(result.status).json({ success: true, message: result.message });
     } catch (error) {
       console.error("Razorpay verify-payment error:", error);
-      res.status(500).json({ error: "Verification failed" });
+      return res.status(500).json({ success: false, error: "Verification failed" });
     }
   });
 
