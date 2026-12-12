@@ -26,7 +26,7 @@ export const WhatsAppMockup = () => (
     <div className="flex-1 p-4 flex flex-col gap-4 overflow-y-auto bg-[url('https://i.ibb.co/3s1f9b3/whatsapp-bg.png')] bg-cover">
       <div className="self-end bg-[#dcf8c6] text-slate-800 p-3 rounded-xl rounded-tr-none max-w-[85%] shadow-sm font-medium">
         Ramesh 40 Chini udhaar
-        <div className="text-[10px] text-right text-slate-500 mt-1">
+        <div className="text-xs text-right text-slate-500 mt-1">
           10:42 AM
         </div>
       </div>
@@ -43,7 +43,7 @@ export const WhatsAppMockup = () => (
         <span className="text-slate-500 text-xs mt-2 block border-t pt-2">
           WhatsApp Receipt sent to customer securely.
         </span>
-        <div className="text-[10px] text-right text-slate-500 mt-1">
+        <div className="text-xs text-right text-slate-500 mt-1">
           10:42 AM
         </div>
       </div>
@@ -82,7 +82,7 @@ export const DashboardMockup = () => (
           Today's Sales <DollarSign size={14} className="text-emerald-400" />
         </div>
         <div className="text-2xl font-bold text-white">₹12,450</div>
-        <div className="text-emerald-400 text-[10px] mt-1 flex items-center gap-1">
+        <div className="text-emerald-400 text-xs mt-1 flex items-center gap-1">
           <TrendingUp size={10} /> +14% vs yesterday
         </div>
       </div>
@@ -91,7 +91,7 @@ export const DashboardMockup = () => (
           Pending Udhaar <BarChart2 size={14} className="text-rose-400" />
         </div>
         <div className="text-2xl font-bold text-white">₹3,200</div>
-        <div className="text-rose-400 text-[10px] mt-1">From 12 customers</div>
+        <div className="text-rose-400 text-xs mt-1">From 12 customers</div>
       </div>
     </div>
     <div className="flex-1 bg-slate-800 rounded-2xl border border-white/5 p-4 flex flex-col justify-end relative overflow-hidden">
@@ -130,7 +130,7 @@ export const DashboardMockup = () => (
             <div className="font-medium text-sm">{t.name}</div>
             <div className="flex items-center gap-2">
               <span
-                className={`text-[10px] px-2 py-0.5 rounded-full ${t.bg} ${t.color}`}
+                className={`text-xs px-2 py-0.5 rounded-full ${t.bg} ${t.color}`}
               >
                 {t.type}
               </span>
@@ -160,15 +160,15 @@ export const InventoryMockup = () => (
     </div>
     <div className="grid grid-cols-3 gap-3 mb-6">
       <div className="bg-slate-800 p-3 rounded-xl border border-white/5 text-center">
-        <div className="text-slate-400 text-[10px] uppercase font-black">Total Items</div>
+        <div className="text-slate-400 text-xs uppercase font-black">Total Items</div>
         <div className="text-lg font-bold mt-1">1,240</div>
       </div>
       <div className="bg-[#f43f5e]/10 p-3 rounded-xl border border-rose-500/20 text-center">
-        <div className="text-rose-400 text-[10px] uppercase font-black">Low Stock</div>
+        <div className="text-rose-400 text-xs uppercase font-black">Low Stock</div>
         <div className="text-lg font-bold text-rose-400 mt-1">5 Items</div>
       </div>
       <div className="bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/20 text-center">
-        <div className="text-emerald-400 text-[10px] uppercase font-black">Velocity</div>
+        <div className="text-emerald-400 text-xs uppercase font-black">Velocity</div>
         <div className="text-lg font-bold text-emerald-400 mt-1">+24%</div>
       </div>
     </div>
@@ -183,7 +183,7 @@ export const InventoryMockup = () => (
           <div key={i} className="flex justify-between items-center p-3 rounded-xl bg-slate-900 border border-white/5">
             <div>
               <div className="font-bold text-xs">{item.name}</div>
-              <div className="text-[10px] text-slate-400 mt-0.5">{item.status}</div>
+              <div className="text-xs text-slate-400 mt-0.5">{item.status}</div>
             </div>
             <div className={`px-2.5 py-1 rounded-full text-xs font-bold ${item.bg} ${item.color}`}>
               {item.stock}
@@ -274,13 +274,13 @@ export const UdhaarMockup = () => (
           </div>
           <div className="text-right">
             <div className="font-black text-sm text-white">{customer.amount}</div>
-            <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full mt-1 inline-block font-black uppercase">UPI Remind</span>
+            <span className="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full mt-1 inline-block font-black uppercase">UPI Remind</span>
           </div>
         </div>
       ))}
     </div>
     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1.5 text-[11px]">
-      <div className="text-slate-500 font-bold uppercase text-[9px] tracking-wider">Reminder Preview Message:</div>
+      <div className="text-slate-500 font-bold uppercase text-xs tracking-wider">Reminder Preview Message:</div>
       <p className="text-slate-300 leading-normal italic">
         "Namaste Suresh ji, your pending balance at Sharma Groceries is ₹2,500. Click here to clear instantly using any UPI app: <span className="text-indigo-400 underline">paytm.me/sharma/2500</span>"
       </p>
@@ -305,14 +305,14 @@ export const AnalyticsMockup = () => (
     </div>
     <div className="grid grid-cols-2 gap-4 mb-4">
       <div className="bg-slate-800 p-3 rounded-xl border border-white/5">
-        <div className="text-slate-500 text-[9px] font-black uppercase">Top Category</div>
+        <div className="text-slate-500 text-xs font-black uppercase">Top Category</div>
         <div className="text-base font-bold text-white mt-1">Groceries</div>
-        <span className="text-emerald-400 text-[9px] font-bold">52% of sales</span>
+        <span className="text-emerald-400 text-xs font-bold">52% of sales</span>
       </div>
       <div className="bg-slate-800 p-3 rounded-xl border border-white/5">
-        <div className="text-slate-500 text-[9px] font-black uppercase">Repeat Customers</div>
+        <div className="text-slate-500 text-xs font-black uppercase">Repeat Customers</div>
         <div className="text-base font-bold text-white mt-1">78%</div>
-        <span className="text-emerald-400 text-[9px] font-bold">LTV Outstanding</span>
+        <span className="text-emerald-400 text-xs font-bold">LTV Outstanding</span>
       </div>
     </div>
     <div className="bg-emerald-500/5 border border-emerald-500/20 p-4 rounded-xl space-y-2">
@@ -350,9 +350,9 @@ export const CRMMockup = () => (
         <div key={i} className="bg-slate-800 p-4 rounded-xl border border-white/5 flex justify-between items-center">
           <div>
             <div className="font-bold text-xs">{seg.segment}</div>
-            <div className="text-[10px] text-slate-400 mt-0.5">{seg.count}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{seg.count}</div>
           </div>
-          <button className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-[10px] font-black uppercase tracking-wider rounded-lg transition-colors">
+          <button className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-xs font-black uppercase tracking-wider rounded-lg transition-colors">
             {seg.promo.split(" ")[1]}
           </button>
         </div>
@@ -362,7 +362,7 @@ export const CRMMockup = () => (
       <div className="w-10 h-10 bg-emerald-500/10 rounded-lg flex items-center justify-center shrink-0 text-emerald-400">
         <Megaphone size={18} />
       </div>
-      <div className="text-[10px] text-slate-400 font-medium">
+      <div className="text-xs text-slate-400 font-medium">
         Feedback rating is 4.8★. Automated WhatsApp campaigns have triggered 142 Google reviews this month!
       </div>
     </div>
@@ -389,33 +389,33 @@ export const RetailAiMockup = () => (
         <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
         <div>
           <div className="text-xs font-bold">Billing Agent</div>
-          <span className="text-[9px] text-slate-500">Auto Invoice Active</span>
+          <span className="text-xs text-slate-500">Auto Invoice Active</span>
         </div>
       </div>
       <div className="bg-slate-800 p-3 rounded-xl border border-white/5 flex items-center gap-2.5">
         <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
         <div>
           <div className="text-xs font-bold">Inventory Agent</div>
-          <span className="text-[9px] text-slate-500">Stock Alerts Syncing</span>
+          <span className="text-xs text-slate-500">Stock Alerts Syncing</span>
         </div>
       </div>
       <div className="bg-slate-800 p-3 rounded-xl border border-white/5 flex items-center gap-2.5">
         <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
         <div>
           <div className="text-xs font-bold">CRM Nudge Agent</div>
-          <span className="text-[9px] text-slate-500">Google Review Engine</span>
+          <span className="text-xs text-slate-500">Google Review Engine</span>
         </div>
       </div>
       <div className="bg-slate-800 p-3 rounded-xl border border-white/5 flex items-center gap-2.5">
         <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
         <div>
           <div className="text-xs font-bold">Finance Agent</div>
-          <span className="text-[9px] text-slate-500">Ledger Compliance Audit</span>
+          <span className="text-xs text-slate-500">Ledger Compliance Audit</span>
         </div>
       </div>
     </div>
     <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-1">
-      <div className="text-indigo-400 text-[10px] font-black uppercase">Live Multi-Agent Orchestrator Feed:</div>
+      <div className="text-indigo-400 text-xs font-black uppercase">Live Multi-Agent Orchestrator Feed:</div>
       <p className="text-slate-400 text-[11px] leading-normal font-mono">
         [SYSTEM] WhatsApp purchase event parsing... Completed in 14ms.<br />
         [BILLING_AGENT] Extracted Atta ₹450, calculated taxes. Invoice PDF created.<br />
@@ -433,7 +433,7 @@ export const BlogThumbnail = ({ slug: _slug }: { slug?: string }) => (
       <div className="w-16 h-16 bg-white/10 rounded-2xl flex items-center justify-center backdrop-blur-sm border border-white/10">
         <span className="text-3xl font-black italic">D</span>
       </div>
-      <p className="font-black italic tracking-widest uppercase opacity-50 text-[10px]">
+      <p className="font-black tracking-widest uppercase opacity-50 text-xs">
         DukaanMitra OS
       </p>
     </div>
