@@ -30,6 +30,14 @@ export enum EventType {
   LEDGER_PROPOSAL_APPROVED = 'LEDGER_PROPOSAL_APPROVED',
   MRR_FORECAST_VARIANCE = 'MRR_FORECAST_VARIANCE',
   CIRCUIT_BREAKER_TRIPPED = 'CIRCUIT_BREAKER_TRIPPED',
+
+  // Automated n8n workflow & human-in-the-loop approval events
+  KHATA_PARSED = 'KHATA_PARSED',
+  MERCHANT_ONBOARDING_HANDOFF = 'MERCHANT_ONBOARDING_HANDOFF',
+  DELIVERY_STATUS_UPDATED = 'DELIVERY_STATUS_UPDATED',
+  MRR_REPORT_SCHEDULED = 'MRR_REPORT_SCHEDULED',
+  APPROVAL_REQUIRED = 'APPROVAL_REQUIRED',
+  APPROVAL_RESOLVED = 'APPROVAL_RESOLVED',
 }
 
 export enum EventSource {
@@ -64,6 +72,7 @@ export type RecursiveTraceMetadata = z.infer<typeof RecursiveTraceMetadataSchema
 
 export const BaseEventSchema = z.object({
   id: z.string().optional(),
+  idempotencyKey: z.string().min(1).optional(),
   type: z.nativeEnum(EventType),
   source: z.nativeEnum(EventSource),
   payload: z.record(z.any()),
@@ -94,6 +103,9 @@ export const BillParsedSchema = BaseEventSchema.extend({
     confidence: z.number(),
     phone: z.string(),
     originalMessageId: z.string().optional(),
+    intent: z.enum(['UDHAAR_ENTRY', 'JAMA_ENTRY', 'INSTANT_SALE', 'BALANCE_INQUIRY', 'DAILY_SUMMARY', 'UNKNOWN']).optional(),
+    customerName: z.string().optional(),
+    requiresConfirmation: z.boolean().optional(),
   }),
 });
 
@@ -131,12 +143,11 @@ export const SaleAddSchema = BaseEventSchema.extend({
     phone: z.string().optional(),
     confidence: z.number().optional(),
     storeId: z.string().optional(),
-    items: z.array(z.object({
-      sku: z.string(),
-      name: z.string().optional(),
-      quantity: z.number(),
-      unitPrice: z.number().optional(),
-    })).optional(),
+    source: z.string().optional(),
+    orderId: z.string().optional(),
+    transactionId: z.string().optional(),
+    buyerName: z.string().optional(),
+    items: z.array(z.any()).optional(),
   }),
 });
 
@@ -283,3 +294,85 @@ export const KnowledgeCapturedSchema = BaseEventSchema.extend({
   }),
 });
 export type KnowledgeCaptured = z.infer<typeof KnowledgeCapturedSchema>;
+
+// ─── Automated n8n workflow & approval events ───────────────────────────────
+
+export const KhataParsedSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.KHATA_PARSED),
+  payload: z.object({
+    shopId: z.string(),
+    entryId: z.string(),
+    customerPhone: z.string(),
+    customerName: z.string().optional(),
+    amount: z.number(),
+    entryType: z.enum(['credit', 'payment']).optional(),
+    item: z.string().optional(),
+    rawText: z.string().optional(),
+    confidence: z.number().optional(),
+    requiresApproval: z.boolean().optional(),
+  }),
+});
+export type KhataParsed = z.infer<typeof KhataParsedSchema>;
+
+export const MerchantOnboardingHandoffSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.MERCHANT_ONBOARDING_HANDOFF),
+  payload: z.object({
+    storeId: z.string(),
+    storeName: z.string(),
+    phone: z.string(),
+    templateKey: z.string().optional(),
+    salesRepId: z.string().optional(),
+    city: z.string().optional(),
+  }),
+});
+export type MerchantOnboardingHandoff = z.infer<typeof MerchantOnboardingHandoffSchema>;
+
+export const DeliveryStatusUpdatedSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.DELIVERY_STATUS_UPDATED),
+  payload: z.object({
+    orderId: z.string(),
+    storeId: z.string().optional(),
+    status: z.string(),
+    deliveryPartner: z.string().optional(),
+    etaMinutes: z.number().optional(),
+    customerPhone: z.string().optional(),
+  }),
+});
+export type DeliveryStatusUpdated = z.infer<typeof DeliveryStatusUpdatedSchema>;
+
+export const MrrReportScheduledSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.MRR_REPORT_SCHEDULED),
+  payload: z.object({
+    scheduleKey: z.string(),
+    periodStart: z.string(),
+    periodEnd: z.string(),
+    currency: z.string().default('INR'),
+  }),
+});
+export type MrrReportScheduled = z.infer<typeof MrrReportScheduledSchema>;
+
+export const ApprovalRequiredSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.APPROVAL_REQUIRED),
+  payload: z.object({
+    workflowKey: z.string(),
+    reason: z.string(),
+    riskLevel: z.enum(['MEDIUM', 'HIGH', 'CRITICAL']).default('HIGH'),
+    requiredRole: z.enum(['super_admin', 'finance']).optional(),
+    amount: z.number().optional(),
+    targetEntityId: z.string().optional(),
+  }),
+});
+export type ApprovalRequired = z.infer<typeof ApprovalRequiredSchema>;
+
+export const ApprovalResolvedSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.APPROVAL_RESOLVED),
+  payload: z.object({
+    checkpointId: z.string(),
+    outboxId: z.string().optional(),
+    decision: z.enum(['APPROVED', 'REJECTED']),
+    resolvedBy: z.string(),
+    resolvedRole: z.string(),
+    note: z.string().optional(),
+  }),
+});
+export type ApprovalResolved = z.infer<typeof ApprovalResolvedSchema>;

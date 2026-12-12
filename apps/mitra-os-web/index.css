@@ -1,8 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  /* Surface-aware WCAG 2.2 AA semantic contrast tokens */
+  --color-muted-on-light: #475569;
+  --color-muted-on-dark: #94a3b8;
+  --color-success-fg: #047857;
+  --color-success-bg: #ecfdf5;
+  --color-success-solid: #047857;
+  --color-danger-fg: #be123c;
+  --color-danger-bg: #fff1f2;
 }
 
 :root {
@@ -33,6 +41,23 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+}
+
+/* Accessible two-color focus indicator (WCAG 2.4.7 / C40 / C45) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid #4f46e5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #4f46e5;
+}
+
+main#main-content:focus {
+  outline: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
