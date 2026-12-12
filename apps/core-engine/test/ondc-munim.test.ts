@@ -348,7 +348,7 @@ async function runTestSuite() {
   const khataPrisma = createInMemoryPrisma();
   const outboundMessages: any[] = [];
   const customerUpdatedEvents: any[] = [];
-  const khataRouter = new EventRouter(new EventStore(), 'memory');
+  const khataRouter = new EventRouter(new EventStore(undefined, { allowMemory: true }), 'memory');
   const khataBillParser = new BillParserAgent(khataPrisma, khataRouter);
   const khataCustomerAgent = new CustomerIntelligenceAgent(khataPrisma, khataRouter);
 
@@ -466,7 +466,7 @@ async function runTestSuite() {
   // ─────────────────────────────────────────────────────────────────────────────
   console.log('\n7️⃣ Testing Single-Write Idempotent ONDC handleConfirm with Attached EventRouter...');
   const ondcPrisma = createInMemoryPrisma();
-  const ondcRouter = new EventRouter(new EventStore(), 'memory');
+  const ondcRouter = new EventRouter(new EventStore(undefined, { allowMemory: true }), 'memory');
   const ondcCustomerAgent = new CustomerIntelligenceAgent(ondcPrisma, ondcRouter);
   const capturedSaleAddEvents: any[] = [];
 

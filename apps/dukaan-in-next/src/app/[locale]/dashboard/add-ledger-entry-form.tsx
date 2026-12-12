@@ -4,7 +4,7 @@ import { useMemo, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { collection, serverTimestamp, doc, writeBatch, increment } from "firebase/firestore";
+import { collection } from "firebase/firestore";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import {
-  useFirestore,
-  useCollection,
-  useMemoFirebase,
-  FirestorePermissionError,
-  errorEmitter,
-} from "@/firebase";
+import { useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase";
 import type { Customer } from "@/docs/backend-types";
 import { Loader2 } from "lucide-react";
 
@@ -52,6 +46,7 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const firestore = useFirestore();
+  const auth = useAuth();
 
   const formSchema = useMemo(
     () =>
@@ -87,56 +82,45 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
         toast({ title: t("errorTitle"), description: t("customerNotFound"), variant: "destructive" });
         return;
       }
-
-      const batch = writeBatch(firestore);
-
-      const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
-      const newLedgerRef = doc(ledgerCollection);
-      const ledgerData = {
-        id: newLedgerRef.id,
-        shop_id: shopId,
-        customerPhone: values.customer_phone,
-        customerName: customer.name,
-        amount: values.amount,
-        item: values.item,
-        type: values.type,
-        createdAt: serverTimestamp(),
-        source: "app",
-      };
-      batch.set(newLedgerRef, ledgerData);
-
-      const customerRef = doc(firestore, "shops", shopId, "customers", values.customer_phone);
-      const udhaarAmount = values.type === "credit" ? values.amount : -values.amount;
-      const updatedCustomerData: any = {
-        visit_count: increment(1),
-        total_spent: increment(values.amount),
-        totalUdhaar: increment(udhaarAmount),
-        last_visit: serverTimestamp(),
-        updated_at: serverTimestamp(),
-      };
-
-      if (values.type === "payment") {
-        updatedCustomerData.lastPaymentDate = serverTimestamp();
-        updatedCustomerData.reminderCount = 0;
-      }
-
-      batch.update(customerRef, updatedCustomerData);
-
       try {
-        await batch.commit();
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          throw new Error("Authentication required. Please sign in again.");
+        }
+
+        const response = await fetch('/api/ledger', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            shopId,
+            customerPhone: values.customer_phone,
+            customerName: customer.name,
+            amount: values.amount,
+            item: values.item,
+            type: values.type,
+            source: 'app',
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => null);
+          throw new Error(errorData?.message || "Could not save entry.");
+        }
+
         toast({
           title: t("successTitle"),
           description: t("successDesc", { name: customer.name || customer.phone }),
         });
         onFinished();
-      } catch {
-        const permissionError = new FirestorePermissionError({
-          path: `shops/${shopId}/ledger (batched write)`,
-          operation: "write",
-          requestResourceData: { ledger: ledgerData, customerUpdate: updatedCustomerData },
+      } catch (serverError: any) {
+        toast({
+          title: t("errorTitle"),
+          description: serverError?.message || t("saveError"),
+          variant: "destructive",
         });
-        errorEmitter.emit("permission-error", permissionError);
-        toast({ title: t("errorTitle"), description: t("saveError"), variant: "destructive" });
       }
     });
   };

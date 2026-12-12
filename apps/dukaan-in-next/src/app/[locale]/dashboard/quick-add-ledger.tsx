@@ -4,11 +4,11 @@ import { useMemo, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { collection, serverTimestamp, doc, getDoc, writeBatch, increment } from "firebase/firestore";
+import { collection, doc, getDoc } from "firebase/firestore";
 import { Bot, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { useAuth, useFirestore } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const firestore = useFirestore();
+  const auth = useAuth();
 
   const formSchema = useMemo(
     () =>
@@ -83,19 +84,17 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           return;
         }
 
-        const batch = writeBatch(firestore);
+        // 2. Resolve customer phone number if not provided directly in query
+        let customerPhone = parsed.phone;
+        if (!customerPhone) {
+          const customersCollection = collection(firestore, "shops", shopId, "customers");
+          const customerRef = doc(
+            customersCollection,
+            parsed.customer_name.toLowerCase().replace(/ /g, "-")
+          );
+          const customerDoc = await getDoc(customerRef);
 
-        const customersCollection = collection(firestore, "shops", shopId, "customers");
-        const customerRef = doc(
-          customersCollection,
-          parsed.phone || parsed.customer_name.toLowerCase().replace(/ /g, "-")
-        );
-        const customerDoc = await getDoc(customerRef);
-
-        const udhaarAmount = parsed.type === "credit" ? parsed.amount : -parsed.amount;
-
-        if (!customerDoc.exists()) {
-          if (!parsed.phone) {
+          if (!customerDoc.exists() || !customerDoc.data()?.phone) {
             toast({
               title: t("toasts.phoneRequiredTitle"),
               description: t("toasts.phoneRequiredDesc", { name: parsed.customer_name }),
@@ -103,55 +102,36 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
             });
             return;
           }
-          const newCustomerData = {
-            phone: parsed.phone,
-            name: parsed.customer_name,
-            shop_id: shopId,
-            totalUdhaar: udhaarAmount,
-            total_spent: parsed.amount,
-            visit_count: 1,
-            status: "new",
-            first_visit: serverTimestamp(),
-            last_visit: serverTimestamp(),
-            lastPaymentDate: parsed.type === "payment" ? serverTimestamp() : null,
-            created_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
-            reminderCount: 0,
-          };
-          batch.set(customerRef, newCustomerData);
-        } else {
-          const updatedCustomerData: any = {
-            totalUdhaar: increment(udhaarAmount),
-            total_spent: increment(parsed.amount),
-            visit_count: increment(1),
-            last_visit: serverTimestamp(),
-            updated_at: serverTimestamp(),
-          };
-
-          if (parsed.type === "payment") {
-            updatedCustomerData.lastPaymentDate = serverTimestamp();
-            updatedCustomerData.reminderCount = 0;
-          }
-
-          batch.update(customerRef, updatedCustomerData);
+          customerPhone = customerDoc.data()?.phone;
         }
 
-        const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
-        const newLedgerRef = doc(ledgerCollection);
-        const ledgerData = {
-          id: newLedgerRef.id,
-          shop_id: shopId,
-          customerPhone: parsed.phone || customerDoc.data()?.phone,
-          customerName: parsed.customer_name,
-          amount: parsed.amount,
-          item: parsed.items,
-          type: parsed.type,
-          createdAt: serverTimestamp(),
-          source: "app-ai",
-        };
-        batch.set(newLedgerRef, ledgerData);
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          throw new Error("Authentication required. Please sign in again.");
+        }
 
-        await batch.commit();
+        // 3. Submit through authenticated server boundary (LedgerService)
+        const response = await fetch("/api/ledger", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            shopId,
+            customerPhone,
+            customerName: parsed.customer_name,
+            amount: parsed.amount,
+            item: parsed.items,
+            type: parsed.type,
+            source: "app-ai",
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => null);
+          throw new Error(errorData?.message || t("toasts.errorDesc"));
+        }
 
         toast({
           title: t("toasts.successTitle"),
@@ -165,14 +145,6 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         onEntryAdded();
       } catch (error: any) {
         console.error("Error with AI ledger add: ", error);
-        if (error.code) {
-          const permissionError = new FirestorePermissionError({
-            path: `shops/${shopId}/ (batched AI write)`,
-            operation: "write",
-            requestResourceData: { query: values.query },
-          });
-          errorEmitter.emit("permission-error", permissionError);
-        }
         toast({
           title: t("toasts.errorTitle"),
           description: error.message || t("toasts.errorDesc"),

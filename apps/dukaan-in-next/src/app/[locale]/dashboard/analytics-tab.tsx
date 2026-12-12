@@ -62,7 +62,7 @@ const StatCard = ({
       <div className={`p-2 rounded-xl ${colorClass}/10`}>{icon}</div>
     </CardHeader>
     <CardContent>
-      <div className="text-3xl font-black tracking-tighter">{value}</div>
+      <div className="text-3xl font-black tracking-tighter whitespace-nowrap">{value}</div>
       <p className="text-[10px] font-bold text-muted-foreground mt-1 flex items-center gap-1">
         {subtitle}
       </p>

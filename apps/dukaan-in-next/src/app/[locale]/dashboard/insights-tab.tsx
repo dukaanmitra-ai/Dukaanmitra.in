@@ -1,7 +1,7 @@
 "use client";
 
 import { collection, query, orderBy, limit, doc, deleteDoc } from "firebase/firestore";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
+import { useAuth, useCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -57,6 +57,7 @@ const renderIcon = (type: string) => {
 
 export default function InsightsTab({ shopId }: InsightsTabProps) {
   const t = useTranslations("Dashboard.insights");
+  const auth = useAuth();
   const firestore = useFirestore();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
@@ -115,15 +116,34 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
           return;
         }
 
+        const currentUser = auth.currentUser;
+        if (!currentUser) {
+          const errorMessage = "You must be signed in to perform this action.";
+          console.error("[CLIENT_ERROR] Unauthenticated insight action attempt", {
+            insightId: insight?.id,
+          });
+          setClientError(errorMessage);
+          toast({
+            title: t("toasts.failedTitle"),
+            description: errorMessage,
+            variant: "destructive",
+          });
+          return;
+        }
+
+        const idToken = await currentUser.getIdToken();
+
         const response = await fetch("/api/execute-action", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
           body: JSON.stringify({
             action: {
               type: insight.action_type,
               payload: { ...insight.action_payload, shopId },
             },
-            actor: { id: "owner", role: "owner", shopId },
           }),
         });
         const result: { success?: boolean; message?: string } = await response

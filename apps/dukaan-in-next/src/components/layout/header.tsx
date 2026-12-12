@@ -1,6 +1,6 @@
 "use client";
 
-import { Link, useRouter } from "@/i18n/routing";
+import { Link, useRouter, usePathname } from "@/i18n/routing";
 import { ChevronDown, Menu, LogOut, LayoutDashboard, UserCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
@@ -24,18 +24,23 @@ const NAV_ITEMS = [
   { href: "/features", key: "features" },
   { href: "/insights", key: "insights" },
   { href: "/pricing", key: "pricing" },
-  { href: "/manifesto", key: "manifesto" },
+  { href: "/demo", key: "demo" },
   { href: "/blog", key: "blog" },
 ] as const;
 
-const IS_PUBLIC_ONLY = true;
+const IS_PUBLIC_ONLY = false;
 
 export default function Header() {
   const t = useTranslations("Header");
   const router = useRouter();
+  const pathname = usePathname();
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
+
+  if (pathname?.startsWith('/dashboard') || pathname?.startsWith('/demo')) {
+    return null;
+  }
 
   const handleSignOut = async () => {
     if (auth) {

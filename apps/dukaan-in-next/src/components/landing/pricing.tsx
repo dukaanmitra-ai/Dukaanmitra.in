@@ -1,28 +1,50 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
-import { Link } from '@/i18n/routing';
-import { Check } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
+import { useRouter } from '@/i18n/routing';
+import { useAuth, useUser } from '@/firebase';
+import { useToast } from '@/hooks/use-toast';
+import { startRazorpayCheckout, type CheckoutPlanId } from '@/lib/razorpay-checkout';
+
+type LandingPlan = {
+  id: 'free' | CheckoutPlanId;
+  key: 'basic' | 'pro' | 'growth';
+  name: string;
+  features: string[];
+  popular: boolean;
+};
 
 export function Pricing() {
   const t = useTranslations('LandingPage.pricing');
+  const router = useRouter();
+  const { user } = useUser();
+  const auth = useAuth();
+  const { toast } = useToast();
+  const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
 
-  const plans = [
+  const plans: LandingPlan[] = [
     {
-      key: 'basic' as const,
+      id: 'free',
+      key: 'basic',
+      name: t('plans.basic.name'),
       features: [t('plans.basic.f1'), t('plans.basic.f2'), t('plans.basic.f3')],
       popular: false,
     },
     {
-      key: 'pro' as const,
+      id: 'merchant_pro',
+      key: 'pro',
+      name: t('plans.pro.name'),
       features: [t('plans.pro.f1'), t('plans.pro.f2'), t('plans.pro.f3'), t('plans.pro.f4')],
       popular: false,
     },
     {
-      key: 'growth' as const,
+      id: 'growth',
+      key: 'growth',
+      name: t('plans.growth.name'),
       features: [
         t('plans.growth.f1'),
         t('plans.growth.f2'),
@@ -32,6 +54,43 @@ export function Pricing() {
       popular: true,
     },
   ];
+
+  const handleChoosePlan = async (plan: LandingPlan) => {
+    if (!user) {
+      router.push(`/login?plan=${plan.id}`);
+      return;
+    }
+
+    if (plan.id === "free" || !user.shopId) {
+      router.push('/dashboard');
+      return;
+    }
+
+    setLoadingPlan(plan.id);
+    try {
+      await startRazorpayCheckout({
+        auth,
+        shopId: user.shopId,
+        plan: plan.id,
+        planLabel: plan.name,
+        onSuccess: () => {
+          toast({
+            title: "Payment Successful!",
+            description: `${plan.name} has been activated for your shop.`,
+          });
+          router.push('/dashboard');
+        },
+      });
+    } catch (error: any) {
+      toast({
+        title: "Checkout Error",
+        description: error.message || "Could not initiate payment. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingPlan(null);
+    }
+  };
 
   return (
     <section className="py-32 container px-6">
@@ -103,9 +162,17 @@ export function Pricing() {
                 className={`w-full h-16 rounded-2xl font-black uppercase text-lg ${
                   p.popular ? 'glow-primary' : ''
                 }`}
-                asChild
+                onClick={() => handleChoosePlan(p)}
+                disabled={loadingPlan === p.id}
               >
-                <Link href="/login">{t('choosePlan')}</Link>
+                {loadingPlan === p.id ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    {t('choosePlan')}
+                  </span>
+                ) : (
+                  t('choosePlan')
+                )}
               </Button>
             </div>
           </motion.div>

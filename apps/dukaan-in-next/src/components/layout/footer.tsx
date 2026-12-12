@@ -1,6 +1,6 @@
 "use client";
 
-import { Link, useRouter } from "@/i18n/routing";
+import { Link, useRouter, usePathname } from "@/i18n/routing";
 import { Twitter, MessageSquare, ShieldCheck, Globe } from "lucide-react";
 import { Button } from "../ui/button";
 import { useEffect, useState } from "react";
@@ -9,11 +9,16 @@ import { useTranslations } from "next-intl";
 export default function Footer() {
   const t = useTranslations("Footer");
   const router = useRouter();
+  const pathname = usePathname();
   const [year, setYear] = useState<number>(2026);
 
   useEffect(() => {
     setYear(new Date().getFullYear());
   }, []);
+
+  if (pathname?.startsWith('/dashboard') || pathname?.startsWith('/demo')) {
+    return null;
+  }
 
   return (
     <footer className="relative bg-[#050505] border-t border-white/5 overflow-hidden">
