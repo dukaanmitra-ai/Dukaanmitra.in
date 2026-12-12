@@ -139,11 +139,28 @@ export class EventStore {
     return result.event;
   }
 
-  async updateStatus(eventId: string, status: EventStatus): Promise<void> {
+  async updateStatus(
+    eventId: string,
+    status: EventStatus,
+    metadataPatch?: Record<string, any>
+  ): Promise<void> {
     if (!this.useMemory && this.prisma) {
+      let mergedMetadata: Record<string, any> | undefined;
+      if (metadataPatch) {
+        const existing = await this.prisma.event.findUnique({
+          where: { id: eventId },
+          select: { metadata: true },
+        });
+        const existingMeta =
+          existing?.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata)
+            ? (existing.metadata as Record<string, any>)
+            : {};
+        mergedMetadata = { ...existingMeta, ...metadataPatch };
+      }
+
       await this.prisma.event.update({
         where: { id: eventId },
-        data: { status },
+        data: mergedMetadata ? { status, metadata: mergedMetadata } : { status },
       });
       return;
     }
@@ -151,7 +168,22 @@ export class EventStore {
     const evt = this.memoryEvents.get(eventId);
     if (evt) {
       evt.status = status;
+      if (metadataPatch) {
+        evt.metadata = { ...(evt.metadata || {}), ...metadataPatch };
+      }
     }
+  }
+
+  async markFailed(
+    eventId: string,
+    details: { error: string; attempts: number; queue: string; failedAt?: string }
+  ): Promise<void> {
+    await this.updateStatus(eventId, EventStatus.FAILED, {
+      lastError: details.error,
+      attempts: details.attempts,
+      failedQueue: details.queue,
+      failedAt: details.failedAt || new Date().toISOString(),
+    });
   }
 
   async getById(eventId: string): Promise<BaseEvent | null> {

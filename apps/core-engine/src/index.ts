@@ -24,6 +24,7 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { errorHandler } from './api/middleware/error-handler';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
@@ -203,8 +204,11 @@ app.get('/api/info', (req, res) => {
     name: 'DukaanMitra',
     version: '1.0.0',
     description: 'Event-driven AI business manager for every business type — pre-generated editable inventory, multi-modal capture (voice/photo/OCR/detection/annotation), store knowledge base, UPI-simple onboarding. All agents internal; no MCP except serious external integrations.',
+    queue: eventRouter.getQueueStatus(),
   });
 });
+
+app.use(errorHandler);
 
 if (!runtimeConfig.useMemoryStore) {
   outboxWorker.start();

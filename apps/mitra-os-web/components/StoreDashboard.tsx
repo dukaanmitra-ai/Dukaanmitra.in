@@ -18,7 +18,7 @@ import {
   DocumentSnapshot,
   QuerySnapshot,
 } from "firebase/firestore";
-import { Clock, CloudOff, RefreshCw, Users } from "lucide-react";
+import { Clock, CloudOff, PauseCircle, RefreshCw, Users } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useOfflineSync } from "../hooks/useOfflineSync";
 import { generateAlertAction } from "../services/geminiService";
@@ -279,6 +279,7 @@ const StoreDashboardShell: React.FC<{
   const syncError = isDemoMode
     ? null
     : storeError || transactionsError || customersError;
+  const hasSyncError = Boolean(syncError);
   const loading =
     !isDemoMode && !syncError && (storeSub.loading || transactionsSub.loading);
 
@@ -361,7 +362,6 @@ const StoreDashboardShell: React.FC<{
         await logTransaction(storeId, parsed);
         return;
       }
-
       const itemText =
         "items" in parsed && parsed.items
           ? parsed.items
@@ -647,22 +647,24 @@ const StoreDashboardShell: React.FC<{
           />
         )}
         {syncError && (
-          <ErrorBanner
-            title="Unable to sync live store data"
-            message={
-              syncError.message ||
-              "We could not connect to Firestore to refresh your store dashboard."
-            }
-            onRetry={handleRetrySync}
-            retryLabel="Retry Sync"
-          />
+          <div data-testid="sync-recovery-banner">
+            <ErrorBanner
+              title="Unable to sync live store data"
+              message={
+                syncError.message ||
+                "We could not connect to Firestore to refresh your store dashboard."
+              }
+              onRetry={handleRetrySync}
+              retryLabel="Retry Sync"
+            />
+          </div>
         )}
 
         {/* Store Header */}
         <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
-              {store?.name}
+              {store?.name || "Your Digital Store"}
             </h1>
             <p className="text-sm font-medium text-slate-500 mt-0.5">
               Aapka Digital Munim Dashboard
@@ -678,38 +680,48 @@ const StoreDashboardShell: React.FC<{
                 <span>Team &amp; Billing</span>
               </Link>
             )}
-            <div
-              className={cn(
-                "inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold",
-                !isOnline
-                  ? "bg-rose-100 text-rose-800"
-                  : pendingLedgerWrites > 0
-                    ? "bg-amber-100 text-amber-800"
-                    : "bg-[#EEF0FF] text-[#4F39F6]",
-              )}
-            >
-              {!isOnline ? (
-                <>
-                  <CloudOff size={16} />
-                  <span>
-                    Offline Cache
-                    {pendingLedgerWrites > 0
-                      ? ` (${pendingLedgerWrites} queued)`
-                      : ""}
-                  </span>
-                </>
-              ) : pendingLedgerWrites > 0 ? (
-                <>
-                  <RefreshCw size={16} className="animate-spin" />
-                  <span>Syncing {pendingLedgerWrites} changes...</span>
-                </>
-              ) : (
-                <>
-                  <Clock size={16} />
-                  <span>Live Updates</span>
-                </>
-              )}
-            </div>
+            {hasSyncError ? (
+              <div
+                data-testid="sync-paused-pill"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-amber-100/80 border border-amber-200 text-amber-800 text-xs font-bold"
+              >
+                <PauseCircle size={16} className="text-amber-600" aria-hidden="true" />
+                <span>Sync Paused</span>
+              </div>
+            ) : (
+              <div
+                className={cn(
+                  "inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold",
+                  !isOnline
+                    ? "bg-rose-100 text-rose-800"
+                    : pendingLedgerWrites > 0
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-[#EEF0FF] text-[#4F39F6]",
+                )}
+              >
+                {!isOnline ? (
+                  <>
+                    <CloudOff size={16} aria-hidden="true" />
+                    <span>
+                      Offline Cache
+                      {pendingLedgerWrites > 0
+                        ? ` (${pendingLedgerWrites} queued)`
+                        : ""}
+                    </span>
+                  </>
+                ) : pendingLedgerWrites > 0 ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
+                    <span>Syncing {pendingLedgerWrites} changes...</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock size={16} aria-hidden="true" />
+                    <span>Live Updates</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </header>
 

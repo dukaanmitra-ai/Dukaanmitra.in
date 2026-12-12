@@ -3,9 +3,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
+import { ErrorBoundary } from 'react-error-boundary';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
-import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { ErrorFallback } from './components/ErrorFallback';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -25,12 +26,17 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
-    <AppErrorBoundary>
+    <ErrorBoundary
+      FallbackComponent={ErrorFallback}
+      onError={(error) => {
+        console.error('[RootErrorBoundary] Unhandled render error:', error);
+      }}
+    >
       <HelmetProvider>
         <BrowserRouter>
           <App />
         </BrowserRouter>
       </HelmetProvider>
-    </AppErrorBoundary>
+    </ErrorBoundary>
   </React.StrictMode>
 );

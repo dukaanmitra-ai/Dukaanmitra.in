@@ -1,6 +1,8 @@
 
 import React, { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ErrorBoundary } from 'react-error-boundary';
+import { ErrorFallback } from './components/ErrorFallback';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
@@ -143,6 +145,25 @@ function AppContent() {
   const { user, role, isAdmin } = useAuthSession();
   const location = useLocation();
   const navigate = useNavigate();
+  const withRouteErrorBoundary = (node: React.ReactNode, sectionName: string) => (
+    <ErrorBoundary
+      resetKeys={[location.pathname]}
+      onError={(error) => {
+        console.error(`[RouteErrorBoundary:${sectionName}] Render error:`, error);
+      }}
+      fallbackRender={(props) => (
+        <ErrorFallback
+          {...props}
+          compact
+          title={`${sectionName} couldn't load`}
+          description="Something unexpected happened in this view. Try reloading this section or return to your dashboard."
+          onReturnToDashboard={() => navigate('/dashboard')}
+        />
+      )}
+    >
+      {node}
+    </ErrorBoundary>
+  );
 
   // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
   useEffect(() => {
@@ -240,7 +261,13 @@ function AppContent() {
           <Route path="/:city" element={<CityRedirect />} />
 
           {/* Merchant Routes */}
-          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />}>
+          <Route
+            path="/demo"
+            element={withRouteErrorBoundary(
+              <StoreDashboard storeId="demo-mode" />,
+              'Store Dashboard'
+            )}
+          >
             <Route index element={<OverviewModule />} />
             <Route path="ledger" element={<LedgerModule />} />
             <Route path="inventory" element={<InventoryModule />} />
@@ -253,7 +280,10 @@ function AppContent() {
             path="/dashboard"
             element={
               <ProtectedRoute>
-                <StoreDashboard storeId={effectiveStoreId} />
+                {withRouteErrorBoundary(
+                  <StoreDashboard storeId={effectiveStoreId} />,
+                  'Store Dashboard'
+                )}
               </ProtectedRoute>
             }
           >
@@ -267,40 +297,43 @@ function AppContent() {
           </Route>
           <Route path="/whatsapp" element={
             <ProtectedRoute>
-              {effectiveStoreId ? (
-                <div className="p-10 flex flex-col items-center justify-center min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent)]">
-                  <div className="text-center mb-12 space-y-6 max-w-2xl">
-                    <div className="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-100 shadow-sm">
-                      Interactive Demo Mode
+              {withRouteErrorBoundary(
+                effectiveStoreId ? (
+                  <div className="p-10 flex flex-col items-center justify-center min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent)]">
+                    <div className="text-center mb-12 space-y-6 max-w-2xl">
+                      <div className="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-100 shadow-sm">
+                        Interactive Demo Mode
+                      </div>
+                      <h2 className="text-5xl font-black text-slate-900 tracking-tighter italic uppercase leading-none">WhatsApp Munim AI</h2>
+                      <p className="text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200 decoration-offset-4">Try logging a sale (e.g. "Sent 2L milk to Ramesh for 120") or check your ledger in the dashboard after.</p>
                     </div>
-                    <h2 className="text-5xl font-black text-slate-900 tracking-tighter italic uppercase leading-none">WhatsApp Munim AI</h2>
-                    <p className="text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200 decoration-offset-4">Try logging a sale (e.g. "Sent 2L milk to Ramesh for 120") or check your ledger in the dashboard after.</p>
+                    <Card className="w-full max-w-2xl h-[700px] p-0 overflow-hidden shadow-[32px_32px_0px_0px_rgba(15,23,42,0.05)] border-4 border-slate-900 relative">
+                       <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none " />
+                       <div className="relative z-10 h-full">
+                          <WhatsAppSimulation storeId={effectiveStoreId} />
+                       </div>
+                    </Card>
+                    <div className="mt-12 flex gap-4">
+                       <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                          <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+                          End-to-End Encrypted
+                       </div>
+                       <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                          <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
+                          Instant Auto-Ledger Sync
+                       </div>
+                    </div>
                   </div>
-                  <Card className="w-full max-w-2xl h-[700px] p-0 overflow-hidden shadow-[32px_32px_0px_0px_rgba(15,23,42,0.05)] border-4 border-slate-900 relative">
-                     <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none " />
-                     <div className="relative z-10 h-full">
-                        <WhatsAppSimulation storeId={effectiveStoreId} />
-                     </div>
-                  </Card>
-                  <div className="mt-12 flex gap-4">
-                     <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                        <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-                        End-to-End Encrypted
-                     </div>
-                     <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                        <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
-                        Instant Auto-Ledger Sync
-                     </div>
-                  </div>
-                </div>
-              ) : <div className="min-h-screen flex items-center justify-center font-black italic uppercase text-slate-400 text-2xl animate-pulse">Synchronizing Data...</div>}
+                ) : <div className="min-h-screen flex items-center justify-center font-black italic uppercase text-slate-400 text-2xl animate-pulse">Synchronizing Data...</div>,
+                'WhatsApp Munim'
+              )}
             </ProtectedRoute>
           } />
 
           {/* Admin Routes */}
           <Route path="/admin" element={
             <ProtectedRoute adminOnly>
-              <AdminDashboard />
+              {withRouteErrorBoundary(<AdminDashboard />, 'Admin Dashboard')}
             </ProtectedRoute>
           } />
 

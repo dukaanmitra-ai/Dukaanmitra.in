@@ -102,13 +102,16 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
                   </span>
                 </div>
               ) : alertError ? (
-                <ErrorBanner
-                  title="Could not generate reminder nudge"
-                  message={alertError}
-                  onRetry={onRetry}
-                  retryLabel="Try Again"
-                  className="w-full"
-                />
+                <div data-testid="alert-error-banner" className="w-full">
+                  <ErrorBanner
+                    title="Could not generate reminder nudge"
+                    message={alertError}
+                    onRetry={onRetry}
+                    retryLabel="Try Again"
+                    isRetrying={isAlertProcessing}
+                    className="w-full"
+                  />
+                </div>
               ) : (
                 <div className="space-y-3 text-center animate-in fade-in duration-500">
                   <p className="text-lg sm:text-xl font-black italic text-slate-800 leading-relaxed tracking-tight">

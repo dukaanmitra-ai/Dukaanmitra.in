@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import { StaffService } from '../../core/services/staff.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { CANONICAL_PLANS } from '../../core/services/plan.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
+import { requireAdminAuth } from '../middleware/admin-auth';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
@@ -42,6 +43,29 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   const subscriptionService = new SubscriptionService(prisma);
   const merchantAuth = requireMerchantAuth();
   const storeOwnership = requireStoreOwnership(prisma, 'storeId');
+
+  // ─── Admin dead-letter event replay (authenticated via ADMIN_API_KEY) ─────
+  router.post(
+    '/admin/events/:id/retry',
+    requireAdminAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const replayed = await eventRouter.replayEvent(req.params.id);
+        res.status(202).json({
+          success: true,
+          message: 'Event queued for replay',
+          event: {
+            id: replayed.id,
+            type: replayed.type,
+            status: replayed.status,
+            metadata: replayed.metadata,
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
 
   // Attach verified RBAC/merchant actor context on all API routes
   router.use(createActorMiddleware(prisma));

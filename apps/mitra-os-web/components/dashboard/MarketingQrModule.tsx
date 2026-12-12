@@ -191,22 +191,32 @@ export const MarketingQrModule: React.FC = () => {
                   </p>
                 </div>
               ) : marketingError ? (
-                <ErrorBanner
-                  variant="dark"
-                  title={
+                <div
+                  data-testid={
                     lastMarketingAction === "poster"
-                      ? "Poster generation failed"
-                      : "Marketing copy failed"
+                      ? "poster-error-banner"
+                      : "marketing-error-banner"
                   }
-                  message={marketingError}
-                  onRetry={
-                    lastMarketingAction === "poster"
-                      ? handleGeneratePoster
-                      : handleGenerateMarketing
-                  }
-                  retryLabel="Try Again"
                   className="w-full"
-                />
+                >
+                  <ErrorBanner
+                    variant="dark"
+                    title={
+                      lastMarketingAction === "poster"
+                        ? "Poster generation failed"
+                        : "Marketing copy failed"
+                    }
+                    message={marketingError}
+                    onRetry={
+                      lastMarketingAction === "poster"
+                        ? handleGeneratePoster
+                        : handleGenerateMarketing
+                    }
+                    retryLabel="Try Again"
+                    isRetrying={isGenerating || isPosterGenerating}
+                    className="w-full"
+                  />
+                </div>
               ) : generatedPoster ? (
                 <img
                   loading="lazy"
