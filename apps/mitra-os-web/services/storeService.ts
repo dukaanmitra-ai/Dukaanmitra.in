@@ -1,4 +1,4 @@
-import { Transaction, Customer as CustomerType } from "../types";
+import { Transaction, Customer as CustomerType, ParsedTransaction } from "../types";
 
 export interface StoreRecord {
   id: string;
@@ -184,7 +184,7 @@ export async function fetchStoreTransactions(
     { ...auth, storeId },
   );
   const txs = (res.entries || []).map(normalizeTransaction);
-  txs.sort((a, b) => b.timestamp - a.timestamp);
+  txs.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
   return txs;
 }
 
@@ -305,4 +305,32 @@ export async function onboardStore(
     { actorRole: "client", ...auth },
   );
   return normalizeStore(res.store);
+}
+
+export async function logTransaction(
+  storeId: string,
+  parsed: ParsedTransaction,
+  auth: StoreApiAuthOptions = {},
+): Promise<{ entryId: string; duplicate: boolean }> {
+  const entryType: RecordTransactionInput["entryType"] =
+    parsed.type === "udhaar"
+      ? "credit"
+      : parsed.type === "payment"
+        ? "payment"
+        : "sale";
+  const itemText =
+    "items" in parsed && parsed.items ? parsed.items : parsed.description || "";
+
+  return recordStoreTransaction(
+    storeId,
+    {
+      customerPhone: parsed.customerName || "walk-in",
+      customerName: parsed.customerName || "",
+      entryType,
+      amount: parsed.amount,
+      item: itemText,
+      notes: parsed.description || itemText,
+    },
+    auth,
+  );
 }

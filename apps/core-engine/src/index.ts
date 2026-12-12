@@ -5,6 +5,7 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -66,6 +67,7 @@ app.use((req, res, next) => {
 
 app.use(
   express.json({
+    limit: '2mb',
     verify: (req, _res, buf) => {
       (req as express.Request).rawBody = buf;
     },
@@ -196,10 +198,17 @@ const sorRouter = createSorRoutes(prisma, sorService, outboxService);
 const syncRouter = createSyncRoutes(prisma, sorService, outboxService);
 const baazarSyncRouter = createBaazarSyncRoutes(prisma, eventRouter, outboxService);
 
+const n8nDispatcher = new N8nDispatcher(eventStore);
+const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nQueue) {
+  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+}
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api/v1', sorRouter);
 app.use('/api', sorRouter);
 app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api/integration', integrationRouter);
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', integrationRouter);
 app.use('/integration', integrationRouter);
