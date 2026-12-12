@@ -348,130 +348,136 @@ export class OndcService {
       },
     });
 
-    const orderId = `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderId = req.message.order.id || `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const grandTotal = parseFloat(initRes.message.order.quote.price.value);
     const buyerPhone = req.message.order.billing.phone || '+919999988888';
     const buyerName = req.message.order.billing.name || 'ONDC Buyer';
+    const paymentMode = req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH';
 
     const areaCode = req.message.order.billing?.address?.area_code;
     const isInterState = areaCode ? !areaCode.startsWith('11') : false;
     const gst = this.computeOrderGst(req.message.order.items || [], { isInterState });
+    const storeId = req.message.order.provider?.id;
+    const gstMetadata = {
+      isInterState: gst.isInterState,
+      subtotal: gst.subtotal,
+      cgstAmount: gst.cgstAmount,
+      sgstAmount: gst.sgstAmount,
+      igstAmount: gst.igstAmount,
+      taxAmount: gst.taxAmount,
+    };
 
-    // Record sale, line items, and stock deduction in Prisma
+    // Delegate persistence to EventRouter -> CustomerIntelligenceAgent when attached;
+    // fall back to direct Prisma write only when eventRouter is omitted.
     try {
-      let customer = await this.prisma.customer.findUnique({ where: { phone: buyerPhone } });
-      if (!customer) {
-        customer = await this.prisma.customer.create({
-          data: {
-            phone: buyerPhone,
-            name: buyerName,
-            totalSales: grandTotal,
-            totalOrders: 1,
-            preferredMode: 'UPI',
-          },
-        });
-      } else {
-        await this.prisma.customer.update({
-          where: { id: customer.id },
-          data: {
-            totalSales: customer.totalSales + grandTotal,
-            totalOrders: customer.totalOrders + 1,
-          },
-        });
-      }
-
-      const storeId = req.message.order.provider?.id;
-      const sale = await this.prisma.sale.create({
-        data: {
-          storeId: storeId || null,
-          customerId: customer.id,
-          amount: grandTotal,
-          mode: req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH',
-          source: 'ONDC',
-          confidence: 1.0,
-          metadata: {
-            ondc_order_id: orderId,
-            transaction_id: req.context.transaction_id,
-            items: req.message.order.items,
-            gst: {
-              isInterState: gst.isInterState,
-              subtotal: gst.subtotal,
-              cgstAmount: gst.cgstAmount,
-              sgstAmount: gst.sgstAmount,
-              igstAmount: gst.igstAmount,
-              taxAmount: gst.taxAmount,
-            },
-          },
-        },
-      });
-
-      // Persist SaleItem rows and deduct stock when product catalog rows exist in Prisma
-      if (this.prisma.product && this.prisma.saleItem && this.prisma.stockMovement) {
-        for (const line of gst.items) {
-          const product = await this.prisma.product.findFirst({
-            where: storeId
-              ? { storeId, sku: line.sku }
-              : { sku: line.sku },
-          });
-
-          if (product) {
-            await this.prisma.saleItem.create({
-              data: {
-                saleId: sale.id,
-                productId: product.id,
-                name: line.name,
-                hsn: line.hsn === 'N/A' ? null : line.hsn,
-                quantity: line.quantity,
-                unitPrice: line.unitPrice,
-                taxRate: line.taxRate,
-                taxableValue: line.taxableValue,
-                cgstAmount: line.cgstAmount,
-                sgstAmount: line.sgstAmount,
-                igstAmount: line.igstAmount,
-                lineTotal: line.lineTotal,
-              },
-            });
-
-            let updatedBalance = product.currentStock;
-            if (!product.isService) {
-              const updated = await this.prisma.product.update({
-                where: { id: product.id },
-                data: { currentStock: { decrement: line.quantity } },
-              });
-              updatedBalance = updated.currentStock;
-            }
-
-            await this.prisma.stockMovement.create({
-              data: {
-                storeId: product.storeId,
-                productId: product.id,
-                type: 'SALE_OUT',
-                quantity: -Math.abs(line.quantity),
-                balance: updatedBalance,
-                refType: 'SALE',
-                refId: sale.id,
-                source: 'SYSTEM',
-                note: `ONDC Order ${orderId}`,
-              },
-            });
-          }
-        }
-      }
-
       if (this.eventRouter) {
         await this.eventRouter.route({
           type: EventType.SALE_ADD,
           source: EventSource.APP,
           payload: {
-            saleId: sale.id,
             storeId,
             amount: grandTotal,
-            mode: 'UPI',
+            mode: paymentMode,
             phone: buyerPhone,
+            buyerName,
             source: 'ONDC',
             orderId,
+            transactionId: req.context.transaction_id,
+            items: req.message.order.items,
+            gst: gstMetadata,
           },
         });
+      } else {
+        let customer = await this.prisma.customer.findUnique({ where: { phone: buyerPhone } });
+        if (!customer) {
+          customer = await this.prisma.customer.create({
+            data: {
+              phone: buyerPhone,
+              name: buyerName,
+              totalSales: grandTotal,
+              totalOrders: 1,
+              preferredMode: paymentMode,
+            },
+          });
+        } else {
+          await this.prisma.customer.update({
+            where: { id: customer.id },
+            data: {
+              totalSales: customer.totalSales + grandTotal,
+              totalOrders: customer.totalOrders + 1,
+            },
+          });
+        }
+
+        const sale = await this.prisma.sale.create({
+          data: {
+            storeId: storeId || null,
+            customerId: customer.id,
+            amount: grandTotal,
+            mode: paymentMode,
+            source: 'ONDC',
+            confidence: 1.0,
+            metadata: {
+              ondc_order_id: orderId,
+              transaction_id: req.context.transaction_id,
+              items: req.message.order.items,
+              gst: gstMetadata,
+            },
+          },
+        });
+
+        // Persist SaleItem rows and deduct stock when product catalog rows exist in Prisma
+        if (this.prisma.product && this.prisma.saleItem && this.prisma.stockMovement) {
+          for (const line of gst.items) {
+            const product = await this.prisma.product.findFirst({
+              where: storeId
+                ? { storeId, sku: line.sku }
+                : { sku: line.sku },
+            });
+
+            if (product) {
+              await this.prisma.saleItem.create({
+                data: {
+                  saleId: sale.id,
+                  productId: product.id,
+                  name: line.name,
+                  hsn: line.hsn === 'N/A' ? null : line.hsn,
+                  quantity: line.quantity,
+                  unitPrice: line.unitPrice,
+                  taxRate: line.taxRate,
+                  taxableValue: line.taxableValue,
+                  cgstAmount: line.cgstAmount,
+                  sgstAmount: line.sgstAmount,
+                  igstAmount: line.igstAmount,
+                  lineTotal: line.lineTotal,
+                },
+              });
+
+              let updatedBalance = product.currentStock;
+              if (!product.isService) {
+                const updated = await this.prisma.product.update({
+                  where: { id: product.id },
+                  data: { currentStock: { decrement: line.quantity } },
+                });
+                updatedBalance = updated.currentStock;
+              }
+
+              await this.prisma.stockMovement.create({
+                data: {
+                  storeId: product.storeId,
+                  productId: product.id,
+                  type: 'SALE_OUT',
+                  quantity: -Math.abs(line.quantity),
+                  balance: updatedBalance,
+                  refType: 'SALE',
+                  refId: sale.id,
+                  source: 'SYSTEM',
+                  note: `ONDC Order ${orderId}`,
+                },
+              });
+            }
+          }
+        }
       }
     } catch (dbErr) {
       console.warn('Prisma recording fallback (non-fatal for mock test):', dbErr);

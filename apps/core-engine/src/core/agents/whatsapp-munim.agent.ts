@@ -384,7 +384,11 @@ export class WhatsAppMunimAgent {
   async processIncomingMessage(phone: string, text: string, messageId: string): Promise<any> {
     const parsed = this.service.parseMunimMessage(text);
 
-    if (parsed.intent === 'UDHAAR_ENTRY' || parsed.intent === 'INSTANT_SALE') {
+    if (
+      parsed.intent === 'UDHAAR_ENTRY' ||
+      parsed.intent === 'JAMA_ENTRY' ||
+      parsed.intent === 'INSTANT_SALE'
+    ) {
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
         source: EventSource.WHATSAPP,
@@ -394,6 +398,8 @@ export class WhatsAppMunimAgent {
           confidence: parsed.confidence,
           phone,
           customerName: parsed.customerName,
+          intent: parsed.intent,
+          requiresConfirmation: parsed.requiresConfirmation,
           originalMessageId: messageId,
         },
       });
