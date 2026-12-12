@@ -8,6 +8,12 @@
   "outputDirectory": "apps/mitra-os-web/dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "crons": [
+    {
+      "path": "/api/v1/core-brain/cron/daily-mrr-rollup",
+      "schedule": "0 0 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/v1/:path*",

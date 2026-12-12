@@ -1,19 +1,40 @@
 import React, { useState } from "react";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
+type PlanTier = "free" | "silver_299" | "gold_599" | "growth_899";
+
 interface RazorpayCheckoutButtonProps {
   amount: number; // in INR
   planName: string;
+  businessId?: string;
+  planTier?: PlanTier;
   className?: string;
+}
+
+function resolvePlanTier(planTier: PlanTier | undefined, planName: string, amount: number): PlanTier {
+  if (planTier) return planTier;
+  const normalized = planName.toLowerCase();
+  if (normalized.includes("growth") || amount >= 899) return "growth_899";
+  if (normalized.includes("gold") || amount >= 599) return "gold_599";
+  if (normalized.includes("silver") || normalized.includes("pro") || amount >= 299) return "silver_299";
+  return "free";
 }
 
 export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
   amount,
   planName,
+  businessId,
+  planTier,
   className,
 }) => {
   const [loading, setLoading] = useState(false);
   const { trackEvent } = useAnalyticsEvent();
+  const resolvedTier = resolvePlanTier(planTier, planName, amount);
+  const resolvedBusinessId =
+    businessId ||
+    (typeof window !== "undefined"
+      ? window.localStorage.getItem("dukaanmitra_business_id") || ""
+      : "");
 
   const handlePayment = async () => {
     setLoading(true);
@@ -58,6 +79,9 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_signature: response.razorpay_signature,
+                business_id: resolvedBusinessId,
+                plan_tier: resolvedTier,
+                amount_inr: amount,
               }),
             });
 

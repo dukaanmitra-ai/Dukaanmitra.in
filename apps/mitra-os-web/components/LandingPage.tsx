@@ -1033,6 +1033,7 @@ const LandingPage: React.FC = () => {
                       <RazorpayCheckoutButton
                         amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                         planName={p.name}
+                        planTier={p.name === "Growth + Supply" ? "growth_899" : "silver_299"}
                         className={cn(
                           "w-full py-6 h-14 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.1)] hover:shadow-none transition-all italic tracking-tighter font-black text-sm uppercase",
                           p.name === "Growth + Supply"

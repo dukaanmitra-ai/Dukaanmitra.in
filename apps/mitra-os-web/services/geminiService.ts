@@ -300,9 +300,165 @@ STRICT CONVERSION & SEO ARCHITECTURE:
   return response.text || "";
 };
 
-export const getTemporalForecast = async (_transactions: Transaction[]) => ({ predicted_revenue: [100, 200, 150, 300, 250, 400, 350], confidence_interval: "95%", growth_strategy: "Scaling" });
-export const getSystemOptimization = async (_q: string, _s: string) => ({ diagnosis: "Load Balanced", patch_code: "OPTIMIZE_SHARD", impact_analysis: "High", architect_note: "Ready" });
-export const generateOpsDailySummary = async (_s: OpsHealthSnapshot) => ({ latency: "45ms", throughput: 120, errorRate: "0.01%", activeShards: 4, aiAccuracy: "99%", summary: "Stable", cpuLoad: "20%" });
+const CORE_BRAIN_API_PREFIX = "/api/v1/core-brain";
+
+async function fetchCoreBrainEndpoint<T>(
+  path: string,
+  options: RequestInit = {},
+  role: string = "super_admin",
+): Promise<T> {
+  const response = await fetch(`${CORE_BRAIN_API_PREFIX}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-User-Role": role,
+      ...(options.headers || {}),
+    },
+  });
+
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const errBody = await response.json();
+      detail = errBody.detail || errBody.error || detail;
+    } catch {
+      // ignore parse errors
+    }
+    throw new Error(`Core Brain API error (${path}): ${detail}`);
+  }
+
+  return (await response.json()) as T;
+}
+
+export interface TemporalForecastResult {
+  ok: boolean;
+  predicted_revenue: number[];
+  confidence_interval: string;
+  growth_strategy: string;
+  current_mrr_inr?: number;
+  daily_growth_rate_pct?: number;
+  error?: string;
+}
+
+export interface SystemOptimizationResult {
+  ok: boolean;
+  diagnosis: string;
+  patch_code: string;
+  impact_analysis: string;
+  architect_note: string;
+  error?: string;
+}
+
+export interface OpsDailySummaryResult extends OpsHealthSnapshot {
+  ok: boolean;
+  mrr_inr?: number;
+  active_paid_subscriptions?: number;
+  total_businesses?: number;
+  pending_approvals?: number;
+  last_rollup_date?: string | null;
+  error?: string;
+}
+
+export const getTemporalForecast = async (
+  _transactions: Transaction[],
+  role: string = "super_admin",
+): Promise<TemporalForecastResult> => {
+  try {
+    const data = await fetchCoreBrainEndpoint<{
+      predicted_revenue: number[];
+      confidence_interval: string;
+      growth_strategy: string;
+      current_mrr_inr?: number;
+      daily_growth_rate_pct?: number;
+    }>("/mrr/forecast", { method: "GET" }, role);
+    return {
+      ok: true,
+      predicted_revenue: Array.isArray(data.predicted_revenue) ? data.predicted_revenue : [],
+      confidence_interval: data.confidence_interval || "Unavailable",
+      growth_strategy: data.growth_strategy || "No strategy available",
+      current_mrr_inr: data.current_mrr_inr,
+      daily_growth_rate_pct: data.daily_growth_rate_pct,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to load MRR forecast";
+    return {
+      ok: false,
+      predicted_revenue: [],
+      confidence_interval: "Unavailable",
+      growth_strategy: "Forecast unavailable",
+      error: message,
+    };
+  }
+};
+
+export const getSystemOptimization = async (
+  query: string,
+  scope: string,
+  role: string = "super_admin",
+): Promise<SystemOptimizationResult> => {
+  try {
+    const data = await fetchCoreBrainEndpoint<{
+      diagnosis: string;
+      patch_code: string;
+      impact_analysis: string;
+      architect_note: string;
+    }>(
+      "/ops/optimization",
+      {
+        method: "POST",
+        body: JSON.stringify({ query, scope }),
+      },
+      role,
+    );
+    return {
+      ok: true,
+      diagnosis: data.diagnosis,
+      patch_code: data.patch_code,
+      impact_analysis: data.impact_analysis,
+      architect_note: data.architect_note,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to load system optimization";
+    return {
+      ok: false,
+      diagnosis: "Diagnostics unavailable",
+      patch_code: "",
+      impact_analysis: "Unavailable",
+      architect_note: message,
+      error: message,
+    };
+  }
+};
+
+export const generateOpsDailySummary = async (
+  _snapshot?: OpsHealthSnapshot,
+  role: string = "super_admin",
+): Promise<OpsDailySummaryResult> => {
+  try {
+    const data = await fetchCoreBrainEndpoint<OpsDailySummaryResult>(
+      "/ops/health",
+      { method: "GET" },
+      role,
+    );
+    return {
+      ...data,
+      ok: true,
+    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to load operational health summary";
+    return {
+      ok: false,
+      latency: "N/A",
+      throughput: 0,
+      errorRate: "N/A",
+      activeShards: 0,
+      aiAccuracy: "N/A",
+      summary: `Operational summary unavailable: ${message}`,
+      cpuLoad: "N/A",
+      error: message,
+    };
+  }
+};
 export const parseImageBill = async (_b: string) => ({ action: 'add_entry' as const, confidence: 0.9, user_message: "Parsed." });
 export const getNearbyLogistics = async (_la: number, _lo: number) => ({ text: "Available", links: [] });
 export const animateImage = async (_b: string, _p: string) => "";
