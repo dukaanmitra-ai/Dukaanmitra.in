@@ -77,7 +77,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 d = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d")
                 conn.execute(
                     """
-                    INSERT INTO sales_log
+                    INSERT INTO sales
                     (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
                     VALUES(?,?,?,?,?,?,?,?,?)
                     """,

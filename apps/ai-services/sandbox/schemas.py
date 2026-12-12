@@ -10,8 +10,8 @@ from datetime import datetime, UTC
 class AgentRunRequest(BaseModel):
     agent: str = Field(..., description="Target agent identifier: inventory, procurement, pricing, marketing, shopping, credit_recovery")
     question: str = Field(..., description="User query or business problem to solve")
-    tenant_id: str | None = Field("tenant_sandbox_default", description="Multi-tenant shop identifier")
-    user_id: str | None = Field("user_sandbox_operator", description="Authenticated user initiating request")
+    tenant_id: str | None = Field(None, description="Optional multi-tenant shop identifier (must match authenticated tenant)")
+    user_id: str | None = Field(None, description="Ignored client field; derived from authenticated Bearer token")
     context: dict[str, Any] | None = Field(default_factory=dict, description="Optional tenant or runtime context")
 
 class PolicyEvaluationResult(BaseModel):
@@ -46,8 +46,23 @@ class AgentRunResponse(BaseModel):
     approval_ticket_id: str | None = None
     simulated_action_taken: bool = False
     webhook_dispatched: bool = False
-    audit_logged: bool = True
+    audit_logged: bool = False
     timestamp: str = Field(default_factory=lambda: datetime.now(UTC).isoformat())
+
+class ApprovalDecisionRequest(BaseModel):
+    decision: str = Field(..., description="Approval decision: 'APPROVED' or 'REJECTED'")
+    notes: str | None = Field(None, description="Optional reviewer decision notes")
+
+class ApprovalDecisionResponse(BaseModel):
+    ticket_id: str
+    run_id: str
+    tenant_id: str
+    status: str
+    requested_by_user: str
+    decided_by_user: str
+    decision_notes: str | None = None
+    audit_logged: bool = False
+    resolved_at: str
 
 class HealthStatus(BaseModel):
     status: str
