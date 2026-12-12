@@ -613,7 +613,7 @@ export const AdminDashboard: React.FC = () => {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              aria-label={`Actions for ${s.name}`}
+                              aria-label={`More actions for ${s.name}`}
                               aria-haspopup="menu"
                               aria-expanded={isMenuOpen}
                               className="h-10 w-10"
@@ -621,7 +621,7 @@ export const AdminDashboard: React.FC = () => {
                                 setOpenMenuStoreId(isMenuOpen ? null : s.id)
                               }
                             >
-                              <MoreVertical size={20} />
+                              <MoreVertical size={20} aria-hidden="true" />
                             </Button>
 
                             {isMenuOpen && (
@@ -639,7 +639,7 @@ export const AdminDashboard: React.FC = () => {
                                   }}
                                   className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
                                 >
-                                  <Eye size={15} className="text-indigo-600" />
+                                  <Eye size={15} className="text-indigo-600" aria-hidden="true" />
                                   <span>Inspect Details</span>
                                 </button>
                                 <button
@@ -648,7 +648,7 @@ export const AdminDashboard: React.FC = () => {
                                   onClick={() => handleCopyWhatsApp(s)}
                                   className="w-full px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5"
                                 >
-                                  <Copy size={15} className="text-emerald-600" />
+                                  <Copy size={15} className="text-emerald-600" aria-hidden="true" />
                                   <span>Copy WhatsApp Link</span>
                                 </button>
                                 <button
@@ -657,7 +657,7 @@ export const AdminDashboard: React.FC = () => {
                                   onClick={() => handleToggleFlagStatus(s)}
                                   className="w-full px-4 py-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 flex items-center gap-2.5"
                                 >
-                                  <Flag size={15} />
+                                  <Flag size={15} aria-hidden="true" />
                                   <span>
                                     {isFlagged ? "Mark Active" : "Flag Store"}
                                   </span>
