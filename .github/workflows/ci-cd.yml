@@ -178,10 +178,9 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: apps/core-engine/package-lock.json
 
       - name: Install Core Engine Dependencies
-        run: npm --prefix apps/core-engine ci --workspaces=false
+        run: npm ci --workspace=apps/core-engine --ignore-scripts
 
       - name: Validate Schema, Deploy Migrations, Check Drift & Run Ledger Tests
         working-directory: apps/core-engine
