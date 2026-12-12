@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "tsc -p ../../packages/workflow-guard/tsconfig.json && next build",
     "start": "next start",
     "lint": "next lint",
     "test": "node --test tests/execute-action.security.test.ts",
