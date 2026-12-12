@@ -33,6 +33,12 @@ android {
             val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")?.trim()
             val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
+            val isCi = System.getenv("CI").equals("true", ignoreCase = true)
+            val requireReleaseSigningEnv =
+                System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
+            val allowLocalDebugSigning = findProperty("dukaanmitra.allowDebugReleaseSigning")
+                ?.toString()
+                ?.equals("true", ignoreCase = true) == true
 
             if (
                 !ksPath.isNullOrEmpty() &&
@@ -45,6 +51,9 @@ android {
                 storePassword = ksPassword
                 keyAlias = keyAliasVal
                 keyPassword = keyPasswordVal
+            } else if (!isCi && !requireReleaseSigningEnv && allowLocalDebugSigning) {
+                // Local-only opt-in for non-CI developer sideload builds.
+                initWith(getByName("debug"))
             }
         }
     }
@@ -87,13 +96,17 @@ gradle.taskGraph.whenReady {
         "signReleaseBundle",
         "installRelease"
     )
+    val isCi = System.getenv("CI").equals("true", ignoreCase = true)
     val requireReleaseSigningEnv =
         System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
+    val allowLocalDebugSigning = findProperty("dukaanmitra.allowDebugReleaseSigning")
+        ?.toString()
+        ?.equals("true", ignoreCase = true) == true
     val requiresReleaseSigning = requireReleaseSigningEnv || allTasks.any { task ->
         task.project == project && task.name in releaseSigningTasks
     }
 
-    if (requiresReleaseSigning) {
+    if (requiresReleaseSigning && !(!isCi && !requireReleaseSigningEnv && allowLocalDebugSigning)) {
         val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
         val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
         val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")?.trim()
