@@ -17,6 +17,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  security-gates:
+    name: Security Gates
+    uses: ./.github/workflows/reusable-security-gates.yml
+    with:
+      run_secret_scan: true
+      run_actions_pin_check: true
+      node_audit_dirs: 'apps/core-engine,apps/mitra-os-web,apps/dukaan-in-next,apps/whatsapp-gateway'
+      npm_audit_level: 'high'
+      python_audit_files: 'apps/ai-services/requirements.txt'
+      trivy_config_paths: 'Dockerfile,docker-compose.yml,infra/docker/docker-compose.prod.yml'
+      trivy_severity: 'CRITICAL,HIGH'
+
   detect-changes:
     name: Detect Changed Surfaces
     runs-on: ubuntu-latest
@@ -33,7 +45,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
@@ -130,10 +142,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: 'npm'
@@ -158,10 +170,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: 'npm'
@@ -188,10 +200,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: 'npm'
@@ -221,10 +233,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
@@ -242,10 +254,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -270,10 +282,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: 'temurin'
           java-version: '17'
@@ -286,7 +298,7 @@ jobs:
           "$SDK_MANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Setup Gradle 8.10.2
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.10.2'
 
@@ -301,10 +313,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
@@ -331,15 +343,15 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
       - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.11'
           cache: 'pip'
@@ -366,7 +378,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Validate Docker Compose Configuration
         run: |
@@ -380,6 +392,7 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
     needs:
+      - security-gates
       - detect-changes
       - core-engine
       - mitra-os-web
@@ -395,6 +408,7 @@ jobs:
       - name: Verify All Active Surface Checks Passed
         shell: bash
         env:
+          SECURITY_GATES: ${{ needs.security-gates.result }}
           DETECT_CHANGES: ${{ needs.detect-changes.result }}
           CORE_ENGINE: ${{ needs.core-engine.result }}
           MITRA_OS_WEB: ${{ needs.mitra-os-web.result }}
@@ -408,6 +422,7 @@ jobs:
         run: |
           set -euo pipefail
 
+          echo "security-gates:           ${SECURITY_GATES}"
           echo "detect-changes:           ${DETECT_CHANGES}"
           echo "core-engine:              ${CORE_ENGINE}"
           echo "mitra-os-web:             ${MITRA_OS_WEB}"
@@ -418,6 +433,11 @@ jobs:
           echo "android-pr-check:         ${ANDROID_PR_CHECK}"
           echo "sdks-and-packages:        ${SDKS_AND_PACKAGES}"
           echo "docker-composition-check: ${DOCKER_COMPOSITION_CHECK}"
+
+          if [[ "$SECURITY_GATES" != "success" ]]; then
+            echo "::error::security-gates job did not succeed (result: ${SECURITY_GATES})."
+            exit 1
+          fi
 
           if [[ "$DETECT_CHANGES" != "success" ]]; then
             echo "::error::detect-changes job did not succeed (result: ${DETECT_CHANGES})."
@@ -451,10 +471,10 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 

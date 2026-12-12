@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
-APP_SECRET = os.getenv("APP_SECRET", "dev-only-change-me")
+APP_SECRET = os.getenv("APP_SECRET", "").strip()
 WA_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 WA_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
 WA_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
@@ -154,6 +154,15 @@ def get_business(c, business_id):
     row = c.execute("SELECT * FROM businesses WHERE id=?", (business_id,)).fetchone()
     if not row: raise HTTPException(404, "Business not found")
     return dict(row)
+
+def require_service_auth(request: Request) -> None:
+    configured = os.getenv("APP_SECRET", APP_SECRET).strip()
+    if not configured:
+        raise HTTPException(503, "Service authentication secret (APP_SECRET) is not configured")
+    auth_header = request.headers.get("authorization", "")
+    provided = auth_header[7:].strip() if auth_header.startswith("Bearer ") else request.headers.get("x-app-secret", "").strip()
+    if not provided or not hmac.compare_digest(provided, configured):
+        raise HTTPException(401, "Authentication required")
 
 def role_for(c, business_id, actor_id):
     if not actor_id:
