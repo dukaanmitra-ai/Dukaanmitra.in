@@ -338,7 +338,7 @@ export default function DemoLedgerPage() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 px-5 md:px-8 py-6 flex flex-col gap-6">
+      <div className="flex-1 min-w-0 px-5 md:px-8 py-6 flex flex-col gap-6">
         {/* Top Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -801,7 +801,7 @@ export default function DemoLedgerPage() {
             </button>
           </section>
         )}
-      </main>
+      </div>
     </div>
   );
 }

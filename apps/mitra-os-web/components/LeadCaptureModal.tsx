@@ -132,7 +132,7 @@ export const LeadCaptureModal: React.FC<LeadCaptureModalProps> = ({
         </button>
 
         <div className="mb-6 pr-8">
-          <span className="inline-block text-[10px] font-black uppercase tracking-widest text-indigo-400 mb-2">
+          <span className="inline-block text-xs font-black uppercase tracking-widest text-indigo-400 mb-2">
             {planName}
           </span>
           <h3
