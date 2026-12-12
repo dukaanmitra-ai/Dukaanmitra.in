@@ -86,7 +86,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     # 3. Merchant Access, OTP & Instant Provisioning
     def test_03_merchant_otp_request_and_verify(self):
-        phone = f"+91987{uuid.uuid4().hex[:7]}"
+        phone = f"+91987{uuid.uuid4().int % 10**7:07d}"
         req_res, otp_code = self._request_otp_oob(phone)
         self.assertTrue(req_res["success"])
         self.assertNotIn("dev_otp", req_res)
@@ -103,7 +103,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertTrue(verify_res.get("verification_token"))
 
     def test_04_instant_merchant_provisioning(self):
-        phone = f"+91986{uuid.uuid4().hex[:7]}"
+        phone = f"+91986{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
 
         prov_req = MerchantProvisionIn(
@@ -146,7 +146,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
     # 5. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker
     def test_06_whatsapp_ai_bot_interactive_ledger_write(self):
-        phone = f"+91985{uuid.uuid4().hex[:7]}"
+        phone = f"+91985{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
@@ -189,7 +189,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertEqual(cust["current_balance"], 500.0)
 
     def test_07_whatsapp_ai_bot_query_and_rejection(self):
-        phone = f"+91984{uuid.uuid4().hex[:7]}"
+        phone = f"+91984{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
@@ -243,7 +243,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIn("preset_maker_checker_reject", preset_ids)
 
     def test_10_whatsapp_admin_dev_console_simulation_and_reset(self):
-        phone = f"+91983{uuid.uuid4().hex[:7]}"
+        phone = f"+91983{uuid.uuid4().int % 10**7:07d}"
         # Seed merchant
         verification_token = self._verify_phone_for_provision(phone)
         AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
@@ -291,7 +291,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertNotIn(otp_code, row["otp_code"])
 
     def test_13_otp_brute_force_lockout_after_5_attempts(self):
-        phone = f"+91982{uuid.uuid4().hex[:7]}"
+        phone = f"+91982{uuid.uuid4().int % 10**7:07d}"
         _, otp_code = self._request_otp_oob(phone)
         wrong_otp = "000000" if otp_code != "000000" else "111111"
 
@@ -311,7 +311,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 429)
 
     def test_14_otp_single_use_and_replay_rejection(self):
-        phone = f"+91981{uuid.uuid4().hex[:7]}"
+        phone = f"+91981{uuid.uuid4().int % 10**7:07d}"
         req_res, otp_code = self._request_otp_oob(phone)
         clean_phone = req_res["phone"]
 
@@ -328,7 +328,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 400)
 
     def test_15_expired_otp_rejected_and_cleaned_up(self):
-        phone = f"+91979{uuid.uuid4().hex[:7]}"
+        phone = f"+91979{uuid.uuid4().int % 10**7:07d}"
         req_res, otp_code = self._request_otp_oob(phone)
         clean_phone = req_res["phone"]
 
@@ -346,7 +346,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertIsNone(row)
 
     def test_16_existing_merchant_receives_short_lived_session_token(self):
-        phone = f"+91978{uuid.uuid4().hex[:7]}"
+        phone = f"+91978{uuid.uuid4().int % 10**7:07d}"
         verification_token = self._verify_phone_for_provision(phone)
         prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone,
@@ -384,8 +384,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         self.assertLessEqual(remaining, timedelta(hours=dukaanmitra_platform.OTP_SESSION_TTL_HOURS + 1))
 
     def test_17_provisioning_requires_valid_single_use_verification_token(self):
-        phone = f"+91977{uuid.uuid4().hex[:7]}"
-        other_phone = f"+91976{uuid.uuid4().hex[:7]}"
+        phone = f"+91977{uuid.uuid4().int % 10**7:07d}"
+        other_phone = f"+91976{uuid.uuid4().int % 10**7:07d}"
 
         # Missing token rejected
         with self.assertRaises(HTTPException) as ctx:
@@ -435,7 +435,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
             return Request(scope)
 
         # Per-phone limit on otp-request
-        phone = f"+91975{uuid.uuid4().hex[:7]}"
+        phone = f"+91975{uuid.uuid4().int % 10**7:07d}"
         with patch.object(AccessService, "send_otp", return_value="mock_sms"):
             for i in range(dukaanmitra_platform.OTP_REQUEST_PHONE_LIMIT):
                 res = otp_req_endpoint(OtpRequestIn(phone=phone), _make_request(f"10.0.0.{i + 1}"))
@@ -459,7 +459,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
 
         # Per-phone limit on otp-verify
         otp_rate_limiter.reset()
-        verify_phone = f"+91973{uuid.uuid4().hex[:7]}"
+        verify_phone = f"+91973{uuid.uuid4().int % 10**7:07d}"
         for i in range(dukaanmitra_platform.OTP_VERIFY_PHONE_LIMIT):
             with self.assertRaises(HTTPException) as ctx:
                 otp_verify_endpoint(OtpVerifyIn(phone=verify_phone, otp="123456"), _make_request(f"10.1.0.{i + 1}"))

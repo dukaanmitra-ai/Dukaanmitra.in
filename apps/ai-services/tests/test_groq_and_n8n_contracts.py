@@ -8,6 +8,8 @@ import json
 import os
 import sys
 import urllib.request
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,8 +17,8 @@ AI_SERVICES_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = AI_SERVICES_DIR.parent.parent
 sys.path.insert(0, str(AI_SERVICES_DIR))
 
-from app import DB_PATH, db, init_db, now
-from auth_dependencies import AuthContext
+import app as app_module
+from sandbox import store as sandbox_store
 from sandbox.api import run_agent, sandbox_health
 from sandbox.config import config
 from sandbox.providers.factory import get_model
@@ -28,26 +30,7 @@ from sandbox.webhooks import (
     emit_n8n_recommendation_webhook,
     verify_signature,
 )
-from superintelligence import init_superintelligence_db
-
-init_db()
-init_superintelligence_db(DB_PATH)
-
-
-def _seed_tenant_auth(tenant_id: str) -> AuthContext:
-    user_id = f"user_{tenant_id}_owner"
-    ts = now()
-    with db() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO businesses VALUES(?,?,?,?,?)",
-            (tenant_id, f"Store {tenant_id}", "retail", "INR", ts),
-        )
-        conn.execute(
-            "INSERT OR IGNORE INTO users VALUES(?,?,?,?,?)",
-            (user_id, tenant_id, "Contract Test Owner", "owner", ts),
-        )
-        conn.commit()
-    return AuthContext(user_id=user_id, business_id=tenant_id, role="owner")
+from superintelligence import AuthContext, init_superintelligence_db, utc_now
 
 SCHEMA_PATH = REPO_ROOT / "workflows" / "n8n" / "schemas" / "ai-recommendation-webhook.v1.schema.json"
 FIXTURE_PATH = REPO_ROOT / "workflows" / "n8n" / "fixtures" / "groq-recommendation-replay.json"
@@ -122,6 +105,39 @@ def _load_fixture_and_schema():
     return fixture, schema
 
 
+@contextmanager
+def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
+    app_module.init_db()
+    init_superintelligence_db(sandbox_store.get_db_path())
+    conn = sandbox_store.get_connection()
+    sandbox_store.init_sandbox_db(conn)
+    now_ts = utc_now()
+    user_id = f"usr_groq_{uuid.uuid4().hex[:8]}"
+    existed = conn.execute("SELECT 1 FROM businesses WHERE id = ?", (tenant_id,)).fetchone() is not None
+    if not existed:
+        conn.execute(
+            "INSERT INTO businesses VALUES(?,?,?,?,?)",
+            (tenant_id, "Kanpur Kirana Test Shop", "retail", "INR", now_ts),
+        )
+    conn.execute(
+        "INSERT INTO users VALUES(?,?,?,?,?)",
+        (user_id, tenant_id, "Groq Test Owner", role, now_ts),
+    )
+    conn.commit()
+    conn.close()
+    try:
+        yield AuthContext(user_id=user_id, business_id=tenant_id, role=role)
+    finally:
+        cleanup_conn = sandbox_store.get_connection()
+        cleanup_conn.execute("DELETE FROM sandbox_audit_events WHERE actor_id = ?", (user_id,))
+        cleanup_conn.execute("DELETE FROM sandbox_approvals WHERE requested_by_user = ?", (user_id,))
+        cleanup_conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        if not existed:
+            cleanup_conn.execute("DELETE FROM businesses WHERE id = ?", (tenant_id,))
+        cleanup_conn.commit()
+        cleanup_conn.close()
+
+
 def test_groq_provider_registration_and_default_model():
     with patch.dict(os.environ, {"MODEL_PROVIDER": "groq"}, clear=False):
         model = get_model()
@@ -148,9 +164,12 @@ def test_agent_run_routes_through_groq_and_emits_signed_n8n_webhook():
         "N8N_WEBHOOK_SECRET": fixture["webhook_secret"],
     }
 
-    with patch.dict(os.environ, env, clear=False), patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+    with (
+        _seeded_sandbox_auth(fixture["groq_request"]["tenant_id"]) as auth_ctx,
+        patch.dict(os.environ, env, clear=False),
+        patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
         req_body = AgentRunRequest(**fixture["groq_request"])
-        auth_ctx = _seed_tenant_auth(req_body.tenant_id)
         response = run_agent(req_body, auth_ctx=auth_ctx)
 
     assert response.status == "COMPLETED"
@@ -202,8 +221,11 @@ def test_max_unapproved_spending_guardrail_blocks_webhook_emission():
     }
 
     # 1. Blocked financial prompt must never emit webhook
-    with patch.dict(os.environ, env, clear=False), patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
-        auth_ctx = _seed_tenant_auth("tenant_kanpur_kirana_01")
+    with (
+        _seeded_sandbox_auth("tenant_kanpur_kirana_01") as auth_ctx,
+        patch.dict(os.environ, env, clear=False),
+        patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
         resp = run_agent(
             AgentRunRequest(
                 agent="procurement",
