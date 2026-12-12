@@ -106,7 +106,7 @@ def _load_fixture_and_schema():
 
 
 @contextmanager
-def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
+def _seeded_sandbox_auth(tenant_id: str, role: str = "client"):
     app_module.init_db()
     init_superintelligence_db(sandbox_store.get_db_path())
     conn = sandbox_store.get_connection()
