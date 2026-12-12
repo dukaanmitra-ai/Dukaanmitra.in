@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         val pending = pendingWebPermissionRequest
         pendingWebPermissionRequest = null
         if (pending != null) {
-            if (!WebViewSecurityPolicy.isTrustedMediaOrigin(pending.origin?.toString())) {
+            if (!WebViewSecurityPolicy.isTrustedMediaOrigin(pending.origin?.toString(), BuildConfig.TARGET_URL)) {
                 pending.deny()
                 return@registerForActivityResult
             }
@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
-                if (!WebViewSecurityPolicy.isTrustedMediaOrigin(request.origin?.toString())) {
+                if (!WebViewSecurityPolicy.isTrustedMediaOrigin(request.origin?.toString(), BuildConfig.TARGET_URL)) {
                     runOnUiThread { request.deny() }
                     return
                 }
@@ -283,7 +283,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPermissionRequestCanceled(request: PermissionRequest?) {
-                if (request != null && pendingWebPermissionRequest == request) {
+                if (request != null && pendingWebPermissionRequest === request) {
                     pendingWebPermissionRequest = null
                 }
             }
@@ -311,7 +311,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleExternalUri(url: String): Boolean {
-        return when (WebViewSecurityPolicy.classifyNavigationUrl(url)) {
+        return when (WebViewSecurityPolicy.classifyNavigationUrl(url, BuildConfig.TARGET_URL)) {
             UrlNavigationDecision.ALLOW_IN_WEBVIEW -> false
             UrlNavigationDecision.BLOCK -> true
             UrlNavigationDecision.OPEN_EXTERNAL -> {
