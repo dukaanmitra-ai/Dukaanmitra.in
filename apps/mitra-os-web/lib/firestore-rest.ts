@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import firebaseConfig from "../firebase-applet-config.json";
 
 interface ServiceAccountCredentials {
   project_id: string;
@@ -19,10 +18,11 @@ export function clearFirestoreTokenCache() {
 }
 
 export function getFirestoreTarget() {
-  const projectId = process.env.FIREBASE_PROJECT_ID || firebaseConfig.projectId;
+  const projectId =
+    process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || "";
   const databaseId =
     process.env.FIREBASE_DATABASE_ID ||
-    firebaseConfig.firestoreDatabaseId ||
+    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
     "(default)";
   return { projectId, databaseId };
 }
@@ -173,6 +173,11 @@ export function toFirestoreFields(
 
 function getFirestoreBaseUrl(): { baseUrl: string; isEmulator: boolean } {
   const { projectId, databaseId } = getFirestoreTarget();
+  if (!projectId) {
+    throw new Error(
+      "Firestore project ID is not configured. Set FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID."
+    );
+  }
   const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
   if (emulatorHost) {
     return {

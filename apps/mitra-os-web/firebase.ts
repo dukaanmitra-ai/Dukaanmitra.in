@@ -11,8 +11,14 @@ import {
 
 const env = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {};
 
+if (!env.VITE_FIREBASE_API_KEY && env.MODE !== 'test' && !env.VITEST) {
+  console.warn('VITE_FIREBASE_API_KEY is not configured; Firebase Auth requests will fail until set.');
+}
+
 const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY ?? '',
+  // Firebase Auth validates that apiKey is non-empty during getAuth(app) initialization;
+  // use a non-secret placeholder when unset so non-auth pages and tests can import this module.
+  apiKey: env.VITE_FIREBASE_API_KEY || 'unconfigured',
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ?? '',
   projectId: env.VITE_FIREBASE_PROJECT_ID ?? '',
   storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET ?? '',
