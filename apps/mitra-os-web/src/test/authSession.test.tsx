@@ -14,6 +14,7 @@ vi.mock("firebase/auth", () => ({
   }),
   signOut: (...args: unknown[]) => mockSignOut(...args),
   GoogleAuthProvider: vi.fn(),
+  sendEmailVerification: vi.fn(),
   signInWithPopup: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
 }));
