@@ -7,10 +7,10 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, Request, HTTPException, Header, Depends
+from typing import Optional, Dict, Any
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
 def utc_now() -> str:
