@@ -1,6 +1,6 @@
 {
   "name": "dukaanmitra-os",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "DukaanMitra-OS: Universal Business Management & Multi-Modal AI Operating System for MSMEs",
   "scripts": {
     "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git')&&fs.existsSync('node_modules/.bin/lefthook'))cp.execSync('lefthook install',{stdio:'inherit'})\"",
