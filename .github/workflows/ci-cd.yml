@@ -445,3 +445,26 @@ jobs:
           done
 
           echo "All active surface checks passed (unrelated surfaces cleanly skipped)."
+
+  notify-indexnow:
+    name: Post-Deploy Production IndexNow Submission
+    runs-on: ubuntu-latest
+    needs: [ci-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate Production Sitemap & Submit IndexNow
+        env:
+          SITE_URL: https://dukaanmitra.in
+          INDEXNOW_ENABLED: 'true'
+        run: |
+          npm --prefix apps/mitra-os-web run prebuild
+          npm --prefix apps/mitra-os-web run indexnow:submit

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -20,6 +21,7 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  FileSpreadsheet,
   FileText,
 } from "lucide-react";
 import {
@@ -44,6 +46,7 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { BulkCatalogImport } from "./BulkCatalogImport";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -55,6 +58,41 @@ interface StoreData {
   totalSales: number;
   totalUdhaar: number;
 }
+
+type StoreTab =
+  | "overview"
+  | "live-desk"
+  | "inventory"
+  | "alerts"
+  | "marketing"
+  | "qr";
+
+function parseStoreTab(raw: string | null): StoreTab | null {
+  if (
+    raw === "overview" ||
+    raw === "live-desk" ||
+    raw === "inventory" ||
+    raw === "alerts" ||
+    raw === "marketing" ||
+    raw === "qr"
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+const RouterTabSync: React.FC<{ onTabChange: (tab: StoreTab) => void }> = ({
+  onTabChange,
+}) => {
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const nextTab = parseStoreTab(searchParams.get("tab"));
+    if (nextTab) {
+      onTabChange(nextTab);
+    }
+  }, [searchParams, onTabChange]);
+  return null;
+};
 
 const DEMO_STORE: StoreData = {
   id: "sharma-kirana-demo",
@@ -240,9 +278,14 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     }
   }, [syncError, toast, dismissToast, handleRetrySync]);
 
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
-  >("overview");
+  const inRouter = useInRouterContext();
+  const initialTab: StoreTab =
+    (typeof window !== "undefined"
+      ? parseStoreTab(new URLSearchParams(window.location.search).get("tab"))
+      : null) ?? "overview";
+
+  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
+  const [inventoryMode, setInventoryMode] = useState<"import" | "scanner">("import");
   const [marketingType, setMarketingType] = useState("Festival Greeting");
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -477,6 +520,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
+      {inRouter && <RouterTabSync onTabChange={setActiveTab} />}
       {syncError && (
         <ErrorBanner
           title="Unable to sync live store data"
@@ -518,7 +562,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           onClick={() => setActiveTab("inventory")}
           className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "inventory" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
         >
-          Inventory Scanner
+          Inventory
         </button>
         <button
           onClick={() => setActiveTab("alerts")}
@@ -662,7 +706,31 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       )}
 
       {activeTab === "inventory" && (
-        <div className="space-y-8 animate-in fade-in duration-700">
+        inventoryMode === "import" ? (
+          <BulkCatalogImport
+            storeId={storeId}
+            onSwitchToScanner={() => setInventoryMode("scanner")}
+          />
+        ) : (
+        <div className="space-y-6 animate-in fade-in duration-500">
+          <div className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
+                ODIN Edge-AI Shelf Scanner
+              </h2>
+              <p className="text-xs text-slate-500">
+                Visual shelf detection for quick stock checks, or switch back to Bulk Catalog Import for CSV/Excel uploads.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInventoryMode("import")}
+              className="bg-indigo-600 text-white hover:bg-indigo-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Switch to Bulk Import</span>
+            </button>
+          </div>
           <div className="grid lg:grid-cols-2 gap-10">
             <Card className="p-10 space-y-8 bg-slate-900 border-none shadow-2xl relative overflow-hidden">
               <div className="relative z-10 space-y-6">
@@ -794,6 +862,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             </div>
           </div>
         </div>
+        )
       )}
 
       {activeTab === "overview" && (
