@@ -196,6 +196,7 @@ jobs:
             --from-url "$DATABASE_URL" \
             --to-schema-datamodel prisma/schema.prisma \
             --exit-code
+          npm run build
           npm test
 
   mitra-os-web:
