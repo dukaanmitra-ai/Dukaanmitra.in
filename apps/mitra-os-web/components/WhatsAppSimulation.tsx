@@ -9,6 +9,7 @@ import { generateV2Response, routeMessage } from "../services/geminiService";
 import { ParsedTransaction, AgentRoutingResponse } from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { Button } from "./ui/Button";
 
 type Message =
   | {
@@ -222,13 +223,20 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             </kbd>
           </div>
         </div>
-        <button
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Send message"
           onClick={handleSend}
           disabled={!input.trim()}
-          className="w-16 h-16 bg-slate-900 text-white rounded-[1.5rem] flex items-center justify-center hover:bg-indigo-600 active:scale-90 transition-all disabled:opacity-50 disabled:grayscale shadow-[6px_6px_0px_0px_rgba(79,70,229,0.2)] hover:shadow-none"
+          className="w-16 h-16 md:w-16 md:h-16 bg-slate-900 text-white rounded-[1.5rem] hover:bg-indigo-600 active:scale-90 disabled:grayscale shadow-[6px_6px_0px_0px_rgba(79,70,229,0.2)] hover:shadow-none"
         >
-          <Send size={24} className="hover:rotate-12 transition-transform" />
-        </button>
+          <Send
+            size={24}
+            aria-hidden="true"
+            className="hover:rotate-12 transition-transform"
+          />
+        </Button>
       </div>
     </div>
   );

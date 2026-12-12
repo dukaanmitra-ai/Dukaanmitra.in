@@ -3,7 +3,7 @@
 >
 > This repository (`dukaanmitra-ai/Dukaanmitra.in`) has been consolidated into the sole canonical monorepo: **[`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform)**.
 >
-> Do not open pull requests or push commits here. All active development, CI/CD gates, and releases (including Android APK builds and `android-v*` tags) now live in `Dukaanmitra-Platform`:
+> Do not open pull requests or push commits here. Please open all new issues, pull requests, and security fixes in [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform). All active development, CI/CD gates, and releases (including Android APK builds and `android-v*` tags) now live in `Dukaanmitra-Platform`:
 >
 > | Legacy Path | Canonical Path in `Dukaanmitra-Platform` |
 > |---|---|
@@ -13,6 +13,8 @@
 > | `apps/ai-services/` | [`Dukaanmitra-Platform/apps/ai-services`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/ai-services) |
 > | `apps/whatsapp-gateway/` | [`Dukaanmitra-Platform/apps/whatsapp-gateway`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/whatsapp-gateway) |
 > | `android/` | [`Dukaanmitra-Platform/android`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/android) |
+>
+> - **Consolidation Blueprint:** [`docs/UNIFIED_MONOREPO_CONSOLIDATION.md`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/blob/main/docs/UNIFIED_MONOREPO_CONSOLIDATION.md)
 >
 > This repository is retained in read-only archived state to preserve historical commit hashes and audit trails.
 

@@ -110,6 +110,21 @@ export type Interaction = {
   created_at: any;
 };
 
+export type MetricTrend = "up" | "down" | "flat" | "not_measured";
+
+export type DailyMetricsSnapshot = {
+  id: string;
+  date: string; // YYYY-MM-DD (UTC)
+  version: number;
+  mrr: number;
+  activeSubscriptions: number;
+  activeTrials: number;
+  churnedShops: number;
+  totalShops: number;
+  trialToPaidConversionRate: number;
+  createdAt: any;
+};
+
 export type GlobalMetrics = {
   id: string;
   version: number;
@@ -120,6 +135,24 @@ export type GlobalMetrics = {
   totalShops: number;
   trialToPaidConversionRate: number;
   updatedAt: any;
+  // Computed trend, delta, and deterministic 30-day forecast fields from metrics/daily/snapshots
+  mrrDelta?: number | null;
+  mrrGrowthPct?: number | null;
+  mrrTrend?: MetricTrend;
+  activeSubscriptionsDelta?: number | null;
+  activeSubscriptionsGrowthPct?: number | null;
+  activeSubscriptionsTrend?: MetricTrend;
+  conversionRateDelta?: number | null;
+  conversionRateTrend?: MetricTrend;
+  totalShopsDelta?: number | null;
+  totalShopsGrowthPct?: number | null;
+  totalShopsTrend?: MetricTrend;
+  projected30dMrr?: number | null;
+  projected30dDelta?: number | null;
+  projected30dGrowthPct?: number | null;
+  snapshotCount?: number;
+  baselineDate?: string | null;
+  latestSnapshotDate?: string | null;
 };
 
 export type ShopInsight = {
