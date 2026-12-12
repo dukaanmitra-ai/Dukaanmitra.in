@@ -3,6 +3,7 @@ DukaanMitra AI Engineering Sandbox - Fast-API Router
 Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 """
 
+import os
 import uuid
 from fastapi import APIRouter, HTTPException
 from .schemas import (
@@ -16,16 +17,18 @@ from .config import config
 from .agents.registry import AGENTS, list_registered_agents
 from .security.policy import evaluate_request
 from .providers.factory import get_model
+from .webhooks import emit_n8n_recommendation_webhook
 
 router = APIRouter()
 
 @router.get("/health", response_model=HealthStatus)
 def sandbox_health():
     """Returns sandbox runtime environment health and active provider."""
+    active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
     return HealthStatus(
         status="ok",
         execution_mode=config.EXECUTION_MODE,
-        provider=config.MODEL_PROVIDER,
+        provider=active_provider,
         registered_agents=list_registered_agents()
     )
 
@@ -96,19 +99,33 @@ def run_agent(req: AgentRunRequest):
         confidence_score=raw_rec.get("confidence_score", 0.95)
     )
 
-    # 6 & 7. Execution status and simulated action
+    # 6 & 7. Execution status, approved webhook emission, and simulated action
     is_approval_needed = policy_result.approval_required
     status_str = "APPROVAL_REQUIRED" if is_approval_needed else "COMPLETED"
     approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if is_approval_needed else None
+    tenant_id = req.tenant_id or "tenant_sandbox_default"
+    active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
+
+    webhook_dispatched = False
+    if status_str == "COMPLETED" and not is_approval_needed:
+        webhook_dispatched, _ = emit_n8n_recommendation_webhook(
+            run_id=run_id,
+            tenant_id=tenant_id,
+            agent=agent_id,
+            model_provider=active_provider,
+            policy=policy_result,
+            recommendation=recommendation,
+        )
 
     return AgentRunResponse(
         run_id=run_id,
         agent=agent_id,
-        tenant_id=req.tenant_id or "tenant_sandbox_default",
+        tenant_id=tenant_id,
         status=status_str,
         policy=policy_result,
         recommendation=recommendation,
         approval_ticket_id=approval_ticket,
         simulated_action_taken=not is_approval_needed,
+        webhook_dispatched=webhook_dispatched,
         audit_logged=True
     )

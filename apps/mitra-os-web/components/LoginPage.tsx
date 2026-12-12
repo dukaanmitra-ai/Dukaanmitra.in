@@ -1,17 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { AlertCircle, ArrowLeft, CheckCircle2, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  MailCheck,
+  RefreshCw,
+} from "lucide-react";
 import {
   ConfirmationResult,
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   RecaptchaVerifier,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
   updateProfile,
+  User,
 } from "firebase/auth";
 import { auth } from "../firebase";
 import { useAuthSession } from "../contexts/AuthSessionContext";
@@ -72,6 +80,11 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [verificationNotice, setVerificationNotice] = useState<string | null>(
+    null,
+  );
+  const [unverifiedUser, setUnverifiedUser] = useState<User | null>(null);
+  const [resendingVerification, setResendingVerification] = useState(false);
 
   // Persist any query param prefill so ShopSetupWizard can use it after OTP/Google/Email auth
   useEffect(() => {
@@ -104,6 +117,8 @@ export const LoginPage: React.FC = () => {
   const handleLaunchMerchantDemo = () => {
     setErrorMsg(null);
     setSuccessMsg(null);
+    setVerificationNotice(null);
+    setUnverifiedUser(null);
     startDemoSession();
     navigate("/dashboard");
   };
@@ -217,11 +232,24 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setVerificationNotice(null);
+    setUnverifiedUser(null);
 
     try {
       clearDemoSession();
       if (emailSubMode === "signin") {
-        await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        const userCredential = await signInWithEmailAndPassword(
+          auth,
+          trimmedEmail,
+          password,
+        );
+        if (userCredential?.user && userCredential.user.emailVerified === false) {
+          setUnverifiedUser(userCredential.user);
+          setVerificationNotice(
+            "Please verify your email address before creating a store. Check your inbox for the verification link.",
+          );
+          return;
+        }
       } else {
         const cred = await createUserWithEmailAndPassword(
           auth,
@@ -245,6 +273,8 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setVerificationNotice(null);
+    setUnverifiedUser(null);
     try {
       clearDemoSession();
       const provider = new GoogleAuthProvider();
@@ -262,12 +292,33 @@ export const LoginPage: React.FC = () => {
     setActiveTab(tab);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setVerificationNotice(null);
+    setUnverifiedUser(null);
   };
 
   const switchEmailSubMode = (mode: EmailSubMode) => {
     setEmailSubMode(mode);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setVerificationNotice(null);
+    setUnverifiedUser(null);
+  };
+
+  const handleResendVerification = async () => {
+    const targetUser = unverifiedUser ?? auth.currentUser;
+    if (!targetUser) return;
+    setResendingVerification(true);
+    setErrorMsg(null);
+    try {
+      await sendEmailVerification(targetUser);
+      setVerificationNotice(
+        "Verification email sent! Please check your inbox and spam folder.",
+      );
+    } catch (err: unknown) {
+      setErrorMsg(getFirebaseAuthErrorMessage(err));
+    } finally {
+      setResendingVerification(false);
+    }
   };
 
   return (
@@ -399,6 +450,33 @@ export const LoginPage: React.FC = () => {
                 aria-hidden="true"
               />
               <span>{successMsg}</span>
+            </div>
+          )}
+
+          {verificationNotice && (
+            <div
+              role="status"
+              className="mb-4 p-3 bg-amber-950/60 border border-amber-800/70 rounded-xl text-xs text-amber-100 flex flex-col gap-2 leading-relaxed"
+            >
+              <div className="flex items-start gap-2">
+                <MailCheck
+                  className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span>{verificationNotice}</span>
+              </div>
+              {unverifiedUser && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendingVerification}
+                  className="self-start text-xs font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2 disabled:opacity-60 cursor-pointer"
+                >
+                  {resendingVerification
+                    ? "Sending Verification Email..."
+                    : "Resend Verification Email"}
+                </button>
+              )}
             </div>
           )}
 

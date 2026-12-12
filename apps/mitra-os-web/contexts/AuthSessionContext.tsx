@@ -70,35 +70,34 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
-          // Verify superadmin status strictly via Firestore admins/{uid}
-          const adminDoc = await getDoc(doc(db, "admins", firebaseUser.uid));
-          if (adminDoc.exists()) {
-            setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
-            setNeedsShopSetup(false);
-          } else {
-            const merchantDoc = await getDoc(
-              doc(db, "merchants", firebaseUser.uid)
-            );
-            if (merchantDoc.exists() && merchantDoc.data()?.storeId) {
-              const storeId = merchantDoc.data().storeId as string;
+          // Read unified `users/{uid}` profile only; legacy `stores`, `merchants`, and `admins` writes are retired.
+          const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
+          if (userDoc.exists()) {
+            const profile = userDoc.data();
+            if (profile.role === "super_admin" || profile.role === "superadmin") {
+              setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
+              setNeedsShopSetup(false);
+            } else {
+              const storeId = (profile.shopId || profile.storeId) as
+                | string
+                | undefined;
               setFirebaseRole({
                 uid: firebaseUser.uid,
                 role: "merchant",
                 storeId,
               });
-              setNeedsShopSetup(false);
-            } else {
-              // Brand-new merchant: launch guided two-step shop setup wizard
-              // instead of silently writing fake revenue/udhaar/customer records.
-              setFirebaseRole({
-                uid: firebaseUser.uid,
-                role: "merchant",
-              });
-              setNeedsShopSetup(true);
+              setNeedsShopSetup(!storeId);
             }
+          } else {
+            // Brand-new merchant: launch guided two-step shop setup wizard
+            setFirebaseRole({
+              uid: firebaseUser.uid,
+              role: "merchant",
+            });
+            setNeedsShopSetup(true);
           }
         } catch (error) {
-          console.error("Auth init error:", error);
+          console.error("Unified auth init error:", error);
           setFirebaseRole(null);
           setNeedsShopSetup(false);
         }
