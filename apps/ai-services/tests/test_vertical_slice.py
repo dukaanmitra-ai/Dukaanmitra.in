@@ -418,67 +418,75 @@ class TestQueryBatchingAndIndexes(unittest.TestCase):
         """dispatch_outbox_events uses 1 bulk UPDATE per 500-ID chunk and clamps limit to [1, 1000]."""
         import sqlite3
         from datetime import datetime, timedelta, timezone
+        from unittest.mock import patch
+        import extensions
 
         base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
         with sqlite3.connect(self.db_path) as conn:
             for i in range(10):
                 ts = (base + timedelta(seconds=i)).isoformat()
                 conn.execute(
-                    "INSERT INTO outbox_events VALUES(?,?,?,?,?,?,?)",
+                    "INSERT INTO outbox_events (id, business_id, event_type, payload_json, status, created_at, processed_at) VALUES(?,?,?,?,?,?,?)",
                     (f"evt_a_{i:04d}", self.biz_a, "sale.completed", "{}", "pending", ts, None),
                 )
             for i in range(2):
                 ts = (base + timedelta(seconds=i)).isoformat()
                 conn.execute(
-                    "INSERT INTO outbox_events VALUES(?,?,?,?,?,?,?)",
+                    "INSERT INTO outbox_events (id, business_id, event_type, payload_json, status, created_at, processed_at) VALUES(?,?,?,?,?,?,?)",
                     (f"evt_b_{i:04d}", self.biz_b, "sale.completed", "{}", "pending", ts, None),
                 )
 
-        # Dispatch bounded batch of 6
-        self.traced_queries.clear()
-        res = self.dispatch_outbox(self.biz_a, limit=6)
-        self.assertEqual(res["dispatched_count"], 6)
-        self.assertEqual(res["event_ids"], [f"evt_a_{i:04d}" for i in range(6)])
-        updates = [q for q in self.traced_queries if q.strip().upper().startswith("UPDATE")]
-        self.assertEqual(len(updates), 1, f"Expected 1 bulk UPDATE, got {len(updates)}: {updates}")
+        with patch.dict(os.environ, {"N8N_WEBHOOK_URL": "https://n8n.test.local/webhook"}), \
+             patch.object(extensions, "_default_http_post", return_value=(200, '{"ok": true}')):
+            # Dispatch bounded batch of 6
+            self.traced_queries.clear()
+            res = self.dispatch_outbox(self.biz_a, limit=6)
+            self.assertEqual(res["dispatched_count"], 6)
+            self.assertEqual(res["event_ids"], [f"evt_a_{i:04d}" for i in range(6)])
+            updates = [q for q in self.traced_queries if q.strip().upper().startswith("UPDATE")]
+            self.assertEqual(len(updates), 1, f"Expected 1 bulk UPDATE, got {len(updates)}: {updates}")
 
-        # Out-of-range limit <= 0 clamps to 1
-        self.traced_queries.clear()
-        res_clamped = self.dispatch_outbox(self.biz_a, limit=0)
-        self.assertEqual(res_clamped["dispatched_count"], 1)
+            # Out-of-range limit <= 0 clamps to 1
+            self.traced_queries.clear()
+            res_clamped = self.dispatch_outbox(self.biz_a, limit=0)
+            self.assertEqual(res_clamped["dispatched_count"], 1)
 
-        # Dispatch remaining 3 for biz_a
-        res_rest = self.dispatch_outbox(self.biz_a)
-        self.assertEqual(res_rest["dispatched_count"], 3)
+            # Dispatch remaining 3 for biz_a
+            res_rest = self.dispatch_outbox(self.biz_a)
+            self.assertEqual(res_rest["dispatched_count"], 3)
 
-        # Zero pending events -> 0 UPDATEs
-        self.traced_queries.clear()
-        res_empty = self.dispatch_outbox(self.biz_a)
-        self.assertEqual(res_empty, {"dispatched_count": 0, "event_ids": []})
-        updates_empty = [q for q in self.traced_queries if q.strip().upper().startswith("UPDATE")]
-        self.assertEqual(len(updates_empty), 0)
+            # Zero pending events -> 0 UPDATEs
+            self.traced_queries.clear()
+            res_empty = self.dispatch_outbox(self.biz_a)
+            self.assertEqual(res_empty["dispatched_count"], 0)
+            self.assertEqual(res_empty["event_ids"], [])
+            updates_empty = [q for q in self.traced_queries if q.strip().upper().startswith("UPDATE")]
+            self.assertEqual(len(updates_empty), 0)
 
-        # Tenant isolation: biz_b events remain untouched
-        with sqlite3.connect(self.db_path) as conn:
-            b_pending = conn.execute(
-                "SELECT COUNT(*) FROM outbox_events WHERE business_id=? AND status='pending'",
-                (self.biz_b,),
-            ).fetchone()[0]
-            self.assertEqual(b_pending, 2)
+            # Tenant isolation: biz_b events remain untouched
+            with sqlite3.connect(self.db_path) as conn:
+                b_pending = conn.execute(
+                    "SELECT COUNT(*) FROM outbox_events WHERE business_id=? AND status='pending'",
+                    (self.biz_b,),
+                ).fetchone()[0]
+                self.assertEqual(b_pending, 2)
 
-        # Chunking > 500 events: 550 events with limit=5000 (clamped to 1000) -> 2 bulk UPDATEs
-        with sqlite3.connect(self.db_path) as conn:
-            rows = [
-                (f"evt_bulk_{i:04d}", self.biz_a, "sale.completed", "{}", "pending", (base + timedelta(seconds=i)).isoformat(), None)
-                for i in range(550)
-            ]
-            conn.executemany("INSERT INTO outbox_events VALUES(?,?,?,?,?,?,?)", rows)
+            # Chunking > 500 events: 550 events with limit=5000 (clamped to 1000) -> 2 bulk UPDATEs
+            with sqlite3.connect(self.db_path) as conn:
+                rows = [
+                    (f"evt_bulk_{i:04d}", self.biz_a, "sale.completed", "{}", "pending", (base + timedelta(seconds=i)).isoformat(), None)
+                    for i in range(550)
+                ]
+                conn.executemany(
+                    "INSERT INTO outbox_events (id, business_id, event_type, payload_json, status, created_at, processed_at) VALUES(?,?,?,?,?,?,?)",
+                    rows,
+                )
 
-        self.traced_queries.clear()
-        res_bulk = self.dispatch_outbox(self.biz_a, limit=5000)
-        self.assertEqual(res_bulk["dispatched_count"], 550)
-        updates_bulk = [q for q in self.traced_queries if q.strip().upper().startswith("UPDATE")]
-        self.assertEqual(len(updates_bulk), 2)
+            self.traced_queries.clear()
+            res_bulk = self.dispatch_outbox(self.biz_a, limit=5000)
+            self.assertEqual(res_bulk["dispatched_count"], 550)
+            updates_bulk = [q for q in self.traced_queries if q.strip().upper().startswith("UPDATE")]
+            self.assertEqual(len(updates_bulk), 2)
 
     def test_explain_query_plans_and_telemetry_limit_clamping(self):
         """EXPLAIN QUERY PLAN uses composite indexes without full table scans or temp B-tree sorts."""

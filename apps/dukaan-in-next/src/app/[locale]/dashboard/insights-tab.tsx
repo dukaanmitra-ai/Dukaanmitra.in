@@ -10,6 +10,7 @@ import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { useState, useTransition } from "react";
 import { useToast } from "@/hooks/use-toast";
+import ApprovalQueue from "@/components/approvals/approval-queue";
 
 interface InsightsTabProps {
   shopId: string;
@@ -125,14 +126,17 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-            <Cpu size={20} className="text-primary animate-pulse" />
-            <h2 className="text-2xl font-black font-headline uppercase tracking-tighter">Apna Mitra Intelligence</h2>
+    <div className="space-y-8">
+      <ApprovalQueue mode="merchant" shopId={shopId} />
+
+      <div className="space-y-6">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+              <Cpu size={20} className="text-primary animate-pulse" />
+              <h2 className="text-2xl font-black font-headline uppercase tracking-tighter">Apna Mitra Intelligence</h2>
+          </div>
+          <p className="text-muted-foreground text-sm">System proposals based on your WhatsApp data.</p>
         </div>
-        <p className="text-muted-foreground text-sm">System proposals based on your WhatsApp data.</p>
-      </div>
 
       {!insights?.length ? (
         <Card className="bg-secondary/20 border-dashed rounded-[2rem]">
@@ -195,6 +199,7 @@ export default function InsightsTab({ shopId }: InsightsTabProps) {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }
