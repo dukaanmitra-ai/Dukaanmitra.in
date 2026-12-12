@@ -8,6 +8,7 @@ const intlMiddleware = createMiddleware(routing);
 const PUBLIC_API_ROUTES = new Set([
   '/api/health',
   '/api/whatsapp',
+  '/api/verify-payment',
   '/api/contact',
   '/api/interactive-demo',
   '/api/warmup',
@@ -30,10 +31,12 @@ function hasAuthHeader(request: NextRequest): boolean {
 }
 
 /**
- * MitraOS Production Security Middleware
+ * DukaanMitra Unified Security & Locale Middleware
  *
  * Enforces default-deny authentication header presence checks across /api/*
- * (allowing signed public webhooks and health checks) and handles i18n routing.
+ * (allowing signed public webhooks and health checks) and ensures all non-API,
+ * non-static storefront and console routes resolve under a supported locale
+ * prefix (`en`, `hi`, `mr`).
  */
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -57,6 +60,6 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Match internationalized pathnames and all API endpoints
-  matcher: ['/', '/(hi|en|mr)/:path*', '/api/:path*'],
+  // Match all API endpoints and all non-static storefront/console pathnames
+  matcher: ['/((?!_next|_vercel|.*\\..*).*)'],
 };

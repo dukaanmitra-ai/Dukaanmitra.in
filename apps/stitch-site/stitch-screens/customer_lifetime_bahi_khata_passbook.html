@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'on-primary-container': '#f4fffb', 'primary-container': '#008376', 'surface-dim': '#d2d9f4', 'primary-fixed-dim': '#72d8c8', 'surface': '#faf8ff', 'outline': '#6d7a77', 'tertiary-fixed': '#66ff8e', 'on-primary': '#ffffff', 'tertiary-fixed-dim': '#3de273', 'error': '#ba1a1a', 'on-primary-fixed-variant': '#005047', 'on-surface-variant': '#3d4946', 'on-secondary-container': '#684000', 'secondary-fixed': '#ffddb8', 'primary-fixed': '#8ff4e3', 'on-error-container': '#93000a', 'on-secondary': '#ffffff', 'background': '#faf8ff', 'tertiary': '#006b2e', 'secondary': '#855300', 'on-primary-fixed': '#00201c', 'surface-container': '#eaedff', 'on-secondary-fixed-variant': '#653e00', 'on-error': '#ffffff', 'surface-tint': '#006b5f', 'inverse-on-surface': '#eef0ff', 'primary': '#00685d', 'inverse-surface': '#283044', 'secondary-fixed-dim': '#ffb95f', 'surface-container-lowest': '#ffffff', 'outline-variant': '#bdc9c5', 'inverse-primary': '#72d8c8', 'error-container': '#ffdad6', 'surface-variant': '#dae2fd', 'surface-container-highest': '#dae2fd', 'tertiary-container': '#00873c', 'on-surface': '#131b2e', 'surface-container-high': '#e2e7ff', 'on-tertiary-fixed': '#002109', 'on-background': '#131b2e', 'on-tertiary-container': '#f7fff3', 'on-secondary-fixed': '#2a1700', 'on-tertiary': '#ffffff', 'surface-container-low': '#f2f3ff', 'on-tertiary-fixed-variant': '#005322', 'surface-bright': '#faf8ff', 'secondary-container': '#fea619' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-xl': '2rem', 'margin-desktop': '2rem', 'gutter-desktop': '1.5rem', 'space-md': '0.75rem', 'gutter-tablet': '1.25rem', 'margin-tablet': '1.5rem', 'space-xs': '0.25rem', 'space-sm': '0.5rem', 'space-lg': '1.25rem', 'margin': '1rem', 'gutter': '1rem' }, 'fontFamily': { 'currency-display': ['Space Grotesk'], 'display-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg': ['Plus Jakarta Sans'], 'headline-md': ['Plus Jakarta Sans'], 'headline-sm': ['Plus Jakarta Sans'], 'display-lg': ['Plus Jakarta Sans'], 'currency-md': ['Space Grotesk'], 'body-md': ['Plus Jakarta Sans'], 'label-sm': ['Space Grotesk'], 'body-sm': ['Plus Jakarta Sans'], 'body-lg': ['Plus Jakarta Sans'], 'label-md': ['Space Grotesk'] }, 'fontSize': { 'currency-display': ['32px', { 'lineHeight': '36px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'display-lg-mobile': ['32px', { 'lineHeight': '40px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'headline-lg-mobile': ['24px', { 'lineHeight': '32px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-lg': ['28px', { 'lineHeight': '36px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '28px', 'fontWeight': '700' }], 'headline-sm': ['18px', { 'lineHeight': '24px', 'fontWeight': '600' }], 'display-lg': ['40px', { 'lineHeight': '48px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'currency-md': ['18px', { 'lineHeight': '24px', 'fontWeight': '700' }], 'body-md': ['14px', { 'lineHeight': '20px', 'fontWeight': '400' }], 'label-sm': ['11px', { 'lineHeight': '14px', 'letterSpacing': '0.05em', 'fontWeight': '600' }], 'body-sm': ['12px', { 'lineHeight': '16px', 'fontWeight': '400' }], 'body-lg': ['16px', { 'lineHeight': '24px', 'fontWeight': '500' }], 'label-md': ['13px', { 'lineHeight': '16px', 'letterSpacing': '0.04em', 'fontWeight': '600' }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=add_circle,arrow_downward,arrow_upward,call,chat,check,check_circle,close,done_all,download,expand_more,forum,history,menu_book,payments,person,picture_as_pdf,post_add,psychology,receipt,receipt_long,save,send,share,shield,shopping_bag,trending_up,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra OS Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBZ7vyQW2BQu9Tw6EeFWzwK-UfnJKJ7ZwfjGTOg4ucW3SaMn19YngR_M3IP_WhF4DnTSzyO0YKSK1tnjf_ViszFFgJ2QJY9UYWU46DgcBDLGHce-f1WlCiE6JS1ZF3YfGgJv797VPjuS7vpNj5BnTJmvtPeIdu9m-kYC4keHdNydThDu0sGzB2lA2P3GZ47Q9THNwdEhAEa_Fqs-9LgCMjhFmDBnGyA5QIr7q43bw"/><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-on-surface truncate">Sharma Kirana Store</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span></div><div class="flex items-center gap-space-xs"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary">Munim AI Live</span></div></div></div><div class="flex items-center gap-space-sm shrink-0"><button aria-label="Switch Language" class="h-9 px-space-sm rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center min-w-[44px] hover:bg-surface-container-high transition-colors"><span class="font-bold text-primary">अ</span><span class="text-outline-variant mx-0.5">/</span><span>EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Subtle Offline Sync & Live Ledger Banner -->
+<div class="px-margin py-space-xs bg-surface-container flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Cloud Ledger Synced • Real-Time Passbook</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary font-bold">A/C #RM-4409</span>
+</div>
+<!-- Customer Profile & Trust Identity Card -->
+<div class="px-margin pt-space-md pb-space-xs">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-sm relative overflow-hidden">
+<!-- Decorative Trust Watermark Stamp -->
+<div class="absolute -right-4 -bottom-6 w-28 h-28 rounded-full bg-tertiary/5 flex items-center justify-center pointer-events-none">
+<span class="material-symbols-outlined text-[64px] text-tertiary/15" style="font-variation-settings: 'FILL' 1;">verified</span>
+</div>
+<div class="flex items-start justify-between relative z-10">
+<div class="flex items-center gap-space-sm">
+<div class="relative">
+<div class="w-13 h-13 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-headline-md text-headline-md">
+              RK
+            </div>
+<span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">check</span>
+</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs">
+<h1 class="font-headline-md text-headline-md text-on-surface truncate">Ramesh Kumar</h1>
+<span class="material-symbols-outlined text-tertiary text-[18px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+</div>
+<div class="flex items-center gap-space-xs font-body-sm text-body-sm text-on-surface-variant">
+<span>+91 98765 12340</span>
+<span>•</span>
+<span>Ward No. 4</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Customer since Jan 2024 (10 months)</span>
+</div>
+</div>
+<!-- Quick Call & Contact action -->
+<a aria-label="Call Customer" class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary active:scale-95 transition-transform" href="tel:+919876512340">
+<span class="material-symbols-outlined text-[20px]">call</span>
+</a>
+</div>
+<!-- Trust Score & Settlement Speed Badge -->
+<div class="bg-surface-container-low rounded-lg p-space-sm flex items-center justify-between gap-space-sm relative z-10">
+<div class="flex items-center gap-space-xs">
+<div class="px-2 py-0.5 rounded-full bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">shield</span>
+            98/100
+          </div>
+<span class="font-label-md text-label-md text-tertiary font-bold">बहुत भरोसेमंद</span>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm text-on-surface-variant">औसत भुगतान: </span>
+<span class="font-label-sm text-label-sm text-on-surface font-bold">3.2 Days</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Key Metrics Ledger Balance Card (Tactile Bahi-Khata Sheet) -->
+<div class="px-margin py-space-xs">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<!-- Balance Status Section -->
+<div class="flex items-start justify-between">
+<div>
+<span class="font-label-md text-label-md text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px] text-tertiary">check_circle</span>
+            वर्तमान बकाया (Current Due)
+          </span>
+<div class="flex items-baseline gap-space-xs mt-1">
+<span class="font-currency-display text-currency-display text-tertiary tracking-tight">₹0.00</span>
+<span class="font-label-sm text-label-sm font-bold text-tertiary px-2 py-0.5 rounded-full bg-tertiary/10">NIL / चुकता</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm text-on-surface-variant">उधार सीमा (Credit Limit)</span>
+<div class="font-currency-md text-currency-md text-on-surface mt-0.5">₹5,000</div>
+<span class="font-label-sm text-label-sm text-tertiary font-medium">100% उपलब्ध</span>
+</div>
+</div>
+<!-- Lifetime Stats Dual Blocks -->
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<div class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]">shopping_bag</span>
+<span class="font-label-sm text-label-sm">कुल खरीद (114 Visits)</span>
+</div>
+<span class="font-currency-md text-currency-md text-on-surface mt-1">₹48,650</span>
+<span class="font-body-sm text-body-sm text-outline mt-0.5">₹426 avg/visit</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col">
+<div class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-[14px]">payments</span>
+<span class="font-label-sm text-label-sm">कुल जमा (Settled)</span>
+</div>
+<span class="font-currency-md text-currency-md text-tertiary mt-1">₹48,650</span>
+<span class="font-body-sm text-body-sm text-tertiary mt-0.5">100% on-time</span>
+</div>
+</div>
+<!-- Visual Credit Utilization Tracker -->
+<div class="flex flex-col gap-1.5 pt-space-xs">
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>क्रेडिट उपयोग: ₹0 / ₹5,000</span>
+<span class="text-tertiary font-bold">पूर्णतः सुरक्षित (Safe)</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container overflow-hidden">
+<div class="h-full bg-tertiary rounded-full transition-all duration-500" style="width: 2%;"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Munim AI Credit Intelligence Banner -->
+<div class="px-margin py-space-xs">
+<div class="bg-primary-container rounded-xl p-space-sm text-on-primary-container flex items-start gap-space-sm shadow-sm relative overflow-hidden">
+<div class="w-8 h-8 rounded-full bg-on-primary-container/15 flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px] text-on-primary-container">psychology</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md font-bold tracking-wide">Munim AI सलाह (Advisory)</span>
+<span class="text-[9px] font-bold uppercase tracking-wider bg-on-primary-container/20 px-1.5 py-0.2 rounded-full">A+ Grade</span>
+</div>
+<p class="font-body-sm text-body-sm mt-0.5 leading-snug opacity-95">
+          रमेश जी सदैव समय पर भुगतान करते हैं। दिवाली पर ₹10,000 तक की ब्याज-मुक्त उधारी (Zero-interest festive limit) दी जा सकती है।
+        </p>
+</div>
+</div>
+</div>
+<!-- Quick Filter Pill Navigation -->
+<div class="pt-space-sm pb-space-xs px-margin">
+<div class="flex items-center justify-between mb-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-primary">menu_book</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">खाता पासबुक (Passbook)</h2>
+</div>
+<span class="font-label-sm text-label-sm text-outline">कुल 114 प्रविष्टियां</span>
+</div>
+<!-- Filter Tabs (Scrollable Horizontal Strip) -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1" id="filterTabGroup">
+<button class="filter-tab px-3 py-1.5 rounded-full bg-primary text-on-primary font-label-md text-label-md whitespace-nowrap shadow-sm active:scale-95 transition-all" data-type="all">
+        All Entries (114)
+      </button>
+<button class="filter-tab px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant font-label-md text-label-md whitespace-nowrap active:scale-95 transition-all" data-type="udhar">
+        उधार (Debit)
+      </button>
+<button class="filter-tab px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant font-label-md text-label-md whitespace-nowrap active:scale-95 transition-all" data-type="jama">
+        जमा (Payment)
+      </button>
+<button class="filter-tab px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant font-label-md text-label-md whitespace-nowrap flex items-center gap-1 active:scale-95 transition-all" data-type="pdf">
+<span class="material-symbols-outlined text-[15px]">picture_as_pdf</span>
+        PDF Statements
+      </button>
+</div>
+</div>
+<!-- Detailed Chronological Bahi-Khata Ledger List -->
+<div class="px-margin flex flex-col gap-space-sm py-space-xs" id="ledgerEntriesContainer">
+<!-- Timeline Group: TODAY -->
+<div class="flex items-center gap-space-xs my-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">Today, 26 October 2025</span>
+<span class="flex-1 h-px bg-surface-container-high"></span>
+</div>
+<!-- Entry 1: Payment Received (JAMA / CREDIT) -->
+<div class="ledger-card bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex flex-col gap-space-xs relative overflow-hidden" data-category="jama">
+<!-- Left indicator boundary stripe: Green for Jama -->
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary"></div>
+<div class="flex items-start justify-between pl-space-xs">
+<div class="flex items-start gap-space-sm">
+<div class="w-9 h-9 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">arrow_downward</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-bold">रुपये मिले (Payment Received)</span>
+<span class="font-label-sm text-label-sm bg-tertiary-container text-on-tertiary-container px-1.5 py-0.2 rounded-full font-bold">JAMA</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Online via UPI (Google Pay)</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">UTR: 429188029103 • 10:48 AM</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-tertiary tracking-tight">+₹1,420.00</span>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">
+            शेष: <span class="text-tertiary font-bold">₹0.00</span>
+</div>
+</div>
+</div>
+<!-- Action Chips for this transaction -->
+<div class="flex items-center justify-between pt-space-xs pl-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm text-tertiary font-semibold">पूर्ण चुकता (Full Cleared)</span>
+</div>
+<button class="receipt-trigger px-2.5 py-1 rounded bg-surface-container hover:bg-surface-container-high text-primary font-label-sm text-label-sm flex items-center gap-1 active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[14px]">receipt</span>
+          View Slip
+        </button>
+</div>
+</div>
+<!-- Entry 2: Kirana Purchase (UDHAR / DEBIT) -->
+<div class="ledger-card bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex flex-col gap-space-xs relative overflow-hidden" data-category="udhar">
+<!-- Left indicator boundary stripe: Red/Amber for Udhar -->
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-secondary"></div>
+<div class="flex items-start justify-between pl-space-xs">
+<div class="flex items-start gap-space-sm">
+<div class="w-9 h-9 rounded-full bg-secondary-fixed/50 text-secondary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]">arrow_upward</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-bold">किराना सामान (Kirana Debit)</span>
+<span class="font-label-sm text-label-sm bg-secondary-container text-on-secondary-container px-1.5 py-0.2 rounded-full font-bold">UDHAR</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Sugar 1kg (₹45), Surf Excel 500g (₹70)</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Bill #0842 • 10:42 AM</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-secondary tracking-tight">-₹115.00</span>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">
+            शेष: <span class="font-bold text-on-surface">₹1,420.00</span>
+</div>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-xs pl-space-xs">
+<span class="font-body-sm text-body-sm text-on-surface-variant italic">Counter pickup by son</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant bg-surface-container px-2 py-0.5 rounded">2 items</span>
+</div>
+</div>
+<!-- Timeline Group: 24 OCT 2025 -->
+<div class="flex items-center gap-space-xs my-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">24 October 2025</span>
+<span class="flex-1 h-px bg-surface-container-high"></span>
+</div>
+<!-- Entry 3: Payment Received (JAMA) -->
+<div class="ledger-card bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex flex-col gap-space-xs relative overflow-hidden" data-category="jama">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary"></div>
+<div class="flex items-start justify-between pl-space-xs">
+<div class="flex items-start gap-space-sm">
+<div class="w-9 h-9 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">arrow_downward</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-bold">नकद जमा (Cash Payment)</span>
+<span class="font-label-sm text-label-sm bg-tertiary-container text-on-tertiary-container px-1.5 py-0.2 rounded-full font-bold">JAMA</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Dukaan Counter Cash Settlement</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Received by M. Sharma • 06:15 PM</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-tertiary tracking-tight">+₹1,305.00</span>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">
+            शेष: <span class="text-tertiary font-bold">₹0.00</span>
+</div>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-xs pl-space-xs">
+<span class="font-label-sm text-label-sm text-tertiary font-semibold">Pichhla Udhar Nil Ho Gaya</span>
+<button class="px-2.5 py-1 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">done_all</span>
+          Verified
+        </button>
+</div>
+</div>
+<!-- Timeline Group: 20 OCT 2025 -->
+<div class="flex items-center gap-space-xs my-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">20 October 2025</span>
+<span class="flex-1 h-px bg-surface-container-high"></span>
+</div>
+<!-- Entry 4: Grocery Restock (UDHAR) -->
+<div class="ledger-card bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex flex-col gap-space-xs relative overflow-hidden" data-category="udhar">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-secondary"></div>
+<div class="flex items-start justify-between pl-space-xs">
+<div class="flex items-start gap-space-sm">
+<div class="w-9 h-9 rounded-full bg-secondary-fixed/50 text-secondary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]">arrow_upward</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-bold">महीने का राशन (Grocery Udhar)</span>
+<span class="font-label-sm text-label-sm bg-secondary-container text-on-secondary-container px-1.5 py-0.2 rounded-full font-bold">UDHAR</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Atta 10kg, Mustard Oil 1L, Haldi/Dhaniya Spices</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">Bill #0791 • 07:30 PM</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-secondary tracking-tight">-₹1,305.00</span>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">
+            शेष: <span class="font-bold text-on-surface">₹1,305.00</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Timeline Group: 12 OCT 2025 -->
+<div class="flex items-center gap-space-xs my-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-outline"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold">12 October 2025</span>
+<span class="flex-1 h-px bg-surface-container-high"></span>
+</div>
+<!-- Entry 5: Payment Received (JAMA) -->
+<div class="ledger-card bg-surface-container-lowest rounded-xl p-space-sm shadow-sm flex flex-col gap-space-xs relative overflow-hidden" data-category="jama">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary"></div>
+<div class="flex items-start justify-between pl-space-xs">
+<div class="flex items-start gap-space-sm">
+<div class="w-9 h-9 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">arrow_downward</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-label-md text-label-md text-on-surface font-bold">PhonePe QR भुगतान</span>
+<span class="font-label-sm text-label-sm bg-tertiary-container text-on-tertiary-container px-1.5 py-0.2 rounded-full font-bold">JAMA</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Dukaan Soundbox Alert Verified</span>
+<span class="font-label-sm text-label-sm text-outline mt-0.5">UTR: 338190241092 • 01:22 PM</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-currency-md text-currency-md text-tertiary tracking-tight">+₹940.00</span>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">
+            शेष: <span class="text-tertiary font-bold">₹0.00</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- End of Loaded Ledger Indicator -->
+<div class="py-space-md flex flex-col items-center justify-center text-center px-margin">
+<div class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[20px]">history</span>
+</div>
+<span class="font-label-md text-label-md text-on-surface font-semibold mt-1">प्रारंभिक प्रविष्टि: 14 जनवरी 2024</span>
+<span class="font-body-sm text-body-sm text-outline">खाता खोलने से लेकर अब तक 100% रिकॉर्ड सुरक्षित है</span>
+</div>
+<!-- Sticky Bottom Quick Actions Tray (Level 2 Elevation) -->
+<div class="sticky bottom-0 w-full bg-surface/95 backdrop-blur-md p-margin flex flex-col gap-space-xs shadow-[0_-4px_20px_rgba(0,0,0,0.06)] z-40">
+<div class="flex items-center gap-space-sm">
+<!-- WhatsApp Share Passbook Button (High Contrast Green) -->
+<button class="flex-1 h-12 rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md flex items-center justify-center gap-2 active:scale-95 transition-all shadow-sm" id="btnWhatsappShare">
+<span class="material-symbols-outlined text-[20px]">chat</span>
+<span>WhatsApp पर भेजें</span>
+</button>
+<!-- PDF Download Button -->
+<button class="h-12 px-space-md rounded-lg bg-surface-container-highest text-on-surface font-label-md text-label-md flex items-center justify-center gap-1.5 active:scale-95 transition-all" id="btnPdfDownload">
+<span class="material-symbols-outlined text-[18px]">download</span>
+<span>PDF</span>
+</button>
+</div>
+<!-- Direct Record Transaction CTA Button -->
+<button class="w-full h-12 rounded-lg bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 active:scale-95 transition-all shadow-sm" id="btnNewTransaction">
+<span class="material-symbols-outlined text-[22px]">add_circle</span>
+<span>+ नया उधार या जमा दर्ज करें</span>
+</button>
+</div>
+<!-- Interactive Modal: View Cleared Slip / Receipt Preview -->
+<div class="fixed inset-0 z-50 bg-inverse-surface/60 backdrop-blur-sm flex items-end justify-center hidden opacity-0 transition-opacity duration-200" id="receiptModal">
+<div class="w-full max-w-md bg-surface-container-lowest rounded-t-2xl p-margin flex flex-col gap-space-sm transform translate-y-full transition-transform duration-300">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">डिजिटल रसीद पर्ची</span>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant" id="closeReceiptModal">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<!-- Receipt Voucher Body -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-xs text-center border border-dashed border-outline-variant">
+<span class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Sharma Kirana Store • रसीद</span>
+<div class="font-currency-display text-currency-display text-tertiary mt-1">₹1,420.00</div>
+<span class="font-label-md text-label-md text-tertiary font-bold">UPI भुगतान सफल (PAID)</span>
+<div class="pt-space-sm text-left flex flex-col gap-1.5 font-body-sm text-body-sm text-on-surface-variant">
+<div class="flex justify-between">
+<span>ग्राहक:</span>
+<span class="font-bold text-on-surface">Ramesh Kumar</span>
+</div>
+<div class="flex justify-between">
+<span>दिनांक एवं समय:</span>
+<span class="text-on-surface">26 Oct 2025, 10:48 AM</span>
+</div>
+<div class="flex justify-between">
+<span>UPI Reference (UTR):</span>
+<span class="font-mono text-on-surface">429188029103</span>
+</div>
+<div class="flex justify-between">
+<span>बकाया राशि (Balance Due):</span>
+<span class="font-bold text-tertiary">₹0.00 (शून्य)</span>
+</div>
+</div>
+</div>
+<div class="flex gap-space-sm pt-space-xs">
+<button class="flex-1 h-11 rounded-lg bg-tertiary text-on-tertiary font-label-md text-label-md flex items-center justify-center gap-1.5" id="modalShareBtn">
+<span class="material-symbols-outlined text-[18px]">share</span>
+          Share Receipt
+        </button>
+<button class="flex-1 h-11 rounded-lg bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center" id="modalDoneBtn">
+          Done
+        </button>
+</div>
+</div>
+</div>
+<!-- Interactive Slide-Up Modal: New Udhar/Jama Entry Sheet -->
+<div class="fixed inset-0 z-50 bg-inverse-surface/60 backdrop-blur-sm flex items-end justify-center hidden opacity-0 transition-opacity duration-200" id="txEntryModal">
+<div class="w-full max-w-md bg-surface-container-lowest rounded-t-2xl p-margin flex flex-col gap-space-sm transform translate-y-full transition-transform duration-300">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[22px]">post_add</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">खाता प्रविष्टि (New Entry)</span>
+</div>
+<button class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant" id="closeTxModal">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<!-- Segmented Udhar / Jama Selector -->
+<div class="grid grid-cols-2 gap-space-xs p-1 bg-surface-container rounded-lg">
+<button class="py-2.5 rounded-md font-label-md text-label-md font-bold text-secondary bg-surface-container-lowest shadow-sm transition-all flex items-center justify-center gap-1.5" id="typeUdharBtn">
+<span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+          उधार दिया (Debit)
+        </button>
+<button class="py-2.5 rounded-md font-label-md text-label-md font-bold text-on-surface-variant hover:text-tertiary transition-all flex items-center justify-center gap-1.5" id="typeJamaBtn">
+<span class="material-symbols-outlined text-[16px]">arrow_downward</span>
+          रुपये मिले (Credit)
+        </button>
+</div>
+<!-- Amount Input Container -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface-variant font-bold">राशि दर्ज करें (Amount in ₹)</label>
+<div class="flex items-center bg-surface-container-low rounded-xl px-space-md py- space-sm">
+<span class="font-currency-display text-currency-display text-on-surface mr-2">₹</span>
+<input class="w-full bg-transparent font-currency-display text-currency-display text-on-surface focus:outline-none" id="txAmountInput" placeholder="0.00" type="number"/>
+</div>
+</div>
+<!-- Bill / Item Details Note -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface-variant">सामान विवरण / बिल संख्या (Item Note / Bill #)</label>
+<input class="w-full h-11 bg-surface-container-low rounded-lg px-space-sm font-body-md text-body-md text-on-surface focus:outline-none focus:ring-1 focus:ring-primary" id="txNoteInput" placeholder="e.g. Atta 5kg, Sugar 1kg" type="text"/>
+</div>
+<button class="w-full h-12 mt-space-xs rounded-lg bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 active:scale-95 transition-all" id="btnSaveTransaction">
+<span class="material-symbols-outlined text-[20px]">save</span>
+        खाते में सेव करें (Confirm Entry)
+      </button>
+</div>
+</div>
+<!-- Toast Notification Pill for Delights -->
+<div class="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-inverse-surface text-inverse-on-surface px-4 py-2.5 rounded-full shadow-lg font-label-md text-label-md flex items-center gap-2 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2" id="toastNotification">
+<span class="material-symbols-outlined text-[18px] text-tertiary-fixed" id="toastIcon">check_circle</span>
+<span id="toastMessage">Passbook link copied!</span>
+</div>
+</div>
+<script>
+  // Filter tabs logic
+  const filterTabs = document.querySelectorAll('.filter-tab');
+  const ledgerCards = document.querySelectorAll('.ledger-card');
+
+  filterTabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      filterTabs.forEach(t => {
+        t.classList.remove('bg-primary', 'text-on-primary');
+        t.classList.add('bg-surface-container', 'text-on-surface-variant');
+      });
+      tab.classList.remove('bg-surface-container', 'text-on-surface-variant');
+      tab.classList.add('bg-primary', 'text-on-primary');
+
+      const filterType = tab.getAttribute('data-type');
+      ledgerCards.forEach(card => {
+        const cat = card.getAttribute('data-category');
+        if (filterType === 'all') {
+          card.style.display = 'flex';
+        } else if (filterType === 'pdf') {
+          card.style.display = 'flex';
+        } else if (cat === filterType) {
+          card.style.display = 'flex';
+        } else {
+          card.style.display = 'none';
+        }
+      });
+      if (filterType === 'pdf') {
+        showToast('PDF Statements filter activated (3 files available)', 'picture_as_pdf');
+      }
+    });
+  });
+
+  // Modal handlers
+  const receiptModal = document.getElementById('receiptModal');
+  const closeReceiptModal = document.getElementById('closeReceiptModal');
+  const modalDoneBtn = document.getElementById('modalDoneBtn');
+  const receiptTriggers = document.querySelectorAll('.receipt-trigger');
+
+  function openModal(modal) {
+    modal.classList.remove('hidden');
+    setTimeout(() => {
+      modal.classList.remove('opacity-0');
+      modal.querySelector('div').classList.remove('translate-y-full');
+    }, 10);
+  }
+
+  function closeModal(modal) {
+    modal.querySelector('div').classList.add('translate-y-full');
+    modal.classList.add('opacity-0');
+    setTimeout(() => {
+      modal.classList.add('hidden');
+    }, 300);
+  }
+
+  receiptTriggers.forEach(btn => {
+    btn.addEventListener('click', () => openModal(receiptModal));
+  });
+
+  closeReceiptModal?.addEventListener('click', () => closeModal(receiptModal));
+  modalDoneBtn?.addEventListener('click', () => closeModal(receiptModal));
+
+  // New Transaction entry sheet
+  const txEntryModal = document.getElementById('txEntryModal');
+  const btnNewTransaction = document.getElementById('btnNewTransaction');
+  const closeTxModal = document.getElementById('closeTxModal');
+  const typeUdharBtn = document.getElementById('typeUdharBtn');
+  const typeJamaBtn = document.getElementById('typeJamaBtn');
+  const btnSaveTransaction = document.getElementById('btnSaveTransaction');
+
+  btnNewTransaction?.addEventListener('click', () => openModal(txEntryModal));
+  closeTxModal?.addEventListener('click', () => closeModal(txEntryModal));
+
+  typeUdharBtn?.addEventListener('click', () => {
+    typeUdharBtn.className = 'py-2.5 rounded-md font-label-md text-label-md font-bold text-secondary bg-surface-container-lowest shadow-sm transition-all flex items-center justify-center gap-1.5';
+    typeJamaBtn.className = 'py-2.5 rounded-md font-label-md text-label-md font-bold text-on-surface-variant hover:text-tertiary transition-all flex items-center justify-center gap-1.5';
+  });
+
+  typeJamaBtn?.addEventListener('click', () => {
+    typeJamaBtn.className = 'py-2.5 rounded-md font-label-md text-label-md font-bold text-tertiary bg-surface-container-lowest shadow-sm transition-all flex items-center justify-center gap-1.5';
+    typeUdharBtn.className = 'py-2.5 rounded-md font-label-md text-label-md font-bold text-on-surface-variant hover:text-secondary transition-all flex items-center justify-center gap-1.5';
+  });
+
+  btnSaveTransaction?.addEventListener('click', () => {
+    closeModal(txEntryModal);
+    showToast('प्रविष्टि सफलतापूर्वक दर्ज की गई (+SMS sent to Ramesh Ji)', 'verified');
+  });
+
+  // Action Bar buttons
+  document.getElementById('btnWhatsappShare')?.addEventListener('click', () => {
+    showToast('रमेश जी के WhatsApp पर पासबुक लिंक भेज दिया गया है', 'chat');
+  });
+
+  document.getElementById('btnPdfDownload')?.addEventListener('click', () => {
+    showToast('Downloading Ramesh_Kumar_Lifetime_Passbook.pdf', 'download');
+  });
+
+  document.getElementById('modalShareBtn')?.addEventListener('click', () => {
+    closeModal(receiptModal);
+    showToast('रसीद WhatsApp पर शेयर कर दी गई', 'send');
+  });
+
+  // Toast delight utility
+  function showToast(text, iconName = 'check_circle') {
+    const toast = document.getElementById('toastNotification');
+    const toastMsg = document.getElementById('toastMessage');
+    const toastIcon = document.getElementById('toastIcon');
+    if (!toast) return;
+
+    toastMsg.textContent = text;
+    toastIcon.textContent = iconName;
+    toast.classList.remove('opacity-0', '-translate-y-2');
+    toast.classList.add('opacity-100', 'translate-y-0');
+
+    setTimeout(() => {
+      toast.classList.remove('opacity-100', 'translate-y-0');
+      toast.classList.add('opacity-0', '-translate-y-2');
+    }, 2800);
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-chat" href="#"><span class="material-symbols-outlined text-[22px]">forum</span><span class="font-label-sm text-label-sm mt-0.5">Munim AI</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="udhar-khata" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm mt-0.5">Khata</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="stock-and-bill" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm mt-0.5">Billing</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="plans-and-growth" href="#"><span class="material-symbols-outlined text-[22px]">trending_up</span><span class="font-label-sm text-label-sm mt-0.5">Growth</span></a></div></nav></body></html>

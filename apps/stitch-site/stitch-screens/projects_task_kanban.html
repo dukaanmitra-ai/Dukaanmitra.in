@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "tertiary-container": "#007f36",
+        "on-primary": "#ffffff",
+        "on-surface": "#0b1c30",
+        "secondary": "#565e71",
+        "secondary-container": "#d8dff5",
+        "surface-variant": "#d3e4fe",
+        "inverse-primary": "#b4c5ff",
+        "on-primary-fixed": "#00174b",
+        "surface": "#f8f9ff",
+        "surface-dim": "#cbdbf5",
+        "on-error": "#ffffff",
+        "on-tertiary-fixed-variant": "#005320",
+        "outline-variant": "#c3c6d7",
+        "surface-bright": "#f8f9ff",
+        "background": "#f8f9ff",
+        "on-secondary": "#ffffff",
+        "surface-container-low": "#eff4ff",
+        "tertiary": "#006329",
+        "on-background": "#0b1c30",
+        "secondary-fixed-dim": "#bec6dc",
+        "primary-fixed-dim": "#b4c5ff",
+        "on-secondary-container": "#5b6375",
+        "surface-container-lowest": "#ffffff",
+        "on-primary-fixed-variant": "#003ea8",
+        "inverse-on-surface": "#eaf1ff",
+        "on-secondary-fixed": "#131c2b",
+        "outline": "#737686",
+        "error-container": "#ffdad6",
+        "primary-container": "#2563eb",
+        "on-error-container": "#93000a",
+        "on-primary-container": "#eeefff",
+        "on-surface-variant": "#434655",
+        "error": "#ba1a1a",
+        "secondary-fixed": "#dbe2f8",
+        "surface-container-high": "#dce9ff",
+        "on-secondary-fixed-variant": "#3f4758",
+        "on-tertiary-container": "#c7ffca",
+        "on-tertiary": "#ffffff",
+        "surface-container": "#e5eeff",
+        "surface-container-highest": "#d3e4fe",
+        "inverse-surface": "#213145",
+        "tertiary-fixed-dim": "#62df7d",
+        "on-tertiary-fixed": "#002109",
+        "primary": "#004ac6",
+        "surface-tint": "#0053db",
+        "tertiary-fixed": "#7ffc97",
+        "primary-fixed": "#dbe1ff"
+      },
+      "borderRadius": {
+        "DEFAULT": "0.125rem",
+        "lg": "0.25rem",
+        "xl": "0.5rem",
+        "full": "0.75rem"
+      },
+      "spacing": {
+        "space-xs": "0.25rem",
+        "space-sm": "0.5rem",
+        "gutter": "1rem",
+        "margin-desktop": "2rem",
+        "margin": "1rem",
+        "space-xl": "2rem",
+        "gutter-desktop": "1.5rem",
+        "space-lg": "1.25rem",
+        "space-md": "0.75rem"
+      },
+      "fontFamily": {
+        "body-md": ["Inter"],
+        "body-lg": ["Inter"],
+        "label-mono-sm": ["JetBrains Mono"],
+        "caption": ["Inter"],
+        "label-mono-lg": ["JetBrains Mono"],
+        "headline-lg": ["Inter"],
+        "label-mono-md": ["JetBrains Mono"],
+        "headline-xl-mobile": ["Inter"],
+        "body-sm": ["Inter"],
+        "headline-md": ["Inter"],
+        "headline-xl": ["Inter"],
+        "headline-lg-mobile": ["Inter"]
+      },
+      "fontSize": {
+        "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }],
+        "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }],
+        "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+        "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+        "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+        "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+        "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+        "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }],
+        "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+        "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+        "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+      }
+    }
+  }
+}</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=add,alarm,bolt,calendar_today,check,check_circle,chevron_right,commit,description,dock_to_left,drag_indicator,event,expand_more,grid_view,hub,keyboard_arrow_down,logout,more_horiz,move_to_inbox,notifications,rate_review,receipt_long,schedule,search,settings,tactic,timer,unfold_more,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-[#020817] text-slate-100 z-50 flex flex-col border-r border-slate-800 transition-all"><div class="p-space-md border-b border-slate-800 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida/ALJJyrB2ByUC9O_rQSwW2vwPDj3WYYO6PLHbn0NdGLS9N0sydEXQQZP_MIG_PM1xtfZyuQxhKRokoLyZBNSm1bws2stkNLiL6-okkTSqUPRE20v2EjWaOwiSSRK8wpxGmhpdtQRST-6hKj4w-B5QwgefSSkwS_4ipIsdYMlFEbhUNya42i6S2Ce1hGyYVIIMsuAiqssGCduIAlpcbAhVpPoFsV50ZT3L_FOkHkMsi266pZA"/><div class="min-w-0 flex-1"><div class="font-headline-md text-slate-100 tracking-tight leading-none truncate text-[15px]">DukaanMitra</div><div class="font-caption text-slate-400 truncate text-[11px] mt-0.5">1nsharma-labs</div></div></div><button class="flex items-center justify-center p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"><span class="material-symbols-outlined text-[18px]">unfold_more</span></button></div><div class="px-space-md py-space-sm border-b border-slate-800/60"><div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-800"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span><span class="font-label-mono-sm text-slate-300 text-[11px]">Studio Core OS</span></div><span class="font-label-mono-sm text-slate-400 text-[10px] uppercase bg-slate-800 px-1.5 py-0.5 rounded">v2.4</span></div></div><div class="flex-1 overflow-y-auto px-space-sm py-space-md space-y-space-lg"><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Main</div><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">grid_view</span><span>Dashboard</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="leads" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">hub</span><span>Leads (CRM)</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="proposals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">description</span><span>Proposals &amp; Pricing</span></a><a aria-current="page" class="flex items-center gap-3 px-3 py-2 transition-colors bg-primary-container text-on-primary font-medium rounded-lg" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">tactic</span><span>Projects</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Finance</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="invoices" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">receipt_long</span><span>Invoices</span></div><span class="font-label-mono-sm text-[10px] text-tertiary-fixed bg-tertiary/20 px-1.5 py-0.5 rounded">₹ GST</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="approvals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">verified</span><span>Approvals</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">System</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="notifications" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">notifications</span><span>Notifications</span></div><span class="font-label-mono-sm text-[10px] text-white bg-error px-1.5 py-0.2 rounded-full">3</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">settings</span><span>Settings</span></a></nav></div><div class="p-space-md border-t border-slate-800 bg-slate-950/50 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-slate-700 flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><div class="min-w-0 flex-1"><div class="font-body-sm text-slate-200 font-medium leading-none truncate">Ishaan Sharma</div><div class="mt-1 flex items-center gap-1.5"><span class="font-label-mono-sm text-[10px] text-purple-300 bg-purple-950/80 border border-purple-800 px-1 py-0.2 rounded">Pro Studio</span></div></div></div><button class="p-1.5 rounded-lg text-slate-400 hover:text-error hover:bg-slate-800 transition-colors" title="Logout"><span class="material-symbols-outlined text-[18px]">logout</span></button></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/30 z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">dock_to_left</span></button><div class="h-4 w-[1px] bg-outline-variant/50"></div><div class="flex items-center gap-2 font-caption text-on-surface-variant"><span class="hover:text-on-surface transition-colors cursor-pointer">DukaanMitra</span><span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span><span class="font-medium text-on-surface">Overview</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/10 border border-tertiary/20 text-tertiary"><span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-mono-sm text-[11px] font-semibold">Production</span></div><button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 hover:border-outline text-on-surface-variant hover:text-on-surface transition-all shadow-none"><span class="material-symbols-outlined text-[16px]">search</span><span class="font-body-sm text-[13px]">Quick jump...</span><kbd class="font-label-mono-sm text-[10px] bg-surface-container-high px-1.5 py-0.5 rounded border border-outline-variant/50 text-secondary">⌘K</kbd></button><div class="relative"><button class="relative p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest"></span></button></div><div class="h-5 w-[1px] bg-outline-variant/40"></div><div class="flex items-center gap-2 pl-1 cursor-pointer"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant/50" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><span class="material-symbols-outlined text-[16px] text-on-surface-variant">keyboard_arrow_down</span></div></div></header><main class="w-full pt-16 bg-[#f8fafc] min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Command & Action Bar -->
+<section class="w-full px-gutter-desktop py-space-md bg-surface-container-lowest shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-space-md">
+<div class="flex flex-col gap-0.5">
+<div class="flex items-center gap-2">
+<span class="font-headline-lg text-on-surface tracking-tight">Projects — Task Kanban</span>
+<span class="font-label-mono-sm px-2 py-0.5 bg-primary-container/10 text-primary-container rounded-full uppercase tracking-wider">Sprint 14</span>
+</div>
+<p class="font-body-sm text-secondary">Sprint execution board with drag-and-drop task tracking, assignees, and deadlines.</p>
+</div>
+<!-- Switcher, Team Stack & CTA -->
+<div class="flex flex-wrap items-center gap-space-sm sm:gap-space-md">
+<!-- Project Switcher Dropdown -->
+<div class="relative inline-flex items-center">
+<button class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-body-sm font-body-md transition-all shadow-sm" id="projectSelectBtn">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="font-medium">Zepto Storefront 2.0</span>
+<span class="font-label-mono-sm text-secondary bg-surface-container-lowest px-1.5 py-0.5 rounded text-[10px]">PROD</span>
+<span class="material-symbols-outlined text-[18px] text-secondary">expand_more</span>
+</button>
+</div>
+<!-- Assignees Facepile -->
+<div class="flex items-center -space-x-2 pl-1">
+<div class="w-7 h-7 rounded-full bg-primary-container text-on-primary font-label-mono-sm text-[11px] flex items-center justify-center shadow-sm" title="Ishaan Sharma">IS</div>
+<div class="w-7 h-7 rounded-full bg-inverse-surface text-inverse-on-surface font-label-mono-sm text-[11px] flex items-center justify-center shadow-sm" title="Rohit Kumar">RK</div>
+<div class="w-7 h-7 rounded-full bg-tertiary text-on-tertiary font-label-mono-sm text-[11px] flex items-center justify-center shadow-sm" title="Ananya Patel">AP</div>
+<div class="w-7 h-7 rounded-full bg-secondary text-surface-container-lowest font-label-mono-sm text-[11px] flex items-center justify-center shadow-sm" title="Vikram Singh">VS</div>
+<div class="w-7 h-7 rounded-full bg-surface-container-high text-secondary font-label-mono-sm text-[10px] flex items-center justify-center shadow-sm">+2</div>
+</div>
+<div class="h-6 w-px bg-surface-container-high hidden sm:block"></div>
+<!-- Add Task Action -->
+<button class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary-container hover:bg-primary-container/90 text-on-primary font-body-sm font-medium shadow-sm transition-all active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>Add Task</span>
+</button>
+</div>
+</section>
+<!-- Filter & Control Utility Bar -->
+<section class="w-full px-gutter-desktop py-space-sm bg-surface-container-low shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-sm">
+<div class="flex flex-wrap items-center gap-2">
+<!-- Search -->
+<div class="relative min-w-[240px]">
+<span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-secondary text-[16px]">search</span>
+<input class="w-full pl-8 pr-3 py-1.5 bg-surface-container-lowest text-on-surface text-body-sm font-body-sm rounded-xl focus:outline-none focus:bg-surface-container-lowest shadow-sm placeholder:text-secondary/70 transition-all" id="taskSearchInput" placeholder="Filter tasks by title or tag..." type="text"/>
+</div>
+<!-- Priority Filter Pills -->
+<div class="flex items-center bg-surface-container-lowest rounded-xl p-0.5 shadow-sm">
+<button class="filter-priority-btn px-2.5 py-1 rounded-lg text-body-sm font-medium text-on-primary bg-primary-container shadow-xs transition-all" data-filter="all">All</button>
+<button class="filter-priority-btn px-2.5 py-1 rounded-lg text-body-sm text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-filter="critical">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>Critical
+        </button>
+<button class="filter-priority-btn px-2.5 py-1 rounded-lg text-body-sm text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-filter="high">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>High
+        </button>
+<button class="filter-priority-btn px-2.5 py-1 rounded-lg text-body-sm text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-filter="medium">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>Medium
+        </button>
+<button class="filter-priority-btn px-2.5 py-1 rounded-lg text-body-sm text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-filter="low">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>Low
+        </button>
+</div>
+<!-- Assignee Selector -->
+<div class="relative">
+<select class="appearance-none bg-surface-container-lowest text-on-surface text-body-sm font-body-sm pl-3 pr-7 py-1.5 rounded-xl shadow-sm focus:outline-none cursor-pointer" id="assigneeSelect">
+<option value="all">All Assignees</option>
+<option value="IS">Ishaan Sharma (IS)</option>
+<option value="RK">Rohit Kumar (RK)</option>
+<option value="AP">Ananya Patel (AP)</option>
+<option value="VS">Vikram Singh (VS)</option>
+</select>
+<span class="material-symbols-outlined absolute right-1.5 top-1/2 -translate-y-1/2 text-secondary pointer-events-none text-[16px]">unfold_more</span>
+</div>
+</div>
+<!-- Quick Meta Metrics -->
+<div class="flex items-center gap-4 text-secondary text-caption self-end md:self-auto">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-label-mono-sm text-on-surface font-semibold">12</span>
+<span>tasks active</span>
+</div>
+<div class="w-1 h-1 rounded-full bg-secondary/40"></div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-primary-container">bolt</span>
+<span class="font-label-mono-sm text-on-surface font-semibold">37h</span>
+<span>in flight</span>
+</div>
+</div>
+</section>
+<!-- Kanban View Columns Track -->
+<section class="w-full px-gutter-desktop py-space-lg overflow-x-auto">
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter-desktop min-w-[1040px] items-start">
+<!-- COLUMN 1: TO DO -->
+<div class="kanban-column flex flex-col rounded-2xl bg-surface-container-low/70 p-3 shadow-sm min-h-[620px]" data-column="todo">
+<!-- Column Header -->
+<div class="flex items-center justify-between px-2 py-2 mb-2">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary"></span>
+<span class="font-headline-md text-[15px] font-semibold text-on-surface tracking-tight">To Do</span>
+<span class="column-count font-label-mono-sm text-secondary bg-surface-container px-2 py-0.5 rounded-full text-[11px]">3</span>
+</div>
+<button class="text-secondary hover:text-on-surface p-1 rounded-lg hover:bg-surface-container transition-colors" title="Column actions">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+<!-- Task Drop Zone / Container -->
+<div class="task-list flex flex-col gap-2.5 flex-1" id="list-todo">
+<!-- Card 1 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="IS" data-priority="critical" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-error-container/60 text-error font-label-mono-sm text-[10px] tracking-wide flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  CRITICAL
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">BE-109</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              Setup Supabase Realtime notification channel with random suffix
+            </div>
+<div class="flex items-center justify-between pt-1 border-t-0 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1 text-error font-medium">
+<span class="material-symbols-outlined text-[14px]">event</span>
+<span class="font-label-mono-sm">28 Mar</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span class="font-label-mono-sm">6h est.</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-primary-container text-on-primary font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Ishaan Sharma">IS</div>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="RK" data-priority="high" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-label-mono-sm text-[10px] tracking-wide">
+                  HIGH
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">PAY-404</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              Configure Razorpay webhook HMAC-SHA256 signature verification
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">calendar_today</span>
+<span class="font-label-mono-sm">29 Mar</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span class="font-label-mono-sm">8h est.</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-inverse-surface text-inverse-on-surface font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Rohit Kumar">RK</div>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="AP" data-priority="medium" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-label-mono-sm text-[10px] tracking-wide">
+                  MEDIUM
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">DB-12</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              Audit Log schema migration in PostgreSQL
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">calendar_today</span>
+<span class="font-label-mono-sm">2 Apr</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span class="font-label-mono-sm">4h est.</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-tertiary text-on-tertiary font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Ananya Patel">AP</div>
+</div>
+</div>
+</div>
+<!-- Dropzone target indicator (Hidden until dragged over or empty) -->
+<div class="drop-zone-placeholder hidden mt-2 rounded-xl py-6 bg-surface-container-lowest/50 text-secondary text-center text-caption font-label-mono-sm flex flex-col items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[20px] text-outline">move_to_inbox</span>
+<span>Drop task here</span>
+</div>
+</div>
+<!-- COLUMN 2: IN PROGRESS -->
+<div class="kanban-column flex flex-col rounded-2xl bg-surface-container-low/70 p-3 shadow-sm min-h-[620px]" data-column="in_progress">
+<!-- Column Header -->
+<div class="flex items-center justify-between px-2 py-2 mb-2">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container animate-ping"></span>
+<span class="font-headline-md text-[15px] font-semibold text-on-surface tracking-tight">In Progress</span>
+<span class="column-count font-label-mono-sm text-primary-container bg-primary-container/10 px-2 py-0.5 rounded-full text-[11px]">3</span>
+</div>
+<button class="text-secondary hover:text-on-surface p-1 rounded-lg hover:bg-surface-container transition-colors" title="Column actions">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+<!-- Task Drop Zone / Container -->
+<div class="task-list flex flex-col gap-2.5 flex-1" id="list-in_progress">
+<!-- Card 1 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="IS" data-priority="critical" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-error-container/60 text-error font-label-mono-sm text-[10px] tracking-wide flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+                  CRITICAL
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">AUTH-03</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              Next.js 16 App Router middleware with Supabase getUser() claim check
+            </div>
+<!-- Mini Progress Bar / Retainer meter -->
+<div class="w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-container h-full rounded-full w-2/3"></div>
+</div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1 text-error font-medium">
+<span class="material-symbols-outlined text-[14px]">timer</span>
+<span class="font-label-mono-sm">Due Today</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span class="font-label-mono-sm">12h est.</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-primary-container text-on-primary font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Ishaan Sharma">IS</div>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="VS" data-priority="high" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-label-mono-sm text-[10px] tracking-wide">
+                  HIGH
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">UI-88</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              dnd-kit Kanban with MouseSensor distance constraint &amp; collision detection
+            </div>
+<!-- Mini Progress Bar -->
+<div class="w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-amber-500 h-full rounded-full w-4/5"></div>
+</div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1 text-amber-700 font-medium">
+<span class="material-symbols-outlined text-[14px]">alarm</span>
+<span class="font-label-mono-sm">Tomorrow</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span class="font-label-mono-sm">10h est.</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-secondary text-surface-container-lowest font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Vikram Singh">VS</div>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="RK" data-priority="medium" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-primary-container/10 text-primary-container font-label-mono-sm text-[10px] tracking-wide">
+                  MEDIUM
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">TAB-21</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              TanStack Table v8 pagination &amp; sorting integration
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">calendar_today</span>
+<span class="font-label-mono-sm">30 Mar</span>
+</span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+<span class="font-label-mono-sm">5h est.</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-inverse-surface text-inverse-on-surface font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Rohit Kumar">RK</div>
+</div>
+</div>
+</div>
+<div class="drop-zone-placeholder hidden mt-2 rounded-xl py-6 bg-surface-container-lowest/50 text-secondary text-center text-caption font-label-mono-sm flex flex-col items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[20px] text-outline">move_to_inbox</span>
+<span>Drop task here</span>
+</div>
+</div>
+<!-- COLUMN 3: REVIEW -->
+<div class="kanban-column flex flex-col rounded-2xl bg-surface-container-low/70 p-3 shadow-sm min-h-[620px]" data-column="review">
+<!-- Column Header -->
+<div class="flex items-center justify-between px-2 py-2 mb-2">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+<span class="font-headline-md text-[15px] font-semibold text-on-surface tracking-tight">Review</span>
+<span class="column-count font-label-mono-sm text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full text-[11px]">2</span>
+</div>
+<button class="text-secondary hover:text-on-surface p-1 rounded-lg hover:bg-surface-container transition-colors" title="Column actions">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+<!-- Task Drop Zone / Container -->
+<div class="task-list flex flex-col gap-2.5 flex-1" id="list-review">
+<!-- Card 1 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="AP" data-priority="high" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-label-mono-sm text-[10px] tracking-wide">
+                  HIGH
+                </span>
+<span class="font-label-mono-sm text-tertiary bg-tertiary/10 px-1.5 py-0.2 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">commit</span> PR #42 open
+                </span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              Zod multi-step form schema validation &amp; shouldUnregister tests
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">calendar_today</span>
+<span class="font-label-mono-sm">27 Mar</span>
+</span>
+<span class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[14px]">rate_review</span>
+<span class="font-label-mono-sm">Pending CR</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-tertiary text-on-tertiary font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Ananya Patel">AP</div>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5" data-assignee="VS" data-priority="low" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-secondary font-label-mono-sm text-[10px] tracking-wide">
+                  LOW
+                </span>
+<span class="font-label-mono-sm text-tertiary bg-tertiary/10 px-1.5 py-0.2 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">commit</span> PR #39 open
+                </span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-clamp-2">
+              Recharts responsive area chart with CSS variable tokens
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">calendar_today</span>
+<span class="font-label-mono-sm">26 Mar</span>
+</span>
+<span class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[14px]">rate_review</span>
+<span class="font-label-mono-sm">In Review</span>
+</span>
+</div>
+<div class="w-6 h-6 rounded-full bg-secondary text-surface-container-lowest font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Vikram Singh">VS</div>
+</div>
+</div>
+</div>
+<div class="drop-zone-placeholder hidden mt-2 rounded-xl py-6 bg-surface-container-lowest/50 text-secondary text-center text-caption font-label-mono-sm flex flex-col items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[20px] text-outline">move_to_inbox</span>
+<span>Drop task here</span>
+</div>
+</div>
+<!-- COLUMN 4: DONE -->
+<div class="kanban-column flex flex-col rounded-2xl bg-surface-container-low/70 p-3 shadow-sm min-h-[620px]" data-column="done">
+<!-- Column Header -->
+<div class="flex items-center justify-between px-2 py-2 mb-2">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary"></span>
+<span class="font-headline-md text-[15px] font-semibold text-on-surface tracking-tight">Done</span>
+<span class="column-count font-label-mono-sm text-tertiary bg-tertiary/10 px-2 py-0.5 rounded-full text-[11px]">4</span>
+</div>
+<button class="text-secondary hover:text-on-surface p-1 rounded-lg hover:bg-surface-container transition-colors" title="Column actions">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+<!-- Task Drop Zone / Container -->
+<div class="task-list flex flex-col gap-2.5 flex-1" id="list-done">
+<!-- Card 1 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5 opacity-90" data-assignee="IS" data-priority="critical" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-[10px] tracking-wide flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check</span> RESOLVED
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">CFG-01</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-through text-secondary">
+              Tailwind v4 @theme inline tokens &amp; globals.css setup
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<span class="font-label-mono-sm text-tertiary text-[11px]">Completed yesterday</span>
+<div class="w-6 h-6 rounded-full bg-primary-container text-on-primary font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Ishaan Sharma">IS</div>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5 opacity-90" data-assignee="RK" data-priority="high" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-[10px] tracking-wide flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check</span> RESOLVED
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">RT-52</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-through text-secondary">
+              Client portal public route isolation (/client/[id])
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<span class="font-label-mono-sm text-tertiary text-[11px]">Completed 2 days ago</span>
+<div class="w-6 h-6 rounded-full bg-inverse-surface text-inverse-on-surface font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Rohit Kumar">RK</div>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5 opacity-90" data-assignee="VS" data-priority="medium" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-[10px] tracking-wide flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check</span> RESOLVED
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">SHAD-19</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-through text-secondary">
+              shadcn/ui collapsible App Sidebar integration
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<span class="font-label-mono-sm text-tertiary text-[11px]">Completed 3 days ago</span>
+<div class="w-6 h-6 rounded-full bg-secondary text-surface-container-lowest font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Vikram Singh">VS</div>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="kanban-card group relative bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing hover:-translate-y-0.5 flex flex-col gap-2.5 opacity-90" data-assignee="AP" data-priority="medium" draggable="true">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-[10px] tracking-wide flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check</span> RESOLVED
+                </span>
+<span class="font-label-mono-sm text-secondary text-[11px] bg-surface-container-low px-1.5 py-0.2 rounded">DS-01</span>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-[16px] opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+</div>
+<div class="font-body-md text-on-surface font-medium leading-snug line-through text-secondary">
+              Design system tokens &amp; brand primitives
+            </div>
+<div class="flex items-center justify-between pt-1 text-caption text-secondary">
+<span class="font-label-mono-sm text-tertiary text-[11px]">Completed 3 days ago</span>
+<div class="w-6 h-6 rounded-full bg-tertiary text-on-tertiary font-label-mono-sm text-[10px] font-semibold flex items-center justify-center shadow-xs" title="Ananya Patel">AP</div>
+</div>
+</div>
+</div>
+<div class="drop-zone-placeholder hidden mt-2 rounded-xl py-6 bg-surface-container-lowest/50 text-secondary text-center text-caption font-label-mono-sm flex flex-col items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[20px] text-outline">move_to_inbox</span>
+<span>Drop task here</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Drag-and-drop & Filter Interactive Logic -->
+<script>
+    (function initKanban() {
+      const cards = document.querySelectorAll('.kanban-card');
+      const columns = document.querySelectorAll('.kanban-column');
+      const searchInput = document.getElementById('taskSearchInput');
+      const assigneeSelect = document.getElementById('assigneeSelect');
+      const priorityButtons = document.querySelectorAll('.filter-priority-btn');
+
+      let currentPriorityFilter = 'all';
+      let currentAssigneeFilter = 'all';
+      let currentSearchQuery = '';
+
+      let draggedCard = null;
+
+      // Update Column Count and visual placeholder states
+      function refreshColumnStates() {
+        columns.forEach(col => {
+          const list = col.querySelector('.task-list');
+          const visibleCards = Array.from(list.children).filter(c => c.style.display !== 'none');
+          const countBadge = col.querySelector('.column-count');
+          const placeholder = col.querySelector('.drop-zone-placeholder');
+
+          if (countBadge) countBadge.textContent = visibleCards.length;
+
+          if (visibleCards.length === 0) {
+            placeholder?.classList.remove('hidden');
+          } else {
+            placeholder?.classList.add('hidden');
+          }
+        });
+      }
+
+      // Drag and Drop implementation
+      cards.forEach(card => {
+        card.addEventListener('dragstart', (e) => {
+          draggedCard = card;
+          card.classList.add('opacity-40', 'scale-[0.98]');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', ''); // required for Firefox
+        });
+
+        card.addEventListener('dragend', () => {
+          card.classList.remove('opacity-40', 'scale-[0.98]');
+          draggedCard = null;
+          columns.forEach(col => {
+            col.classList.remove('bg-primary-container/5', 'ring-2', 'ring-primary-container/20');
+            const placeholder = col.querySelector('.drop-zone-placeholder');
+            const list = col.querySelector('.task-list');
+            if (list.children.length > 0) placeholder?.classList.add('hidden');
+          });
+          refreshColumnStates();
+        });
+      });
+
+      columns.forEach(col => {
+        const list = col.querySelector('.task-list');
+        const placeholder = col.querySelector('.drop-zone-placeholder');
+
+        col.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          col.classList.add('bg-primary-container/5');
+          placeholder?.classList.remove('hidden');
+        });
+
+        col.addEventListener('dragleave', (e) => {
+          if (!col.contains(e.relatedTarget)) {
+            col.classList.remove('bg-primary-container/5');
+            if (list.children.length > 0) placeholder?.classList.add('hidden');
+          }
+        });
+
+        col.addEventListener('drop', (e) => {
+          e.preventDefault();
+          col.classList.remove('bg-primary-container/5');
+          if (draggedCard) {
+            list.appendChild(draggedCard);
+
+            // If dropped in "done", style task title with strikethrough
+            const isDoneCol = col.getAttribute('data-column') === 'done';
+            const titleEl = draggedCard.querySelector('.font-body-md');
+            if (isDoneCol) {
+              titleEl?.classList.add('line-through', 'text-secondary');
+            } else {
+              titleEl?.classList.remove('line-through', 'text-secondary');
+            }
+          }
+          refreshColumnStates();
+        });
+      });
+
+      // Filter Application
+      function applyFilters() {
+        cards.forEach(card => {
+          const cardPriority = (card.getAttribute('data-priority') || '').toLowerCase();
+          const cardAssignee = card.getAttribute('data-assignee') || '';
+          const cardText = card.innerText.toLowerCase();
+
+          const matchesPriority = currentPriorityFilter === 'all' || cardPriority === currentPriorityFilter;
+          const matchesAssignee = currentAssigneeFilter === 'all' || cardAssignee === currentAssigneeFilter;
+          const matchesSearch = !currentSearchQuery || cardText.includes(currentSearchQuery);
+
+          if (matchesPriority && matchesAssignee && matchesSearch) {
+            card.style.display = 'flex';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+        refreshColumnStates();
+      }
+
+      // Priority Filter Event Handlers
+      priorityButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          priorityButtons.forEach(b => {
+            b.classList.remove('bg-primary-container', 'text-on-primary', 'shadow-xs');
+            b.classList.add('text-secondary');
+          });
+          btn.classList.add('bg-primary-container', 'text-on-primary', 'shadow-xs');
+          btn.classList.remove('text-secondary');
+          currentPriorityFilter = btn.getAttribute('data-filter') || 'all';
+          applyFilters();
+        });
+      });
+
+      // Search Event Handler
+      searchInput?.addEventListener('input', (e) => {
+        currentSearchQuery = e.target.value.trim().toLowerCase();
+        applyFilters();
+      });
+
+      // Assignee Selector
+      assigneeSelect?.addEventListener('change', (e) => {
+        currentAssigneeFilter = e.target.value;
+        applyFilters();
+      });
+
+      // Initialize
+      refreshColumnStates();
+    })();
+  </script>
+</div></main></div></body></html>

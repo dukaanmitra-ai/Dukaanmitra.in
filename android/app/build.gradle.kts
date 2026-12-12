@@ -82,7 +82,9 @@ gradle.taskGraph.whenReady {
         "signReleaseBundle",
         "installRelease"
     )
-    val requiresReleaseSigning = allTasks.any { task ->
+    val requireReleaseSigningEnv =
+        System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
+    val requiresReleaseSigning = requireReleaseSigningEnv || allTasks.any { task ->
         task.project == project && task.name in releaseSigningTasks
     }
 

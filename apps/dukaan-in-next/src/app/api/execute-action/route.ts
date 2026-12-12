@@ -35,6 +35,8 @@ type NormalizedAction = {
   };
 };
 
+const ALLOWED_HTTP_ACTOR_ROLES = new Set(['super_admin', 'owner', 'staff']);
+
 const MAX_STRING_LENGTH = 500;
 const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
 
@@ -131,6 +133,13 @@ export async function POST(request: NextRequest) {
 
     // Derive actor strictly from verified Firebase token + Firestore user record
     const verifiedActor = authResult.actor;
+
+    if (!ALLOWED_HTTP_ACTOR_ROLES.has(verifiedActor.role)) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden: role is not permitted over HTTP.' },
+        { status: 403 }
+      );
+    }
 
     if (
       verifiedActor.role !== 'super_admin' &&
