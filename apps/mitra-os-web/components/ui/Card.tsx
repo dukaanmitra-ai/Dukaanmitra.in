@@ -88,7 +88,7 @@ function CardDescription({
     <p
       ref={ref}
       className={cn(
-        "text-slate-500 text-sm font-bold leading-relaxed italic opacity-80 uppercase tracking-tight",
+        "text-muted-on-light text-sm font-bold leading-relaxed italic uppercase tracking-tight",
         className,
       )}
       {...props}

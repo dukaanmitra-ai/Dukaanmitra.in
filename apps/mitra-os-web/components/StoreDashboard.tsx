@@ -431,7 +431,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       <h4 className="text-sm font-bold text-slate-800 truncate">
                         {chat.name}
                       </h4>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] text-muted-on-light">
                         {chat.time} ago
                       </span>
                     </div>
@@ -450,7 +450,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               <Button
                 size="sm"
                 variant="secondary"
-                className="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 text-[10px] text-white"
+                className="bg-success-solid hover:bg-emerald-800 h-8 px-3 text-[10px] text-white"
               >
                 CONFIRM ORDER
               </Button>
@@ -468,7 +468,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                 <h3 className="font-black uppercase text-xs tracking-tight">
                   Rahul Khurana
                 </h3>
-                <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest">
+                <p className="text-[8px] font-black text-success-fg uppercase tracking-widest">
                   Mem0g Context: Prefers Amul Milk
                 </p>
               </div>
@@ -711,9 +711,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         className={cn(
                           "w-10 h-10 rounded-full flex items-center justify-center",
                           tx.type === "sale"
-                            ? "bg-emerald-100 text-emerald-600"
+                            ? "bg-emerald-100 text-success-fg"
                             : tx.type === "udhaar"
-                              ? "bg-rose-100 text-rose-600"
+                              ? "bg-rose-100 text-danger-fg"
                               : "bg-blue-100 text-blue-600",
                         )}
                       >
@@ -739,15 +739,15 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         className={cn(
                           "text-sm font-bold",
                           tx.type === "sale"
-                            ? "text-emerald-600"
+                            ? "text-success-fg"
                             : tx.type === "udhaar"
-                              ? "text-rose-600"
+                              ? "text-danger-fg"
                               : "text-blue-600",
                         )}
                       >
                         {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
                       </p>
-                      <p className="text-[10px] text-slate-400">{tx.date}</p>
+                      <p className="text-[10px] text-muted-on-light">{tx.date}</p>
                     </div>
                   </div>
                 ))}
@@ -782,7 +782,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-rose-600">
+                      <p className="text-sm font-bold text-danger-fg">
                         ₹{cust.totalLTV}
                       </p>
                       <Button

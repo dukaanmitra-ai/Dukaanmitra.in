@@ -65,7 +65,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens and closes the public mobile drawer as an accessible modal dialog with nav landmark", () => {
+  it("opens and closes the public mobile drawer as an accessible modal dialog with nav landmark", async () => {
     render(
       <AuthSessionProvider>
         <MemoryRouter initialEntries={["/pricing"]}>
@@ -80,7 +80,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /open navigation menu/i }));
 
-    const dialog = screen.getByRole("dialog", { name: /mobile navigation menu/i });
+    const dialog = await screen.findByRole("dialog", { name: /main navigation/i });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     const mobileNav = dialog.querySelector('nav[aria-label="Mobile navigation"]');
     expect(mobileNav).not.toBeNull();
@@ -88,7 +88,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
       mobileNav?.querySelector('a[href="/pricing"]')?.getAttribute("aria-current"),
     ).toBe("page");
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 

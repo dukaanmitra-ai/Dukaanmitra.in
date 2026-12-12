@@ -9,10 +9,19 @@ import {
   Star,
   BookOpen,
   Menu,
+  X,
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
 import { SkipLink } from "./ui/SkipLink";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "./ui/Drawer";
 import { useAuthSession } from "../contexts/AuthSessionContext";
 
 interface NavItem {
@@ -280,46 +289,42 @@ const Layout: React.FC<LayoutProps> = ({
             >
               {isAuthenticated ? "Go to Dashboard" : "Login / Start"}
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              aria-label="Open navigation menu"
-              aria-expanded={mobileDrawerOpen}
-              onClick={() => setMobileDrawerOpen(true)}
-            >
-              <Menu size={24} aria-hidden="true" />
-            </Button>
-          </nav>
-        </header>
-
-        {/* Mobile Navigation Drawer */}
-        {mobileDrawerOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mobile navigation menu"
-            className="fixed inset-0 z-[200]"
-          >
-            <div
-              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-              onClick={closeMobileDrawer}
-              aria-hidden="true"
-            />
-            <div className="absolute right-0 top-0 h-full w-4/5 max-w-sm bg-white shadow-2xl flex flex-col items-stretch pt-24 px-6 pb-6 overflow-y-auto">
-              <button
-                type="button"
-                aria-label="Close navigation menu"
-                className="absolute top-6 right-6 text-slate-500 p-2 rounded-lg"
-                onClick={closeMobileDrawer}
+            <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+              <DrawerTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="lg:hidden"
+                  aria-label="Open navigation menu"
+                  aria-expanded={mobileDrawerOpen}
+                >
+                  <Menu size={24} aria-hidden="true" />
+                </Button>
+              </DrawerTrigger>
+              <DrawerContent
+                side="right"
+                hideCloseButton
+                className="pt-24 px-6 pb-6 items-stretch"
               >
-                ✕
-              </button>
+                <DrawerTitle className="sr-only">Main Navigation</DrawerTitle>
+                <DrawerDescription className="sr-only">
+                  Navigate to DukaanMitra pages or access the merchant login
+                  portal.
+                </DrawerDescription>
+                <DrawerClose asChild>
+                  <button
+                    type="button"
+                    aria-label="Close navigation menu"
+                    className="absolute top-6 right-6 p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                  >
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                </DrawerClose>
 
-              <nav
-                aria-label="Mobile navigation"
-                className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900"
-              >
+                <nav
+                  aria-label="Mobile navigation"
+                  className="flex flex-col gap-6 text-sm font-black uppercase tracking-widest text-slate-900"
+                >
                 {[
                   { label: "Features", path: "/features" },
                   { label: "Services", path: "/services" },
@@ -334,7 +339,7 @@ const Layout: React.FC<LayoutProps> = ({
                     to={item.path}
                     aria-current={activePath === item.path ? "page" : undefined}
                     className={cn(
-                      "border-b border-slate-100 pb-4",
+                      "border-b border-slate-100 pb-4 focus-visible:ring-2 focus-visible:ring-indigo-500 rounded",
                       activePath === item.path && "text-indigo-600",
                     )}
                     onClick={closeMobileDrawer}
@@ -342,7 +347,7 @@ const Layout: React.FC<LayoutProps> = ({
                     {item.label}
                   </Link>
                 ))}
-              </nav>
+                </nav>
 
               <div className="mt-8">
                 <Button
@@ -355,9 +360,10 @@ const Layout: React.FC<LayoutProps> = ({
                   {isAuthenticated ? "Dashboard" : "Login / Start Now"}
                 </Button>
               </div>
-            </div>
-          </div>
-        )}
+              </DrawerContent>
+            </Drawer>
+          </nav>
+        </header>
 
         {/* Main Content Component */}
         <main id="main-content" tabIndex={-1} className="flex-1">
@@ -594,12 +600,15 @@ const Layout: React.FC<LayoutProps> = ({
             </div>
           </div>
 
-          <div className="marquee whitespace-nowrap text-4xl font-black italic tracking-widest uppercase opacity-10 pointer-events-none">
+          <div
+            aria-hidden="true"
+            className="marquee whitespace-nowrap text-4xl font-black italic tracking-widest uppercase text-slate-500 pointer-events-none select-none"
+          >
             DukaanMitra • Jahan Inventory, Wahan DukaanMitra • AI Business OS •
             WhatsApp First • DukaanMitra • Jahan Inventory, Wahan DukaanMitra •
             AI Business OS • WhatsApp First
           </div>
-          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest opacity-40">
+          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest text-muted-on-dark">
             © 2026 DukaanMitra. Aligned with JanSunwai 2.0 Initiative. All
             Rights Reserved.
           </div>
@@ -619,44 +628,40 @@ const Layout: React.FC<LayoutProps> = ({
         <Link to="/" className="text-xl font-black italic tracking-tighter">
           DukaanMitra
         </Link>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-white hover:bg-white/10"
-          aria-label="Toggle navigation menu"
-          aria-expanded={mobileDrawerOpen}
-          onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-        >
-          <Menu size={24} aria-hidden="true" />
-        </Button>
-      </header>
-
-      {/* Mobile Drawer */}
-      {mobileDrawerOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mobile navigation menu"
-          className="fixed inset-0 z-[200] md:hidden"
-        >
-          <div
-            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
-            onClick={() => setMobileDrawerOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="absolute right-0 top-0 h-full w-[280px] bg-slate-900 text-white shadow-2xl flex flex-col pt-6 px-4 overflow-y-auto">
+        <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+          <DrawerTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-white hover:bg-white/10 focus-visible:ring-indigo-400 focus-visible:ring-offset-slate-900"
+              aria-label="Open navigation menu"
+              aria-expanded={mobileDrawerOpen}
+            >
+              <Menu size={24} aria-hidden="true" />
+            </Button>
+          </DrawerTrigger>
+          <DrawerContent
+            side="right"
+            hideCloseButton
+            overlayClassName="md:hidden"
+            className="w-[280px] bg-slate-900 text-white pt-6 px-4 md:hidden"
+          >
             <div className="flex justify-between items-center mb-8 px-2">
-              <div className="text-2xl font-black italic tracking-tighter">
+              <DrawerTitle className="text-2xl font-black italic tracking-tighter text-white">
                 DukaanMitra
-              </div>
-              <button
-                type="button"
-                aria-label="Close navigation menu"
-                className="text-slate-400 p-2 rounded-lg"
-                onClick={() => setMobileDrawerOpen(false)}
-              >
-                ✕
-              </button>
+              </DrawerTitle>
+              <DrawerDescription className="sr-only">
+                Merchant workspace navigation menu.
+              </DrawerDescription>
+              <DrawerClose asChild>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  className="text-slate-400 hover:text-white p-2 rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+                >
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </DrawerClose>
             </div>
             <nav aria-label="Mobile navigation" className="flex-1 space-y-2">
               {navItems.map((item) => (
@@ -666,7 +671,7 @@ const Layout: React.FC<LayoutProps> = ({
                   aria-current={activePath === item.path ? "page" : undefined}
                   onClick={() => setMobileDrawerOpen(false)}
                   className={cn(
-                    "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300",
+                    "w-full flex items-center gap-4 px-4 py-3 rounded-2xl transition-all duration-300 focus-visible:ring-2 focus-visible:ring-indigo-400",
                     activePath === item.path
                       ? "bg-indigo-600 text-white font-black"
                       : "text-slate-400 hover:bg-white/5 hover:text-white font-bold",
@@ -693,14 +698,14 @@ const Layout: React.FC<LayoutProps> = ({
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full flex items-center gap-3 py-3 px-4 bg-rose-500/10 text-rose-400 rounded-xl font-bold text-xs uppercase tracking-widest"
+                className="w-full flex items-center gap-3 py-3 px-4 bg-rose-500/10 text-rose-400 rounded-xl font-bold text-xs uppercase tracking-widest focus-visible:ring-2 focus-visible:ring-rose-400"
               >
                 <LogOut size={16} aria-hidden="true" /> End Session
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </DrawerContent>
+        </Drawer>
+      </header>
 
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex w-72 bg-slate-900 text-white flex-col shrink-0 border-r border-white/5 sticky top-0 h-[100dvh]">
@@ -720,7 +725,7 @@ const Layout: React.FC<LayoutProps> = ({
           aria-label="Primary"
           className="flex-1 p-6 space-y-3 overflow-y-auto no-scrollbar"
         >
-          <div className="px-5 mb-4 mt-2 text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 italic flex items-center justify-between">
+          <div className="px-5 mb-4 mt-2 text-[10px] font-black uppercase tracking-[0.3em] text-muted-on-dark italic flex items-center justify-between">
             <span>Core Navigation</span>
             <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_12px_rgba(16,185,129,0.5)]"></span>
           </div>

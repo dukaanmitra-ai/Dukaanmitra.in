@@ -25,9 +25,9 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
 }) => {
   const colors = {
     indigo: "bg-indigo-100 text-indigo-600",
-    emerald: "bg-emerald-100 text-emerald-600",
-    rose: "bg-rose-100 text-rose-600",
-    amber: "bg-amber-100 text-amber-600",
+    emerald: "bg-emerald-100 text-success-fg",
+    rose: "bg-rose-100 text-danger-fg",
+    amber: "bg-amber-100 text-amber-700",
   };
 
   return (
@@ -42,7 +42,7 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
           {icon}
         </div>
         <div className="space-y-2 min-w-0 flex-1">
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.25em] leading-none mb-1">
+          <p className="text-[10px] font-black text-muted-on-light uppercase tracking-[0.25em] leading-none mb-1">
             {label}
           </p>
           <div className="flex flex-wrap items-baseline gap-3">
@@ -52,10 +52,10 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
             {trend && (
               <div
                 className={cn(
-                  "flex items-center gap-1 text-[10px] font-black uppercase tracking-tight px-3 py-1 rounded-full shadow-sm",
+                  "flex items-center gap-1 text-[10px] font-black uppercase tracking-tight px-3 py-1 rounded-full shadow-sm border",
                   trend.isUp
-                    ? "bg-emerald-50 text-emerald-600"
-                    : "bg-rose-50 text-rose-600",
+                    ? "bg-success-bg text-success-fg border-emerald-200"
+                    : "bg-danger-bg text-danger-fg border-rose-200",
                 )}
               >
                 {trend.isUp ? (
