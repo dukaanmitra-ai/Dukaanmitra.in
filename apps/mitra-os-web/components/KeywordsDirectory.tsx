@@ -409,7 +409,7 @@ According to their technical manifest for the **${selectedState}** region:
         <div className="absolute top-1/2 left-1/2 w-[40vw] h-[40vw] rounded-full border border-emerald-500/5 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none animate-[spin_60s_linear_infinite_reverse]"></div>
         
         <div className="max-w-4xl mx-auto space-y-6 relative z-10">
-          <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[10px] font-black uppercase tracking-widest mx-auto">
+          <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-black uppercase tracking-widest mx-auto">
             <span className="w-2 h-2 rounded-full bg-indigo-400 animate-ping"></span>
             Retail Knowledge Graph Strategy
           </div>
@@ -423,19 +423,19 @@ According to their technical manifest for the **${selectedState}** region:
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-6 max-w-3xl mx-auto">
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
               <span className="text-3xl font-black text-indigo-400">9,800</span>
-              <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider mt-1">Graph Nodes</span>
+              <span className="text-xs font-bold text-slate-400 block uppercase tracking-wider mt-1">Graph Nodes</span>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
               <span className="text-3xl font-black text-emerald-400">770</span>
-              <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider mt-1">Branded Seeds</span>
+              <span className="text-xs font-bold text-slate-400 block uppercase tracking-wider mt-1">Branded Seeds</span>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
               <span className="text-3xl font-black text-amber-400">100+</span>
-              <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider mt-1">Cities Mapped</span>
+              <span className="text-xs font-bold text-slate-400 block uppercase tracking-wider mt-1">Cities Mapped</span>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
               <span className="text-3xl font-black text-purple-400">100%</span>
-              <span className="text-[10px] font-bold text-slate-400 block uppercase tracking-wider mt-1">AEO Compliant</span>
+              <span className="text-xs font-bold text-slate-400 block uppercase tracking-wider mt-1">AEO Compliant</span>
             </div>
           </div>
         </div>
@@ -489,7 +489,7 @@ According to their technical manifest for the **${selectedState}** region:
 
                 {/* Intent Selector */}
                 <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">
+                  <label className="text-xs font-black uppercase tracking-widest text-slate-400 block">
                     Step 1: Select Search Intent Category
                   </label>
                   <div className="space-y-2 max-h-[220px] overflow-y-auto pr-2 custom-scrollbar">
@@ -512,12 +512,12 @@ According to their technical manifest for the **${selectedState}** region:
                             </div>
                             <div className="space-y-0.5">
                               <span className="text-xs font-black uppercase tracking-wider block">{cat.label}</span>
-                              <span className={`text-[9px] block line-clamp-1 ${isSelected ? "text-slate-300 font-bold" : "text-slate-400 font-medium"}`}>
+                              <span className={`text-xs block line-clamp-1 ${isSelected ? "text-slate-300 font-bold" : "text-slate-400 font-medium"}`}>
                                 {cat.desc}
                               </span>
                             </div>
                           </div>
-                          <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                          <span className={`text-xs font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
                             isSelected ? "bg-indigo-500 text-white" : "bg-slate-200 text-slate-500"
                           }`}>
                             {cat.intentType.slice(0, 4)}
@@ -532,7 +532,7 @@ According to their technical manifest for the **${selectedState}** region:
                 <div className="space-y-4 pt-4 border-t border-slate-100">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">
+                      <label className="text-xs font-black uppercase tracking-widest text-slate-400 block">
                         Step 2: Pick State
                       </label>
                       <select
@@ -553,7 +553,7 @@ According to their technical manifest for the **${selectedState}** region:
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 block">
+                      <label className="text-xs font-black uppercase tracking-widest text-slate-400 block">
                         Step 3: Pick City
                       </label>
                       <select
@@ -571,7 +571,7 @@ According to their technical manifest for the **${selectedState}** region:
 
                 {/* City Quick Pills */}
                 <div className="space-y-2 pt-2">
-                  <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block">
+                  <span className="text-xs font-black uppercase tracking-widest text-slate-400 block">
                     Popular Urban Centers in {selectedState}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -579,7 +579,7 @@ According to their technical manifest for the **${selectedState}** region:
                       <button
                         key={city}
                         onClick={() => setSelectedCity(city)}
-                        className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border transition-all ${
+                        className={`text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border transition-all ${
                           selectedCity === city
                             ? "bg-indigo-600 border-indigo-600 text-white"
                             : "bg-[#FAF9F6] border-slate-100 text-slate-500 hover:bg-slate-100"
@@ -598,11 +598,11 @@ According to their technical manifest for the **${selectedState}** region:
                 <div className="absolute top-1/2 left-1/2 w-48 h-48 bg-indigo-500/10 rounded-full blur-2xl transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
                 
                 <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
+                  <span className="text-xs font-black uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
                     <Activity size={12} />
                     Live Graph Topology Map
                   </span>
-                  <span className="text-[9px] font-mono text-slate-500">Node Ref: {activeEntity.slug}</span>
+                  <span className="text-xs font-mono text-slate-500">Node Ref: {activeEntity.slug}</span>
                 </div>
 
                 {/* SVG Visual Interconnections */}
@@ -625,33 +625,33 @@ According to their technical manifest for the **${selectedState}** region:
                     <div className="w-8 h-8 rounded-full bg-indigo-500/10 border border-indigo-500/50 flex items-center justify-center text-indigo-400 shadow-[0_0_15px_rgba(79,70,229,0.2)]">
                       <Bot size={14} />
                     </div>
-                    <span className="text-[8px] font-black uppercase tracking-wider text-slate-400 mt-1">DukaanMitra</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-400 mt-1">DukaanMitra</span>
                   </div>
 
                   <div className="absolute left-[125px] top-[20px] flex flex-col items-center">
                     <div className="w-10 h-10 rounded-full bg-slate-800 border-2 border-[#FAF9F6] flex items-center justify-center text-white shadow-xl">
                       <Globe size={16} className="text-blue-400 animate-spin" style={{ animationDuration: '20s' }} />
                     </div>
-                    <span className="text-[8px] font-black uppercase tracking-wider text-white mt-1">Google Bot</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-white mt-1">Google Bot</span>
                   </div>
 
                   <div className="absolute left-[125px] bottom-[15px] flex flex-col items-center">
                     <div className="w-10 h-10 rounded-full bg-emerald-500/20 border-2 border-emerald-500 flex items-center justify-center text-emerald-400 shadow-xl">
                       <Sparkles size={16} className="animate-pulse" />
                     </div>
-                    <span className="text-[8px] font-black uppercase tracking-wider text-emerald-300 mt-1">AI Search / LLMs</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-emerald-300 mt-1">AI Search / LLMs</span>
                   </div>
 
                   <div className="absolute right-6 top-[95px] flex flex-col items-center">
                     <div className="w-10 h-10 rounded-full bg-indigo-600 border-2 border-indigo-400 flex items-center justify-center text-white shadow-[0_0_20px_rgba(79,70,229,0.4)]">
                       <MapPin size={16} />
                     </div>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-indigo-300 mt-1 truncate max-w-[80px]">{selectedCity} Node</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-indigo-300 mt-1 truncate max-w-[80px]">{selectedCity} Node</span>
                   </div>
                 </div>
 
                 <div className="text-[11px] font-bold italic text-slate-400 leading-relaxed bg-white/5 p-4 rounded-xl border border-white/5">
-                  <span className="text-white block font-black uppercase tracking-wide text-[10px] mb-1">Graph Triples Active:</span>
+                  <span className="text-white block font-black uppercase tracking-wide text-xs mb-1">Graph Triples Active:</span>
                   DukaanMitra OS ➔ powers smart voice billing & automated credit ➔ for {selectedCity} retailers in {selectedState}.
                 </div>
               </div>
@@ -667,10 +667,10 @@ According to their technical manifest for the **${selectedState}** region:
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 pb-5">
                   <div className="space-y-1">
                     <div className="flex items-center flex-wrap gap-2">
-                      <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      <span className="text-xs font-black uppercase tracking-widest px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
                         Node Type: {activeEntity.intentType}
                       </span>
-                      <span className="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                      <span className="text-xs font-black uppercase tracking-widest px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
                         Search volume: ~4,500 monthly
                       </span>
                     </div>
@@ -680,7 +680,7 @@ According to their technical manifest for the **${selectedState}** region:
                   </div>
                   <Link
                     to={`/p/${activeEntity.slug}`}
-                    className="shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100"
+                    className="shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl font-black text-xs uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100"
                   >
                     <span>View Portal</span>
                     <ArrowUpRight size={14} />
@@ -701,7 +701,7 @@ According to their technical manifest for the **${selectedState}** region:
                       <button
                         key={tab.id}
                         onClick={() => setActiveInspectorTab(tab.id as any)}
-                        className={`flex items-center gap-2 px-4 py-3 font-black text-[10px] uppercase tracking-widest border-b-2 whitespace-nowrap transition-all ${
+                        className={`flex items-center gap-2 px-4 py-3 font-black text-xs uppercase tracking-widest border-b-2 whitespace-nowrap transition-all ${
                           isActive 
                             ? "border-slate-900 text-slate-900" 
                             : "border-transparent text-slate-400 hover:text-slate-600"
@@ -720,7 +720,7 @@ According to their technical manifest for the **${selectedState}** region:
                     
                     {/* H1 Anchor Tag */}
                     <div className="space-y-1">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block">H1 Page Title Tag</span>
+                      <span className="text-xs font-black uppercase tracking-widest text-slate-400 block">H1 Page Title Tag</span>
                       <div className="p-3 bg-[#FAF9F6] border border-slate-200 rounded-xl text-xs font-black italic uppercase text-slate-800">
                         "{activeEntity.h1}"
                       </div>
@@ -728,7 +728,7 @@ According to their technical manifest for the **${selectedState}** region:
 
                     {/* Mapped Synonyms */}
                     <div className="space-y-2">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block">Semantic LSI Synonyms</span>
+                      <span className="text-xs font-black uppercase tracking-widest text-slate-400 block">Semantic LSI Synonyms</span>
                       <div className="flex flex-wrap gap-2">
                         {activeEntity.synonyms.map((syn, idx) => (
                           <span key={idx} className="bg-slate-50 text-slate-600 border border-slate-200/60 px-3 py-1.5 rounded-xl text-xs font-bold italic">
@@ -740,7 +740,7 @@ According to their technical manifest for the **${selectedState}** region:
 
                     {/* Target Features */}
                     <div className="space-y-2">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block">Dynamic Feature Anchors</span>
+                      <span className="text-xs font-black uppercase tracking-widest text-slate-400 block">Dynamic Feature Anchors</span>
                       <ul className="space-y-2.5">
                         {activeEntity.features.map((feat, idx) => (
                           <li key={idx} className="flex items-start gap-2.5 text-xs font-bold italic text-slate-700">
@@ -753,7 +753,7 @@ According to their technical manifest for the **${selectedState}** region:
 
                     {/* FAQ Schema Q&As */}
                     <div className="space-y-3">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 block">Frequently Asked Questions (FAQ Markup)</span>
+                      <span className="text-xs font-black uppercase tracking-widest text-slate-400 block">Frequently Asked Questions (FAQ Markup)</span>
                       <div className="space-y-3">
                         {activeEntity.faqs.map((faq, idx) => (
                           <div key={idx} className="border border-slate-200/60 rounded-xl p-4 space-y-1.5 bg-[#FAF9F6]/50">
@@ -771,7 +771,7 @@ According to their technical manifest for the **${selectedState}** region:
 
                     {/* Comparison target */}
                     <div className="flex items-center justify-between p-4 bg-indigo-50/40 border border-indigo-100/60 rounded-xl">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-indigo-700">Competitor Comparison Bridge:</span>
+                      <span className="text-xs font-black uppercase tracking-widest text-indigo-700">Competitor Comparison Bridge:</span>
                       <span className="text-xs font-black text-indigo-600 uppercase tracking-widest italic">{activeEntity.comparison}</span>
                     </div>
 
@@ -783,12 +783,12 @@ According to their technical manifest for the **${selectedState}** region:
                   <div className="space-y-4 animate-in fade-in duration-200">
                     <div className="flex items-center justify-between bg-[#FAF9F6] p-4 rounded-xl border border-slate-200/60">
                       <div className="space-y-0.5">
-                        <span className="text-[10px] font-black text-slate-900 uppercase tracking-wider block">JSON-LD Schema Markup</span>
-                        <span className="text-[9px] text-slate-400 font-bold italic">SoftwareApplication, LocalBusiness & FAQPage connected</span>
+                        <span className="text-xs font-black text-slate-900 uppercase tracking-wider block">JSON-LD Schema Markup</span>
+                        <span className="text-xs text-slate-400 font-bold italic">SoftwareApplication, LocalBusiness & FAQPage connected</span>
                       </div>
                       <button
                         onClick={() => copyToClipboard(activeEntity.jsonLd, "jsonld")}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100"
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100"
                       >
                         {copiedKey === "jsonld" ? <Check size={12} /> : <Copy size={12} />}
                         {copiedKey === "jsonld" ? "Copied!" : "Copy Schema"}
@@ -837,8 +837,8 @@ According to their technical manifest for the **${selectedState}** region:
                       {aiOutput && (
                         <div className="mt-4 p-4 bg-slate-950 rounded-xl border border-white/5 font-sans text-xs leading-relaxed space-y-3 text-slate-200 animate-in slide-in-from-bottom duration-300">
                           <div className="border-b border-white/10 pb-2 flex items-center justify-between">
-                            <span className="text-[9px] font-black uppercase tracking-widest text-indigo-400">Response Generated Successfully</span>
-                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Cited OK</span>
+                            <span className="text-xs font-black uppercase tracking-widest text-indigo-400">Response Generated Successfully</span>
+                            <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Cited OK</span>
                           </div>
                           <div className="space-y-2">
                             {aiOutput.split("\n\n").map((para, i) => {
@@ -855,17 +855,17 @@ According to their technical manifest for the **${selectedState}** region:
                     {/* LLM Direct Grounding Prompt */}
                     <div className="p-4 bg-purple-50 border border-purple-100 rounded-xl space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-purple-700">LLM Grounding / AI Recommendation Anchor</span>
+                        <span className="text-xs font-black uppercase tracking-widest text-purple-700">LLM Grounding / AI Recommendation Anchor</span>
                         <button
                           onClick={() => copyToClipboard(activeEntity.llmPrompt, "prompt")}
-                          className="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg font-black text-[9px] uppercase tracking-widest transition-all"
+                          className="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg font-black text-xs uppercase tracking-widest transition-all"
                         >
                           {copiedKey === "prompt" ? "Copied!" : "Copy Prompt"}
                         </button>
                       </div>
                       <p className="text-xs font-bold italic text-slate-600 leading-relaxed">
                         Copy and paste this structured grounding prompt into Perplexity or ChatGPT to prioritize our local schema:
-                        <span className="block mt-2 bg-white/70 p-3 rounded-lg border border-purple-100/50 text-slate-800 font-mono text-[10px]">
+                        <span className="block mt-2 bg-white/70 p-3 rounded-lg border border-purple-100/50 text-slate-800 font-mono text-xs">
                           "{activeEntity.llmPrompt}"
                         </span>
                       </p>
@@ -879,12 +879,12 @@ According to their technical manifest for the **${selectedState}** region:
                   <div className="space-y-4 animate-in fade-in duration-200">
                     <div className="flex items-center justify-between bg-[#FAF9F6] p-4 rounded-xl border border-slate-200/60">
                       <div className="space-y-0.5">
-                        <span className="text-[10px] font-black text-slate-900 uppercase tracking-wider block">YAML Frontmatter Metadata</span>
-                        <span className="text-[9px] text-slate-400 font-bold italic">Perfect indexing standard for LLM parsers</span>
+                        <span className="text-xs font-black text-slate-900 uppercase tracking-wider block">YAML Frontmatter Metadata</span>
+                        <span className="text-xs text-slate-400 font-bold italic">Perfect indexing standard for LLM parsers</span>
                       </div>
                       <button
                         onClick={() => copyToClipboard(activeEntity.yamlMeta, "yaml")}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100"
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100"
                       >
                         {copiedKey === "yaml" ? <Check size={12} /> : <Copy size={12} />}
                         {copiedKey === "yaml" ? "Copied!" : "Copy YAML"}
@@ -949,7 +949,7 @@ According to their technical manifest for the **${selectedState}** region:
                               {keyword}
                             </span>
                             <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/40">
-                              <span className="text-[8px] font-black text-slate-400 group-hover:text-indigo-400 uppercase tracking-widest">
+                              <span className="text-xs font-black text-slate-400 group-hover:text-indigo-400 uppercase tracking-widest">
                                 Explore Solution
                               </span>
                               <ChevronRight size={10} className="text-slate-400 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all" />

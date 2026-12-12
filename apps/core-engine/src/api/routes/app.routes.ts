@@ -4,18 +4,27 @@ import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService, BulkImportRequestSchema, StrictProductEditSchema } from '../../core/services/inventory.service';
+import { QuotaService } from '../../core/services/quota.service';
+import { StaffService } from '../../core/services/staff.service';
+import { SubscriptionService } from '../../core/services/subscription.service';
+import { CANONICAL_PLANS } from '../../core/services/plan.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
 import {
+  AuthenticatedRequest,
+  AuthMiddlewareOptions,
+  createActorMiddleware,
   createAuthMiddleware,
   isCanonicalRole,
+  requireRole,
   requireRoutePermission,
-  AuthMiddlewareOptions,
+  stripSensitiveProductFields,
 } from '../middleware/rbac.middleware';
 import {
   requireMerchantAuth,
+  requireStoreOwnership,
   verifyStoreOwnership,
 } from '../middleware/auth.middleware';
 
@@ -35,7 +44,21 @@ export function createAppRoutes(
 ): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const quotaService = new QuotaService(prisma);
+  const staffService = new StaffService(prisma, eventRouter);
+  const subscriptionService = new SubscriptionService(prisma);
   const merchantAuth = requireMerchantAuth();
+  const storeOwnership = requireStoreOwnership(prisma);
+
+  // Attach verified RBAC/merchant actor context on all API routes
+  router.use(createActorMiddleware(prisma));
+
+  const merchantOrStaffAuth = (req: AuthenticatedRequest, res: Response, next: any) => {
+    if (req.merchant) {
+      return next();
+    }
+    return merchantAuth(req, res, next);
+  };
 
   // ─── Public health & template catalog reads ───────────────────────────────
 
@@ -61,12 +84,37 @@ export function createAppRoutes(
   // when no explicit role claim is present).
   const routeAuth = createAuthMiddleware({
     ...authOptions,
-    publicPaths: ['/health', '/v1/health', '/info', '/templates', ...(authOptions?.publicPaths ?? [])],
+    publicPaths: [
+      '/health',
+      '/v1/health',
+      '/info',
+      '/templates',
+      '/plans',
+      '/staff/accept',
+      '/webhooks/razorpay',
+      ...(authOptions?.publicPaths ?? []),
+    ],
   });
 
-  router.use((req, res, next) => {
+  router.use((req: AuthenticatedRequest, res, next) => {
     if (req.auth) return next();
-    if (req.path === '/v1/health' || req.path === '/info') return next();
+    if (
+      req.path === '/v1/health' ||
+      req.path === '/info' ||
+      req.path === '/plans' ||
+      req.path === '/staff/accept' ||
+      req.path === '/webhooks/razorpay'
+    ) {
+      return next();
+    }
+    if (req.actor?.authenticated && req.merchant && req.actor.staffId) {
+      req.auth = {
+        uid: req.actor.staffId,
+        role: 'client',
+        shopId: req.actor.storeId,
+      };
+      return next();
+    }
     if (authOptions?.verifyToken || authOptions?.jwtSecret || process.env.RBAC_JWT_SECRET) {
       return routeAuth(req, res, next);
     }
@@ -99,16 +147,31 @@ export function createAppRoutes(
   router.post(
     '/sales',
     requireRoutePermission('POST /sales', { enforceShopScope: true }),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER', 'CASHIER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
         const eventData = SaleAddSchema.parse({
           type: EventType.SALE_ADD,
           source: EventSource.APP,
           payload: {
             ...req.body,
-            storeId: req.body?.storeId ?? req.merchant?.storeId ?? req.auth?.shopId,
+            storeId: req.body?.storeId ?? req.merchant?.storeId ?? req.auth?.shopId ?? req.actor?.storeId,
           },
         });
+
+        const storeId = eventData.payload.storeId || req.actor?.storeId;
+        if (storeId && (prisma as any)?.usageCounter && (prisma as any)?.subscription) {
+          const quota = await quotaService.consumeMonthlyEntry(storeId);
+          if (!quota.allowed) {
+            return res.status(402).json({
+              success: false,
+              code: 'QUOTA_EXCEEDED',
+              error: `Monthly Khata Basic limit reached (${quota.used} / ${quota.limit} entries used). Upgrade to Merchant Pro (₹299/mo) for unlimited entries.`,
+              quota,
+              upgradeUrl: quota.upgradeUrl,
+            });
+          }
+        }
 
         await eventRouter.route(eventData);
 
@@ -152,10 +215,13 @@ export function createAppRoutes(
   router.get(
     '/stores/:storeId/inventory',
     requireRoutePermission('GET /stores/:storeId/inventory', { enforceShopScope: true }),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER', 'CASHIER', 'VIEWER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
+        const role = req.actor?.role || 'OWNER';
         const snapshot = await inventory.stockSnapshot(req.params.storeId);
-        res.json({ success: true, inventory: snapshot });
+        const sanitized = snapshot.map((item) => stripSensitiveProductFields(item as any, role));
+        res.json({ success: true, inventory: sanitized });
       } catch (error) {
         res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
       }
@@ -165,12 +231,55 @@ export function createAppRoutes(
   router.get(
     '/stores/:storeId/low-stock',
     requireRoutePermission('GET /stores/:storeId/low-stock', { enforceShopScope: true }),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER', 'CASHIER', 'VIEWER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
+        const role = req.actor?.role || 'OWNER';
         const items = await inventory.lowStockProducts(req.params.storeId);
-        res.json({ success: true, items });
+        const sanitized = items.map((item) => stripSensitiveProductFields(item as any, role));
+        res.json({ success: true, items: sanitized });
       } catch (error) {
         res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
+    }
+  );
+
+  /** Profit & margin analytics — blocked for CASHIER and VIEWER (HTTP 403). */
+  router.get(
+    '/stores/:storeId/analytics/margins',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER', 'MANAGER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const products = await inventory.stockSnapshot(req.params.storeId);
+        const margins = products.map((p) => {
+          const margin = p.sellPrice - p.costPrice;
+          const marginPct = p.sellPrice > 0 ? Number(((margin / p.sellPrice) * 100).toFixed(2)) : 0;
+          return {
+            productId: p.id,
+            sku: p.sku,
+            name: p.name,
+            costPrice: p.costPrice,
+            sellPrice: p.sellPrice,
+            margin,
+            marginPct,
+            currentStock: p.currentStock,
+          };
+        });
+        const totalInventoryCost = products.reduce((sum, p) => sum + p.costPrice * p.currentStock, 0);
+        const totalInventoryRetail = products.reduce((sum, p) => sum + p.sellPrice * p.currentStock, 0);
+        res.json({
+          success: true,
+          summary: {
+            totalInventoryCost,
+            totalInventoryRetail,
+            estimatedGrossMargin: totalInventoryRetail - totalInventoryCost,
+          },
+          margins,
+        });
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
       }
     }
   );
@@ -179,7 +288,8 @@ export function createAppRoutes(
   router.post(
     '/inventory/intent',
     requireRoutePermission('POST /inventory/intent', { enforceShopScope: true }),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER', 'CASHIER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
         const event = InventoryIntentSchema.parse({
           type: EventType.INVENTORY_INTENT,
@@ -194,11 +304,12 @@ export function createAppRoutes(
     }
   );
 
-  /** Direct product edit (app UI) with strict allowlist & store ownership check. */
+  /** Direct product edit (app UI) with strict allowlist, store ownership & RBAC check. */
   router.patch(
     '/products/:id',
     requireRoutePermission('PATCH /products/:id'),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
         const existing = await prisma.product.findUnique({
           where: { id: req.params.id },
@@ -237,7 +348,8 @@ export function createAppRoutes(
   router.post(
     '/products/:id/archive',
     requireRoutePermission('POST /products/:id/archive'),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
         const existing = await prisma.product.findUnique({
           where: { id: req.params.id },
@@ -268,7 +380,8 @@ export function createAppRoutes(
   router.post(
     '/stores/:storeId/seed',
     requireRoutePermission('POST /stores/:storeId/seed', { enforceShopScope: true }),
-    async (req: Request, res: Response) => {
+    requireRole('OWNER', 'MANAGER'),
+    async (req: AuthenticatedRequest, res: Response) => {
       try {
         const templateKey = typeof req.body?.templateKey === 'string' ? req.body.templateKey : '';
         if (!templateKey) {
@@ -281,6 +394,233 @@ export function createAppRoutes(
       }
     }
   );
+
+  // ─── Staff Management (RBAC: OWNER only for mutations) ────────────────────
+
+  router.get(
+    '/stores/:storeId/staff',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER', 'MANAGER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const roster = await staffService.listStaff(req.params.storeId);
+        res.json({ success: true, ...roster });
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
+    }
+  );
+
+  router.post(
+    '/stores/:storeId/staff/invite',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const { name, phone, role = 'CASHIER' } = req.body;
+        const result = await staffService.inviteStaff(req.params.storeId, { name, phone, role });
+        res.status(201).json({ success: true, ...result });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          code: error?.code,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.post('/staff/accept', async (req: Request, res: Response) => {
+    try {
+      const { inviteToken, phone } = req.body;
+      const result = await staffService.acceptInvite(inviteToken, phone);
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      res.status(error?.statusCode || 400).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  });
+
+  router.patch(
+    '/stores/:storeId/staff/:staffId/role',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const staff = await staffService.updateStaffRole(
+          req.params.storeId,
+          req.params.staffId,
+          req.body.role
+        );
+        res.json({ success: true, staff });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.delete(
+    '/stores/:storeId/staff/:staffId',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const staff = await staffService.revokeStaff(req.params.storeId, req.params.staffId);
+        res.json({ success: true, staff });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.post(
+    '/stores/:storeId/staff/:staffId/revoke',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const staff = await staffService.revokeStaff(req.params.storeId, req.params.staffId);
+        res.json({ success: true, staff });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  // ─── Plans, Razorpay Subscriptions & Excel Ledger Export ──────────────────
+
+  router.get('/plans', (_req: Request, res: Response) => {
+    res.json({ success: true, plans: CANONICAL_PLANS });
+  });
+
+  router.get(
+    '/stores/:storeId/subscription',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const summary = await subscriptionService.getSubscriptionSummary(req.params.storeId);
+        res.json({ success: true, ...summary });
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
+    }
+  );
+
+  router.post(
+    '/stores/:storeId/subscription/checkout',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const { planKey = 'merchant_pro' } = req.body;
+        const checkout = await subscriptionService.createSubscriptionCheckout(req.params.storeId, planKey);
+        res.status(201).json({ success: true, ...checkout });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.post(
+    '/stores/:storeId/subscription/verify',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const subscription = await subscriptionService.verifySubscriptionPayment(
+          req.params.storeId,
+          req.body
+        );
+        res.json({ success: true, subscription });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.post(
+    '/stores/:storeId/subscription/cancel',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const subscription = await subscriptionService.cancelSubscriptionAtPeriodEnd(req.params.storeId);
+        res.json({ success: true, subscription });
+      } catch (error: any) {
+        res.status(error?.statusCode || 400).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.get(
+    '/stores/:storeId/ledger/export',
+    merchantOrStaffAuth,
+    storeOwnership,
+    requireRole('OWNER', 'MANAGER'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const csv = await subscriptionService.exportStoreLedgerCsv(req.params.storeId);
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="dukaanmitra-ledger-${req.params.storeId}.csv"`
+        );
+        res.status(200).send(csv);
+      } catch (error) {
+        res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+      }
+    }
+  );
+
+  /** HMAC-SHA256 verified Razorpay Subscriptions webhook reconciliation */
+  router.post('/webhooks/razorpay', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const signature = req.headers['x-razorpay-signature'] as string | undefined;
+      const raw: unknown = req.rawBody;
+      const rawBody = Buffer.isBuffer(raw)
+        ? raw.toString('utf8')
+        : typeof raw === 'string'
+          ? raw
+          : JSON.stringify(req.body);
+      const result = await subscriptionService.reconcileWebhook(rawBody, signature);
+      res.status(200).json({ success: true, ...result });
+    } catch (error: any) {
+      res.status(error?.statusCode || 400).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Webhook verification failed',
+      });
+    }
+  });
 
   /** Idempotent batch catalog import (CSV / Excel parsed client-side into JSON batches). */
   router.post(

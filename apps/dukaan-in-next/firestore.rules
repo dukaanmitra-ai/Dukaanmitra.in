@@ -134,6 +134,10 @@ service cloud.firestore {
                      (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId']) ||
                       isValidInitialShopBind()));
       allow delete: if isSuperAdmin();
+
+      match /ai_history/{historyId} {
+        allow read, write: if isOwner(userId) || isSuperAdmin();
+      }
     }
 
     match /orders/{orderId} {
@@ -181,6 +185,34 @@ service cloud.firestore {
         allow read: if isSuperAdmin() || isFinance() || isScopedClient(shopId);
         allow write: if false; // System only
         allow delete: if isSuperAdmin() || isScopedClient(shopId);
+      }
+
+      match /khata_corrections/{correctionId} {
+          allow read: if isShopMember(shopId) || isFinance() || isSuperAdmin();
+          allow create: if (isShopMember(shopId) || isFinance() || isSuperAdmin()) &&
+                           request.resource.data.shop_id == shopId;
+          allow update, delete: if isSuperAdmin();
+      }
+
+      match /ai_memory/{memoryId} {
+          allow read: if isShopMember(shopId) || isFinance() || isSuperAdmin();
+          allow create, update: if (isShopMember(shopId) || isFinance() || isSuperAdmin()) &&
+                                   (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId);
+          allow delete: if isShopOwner(shopId) || isSuperAdmin();
+      }
+
+      match /memory_nodes/{nodeId} {
+          allow read: if isShopMember(shopId) || isSuperAdmin();
+          allow create, update: if (isShopMember(shopId) || isSuperAdmin()) &&
+                                   (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId);
+          allow delete: if isShopOwner(shopId) || isSuperAdmin();
+      }
+
+      match /memory_relations/{relationId} {
+          allow read: if isShopMember(shopId) || isSuperAdmin();
+          allow create, update: if (isShopMember(shopId) || isSuperAdmin()) &&
+                                   (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId);
+          allow delete: if isShopOwner(shopId) || isSuperAdmin();
       }
 
       match /{subcollection}/{docId=**} {
