@@ -24,8 +24,6 @@ import hmac
 import hashlib
 import time
 import urllib.parse
-import urllib.request
-import urllib.error
 import sqlite3
 import httpx
 from datetime import datetime, timezone, timedelta
@@ -852,34 +850,10 @@ def _fetch_remote_subscription(business_id: str) -> Optional[Dict[str, Any]]:
     path = f"/api/internal/subscriptions/{urllib.parse.quote(business_id, safe='')}"
     url = f"{base_url}{path}"
     signed_headers = _sign_internal_request(secret, "GET", path, "")
-    req = urllib.request.Request(url, headers=signed_headers, method="GET")
 
     try:
-        with urllib.request.urlopen(req, timeout=5) as res:
-            data = json.loads(res.read().decode("utf-8"))
-            plan_tier = data.get("plan_tier") or "free"
-            if plan_tier not in TIER_PLANS:
-                plan_tier = "free"
-            tier_info = dict(TIER_PLANS[plan_tier])
-            if isinstance(data.get("features"), list):
-                tier_info["features"] = data["features"]
-            if isinstance(data.get("plan_name"), str) and data["plan_name"]:
-                tier_info["name"] = data["plan_name"]
-            if isinstance(data.get("max_sales_per_month"), (int, float)):
-                tier_info["max_sales_per_month"] = int(data["max_sales_per_month"])
-            monthly_fee = float(data.get("monthly_fee", tier_info["monthly_fee"]))
-            tier_info["monthly_fee"] = monthly_fee
-            return {
-                "business_id": business_id,
-                "plan_tier": plan_tier,
-                "status": data.get("status") or "active",
-                "monthly_fee": monthly_fee,
-                "expires_at": data.get("expires_at") or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
-                "plan_details": tier_info,
-                "source": data.get("source") or "firestore",
-            }
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
+        res = httpx.get(url, headers=signed_headers, timeout=5.0)
+        if res.status_code == 404:
             return {
                 "business_id": business_id,
                 "plan_tier": "free",
@@ -889,7 +863,30 @@ def _fetch_remote_subscription(business_id: str) -> Optional[Dict[str, Any]]:
                 "plan_details": TIER_PLANS["free"],
                 "source": "firestore",
             }
-        return None
+        if res.status_code >= 400:
+            return None
+        data = res.json()
+        plan_tier = data.get("plan_tier") or "free"
+        if plan_tier not in TIER_PLANS:
+            plan_tier = "free"
+        tier_info = dict(TIER_PLANS[plan_tier])
+        if isinstance(data.get("features"), list):
+            tier_info["features"] = data["features"]
+        if isinstance(data.get("plan_name"), str) and data["plan_name"]:
+            tier_info["name"] = data["plan_name"]
+        if isinstance(data.get("max_sales_per_month"), (int, float)):
+            tier_info["max_sales_per_month"] = int(data["max_sales_per_month"])
+        monthly_fee = float(data.get("monthly_fee", tier_info["monthly_fee"]))
+        tier_info["monthly_fee"] = monthly_fee
+        return {
+            "business_id": business_id,
+            "plan_tier": plan_tier,
+            "status": data.get("status") or "active",
+            "monthly_fee": monthly_fee,
+            "expires_at": data.get("expires_at") or (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+            "plan_details": tier_info,
+            "source": data.get("source") or "firestore",
+        }
     except Exception:
         return None
 
