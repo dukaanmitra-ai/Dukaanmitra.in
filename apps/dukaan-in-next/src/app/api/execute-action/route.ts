@@ -1,5 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { executeAction } from '@/lib/services/action-engine';
+
+type ExecuteActionPayload = {
+  shopId: string;
+  customerPhone: string;
+  transaction: {
+    customer_name?: string;
+    amount: number;
+    items?: string;
+    type: 'credit' | 'payment';
+  };
+};
+
+type NormalizedExecuteAction = {
+  type: string;
+  payload: ExecuteActionPayload;
+};
 
 type ExecuteActionBody = {
   action?: {
@@ -15,12 +32,15 @@ type ExecuteActionBody = {
       };
     };
   };
-  actor?: {
-    id?: string;
-    role?: string;
-    shopId?: string;
-  };
 };
+
+type AllowedHttpActorRole = 'super_admin' | 'owner' | 'staff';
+
+const ALLOWED_HTTP_ACTOR_ROLES = new Set<AllowedHttpActorRole>([
+  'super_admin',
+  'owner',
+  'staff',
+]);
 
 const MAX_STRING_LENGTH = 500;
 const DANGEROUS_INPUT_PATTERN = /(<script|<\/script>|javascript:|onerror\s*=|onload\s*=|--|;\s*drop\s+table)/i;
@@ -38,24 +58,34 @@ function sanitizeText(value: unknown): string | null {
   return trimmed;
 }
 
-function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteActionBody } | { valid: false; message: string } {
+function extractBearerToken(request: NextRequest): string | null {
+  const authHeader = request.headers.get('authorization');
+  if (!authHeader) return null;
+  const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+  return match ? match[1] : null;
+}
+
+function isAllowedHttpActorRole(role: unknown): role is AllowedHttpActorRole {
+  return typeof role === 'string' && ALLOWED_HTTP_ACTOR_ROLES.has(role as AllowedHttpActorRole);
+}
+
+function validateAndNormalizeBody(
+  body: unknown
+): { valid: true; data: { action: NormalizedExecuteAction } } | { valid: false; message: string } {
   if (!isPlainObject(body)) {
     return { valid: false, message: 'Payload must be a JSON object.' };
   }
 
   const parsed = body as ExecuteActionBody;
-  if (!isPlainObject(parsed.action) || !isPlainObject(parsed.actor)) {
-    return { valid: false, message: 'Missing action or actor object.' };
+  if (!isPlainObject(parsed.action)) {
+    return { valid: false, message: 'Missing action object.' };
   }
 
   const actionType = sanitizeText(parsed.action.type);
-  const actorId = sanitizeText(parsed.actor.id);
-  const actorRole = sanitizeText(parsed.actor.role);
-  const actorShopId = sanitizeText(parsed.actor.shopId);
   const payload = parsed.action.payload;
 
-  if (!actionType || !actorId || !actorRole || !isPlainObject(payload)) {
-    return { valid: false, message: 'Invalid required fields in action or actor.' };
+  if (!actionType || !isPlainObject(payload)) {
+    return { valid: false, message: 'Invalid required fields in action.' };
   }
 
   const payloadShopId = sanitizeText(payload.shopId);
@@ -93,17 +123,38 @@ function validateAndNormalizeBody(body: unknown): { valid: true; data: ExecuteAc
           },
         },
       },
-      actor: {
-        id: actorId,
-        role: actorRole,
-        shopId: actorShopId ?? undefined,
-      },
     },
   };
 }
 
 export async function POST(request: NextRequest) {
   try {
+    const idToken = extractBearerToken(request);
+    if (!idToken) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized.' },
+        { status: 401 }
+      );
+    }
+
+    let decodedToken: { uid: string };
+    try {
+      decodedToken = await adminAuth.verifyIdToken(idToken, true);
+    } catch (authError) {
+      console.error('[AUTH_ERROR] /api/execute-action', authError);
+      return NextResponse.json(
+        { success: false, message: 'Invalid or expired authentication token.' },
+        { status: 401 }
+      );
+    }
+
+    if (!decodedToken?.uid) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const validated = validateAndNormalizeBody(body);
     if (!validated.valid) {
@@ -114,7 +165,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await executeAction(validated.data.action, validated.data.actor);
+    const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
+    const profile = userDoc.exists ? userDoc.data() : undefined;
+
+    if (!profile || profile.status !== 'active' || !isAllowedHttpActorRole(profile.role)) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden.' },
+        { status: 403 }
+      );
+    }
+
+    const targetShopId = validated.data.action.payload.shopId;
+    const profileShopId = typeof profile.shopId === 'string' ? profile.shopId : undefined;
+    const isAuthorizedForShop =
+      profile.role === 'super_admin' ||
+      ((profile.role === 'owner' || profile.role === 'staff') && profileShopId === targetShopId);
+
+    if (!isAuthorizedForShop) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden.' },
+        { status: 403 }
+      );
+    }
+
+    const actor = {
+      id: decodedToken.uid,
+      role: profile.role,
+      shopId: profileShopId,
+    };
+
+    const result = await executeAction(validated.data.action, actor);
     return NextResponse.json(result, { status: 200 });
   } catch (error) {
     console.error('[API_ERROR] /api/execute-action', error);

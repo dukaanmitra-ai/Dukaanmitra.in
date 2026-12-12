@@ -3,7 +3,7 @@ import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { LedgerEntry } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
-import { eventBus } from '@/lib/services/domain-event-bus';
+import { publishServerEvent } from '@/lib/services/server-event-publisher';
 import {
   GENESIS_HASH,
   HASH_ALGORITHM,
@@ -220,23 +220,32 @@ export class LedgerService {
       },
     });
 
-    // Trigger side-effects (e.g. Daily Summaries)
-    eventBus.emit(
-      'ledger.entry.created',
-      'ledger',
-      {
+    // Forward signed KHATA_PARSED event to core-engine transactional outbox
+    await publishServerEvent({
+      type: 'KHATA_PARSED',
+      source: 'APP',
+      idempotencyKey: `ledger:${shopId}:${committed.entryId}`,
+      actor: {
+        id: actor.id,
+        role: actor.role,
+      },
+      payload: {
         shopId,
         entryId: committed.entryId,
-        payload: {
-          ...payload,
-          customerPhone: normalizedPhone,
-          amount: normalizedAmount,
-        },
+        customerPhone: normalizedPhone,
+        customerName: committed.customerName,
+        amount: normalizedAmount,
+        entryType: payload.type,
+        item: itemText,
+        source,
         sequenceNumber: committed.sequenceNumber,
         entryHash: committed.entryHash,
       },
-      correlationId
-    );
+      metadata: {
+        correlationId,
+        sourceModule: 'ledger',
+      },
+    });
 
     // Mirror committed entry idempotently to core-engine PostgreSQL; enqueue retry on failure
     const mirrorPayload: LedgerMirrorPayload = {

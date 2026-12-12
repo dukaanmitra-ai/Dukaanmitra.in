@@ -25,23 +25,89 @@ check("GitHub Actions CI/CD Workflow exists and is configured", () => {
   if (!content.includes('npm test')) throw new Error("Missing npm test execution");
 });
 
+// Helper: recursively find CNAME files while skipping .git and node_modules
+function findCnameFiles(dir, results = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      findCnameFiles(fullPath, results);
+    } else if (entry.name === 'CNAME') {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function assertCanonicalWwwRedirect(json, label) {
+  if (json.trailingSlash !== false) {
+    throw new Error(`${label} must set "trailingSlash": false`);
+  }
+  const redirects = json.redirects || [];
+  const wwwRedirect = redirects.find(
+    (r) =>
+      r.source === '/:path*' &&
+      r.destination === 'https://dukaanmitra.in/:path*' &&
+      r.statusCode === 301 &&
+      Array.isArray(r.has) &&
+      r.has.some((h) => h.type === 'host' && h.value === 'www.dukaanmitra.in')
+  );
+  if (!wwwRedirect) {
+    throw new Error(
+      `${label} is missing HTTP 301 redirect from www.dukaanmitra.in to https://dukaanmitra.in/:path*`
+    );
+  }
+}
+
 // 2. Vercel Configuration
-check("Root vercel.json is valid JSON with proxy rewrites", () => {
+check("Root vercel.json is valid JSON with proxy rewrites and www 301 redirect", () => {
   const file = path.join(ROOT, 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!json.rewrites || json.rewrites.length === 0) throw new Error("Missing rewrites in root vercel.json");
+  assertCanonicalWwwRedirect(json, 'root vercel.json');
 });
 
-check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration", () => {
+check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration with www 301 redirect", () => {
   const file = path.join(ROOT, 'apps', 'mitra-os-web', 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (json.framework !== 'vite') throw new Error("Expected vite framework");
+  assertCanonicalWwwRedirect(json, 'apps/mitra-os-web/vercel.json');
 });
 
 check("apps/dukaan-in-next/vercel.json is valid Next.js configuration", () => {
   const file = path.join(ROOT, 'apps', 'dukaan-in-next', 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (json.framework !== 'nextjs') throw new Error("Expected nextjs framework");
+});
+
+check("No CNAME files claim dukaanmitra.in", () => {
+  const cnameFiles = findCnameFiles(ROOT);
+  const conflicting = cnameFiles.filter((filePath) => {
+    const content = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    return content.includes('dukaanmitra.in');
+  });
+  if (conflicting.length > 0) {
+    const relPaths = conflicting.map((p) => path.relative(ROOT, p)).join(', ');
+    throw new Error(`Conflicting CNAME file(s) claiming dukaanmitra.in: ${relPaths}`);
+  }
+});
+
+check("Nginx config is restricted to backend subdomains (api & whatsapp) with apex CORS", () => {
+  const file = path.join(ROOT, 'nginx', 'dukaanmitra.in.conf');
+  const content = fs.readFileSync(file, 'utf8');
+  const serverNameLines = content
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('server_name '));
+  for (const line of serverNameLines) {
+    const hosts = line.replace(/^server_name\s+/, '').replace(/;$/, '').split(/\s+/);
+    if (hosts.includes('dukaanmitra.in') || hosts.includes('www.dukaanmitra.in')) {
+      throw new Error(`nginx/dukaanmitra.in.conf must not claim apex or www host: ${line}`);
+    }
+  }
+  if (!content.includes('Access-Control-Allow-Origin "https://dukaanmitra.in"')) {
+    throw new Error('Missing Access-Control-Allow-Origin "https://dukaanmitra.in" header');
+  }
 });
 
 // 3. Railway Configuration
@@ -59,11 +125,14 @@ check("railway.toml and Procfile exist", () => {
 });
 
 // 4. Render Blueprint
-check("render.yaml defines services and persistent disks", () => {
+check("render.yaml defines backend service without competing frontend services", () => {
   const file = path.join(ROOT, 'render.yaml');
   const content = fs.readFileSync(file, 'utf8');
   if (!content.includes('dukaanmitra-os-enterprise')) throw new Error("Missing enterprise service definition");
   if (!content.includes('healthCheckPath: /api/v1/health')) throw new Error("Missing health check path");
+  if (content.includes('dukaanmitra-mitraos-console') || content.includes('dukaanmitra-commercial-portal')) {
+    throw new Error("render.yaml must not define competing frontend services (consolidated on Vercel Edge)");
+  }
 });
 
 // 4b. Production Foreground Supervisor Guardrails
@@ -76,11 +145,14 @@ check("scripts/start-production.js runs as foreground PID 1 supervisor without d
   if (/detached\s*:\s*true/.test(content)) {
     throw new Error("scripts/start-production.js must not spawn children with detached: true");
   }
+  if (/shell\s*:\s*true/.test(content)) {
+    throw new Error("scripts/start-production.js must not use shell: true when spawning services");
+  }
   if (!content.includes('SIGTERM') || !content.includes('SIGINT')) {
     throw new Error("scripts/start-production.js must handle SIGTERM and SIGINT");
   }
-  if (!content.includes('DUKAANMITRA_DB')) {
-    throw new Error("scripts/start-production.js must configure DUKAANMITRA_DB");
+  if (!content.includes('process.env.PORT') || !content.includes('process.env.AI_BRAIN_PORT') || !content.includes('process.env.DUKAANMITRA_DB')) {
+    throw new Error("scripts/start-production.js must read PORT, AI_BRAIN_PORT, and DUKAANMITRA_DB from environment variables");
   }
 });
 
@@ -134,6 +206,7 @@ check("docker-compose.yml defines multi-service orchestration without wiring reg
   if (!content.includes('dukaanmitra-enterprise:')) throw new Error("Missing enterprise container");
   if (!content.includes('mitra-os-web:')) throw new Error("Missing mitra-os-web container");
   if (!content.includes('dukaan-in-next:')) throw new Error("Missing dukaan-in-next container");
+  if (content.includes('npm install')) throw new Error("docker-compose.yml must not run npm install at container startup");
 
   if (/:\s*\/app\/apps\/ai-services\b/.test(content)) {
     throw new Error("docker-compose.yml must not mount a volume over /app/apps/ai-services");
@@ -144,10 +217,13 @@ check("docker-compose.yml defines multi-service orchestration without wiring reg
   if (!content.includes('OPENWA_URL=http://openwa-gateway:2785')) {
     throw new Error("docker-compose.yml must set OPENWA_URL=http://openwa-gateway:2785 on dukaanmitra-enterprise");
   }
+  if (!content.includes('http://localhost:3000/api/v1/health') || !content.includes('http://localhost:8000/api/v1/health')) {
+    throw new Error("docker-compose.yml healthcheck must probe /api/v1/health on both ports 3000 and 8000");
+  }
 
   const internalHostPattern = /https?:\/\/(?:dukaanmitra-enterprise|openwa-gateway|mitra-os-web|dukaan-in-next)(?::\d+)?/i;
   for (const line of content.split(/\r?\n/)) {
-    if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*=/.test(line)) {
+    if (/(?:VITE_API_URL|NEXT_PUBLIC_API_URL)\s*[:=]/.test(line)) {
       if (internalHostPattern.test(line)) {
         throw new Error(`Browser-facing API URL must not use Docker-internal hostname: ${line.trim()}`);
       }
@@ -164,6 +240,29 @@ check("scripts/start-dev.js launches all five local services including web front
       throw new Error(`scripts/start-dev.js is missing ${serviceDir}`);
     }
   }
+});
+
+// 5c. Production Compose Postgres & Nginx DNS Upstreams
+check("infra/docker/docker-compose.prod.yml defines postgres with healthcheck and Nginx uses Compose DNS upstreams", () => {
+  const prodComposeFile = path.join(ROOT, 'infra', 'docker', 'docker-compose.prod.yml');
+  const prodCompose = fs.readFileSync(prodComposeFile, 'utf8');
+  if (!prodCompose.includes('postgres:')) throw new Error("docker-compose.prod.yml must define a postgres service");
+  if (!prodCompose.includes('postgres:16-alpine')) throw new Error("docker-compose.prod.yml must use postgres:16-alpine");
+  if (!prodCompose.includes('pg_isready')) throw new Error("docker-compose.prod.yml postgres service must define a pg_isready healthcheck");
+  if (!prodCompose.includes('condition: service_healthy')) throw new Error("core-engine must wait on postgres healthcheck");
+
+  const nginxFile = path.join(ROOT, 'nginx', 'dukaanmitra.in.conf');
+  const nginxConf = fs.readFileSync(nginxFile, 'utf8');
+  if (!nginxConf.includes('server ai-services:8000')) throw new Error("nginx/dukaanmitra.in.conf must route ai-services via Compose DNS");
+  if (!nginxConf.includes('server core-engine:3000')) throw new Error("nginx/dukaanmitra.in.conf must route core-engine via Compose DNS");
+  if (!nginxConf.includes('server whatsapp-gateway:2785')) throw new Error("nginx/dukaanmitra.in.conf must route whatsapp-gateway via Compose DNS");
+});
+
+check("Core engine exposes /api/v1/health alongside /api/health", () => {
+  const routesFile = path.join(ROOT, 'apps', 'core-engine', 'src', 'api', 'routes', 'app.routes.ts');
+  const content = fs.readFileSync(routesFile, 'utf8');
+  if (!content.includes("router.get('/health'")) throw new Error("Missing GET /health handler");
+  if (!content.includes("router.get('/v1/health'")) throw new Error("Missing GET /v1/health handler");
 });
 
 // 6. WhatsApp Admin Dev Console

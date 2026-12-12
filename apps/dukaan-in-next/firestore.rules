@@ -274,7 +274,7 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Explicit Default Deny for All Unknown Collections
+    // Explicit Default Deny for All Unknown or Legacy Collections
     // -------------------------------------------------------------------------
     match /{document=**} {
       allow read, write: if false;
