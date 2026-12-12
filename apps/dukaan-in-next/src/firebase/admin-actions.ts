@@ -2,9 +2,43 @@
 'use client';
 
 import { doc, updateDoc, Firestore, serverTimestamp, collection, addDoc } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { type UserProfile, type Shop } from '@/docs/backend-types';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+
+async function patchAdminBusiness(
+    shopId: string,
+    payload: Record<string, unknown>
+): Promise<void> {
+    const auth = getAuth();
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!idToken) {
+        throw new Error('Authentication required to update business details.');
+    }
+
+    const response = await fetch(`/api/admin/businesses/${encodeURIComponent(shopId)}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+        let message = `Failed to update business (${response.status})`;
+        try {
+            const errBody = await response.json();
+            if (errBody?.message) {
+                message = errBody.message;
+            }
+        } catch {
+            // Keep default message if response body is not JSON
+        }
+        throw new Error(message);
+    }
+}
 
 
 const logAudit = (firestore: Firestore, details: {
@@ -95,61 +129,25 @@ export const updateUserStatus = async (firestore: Firestore, actor: { id: string
 
 
 /**
- * Updates a shop's status in Firestore.
- * This action is protected by security rules and should only succeed if the caller is a super_admin.
+ * Updates a shop's status via the protected Admin API so metrics/global and audit logs stay in sync.
  */
-export const updateShopStatus = async (firestore: Firestore, actor: { id: string, role: UserProfile['role'] }, shopId: string, status: Shop['status']) => {
-    const shopRef = doc(firestore, 'shops', shopId);
-    const data = { status };
-    try {
-        await updateDoc(shopRef, data);
-        logAudit(firestore, {
-            actorId: actor.id,
-            actorRole: actor.role,
-            action: 'shop:update:status',
-            target: { type: 'shop', id: shopId },
-            changes: { status },
-            shopId: shopId,
-        });
-    } catch (serverError: any) {
-        if (serverError.code === 'permission-denied') {
-            const permissionError = new FirestorePermissionError({
-                path: shopRef.path,
-                operation: 'update',
-                requestResourceData: data,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        }
-        throw serverError;
-    }
+export const updateShopStatus = async (
+    _firestore: Firestore,
+    _actor: { id: string, role: UserProfile['role'] },
+    shopId: string,
+    status: Shop['status']
+) => {
+    await patchAdminBusiness(shopId, { status, action: 'shop:update:status' });
 }
 
 /**
- * Updates details for a specific shop.
- * This action is protected by security rules and should only succeed if the caller is a super_admin.
+ * Updates details for a specific shop via the protected Admin API so metrics/global and audit logs stay in sync.
  */
-export const updateBusinessDetails = async (firestore: Firestore, actor: { id: string, role: UserProfile['role'] }, shopId: string, data: Partial<Shop>) => {
-    const shopRef = doc(firestore, 'shops', shopId);
-    const updateData = { ...data, updated_at: serverTimestamp() };
-    try {
-        await updateDoc(shopRef, updateData);
-        logAudit(firestore, {
-            actorId: actor.id,
-            actorRole: actor.role,
-            action: 'shop:update:details',
-            target: { type: 'shop', id: shopId },
-            changes: data,
-            shopId: shopId,
-        });
-    } catch (serverError: any) {
-        if (serverError.code === 'permission-denied') {
-            const permissionError = new FirestorePermissionError({
-                path: shopRef.path,
-                operation: 'update',
-                requestResourceData: updateData,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        }
-        throw serverError;
-    }
+export const updateBusinessDetails = async (
+    _firestore: Firestore,
+    _actor: { id: string, role: UserProfile['role'] },
+    shopId: string,
+    data: Partial<Shop>
+) => {
+    await patchAdminBusiness(shopId, { ...data, action: 'shop:update:details' });
 }
