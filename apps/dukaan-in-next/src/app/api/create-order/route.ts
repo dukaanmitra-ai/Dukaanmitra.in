@@ -9,17 +9,31 @@ import { z } from 'zod';
 export const dynamic = 'force-dynamic';
 
 const planDetails: Record<string, { amount: number; name: string }> = {
-  mitra: { amount: 499, name: 'Mitra Plan' },
-  vyapari_pro: { amount: 999, name: 'Vyapari Pro' },
+  'khata-basic': { amount: 0, name: 'Khata Basic' },
+  'merchant-pro': { amount: 299, name: 'Merchant Pro' },
+  'growth-supply': { amount: 899, name: 'Growth + Supply' },
   merchant_pro: { amount: 299, name: 'Merchant Pro' },
   growth: { amount: 899, name: 'Growth + Supply' },
-  basic: { amount: 1999, name: 'Basic Plan' },
-  pro: { amount: 4999, name: 'Pro Plan' },
+  // Legacy aliases mapped to aligned paid tiers
+  mitra: { amount: 299, name: 'Merchant Pro' },
+  vyapari_pro: { amount: 899, name: 'Growth + Supply' },
+  basic: { amount: 299, name: 'Merchant Pro' },
+  pro: { amount: 899, name: 'Growth + Supply' },
 };
 
 const requestBodySchema = z.object({
   shopId: z.string().min(1),
-  plan: z.enum(['mitra', 'vyapari_pro', 'merchant_pro', 'growth', 'basic', 'pro']),
+  plan: z.enum([
+    'khata-basic',
+    'merchant-pro',
+    'growth-supply',
+    'merchant_pro',
+    'growth',
+    'mitra',
+    'vyapari_pro',
+    'basic',
+    'pro',
+  ]),
 });
 
 export async function POST(request: Request) {
@@ -54,6 +68,12 @@ export async function POST(request: Request) {
     });
 
     const amount = planDetails[plan].amount;
+    if (amount === 0) {
+      return NextResponse.json(
+        { message: 'Khata Basic is free forever and does not require checkout' },
+        { status: 400 }
+      );
+    }
     const amountInPaise = amount * 100;
 
     const razorpayOrder = await razorpay.orders.create({

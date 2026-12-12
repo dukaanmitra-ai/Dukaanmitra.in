@@ -24,8 +24,8 @@ const faqItems = [
     answer: 'DukaanMitra WhatsApp-native hai. Jab bhi aapka internet wapas aayega, aapke messages process ho jayenge. Dashboard offline hone par bhi aap WhatsApp par entry bhej sakte hain.',
   },
   {
-    question: 'Kya main purana udhaar data import kar sakta hoon?',
-    answer: 'Ji haan! Aap hamare Support team ko excel/CSV sheet bhej sakte hain aur hum usey aapke digital ledger me import kar denge.',
+    question: 'Kya main apna purana item catalog Excel ya CSV se import kar sakta hoon?',
+    answer: 'Ji haan! Dashboard ke Inventory tab me jaakar aap apni Vyapar, myBillBook, ya custom Excel (.xlsx) / CSV sheet seedhe upload kar sakte hain—starter template download karein, auto-mapped columns aur row validation preview check karein, aur bina duplicates ke apne SKUs turant import karein.',
   },
   {
     question: 'Mera phone kho gaya toh kya hisaab safe rahega?',
