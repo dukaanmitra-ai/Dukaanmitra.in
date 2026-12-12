@@ -1,9 +1,9 @@
 
+import crypto from 'crypto';
 import { processMessage } from "./agent-runner";
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
-
-const { WHATSAPP_API_TOKEN, WHATSAPP_PHONE_NUMBER_ID } = process.env;
+import { signEventPayload } from './server-event-publisher';
 
 /**
  * Handles the incoming WhatsApp message payload from the webhook.
@@ -93,60 +93,111 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 1000, o
 }
 
 
+export interface SendWhatsAppOptions {
+    actorId?: string;
+    actorRole?: 'super_admin' | 'sales_rep' | 'delivery_lead' | 'finance' | 'client';
+    idempotencyKey?: string;
+    n8nWebhookUrl?: string;
+    webhookSecret?: string;
+    fetchImpl?: typeof fetch;
+}
+
 /**
- * Sends a reply back to the user via the WhatsApp Business API.
- * This has been hardened with a retry mechanism.
+ * Emits an outbound WhatsApp notification event to the self-hosted n8n
+ * `whatsapp-outbound` workflow with HMAC-SHA256 signature, 5-tier RBAC actor
+ * metadata, and an Idempotency-Key instead of calling provider APIs directly.
  * @param to - The recipient's phone number.
  * @param text - The message text to send.
+ * @param options - Optional actor/idempotency/n8n overrides.
  */
-export async function sendWhatsAppMessage(to: string, text: string): Promise<void> {
-    console.log(`[WhatsAppService] Sending message to ${to}: "${text}"`);
-    
-    if (!WHATSAPP_API_TOKEN || !WHATSAPP_PHONE_NUMBER_ID) {
-        console.error('[WhatsAppService] Missing WhatsApp API credentials in environment variables.');
-        return;
-    }
-    
-    const url = `https://graph.facebook.com/v19.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`;
-    
-    const payload = {
-        messaging_product: 'whatsapp',
-        to: to,
-        type: 'text',
-        text: { body: text },
+export async function sendWhatsAppMessage(
+    to: string,
+    text: string,
+    options: SendWhatsAppOptions = {}
+): Promise<void> {
+    console.log(`[WhatsAppService] Routing outbound message to ${to} via n8n: "${text}"`);
+
+    const baseUrl = (
+        process.env.N8N_WEBHOOK_BASE_URL ||
+        'http://n8n:5678/webhook'
+    ).replace(/\/+$/, '');
+    const url =
+        options.n8nWebhookUrl ||
+        process.env.N8N_WEBHOOK_WHATSAPP_OUTBOUND ||
+        `${baseUrl}/whatsapp-outbound`;
+    const secret =
+        options.webhookSecret ||
+        process.env.N8N_WEBHOOK_SECRET ||
+        process.env.INTEGRATION_HMAC_SECRET ||
+        'dukaanmitra-dev-webhook-secret';
+
+    const actorId = options.actorId || 'dukaan-in-next:whatsapp-service';
+    const actorRole = options.actorRole || 'sales_rep';
+    const idempotencyKey =
+        options.idempotencyKey ||
+        `wa-next:${to}:${crypto.createHash('sha256').update(`${to}:${text}`).digest('hex').slice(0, 16)}`;
+    const timestamp = new Date().toISOString();
+
+    const envelope = {
+        eventId: `evt_wa_${crypto.randomUUID()}`,
+        eventType: 'whatsapp.outbound',
+        workflowKey: 'whatsapp-outbound',
+        idempotencyKey,
+        actor: {
+            id: actorId,
+            role: actorRole,
+        },
+        timestamp,
+        payload: {
+            messaging_product: 'whatsapp',
+            to,
+            type: 'text',
+            text: { body: text },
+            channel: 'DUKAAN_IN_NEXT',
+        },
     };
 
+    const rawBody = JSON.stringify(envelope);
+    const signature = signEventPayload(rawBody, secret);
+    const fetchFn = options.fetchImpl || globalThis.fetch;
+
     const sendOperation = async () => {
-        const response = await fetch(url, {
+        const response = await fetchFn(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
+                'X-DukaanMitra-Signature': signature,
+                'X-DukaanMitra-Timestamp': timestamp,
+                'X-DukaanMitra-Workflow': 'whatsapp-outbound',
+                'Idempotency-Key': idempotencyKey,
+                'X-Actor-Id': actorId,
+                'X-Actor-Role': actorRole,
             },
-            body: JSON.stringify(payload),
+            body: rawBody,
         });
 
         if (!response.ok) {
-            const responseData = await response.json();
+            const responseData = await response.json().catch(() => ({}));
             // Throw an error to trigger the retry mechanism
-            throw new Error(`API Error ${response.status}: ${JSON.stringify(responseData)}`);
+            throw new Error(`n8n Webhook Error ${response.status}: ${JSON.stringify(responseData)}`);
         }
-        
-        return response.json();
+
+        return response.json().catch(() => ({ ok: true }));
     };
 
     try {
-        const responseData = await withRetry(sendOperation, 3, 1000, `Send WhatsApp message to ${to}`);
-        console.log('[WhatsAppService] Message sent successfully:', responseData);
+        const responseData = await withRetry(sendOperation, 3, 1000, `Dispatch n8n WhatsApp event to ${to}`);
+        console.log('[WhatsAppService] Outbound event dispatched to n8n successfully:', responseData);
     } catch (error) {
-        console.error(`[WhatsAppService] CRITICAL: Failed to send message to ${to} after multiple retries.`, error);
-        
+        console.error(`[WhatsAppService] CRITICAL: Failed to dispatch message to n8n for ${to} after multiple retries.`, error);
+
         const logData = {
             event: 'whatsapp_send_failure',
             level: 'CRITICAL',
             details: {
                 to,
                 text,
+                idempotencyKey,
                 error: (error as Error).message,
             },
             createdAt: FieldValue.serverTimestamp(),

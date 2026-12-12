@@ -9,6 +9,7 @@ import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
+import { N8nWebhookDispatcher } from './core/outbox/n8n-webhook-dispatcher';
 import { BillParserAgent } from './core/agents/bill-parser.agent';
 import { CustomerIntelligenceAgent } from './core/agents/customer-intelligence.agent';
 import { ReplyGeneratorAgent } from './core/agents/reply-generator.agent';
@@ -72,6 +73,7 @@ const eventRouter = new EventRouter(eventStore, runtimeConfig.redisUrl, {
 });
 const outboxService = new OutboxService(prisma);
 const outboxWorker = new OutboxWorker(prisma);
+const n8nDispatcher = new N8nWebhookDispatcher(eventStore);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -180,10 +182,22 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-const n8nDispatcher = new N8nDispatcher(eventStore);
-const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
-if (n8nQueue) {
-  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+const n8nBridgeDispatcher = new N8nDispatcher(eventStore);
+const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nDispatcherQueue) {
+  const bridgeEventTypes = new Set([
+    'N8N_WEBHOOK_DISPATCH',
+    'WORKFLOW_TRIGGERED',
+    'LEDGER_PROPOSAL_APPROVED',
+    'MRR_FORECAST_VARIANCE',
+  ]);
+  n8nDispatcherQueue.process(async (job) => {
+    if (bridgeEventTypes.has(job.data.type)) {
+      await n8nBridgeDispatcher.dispatch(job.data);
+    } else {
+      await n8nDispatcher.process(job);
+    }
+  });
 }
 
 app.use(
@@ -228,4 +242,4 @@ process.on('SIGTERM', async () => {
   });
 });
 
-export { app, eventRouter, outboxService, outboxWorker, prisma };
+export { app, eventRouter, outboxService, outboxWorker, n8nDispatcher, prisma };

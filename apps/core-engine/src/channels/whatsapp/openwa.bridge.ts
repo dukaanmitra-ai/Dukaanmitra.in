@@ -1,12 +1,16 @@
 /**
  * DukaanMitra-OS - OpenWA (WhatsApp HTTP API) Gateway Bridge
- * Bridges OpenWA / Baileys self-hosted WhatsApp sessions with DukaanMitra Event Engine & AI Services
+ * Bridges OpenWA / Baileys self-hosted WhatsApp sessions with DukaanMitra Event Engine & n8n Workflows.
+ * All outbound WhatsApp messages, session status checks, and AI/NLP/Voice/OCR handoffs are emitted
+ * as HMAC-SHA256 signed events to n8n workflows rather than direct point-to-point HTTP calls.
  */
 
 import axios from 'axios';
+import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { EventType, EventSource } from '../../core/events/types';
+import { N8nWebhookDispatcher } from '../../core/outbox/n8n-webhook-dispatcher';
 import { InventoryService } from '../../core/services/inventory.service';
 import { WhatsAppMunimService } from '../../core/agents/whatsapp-munim.agent';
 
@@ -31,6 +35,7 @@ export interface OpenWABridgeOptions {
   ocrViaAiServices?: boolean;
   aiServicesToken?: string;
   aiTimeoutMs?: number;
+  n8nDispatcher?: N8nWebhookDispatcher;
 }
 
 export interface OpenWAWebhookResult {
@@ -58,6 +63,7 @@ export class OpenWABridge {
   private inventoryService: InventoryService;
   private munimService: WhatsAppMunimService;
   private defaultSession: string;
+  private n8nDispatcher: N8nWebhookDispatcher;
   private sttConfigured: boolean;
   private ocrConfigured: boolean;
   private ocrViaAiServices: boolean;
@@ -70,8 +76,13 @@ export class OpenWABridge {
     openWaUrl: string = process.env.OPENWA_URL || 'http://localhost:2785',
     aiServicesUrl: string = process.env.AI_SERVICES_URL || 'http://localhost:8000',
     defaultSession: string = 'default',
-    options: OpenWABridgeOptions = {}
+    optionsOrDispatcher: OpenWABridgeOptions | N8nWebhookDispatcher = {}
   ) {
+    const options: OpenWABridgeOptions =
+      optionsOrDispatcher instanceof N8nWebhookDispatcher
+        ? { n8nDispatcher: optionsOrDispatcher }
+        : optionsOrDispatcher || {};
+
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.inventoryService = new InventoryService(prisma);
@@ -79,6 +90,8 @@ export class OpenWABridge {
     this.openWaUrl = openWaUrl;
     this.aiServicesUrl = aiServicesUrl;
     this.defaultSession = validateOpenWaSession(defaultSession);
+    this.n8nDispatcher =
+      options.n8nDispatcher || new N8nWebhookDispatcher(undefined, { maxAttempts: 1, httpTimeoutMs: 5000 });
     this.sttConfigured = options.sttConfigured ?? Boolean(process.env.STT_API_URL?.trim());
     this.ocrConfigured = options.ocrConfigured ?? Boolean(process.env.OCR_API_URL?.trim());
     this.ocrViaAiServices = options.ocrViaAiServices ?? (process.env.OCR_USE_AI_SERVICES === 'true');
@@ -87,54 +100,93 @@ export class OpenWABridge {
   }
 
   /**
-   * Check connection status of the WhatsApp session
+   * Check connection status of the WhatsApp session via signed n8n workflow
    */
   async getSessionStatus(session: string = this.defaultSession): Promise<{
     status: 'CONNECTED' | 'SCAN_QR_CODE' | 'STARTING' | 'STOPPED' | 'FAILED';
     qrCode?: string;
   }> {
     const validSession = validateOpenWaSession(session);
-    const encodedSession = encodeURIComponent(validSession);
-    try {
-      const res = await axios.get(`${this.openWaUrl}/api/sessions/${encodedSession}`);
-      const status = res.data?.status || 'STOPPED';
-
-      if (status === 'SCAN_QR_CODE') {
-        const qrRes = await axios.get(`${this.openWaUrl}/api/${encodedSession}/auth/qr`, {
-          params: { format: 'image' },
-          responseType: 'arraybuffer',
-        });
-        const base64 = Buffer.from(qrRes.data, 'binary').toString('base64');
-        return {
-          status: 'SCAN_QR_CODE',
-          qrCode: `data:image/png;base64,${base64}`,
-        };
+    const result = await this.n8nDispatcher.dispatchWebhook(
+      'whatsapp-session-status',
+      {
+        eventType: 'whatsapp.session.status_requested',
+        payload: {
+          session: validSession,
+          openWaUrl: this.openWaUrl,
+        },
+      },
+      {
+        actor: { id: `openwa-bridge:${validSession}`, role: 'sales_rep' },
+        idempotencyKey: `openwa-status:${validSession}:${Date.now()}`,
+        maxAttempts: 1,
       }
+    );
 
-      return { status };
-    } catch (error: any) {
-      // Fallback if session is starting or endpoint differs
-      return { status: 'STOPPED' };
+    if (result.dispatched && result.data && typeof result.data.status === 'string') {
+      return {
+        status: result.data.status,
+        ...(result.data.qrCode ? { qrCode: result.data.qrCode } : {}),
+      };
     }
+
+    return { status: 'STOPPED' };
   }
 
   /**
-   * Send outbound text message to customer via OpenWA
+   * Emit outbound text message event to n8n whatsapp-outbound workflow
    */
   async sendText(to: string, message: string, session: string = this.defaultSession): Promise<boolean> {
     const validSession = validateOpenWaSession(session);
-    try {
-      const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
-      await axios.post(`${this.openWaUrl}/api/sendText`, {
-        chatId,
-        text: message,
-        session: validSession,
-      });
-      return true;
-    } catch (err: any) {
-      console.error(`[OpenWABridge] Failed to send WhatsApp message to ${to}:`, err.message);
+    const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
+    const idempotencyKey = `openwa-out:${validSession}:${chatId}:${crypto.createHash('sha256').update(message).digest('hex').slice(0, 16)}`;
+
+    if (this.eventRouter && typeof this.eventRouter.route === 'function') {
+      await this.eventRouter
+        .route({
+          type: EventType.OUTBOUND_MESSAGE_READY,
+          source: EventSource.WHATSAPP,
+          idempotencyKey,
+          payload: {
+            phone: to,
+            chatId,
+            message,
+            session: validSession,
+            channel: 'OPENWA',
+          },
+          metadata: {
+            actorId: `openwa-bridge:${validSession}`,
+            actorRole: 'sales_rep',
+            viaN8n: true,
+          },
+        })
+        .catch(() => {});
+    }
+
+    const result = await this.n8nDispatcher.dispatchWebhook(
+      'whatsapp-outbound',
+      {
+        eventType: EventType.OUTBOUND_MESSAGE_READY,
+        payload: {
+          chatId,
+          to,
+          text: message,
+          session: validSession,
+          channel: 'OPENWA',
+        },
+      },
+      {
+        actor: { id: `openwa-bridge:${validSession}`, role: 'sales_rep' },
+        idempotencyKey,
+      }
+    );
+
+    if (!result.dispatched) {
+      console.error(`[OpenWABridge] Failed to dispatch WhatsApp outbound event to n8n for ${to}:`, result.error);
       return false;
     }
+
+    return true;
   }
 
   /**

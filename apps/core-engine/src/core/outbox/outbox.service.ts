@@ -117,6 +117,7 @@ export class OutboxService {
             metadata: {
               ...(event.metadata || {}),
               ...(actor ? { actorId: actor.id, actorRole: actor.role } : {}),
+              viaOutbox: true,
             },
             status: EventStatus.PENDING,
           },

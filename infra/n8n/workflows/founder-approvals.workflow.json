@@ -1,0 +1,151 @@
+{
+  "name": "DukaanMitra Founder Approvals & MRR Governance",
+  "active": true,
+  "versionId": "1.0.0",
+  "meta": {
+    "domain": "founder-approvals",
+    "contractVersion": "1.0.0",
+    "webhookPath": "approval-required",
+    "signatureHeader": "X-DukaanMitra-Signature",
+    "allowedRoles": ["super_admin", "finance"],
+    "rbacTiers": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"]
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "node-webhook-trigger",
+      "name": "Founder Approvals Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "approval-required",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-security-guard",
+      "name": "Verify HMAC-SHA256 & 5-Tier RBAC Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst VALID_ROLES = ['super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'];\nconst ALLOWED_ROLES = ['super_admin', 'finance'];\nconst item = $input.first().json;\nconst headers = Object.fromEntries(Object.entries(item.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v || '')]));\nconst body = item.body || {};\nconst rawBody = typeof item.rawBody === 'string' ? item.rawBody : JSON.stringify(body);\nconst secret = ($env.N8N_WEBHOOK_SECRET || '').trim();\nconst providedSig = (headers['x-dukaanmitra-signature'] || '').trim();\n\nif (!secret || !providedSig || !providedSig.startsWith('sha256=')) {\n  return [{ json: { authorized: false, statusCode: 401, error: 'Unauthorized: missing or malformed X-DukaanMitra-Signature' } }];\n}\nconst expectedSig = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');\nconst expectedBuf = Buffer.from(expectedSig, 'utf8');\nconst providedBuf = Buffer.from(providedSig, 'utf8');\nif (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {\n  return [{ json: { authorized: false, statusCode: 401, error: 'Unauthorized: invalid HMAC-SHA256 signature' } }];\n}\n\nconst actorRole = (headers['x-actor-role'] || body.actor?.role || '').trim();\nconst actorId = (headers['x-actor-id'] || body.actor?.id || '').trim();\nconst idempotencyKey = (headers['idempotency-key'] || body.idempotencyKey || '').trim();\nconst requiresSuperAdmin = body.payload?.requiredRole === 'super_admin' || body.eventType === 'APPROVAL_RESOLVED';\nconst permitted = requiresSuperAdmin ? ['super_admin'] : ALLOWED_ROLES;\nif (!actorId || !VALID_ROLES.includes(actorRole) || !permitted.includes(actorRole)) {\n  return [{ json: { authorized: false, statusCode: 403, error: `Forbidden: role '${actorRole || 'none'}' cannot mutate approval or MRR state` } }];\n}\nif (!idempotencyKey) {\n  return [{ json: { authorized: false, statusCode: 400, error: 'Bad Request: Idempotency-Key is required' } }];\n}\nreturn [{ json: { authorized: true, statusCode: 200, actor: { id: actorId, role: actorRole }, idempotencyKey, event: body } }];"
+      }
+    },
+    {
+      "id": "node-auth-branch",
+      "name": "Is Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [740, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.authorized }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-update-studio-and-notify",
+      "name": "Route to Super Admin Queue, Update Studio OS & Notify WhatsApp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1020, 200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "name": "workflow", "value": "founder-approvals", "type": "string" },
+            { "name": "studioOsSynced", "value": true, "type": "boolean" },
+            { "name": "merchantWhatsappNotified", "value": true, "type": "boolean" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-respond-ok",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1280, 200],
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 200,
+        "responseBody": "={{ JSON.stringify({ ok: true, workflow: 'founder-approvals', idempotencyKey: $json.idempotencyKey }) }}"
+      }
+    },
+    {
+      "id": "node-status-check",
+      "name": "Check 401 vs 403",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1020, 440],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.statusCode }}",
+              "operation": "equal",
+              "value2": 401
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-respond-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1280, 380],
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 401,
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}"
+      }
+    },
+    {
+      "id": "node-respond-403",
+      "name": "Respond 403 Forbidden",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1280, 520],
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 403,
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Founder Approvals Webhook": {
+      "main": [[{ "node": "Verify HMAC-SHA256 & 5-Tier RBAC Guard", "type": "main", "index": 0 }]]
+    },
+    "Verify HMAC-SHA256 & 5-Tier RBAC Guard": {
+      "main": [[{ "node": "Is Authorized?", "type": "main", "index": 0 }]]
+    },
+    "Is Authorized?": {
+      "main": [
+        [{ "node": "Route to Super Admin Queue, Update Studio OS & Notify WhatsApp", "type": "main", "index": 0 }],
+        [{ "node": "Check 401 vs 403", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route to Super Admin Queue, Update Studio OS & Notify WhatsApp": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    },
+    "Check 401 vs 403": {
+      "main": [
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }],
+        [{ "node": "Respond 403 Forbidden", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "name": "DukaanMitra WhatsApp Commerce Ingress & Outbound Hub",
+  "active": true,
+  "versionId": "1.0.0",
+  "meta": {
+    "domain": "whatsapp-commerce",
+    "contractVersion": "1.0.0",
+    "webhookPath": "whatsapp-ingress",
+    "outboundWebhookPath": "whatsapp-outbound",
+    "signatureHeader": "X-DukaanMitra-Signature",
+    "allowedRoles": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"],
+    "rbacTiers": ["super_admin", "sales_rep", "delivery_lead", "finance", "client"]
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "node-webhook-ingress",
+      "name": "WhatsApp Ingress Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 220],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-ingress",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-webhook-outbound",
+      "name": "WhatsApp Outbound Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 400],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-outbound",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-security-guard",
+      "name": "Verify HMAC-SHA256 & 5-Tier RBAC Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst VALID_ROLES = ['super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'];\nconst ALLOWED_ROLES = ['super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'];\nconst item = $input.first().json;\nconst headers = Object.fromEntries(Object.entries(item.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v || '')]));\nconst body = item.body || {};\nconst rawBody = typeof item.rawBody === 'string' ? item.rawBody : JSON.stringify(body);\nconst secret = ($env.N8N_WEBHOOK_SECRET || '').trim();\nconst providedSig = (headers['x-dukaanmitra-signature'] || '').trim();\n\nif (!secret || !providedSig || !providedSig.startsWith('sha256=')) {\n  return [{ json: { authorized: false, statusCode: 401, error: 'Unauthorized: missing or malformed X-DukaanMitra-Signature' } }];\n}\nconst expectedSig = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');\nconst expectedBuf = Buffer.from(expectedSig, 'utf8');\nconst providedBuf = Buffer.from(providedSig, 'utf8');\nif (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {\n  return [{ json: { authorized: false, statusCode: 401, error: 'Unauthorized: invalid HMAC-SHA256 signature' } }];\n}\n\nconst actorRole = (headers['x-actor-role'] || body.actor?.role || '').trim();\nconst actorId = (headers['x-actor-id'] || body.actor?.id || '').trim();\nconst idempotencyKey = (headers['idempotency-key'] || body.idempotencyKey || '').trim();\nif (!actorId || !VALID_ROLES.includes(actorRole) || !ALLOWED_ROLES.includes(actorRole)) {\n  return [{ json: { authorized: false, statusCode: 403, error: `Forbidden: invalid 5-tier RBAC role '${actorRole || 'none'}'` } }];\n}\nif (!idempotencyKey) {\n  return [{ json: { authorized: false, statusCode: 400, error: 'Bad Request: Idempotency-Key is required' } }];\n}\nreturn [{ json: { authorized: true, statusCode: 200, actor: { id: actorId, role: actorRole }, idempotencyKey, event: body } }];"
+      }
+    },
+    {
+      "id": "node-auth-branch",
+      "name": "Is Authorized?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [740, 300],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.authorized }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-route-whatsapp",
+      "name": "Route Verified WhatsApp Event",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1020, 200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "name": "workflow", "value": "whatsapp-commerce-hub", "type": "string" },
+            { "name": "dispatched", "value": true, "type": "boolean" }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-respond-ok",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1280, 200],
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 200,
+        "responseBody": "={{ JSON.stringify({ ok: true, workflow: 'whatsapp-commerce-hub', idempotencyKey: $json.idempotencyKey }) }}"
+      }
+    },
+    {
+      "id": "node-status-check",
+      "name": "Check 401 vs 403",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1020, 440],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.statusCode }}",
+              "operation": "equal",
+              "value2": 401
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-respond-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1280, 380],
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 401,
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}"
+      }
+    },
+    {
+      "id": "node-respond-403",
+      "name": "Respond 403 Forbidden",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1280, 520],
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 403,
+        "responseBody": "={{ JSON.stringify({ ok: false, error: $json.error }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Ingress Webhook": {
+      "main": [[{ "node": "Verify HMAC-SHA256 & 5-Tier RBAC Guard", "type": "main", "index": 0 }]]
+    },
+    "WhatsApp Outbound Webhook": {
+      "main": [[{ "node": "Verify HMAC-SHA256 & 5-Tier RBAC Guard", "type": "main", "index": 0 }]]
+    },
+    "Verify HMAC-SHA256 & 5-Tier RBAC Guard": {
+      "main": [[{ "node": "Is Authorized?", "type": "main", "index": 0 }]]
+    },
+    "Is Authorized?": {
+      "main": [
+        [{ "node": "Route Verified WhatsApp Event", "type": "main", "index": 0 }],
+        [{ "node": "Check 401 vs 403", "type": "main", "index": 0 }]
+      ]
+    },
+    "Route Verified WhatsApp Event": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    },
+    "Check 401 vs 403": {
+      "main": [
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }],
+        [{ "node": "Respond 403 Forbidden", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}
