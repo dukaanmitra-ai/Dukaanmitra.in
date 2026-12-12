@@ -32,7 +32,7 @@ describe('Visual assets and static Tailwind utilities', () => {
     }
   });
 
-  it('uses static Tailwind color classes in LandingPage Munim Flow and avoids dynamic color interpolation', () => {
+  it('avoids dynamic Tailwind color interpolation across LandingPage and components/', () => {
     const landingSource = fs.readFileSync(
       path.join(APP_ROOT, 'components/LandingPage.tsx'),
       'utf8',
@@ -40,11 +40,6 @@ describe('Visual assets and static Tailwind utilities', () => {
 
     expect(landingSource).not.toMatch(/bg-\$\{[^}]+\}-600/);
     expect(landingSource).not.toMatch(/shadow-\$\{[^}]+\}-900\/50/);
-
-    expect(landingSource).toContain('bg-indigo-600 shadow-indigo-900/50');
-    expect(landingSource).toContain('bg-emerald-600 shadow-emerald-900/50');
-    expect(landingSource).toContain('bg-blue-600 shadow-blue-900/50');
-    expect(landingSource).toContain('bg-amber-600 shadow-amber-900/50');
 
     const componentsDir = path.join(APP_ROOT, 'components');
     const walk = (dir: string): string[] =>

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel
-from fastapi import Body, HTTPException, Request, Response, Query
+from fastapi import Body, Depends, Header, HTTPException, Query, Request, Response
 from shared_runtime import open_db, utc_now
 
 logger = logging.getLogger(__name__)
@@ -564,23 +564,87 @@ class WhatsAppAiBotGateway:
         Receives inbound WhatsApp message from merchant/customer, passes to SharedAIBrain,
         and returns interactive response slip or confirmation.
         """
-        clean_phone = re.sub(r"[^\d+]", "", sender_phone)
-        cur = conn.cursor()
+        clean_phone = re.sub(r"[^\d+]", "", sender_phone or "")
+        digits_only = clean_phone.lstrip("+")
+        if not digits_only:
+            return {
+                "status": "unauthorized",
+                "reason": "unlinked_phone",
+                "whatsapp_reply": "⚠️ This phone number is not linked to any registered DukaanMitra business. Please complete merchant onboarding first.",
+                "recipient": clean_phone
+            }
 
-        # Identify Business associated with this sender (Merchant or Customer)
-        cred = cur.execute("SELECT business_id, secret_token FROM merchant_access_credentials WHERE phone=? ORDER BY created_at DESC LIMIT 1", (clean_phone,)).fetchone()
-        
+        cur = conn.cursor()
+        phone_candidates = list(dict.fromkeys([clean_phone, digits_only, f"+{digits_only}"]))
+        placeholders = ",".join("?" for _ in phone_candidates)
+
+        # Identify Business and Role strictly from explicit links (no default business fallback)
         business_id = None
         actor_id = None
+        actor_role = None
+
+        cred = cur.execute(
+            f"SELECT business_id, secret_token FROM merchant_access_credentials WHERE phone IN ({placeholders}) ORDER BY created_at DESC LIMIT 1",
+            phone_candidates
+        ).fetchone()
+
         if cred:
             business_id = cred["business_id"]
-            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role='owner' LIMIT 1", (business_id,)).fetchone()
-            actor_id = usr["id"] if usr else "usr_owner_default"
+            token_row = None
+            try:
+                token_row = cur.execute(
+                    "SELECT user_id, role FROM auth_tokens WHERE token=? AND business_id=? LIMIT 1",
+                    (cred["secret_token"], business_id)
+                ).fetchone()
+            except sqlite3.OperationalError:
+                token_row = None
+
+            if token_row:
+                actor_id = token_row["user_id"]
+                usr = cur.execute(
+                    "SELECT id, role FROM users WHERE id=? AND business_id=? LIMIT 1",
+                    (actor_id, business_id)
+                ).fetchone()
+                actor_role = usr["role"] if usr else token_row["role"]
+            else:
+                usr = cur.execute(
+                    """
+                    SELECT id, role FROM users
+                    WHERE business_id=?
+                    ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'staff' THEN 2 ELSE 3 END
+                    LIMIT 1
+                    """,
+                    (business_id,)
+                ).fetchone()
+                if usr:
+                    actor_id = usr["id"]
+                    actor_role = usr["role"]
         else:
-            # Fallback to default business for demonstration/testing
-            first_biz = cur.execute("SELECT id FROM businesses LIMIT 1").fetchone()
-            business_id = first_biz["id"] if first_biz else "biz_default"
-            actor_id = "usr_owner_default"
+            link = None
+            try:
+                link = cur.execute(
+                    f"SELECT id, business_id, role FROM channel_links WHERE channel='whatsapp' AND external_user_id IN ({placeholders}) ORDER BY created_at DESC LIMIT 1",
+                    phone_candidates
+                ).fetchone()
+            except sqlite3.OperationalError:
+                link = None
+
+            if link:
+                business_id = link["business_id"]
+                actor_role = link["role"]
+                usr = cur.execute(
+                    "SELECT id FROM users WHERE business_id=? AND role=? LIMIT 1",
+                    (business_id, actor_role)
+                ).fetchone()
+                actor_id = usr["id"] if usr else f"channel_link:{link['id']}"
+
+        if not business_id or not actor_id or not actor_role:
+            return {
+                "status": "unauthorized",
+                "reason": "unlinked_phone",
+                "whatsapp_reply": "⚠️ This phone number is not linked to any registered DukaanMitra business. Please complete merchant onboarding first.",
+                "recipient": clean_phone
+            }
 
         # Check existing WhatsApp session for pending maker-checker proposals
         session = cur.execute("SELECT * FROM whatsapp_bot_sessions WHERE phone=?", (clean_phone,)).fetchone()
@@ -592,8 +656,8 @@ class WhatsAppAiBotGateway:
             if clean_text in ["1", "yes", "haan", "ha", "approve", "theek hai", "ok", "confirm"]:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
-                    # Approve the proposal atomically and record structured WhatsApp feedback
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
+                    # Approve the proposal atomically using role bound from database and record structured WhatsApp feedback
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
                     exec_res = ProposalEngine.approve(
                         conn,
                         prop_id,
@@ -633,28 +697,35 @@ class WhatsAppAiBotGateway:
 
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
-                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
-                rej_res = ProposalEngine.reject(
-                    conn,
-                    prop_id,
-                    auth_ctx,
-                    reason=f"Merchant cancelled via WhatsApp ({clean_text})",
-                    channel="whatsapp",
-                )
-                cur.execute("""
-                    UPDATE whatsapp_bot_sessions 
-                    SET pending_proposal_id = NULL, last_intent = 'proposal_rejected', last_interaction_at = ?
-                    WHERE phone = ?
-                """, (utc_now(), clean_phone))
-                conn.commit()
-                return {
-                    "status": "rejected",
-                    "proposal_id": prop_id,
-                    "feedback_id": rej_res.get("feedback_id"),
-                    "feedback_recorded": True,
-                    "whatsapp_reply": "❌ हिसाब प्रस्ताव रद्द कर दिया गया है। कोई बदलाव नहीं किया गया।",
-                    "recipient": clean_phone
-                }
+                try:
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
+                    rej_res = ProposalEngine.reject(
+                        conn,
+                        prop_id,
+                        auth_ctx,
+                        reason=f"Merchant cancelled via WhatsApp ({clean_text})",
+                        channel="whatsapp",
+                    )
+                    cur.execute("""
+                        UPDATE whatsapp_bot_sessions 
+                        SET pending_proposal_id = NULL, last_intent = 'proposal_rejected', last_interaction_at = ?
+                        WHERE phone = ?
+                    """, (utc_now(), clean_phone))
+                    conn.commit()
+                    return {
+                        "status": "rejected",
+                        "proposal_id": prop_id,
+                        "feedback_id": rej_res.get("feedback_id"),
+                        "feedback_recorded": True,
+                        "whatsapp_reply": "❌ हिसाब प्रस्ताव रद्द कर दिया गया है। कोई बदलाव नहीं किया गया।",
+                        "recipient": clean_phone
+                    }
+                except Exception as err:
+                    return {
+                        "status": "error",
+                        "whatsapp_reply": f"⚠️ त्रुटि: {str(err)}",
+                        "recipient": clean_phone
+                    }
 
         # --- B. Voice & OCR Multi-Modal Inbound ---
         if media_kind == "image":
@@ -752,16 +823,27 @@ class WhatsAppAdminDevConsoleService:
     Payload Inspection, Session State Verification, and Maker-Checker Tracing.
     """
     @staticmethod
-    def list_sessions(conn: sqlite3.Connection) -> List[Dict[str, Any]]:
+    def list_sessions(conn: sqlite3.Connection, business_id: Optional[str] = None) -> List[Dict[str, Any]]:
         cur = conn.cursor()
-        rows = cur.execute("""
-            SELECT s.phone, s.business_id, s.last_intent, s.pending_proposal_id, s.last_interaction_at,
-                   b.name as business_name, p.action_type, p.payload_json, p.status as proposal_status
-            FROM whatsapp_bot_sessions s
-            LEFT JOIN businesses b ON b.id = s.business_id
-            LEFT JOIN proposals p ON p.id = s.pending_proposal_id
-            ORDER BY s.last_interaction_at DESC
-        """).fetchall()
+        if business_id:
+            rows = cur.execute("""
+                SELECT s.phone, s.business_id, s.last_intent, s.pending_proposal_id, s.last_interaction_at,
+                       b.name as business_name, p.action_type, p.payload_json, p.status as proposal_status
+                FROM whatsapp_bot_sessions s
+                LEFT JOIN businesses b ON b.id = s.business_id
+                LEFT JOIN proposals p ON p.id = s.pending_proposal_id
+                WHERE s.business_id = ?
+                ORDER BY s.last_interaction_at DESC
+            """, (business_id,)).fetchall()
+        else:
+            rows = cur.execute("""
+                SELECT s.phone, s.business_id, s.last_intent, s.pending_proposal_id, s.last_interaction_at,
+                       b.name as business_name, p.action_type, p.payload_json, p.status as proposal_status
+                FROM whatsapp_bot_sessions s
+                LEFT JOIN businesses b ON b.id = s.business_id
+                LEFT JOIN proposals p ON p.id = s.pending_proposal_id
+                ORDER BY s.last_interaction_at DESC
+            """).fetchall()
         result = []
         for r in rows:
             d = dict(r)
@@ -777,20 +859,47 @@ class WhatsAppAdminDevConsoleService:
         return result
 
     @staticmethod
-    def get_telemetry(conn: sqlite3.Connection, limit: int = 30) -> Dict[str, Any]:
+    def get_telemetry(conn: sqlite3.Connection, limit: int = 30, business_id: Optional[str] = None) -> Dict[str, Any]:
         clamped_limit = min(max(limit, 1), 200)
         cur = conn.cursor()
-        audit_rows = cur.execute("""
-            SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
-            FROM audit_log
-            ORDER BY created_at DESC LIMIT ?
-        """, (clamped_limit,)).fetchall()
+        if business_id:
+            audit_rows = cur.execute("""
+                SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
+                FROM audit_log
+                WHERE business_id = ?
+                ORDER BY created_at DESC LIMIT ?
+            """, (business_id, clamped_limit)).fetchall()
 
-        proposals_rows = cur.execute("""
-            SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
-            FROM proposals
-            ORDER BY created_at DESC LIMIT ?
-        """, (clamped_limit,)).fetchall()
+            proposals_rows = cur.execute("""
+                SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
+                FROM proposals
+                WHERE business_id = ?
+                ORDER BY created_at DESC LIMIT ?
+            """, (business_id, clamped_limit)).fetchall()
+
+            total_sessions = cur.execute(
+                "SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions WHERE business_id = ?",
+                (business_id,)
+            ).fetchone()["cnt"]
+            pending_approvals = cur.execute(
+                "SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions WHERE business_id = ? AND pending_proposal_id IS NOT NULL",
+                (business_id,)
+            ).fetchone()["cnt"]
+        else:
+            audit_rows = cur.execute("""
+                SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
+                FROM audit_log
+                ORDER BY created_at DESC LIMIT ?
+            """, (clamped_limit,)).fetchall()
+
+            proposals_rows = cur.execute("""
+                SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
+                FROM proposals
+                ORDER BY created_at DESC LIMIT ?
+            """, (clamped_limit,)).fetchall()
+
+            total_sessions = cur.execute("SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions").fetchone()["cnt"]
+            pending_approvals = cur.execute("SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions WHERE pending_proposal_id IS NOT NULL").fetchone()["cnt"]
 
         proposals_list = []
         for r in proposals_rows:
@@ -804,9 +913,6 @@ class WhatsAppAdminDevConsoleService:
             d["action_title"] = payload.get("action_title") or d.get("action_type")
             d["amount"] = payload.get("amount", 0.0)
             proposals_list.append(d)
-
-        total_sessions = cur.execute("SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions").fetchone()["cnt"]
-        pending_approvals = cur.execute("SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions WHERE pending_proposal_id IS NOT NULL").fetchone()["cnt"]
 
         return {
             "total_whatsapp_sessions": total_sessions,
@@ -866,10 +972,13 @@ class WhatsAppAdminDevConsoleService:
         }
 
     @staticmethod
-    def reset_session(conn: sqlite3.Connection, phone: str) -> Dict[str, Any]:
+    def reset_session(conn: sqlite3.Connection, phone: str, business_id: Optional[str] = None) -> Dict[str, Any]:
         clean_phone = re.sub(r"[^\d+]", "", phone)
         cur = conn.cursor()
-        cur.execute("DELETE FROM whatsapp_bot_sessions WHERE phone=?", (clean_phone,))
+        if business_id:
+            cur.execute("DELETE FROM whatsapp_bot_sessions WHERE phone=? AND business_id=?", (clean_phone, business_id))
+        else:
+            cur.execute("DELETE FROM whatsapp_bot_sessions WHERE phone=?", (clean_phone,))
         conn.commit()
         return {"success": True, "phone": clean_phone, "message": "Session and pending proposals cleared"}
 
@@ -1011,6 +1120,20 @@ def register_platform_integration_routes(app, db_path: str):
         with _connect_db(db_path) as conn:
             return AccessService.provision_merchant_shop(conn, req)
 
+    def require_whatsapp_admin(authorization: Optional[str] = Header(default=None)):
+        admin_token = os.getenv("WHATSAPP_ADMIN_TOKEN", "").strip()
+        if not admin_token:
+            raise HTTPException(401, "Admin authentication is not configured")
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(401, "Missing or invalid admin credentials")
+        provided = authorization.split(" ", 1)[1].strip()
+        if not provided or not hmac.compare_digest(provided, admin_token):
+            raise HTTPException(403, "Invalid admin credentials")
+
+    def require_whatsapp_admin_dev_mode():
+        if os.getenv("WHATSAPP_ADMIN_DEV_MODE", "").strip().lower() not in {"1", "true", "yes"}:
+            raise HTTPException(403, "WhatsApp admin simulation endpoints are disabled")
+
     # 4. WhatsApp AI Bot Webhook Handlers
     @app.get("/api/v1/whatsapp/webhook")
     @app.get("/webhook")
@@ -1018,15 +1141,34 @@ def register_platform_integration_routes(app, db_path: str):
         mode = request.query_params.get("hub.mode")
         token = request.query_params.get("hub.verify_token")
         challenge = request.query_params.get("hub.challenge")
-        verify_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "dukaanmitra_verify_token_default")
-        
-        if mode == "subscribe" and token == verify_token:
+        verify_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+
+        if mode == "subscribe" and verify_token and token and hmac.compare_digest(token, verify_token):
             return Response(content=challenge or "OK", media_type="text/plain")
-        raise HTTPException(403, "Verification token mismatch")
+        raise HTTPException(403, "Webhook verification failed")
+
+    async def verify_whatsapp_webhook_payload(
+        request: Request,
+        x_hub_signature_256: Optional[str] = Header(default=None),
+    ) -> Dict[str, Any]:
+        from superintelligence import verify_webhook_signature
+
+        raw = await request.body()
+        app_secret = os.getenv("WHATSAPP_APP_SECRET", "")
+        if not verify_webhook_signature(raw, x_hub_signature_256, app_secret):
+            raise HTTPException(401, "Invalid or missing webhook signature")
+
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise HTTPException(400, "Invalid JSON payload")
+        if not isinstance(body, dict):
+            raise HTTPException(400, "Invalid JSON payload")
+        return body
 
     @app.post("/api/v1/whatsapp/webhook")
     @app.post("/webhook")
-    def api_whatsapp_incoming(body: Dict[str, Any] = Body(...)):
+    def api_whatsapp_incoming(body: Dict[str, Any] = Depends(verify_whatsapp_webhook_payload)):
         with _connect_db(db_path) as conn:
             # Simple format: { "phone": "...", "message": "..." }
             if "phone" in body and "message" in body:
@@ -1060,27 +1202,35 @@ def register_platform_integration_routes(app, db_path: str):
         return {"status": "ignored"}
 
     # 5. WhatsApp Admin Dev Console & Testing APIs
-    @app.get("/api/v1/whatsapp/admin/presets")
+    @app.get("/api/v1/whatsapp/admin/presets", dependencies=[Depends(require_whatsapp_admin)])
     def api_admin_whatsapp_presets():
         return {"presets": WhatsAppAdminDevConsoleService.get_presets()}
 
-    @app.get("/api/v1/whatsapp/admin/sessions")
-    def api_admin_whatsapp_sessions():
+    @app.get("/api/v1/whatsapp/admin/sessions", dependencies=[Depends(require_whatsapp_admin)])
+    def api_admin_whatsapp_sessions(business_id: Optional[str] = Query(default=None)):
         with _connect_db(db_path) as conn:
-            return WhatsAppAdminDevConsoleService.list_sessions(conn)
+            return WhatsAppAdminDevConsoleService.list_sessions(conn, business_id=business_id)
 
-    @app.get("/api/v1/whatsapp/admin/telemetry")
-    def api_admin_whatsapp_telemetry(limit: int = 30):
+    @app.get("/api/v1/whatsapp/admin/telemetry", dependencies=[Depends(require_whatsapp_admin)])
+    def api_admin_whatsapp_telemetry(limit: int = 30, business_id: Optional[str] = Query(default=None)):
         clamped_limit = min(max(limit, 1), 200)
         with _connect_db(db_path) as conn:
-            return WhatsAppAdminDevConsoleService.get_telemetry(conn, clamped_limit)
+            return WhatsAppAdminDevConsoleService.get_telemetry(conn, clamped_limit, business_id=business_id)
 
-    @app.post("/api/v1/whatsapp/admin/simulate")
+    @app.post(
+        "/api/v1/whatsapp/admin/simulate",
+        dependencies=[Depends(require_whatsapp_admin), Depends(require_whatsapp_admin_dev_mode)]
+    )
     def api_admin_whatsapp_simulate(body: Dict[str, Any] = Body(...)):
         with _connect_db(db_path) as conn:
             return WhatsAppAdminDevConsoleService.simulate_inbound(conn, body)
 
-    @app.post("/api/v1/whatsapp/admin/reset-session")
+    @app.post(
+        "/api/v1/whatsapp/admin/reset-session",
+        dependencies=[Depends(require_whatsapp_admin), Depends(require_whatsapp_admin_dev_mode)]
+    )
     def api_admin_whatsapp_reset(body: Dict[str, Any] = Body(...)):
         with _connect_db(db_path) as conn:
-            return WhatsAppAdminDevConsoleService.reset_session(conn, body.get("phone", ""))
+            return WhatsAppAdminDevConsoleService.reset_session(
+                conn, body.get("phone", ""), business_id=body.get("business_id")
+            )

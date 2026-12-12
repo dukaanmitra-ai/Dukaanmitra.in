@@ -5,10 +5,10 @@ Decouples business orchestration from the underlying AI model.
 
 import os
 from .base import BaseAIModel
+from .groq import GroqModel
 from .mock import MockModel
 from .ollama import OllamaModel
 from .vertex import VertexModel
-from .groq import GroqModel
 from ..config import config
 
 def get_model(provider: str = None) -> BaseAIModel:

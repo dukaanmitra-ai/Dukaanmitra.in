@@ -78,11 +78,11 @@ export function Input({
                   "border-rose-500/80 focus:ring-rose-500 focus:border-rose-500",
               )
             : cn(
-                "w-full bg-slate-50 border-[3px] border-slate-100 rounded-[1.5rem] font-bold text-slate-800 placeholder:text-slate-300 focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all",
+                "w-full bg-slate-50 border-[3px] border-slate-500 rounded-[1.5rem] font-bold text-slate-800 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-1 focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 transition-all",
                 isCompact ? "px-4 py-3 text-sm" : "px-6 py-5 text-base",
                 leftIcon && "pl-16",
                 error &&
-                  "border-rose-200 focus:ring-rose-100 focus:border-rose-500",
+                  "border-rose-700 focus:ring-rose-700 focus:border-rose-700",
               ),
           className,
         )}

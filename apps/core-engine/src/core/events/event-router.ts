@@ -1,5 +1,12 @@
 import Queue from 'bull';
 import crypto from 'crypto';
+import {
+  advanceGuardContext,
+  createGuardContext,
+  evaluateGuard,
+  logGuardAudit,
+  type ExecutionGuardContext,
+} from '@dukaanmitra/workflow-guard';
 import { BaseEvent, EventType, EventSource, EventStatus } from './types';
 import { EventStore } from './event-store';
 import { isWebhookAllowedForRole } from './n8n-dispatcher';
@@ -248,10 +255,42 @@ export class EventRouter {
   }
 
   async route(event: BaseEvent): Promise<BaseEvent> {
+    const normalizedGuard = createGuardContext(event.guardContext, { mode: 'event' });
+    const eventNodeSignature = `event:${event.type}`;
+    const routeDecision = evaluateGuard(normalizedGuard, eventNodeSignature, { mode: 'event' });
+
+    if (!routeDecision.allowed) {
+      if (routeDecision.auditEvent) {
+        logGuardAudit(routeDecision.auditEvent);
+      }
+      const failedEvent: BaseEvent = {
+        ...event,
+        guardContext: routeDecision.context,
+        status: EventStatus.FAILED,
+        metadata: {
+          ...(event.metadata || {}),
+          guardBlocked: true,
+          guardReason: routeDecision.reason,
+          guardAudit: routeDecision.auditEvent,
+        },
+      };
+      if (event.id) {
+        await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
+        return failedEvent;
+      }
+      const savedFailed = await this.eventStore.save(failedEvent);
+      savedFailed.guardContext = routeDecision.context;
+      return savedFailed;
+    }
+
     const enrichedEvent: BaseEvent = {
       ...event,
+      guardContext: routeDecision.context,
       metadata: {
-        correlationId: event.metadata?.correlationId || `corr_${crypto.randomBytes(6).toString('hex')}`,
+        correlationId:
+          event.metadata?.correlationId ||
+          routeDecision.context.correlationId ||
+          `corr_${crypto.randomBytes(6).toString('hex')}`,
         recursionDepth: event.metadata?.recursionDepth ?? 0,
         visitedNodes: Array.isArray(event.metadata?.visitedNodes) ? [...event.metadata!.visitedNodes] : [],
         ...event.metadata,
@@ -259,6 +298,7 @@ export class EventRouter {
     };
 
     const { event: savedEvent, duplicate } = await this.eventStore.saveWithIdempotency(enrichedEvent);
+    savedEvent.guardContext = routeDecision.context;
     if (duplicate) {
       return savedEvent;
     }
@@ -405,7 +445,36 @@ export class EventRouter {
       throw new Error(`Queue ${queueName} not found`);
     }
 
-    await queue.add(event, {
+    const baseGuard = createGuardContext(event.guardContext, { mode: 'event' });
+    const queueNodeSignature = `queue:${queueName}`;
+    const enqueueDecision = evaluateGuard(baseGuard, queueNodeSignature, { mode: 'event' });
+
+    if (!enqueueDecision.allowed) {
+      if (enqueueDecision.auditEvent) {
+        logGuardAudit(enqueueDecision.auditEvent);
+      }
+      if (event.id) {
+        await this.eventStore.updateStatus(event.id, EventStatus.FAILED);
+      }
+      return;
+    }
+
+    const nextGuard: ExecutionGuardContext = advanceGuardContext(
+      enqueueDecision.context,
+      `event:${event.type}`,
+      {
+        causationId: event.id ?? enqueueDecision.context.causationId,
+        mode: 'event',
+        additionalNodes: [queueNodeSignature],
+      },
+    );
+
+    const queuedEvent: BaseEvent = {
+      ...event,
+      guardContext: nextGuard,
+    };
+
+    await queue.add(queuedEvent, {
       jobId: event.id,
     });
 
