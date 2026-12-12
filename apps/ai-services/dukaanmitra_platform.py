@@ -5,11 +5,11 @@ DukaanMitra Platform Integration Module:
 3. Merchant Access & Self-Serve Phone/OTP Onboarding
 4. AI-Driven WhatsApp Bot Gateway with Interactive Maker-Checker
 """
-import os, sys, sqlite3, uuid, json, hashlib, hmac, re
+import os, sqlite3, uuid, json, hashlib, re
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, Response, Query
+from pydantic import BaseModel
+from fastapi import HTTPException, Request, Response, Query
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -329,15 +329,19 @@ class WhatsAppAiBotGateway:
         
         business_id = None
         actor_id = None
+        actor_role = "client"
         if cred:
             business_id = cred["business_id"]
-            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role='owner' LIMIT 1", (business_id,)).fetchone()
+            usr = cur.execute("SELECT id, role FROM users WHERE business_id=? AND role IN ('client', 'super_admin') LIMIT 1", (business_id,)).fetchone()
             actor_id = usr["id"] if usr else "usr_owner_default"
+            actor_role = usr["role"] if usr else "client"
         else:
             # Fallback to default business for demonstration/testing
             first_biz = cur.execute("SELECT id FROM businesses LIMIT 1").fetchone()
             business_id = first_biz["id"] if first_biz else "biz_default"
-            actor_id = "usr_owner_default"
+            usr = cur.execute("SELECT id, role FROM users WHERE business_id=? AND role IN ('client', 'super_admin') LIMIT 1", (business_id,)).fetchone()
+            actor_id = usr["id"] if usr else "usr_owner_default"
+            actor_role = usr["role"] if usr else "client"
 
         # Check existing WhatsApp session for pending maker-checker proposals
         session = cur.execute("SELECT * FROM whatsapp_bot_sessions WHERE phone=?", (clean_phone,)).fetchone()
@@ -350,7 +354,7 @@ class WhatsAppAiBotGateway:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
                     # Approve the proposal atomically
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
                     exec_res = ProposalEngine.approve(conn, prop_id, auth_ctx)
                     cur.execute("""
                         UPDATE whatsapp_bot_sessions 
@@ -382,7 +386,7 @@ class WhatsAppAiBotGateway:
 
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
-                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
+                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=actor_role)
                 ProposalEngine.reject(conn, prop_id, auth_ctx, reason="Merchant cancelled via WhatsApp")
                 cur.execute("""
                     UPDATE whatsapp_bot_sessions 
@@ -400,7 +404,6 @@ class WhatsAppAiBotGateway:
         # --- B. Voice & OCR Multi-Modal Inbound ---
         if media_kind == "image":
             # Document / Bill OCR simulation
-            proposal_title = "OCR Purchase Invoice: Atta 5kg (x10) @ ₹200, Rice 1kg (x20) @ ₹85"
             prop_id = f"prop_{uuid.uuid4().hex[:8]}"
             cur.execute("""
                 INSERT INTO proposals (id, business_id, actor_id, action_type, payload_json, status, expires_at, created_at)
@@ -436,7 +439,8 @@ class WhatsAppAiBotGateway:
             actor_id=actor_id,
             message=message_text,
             locale="hi-IN",
-            channel="whatsapp"
+            channel="whatsapp",
+            actor_role=actor_role,
         )
 
         if brain_res["type"] == "proposal_created":
