@@ -31,10 +31,9 @@ jobs:
         with:
           node-version: "20"
           cache: "npm"
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix apps/mitra-os-web ci
+        run: npm ci --workspace=apps/mitra-os-web
 
       - name: Lint DukaanMitra Web App
         run: npm --prefix apps/mitra-os-web run lint
@@ -57,10 +56,9 @@ jobs:
         with:
           node-version: "20"
           cache: "npm"
-          cache-dependency-path: apps/mitra-os-web/package-lock.json
 
       - name: Install Frontend Dependencies
-        run: npm --prefix apps/mitra-os-web ci
+        run: npm ci --workspace=apps/mitra-os-web
 
       - name: Build DukaanMitra Web App
         run: npm --prefix apps/mitra-os-web run build

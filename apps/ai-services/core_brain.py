@@ -23,7 +23,7 @@ import urllib.parse
 import sqlite3
 import httpx
 from collections import deque
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Tuple
 from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
@@ -53,6 +53,9 @@ def init_core_brain_db(db_path: str):
     conn.execute("PRAGMA foreign_keys=ON")
     with conn:
         conn.executescript("""
+        -- Covering index for CoreBrainEngine.calculate_customer_frequencies
+        CREATE INDEX IF NOT EXISTS idx_cb_sales_freq_cover ON sales(business_id, sale_date, customer_name, customer_phone, items_json, created_at);
+
         -- Supplier Benchmark Rates (Mandi & Wholesale Comparison)
         CREATE TABLE IF NOT EXISTS supplier_benchmarks(
             id TEXT PRIMARY KEY,
@@ -141,7 +144,11 @@ class CoreBrainEngine:
     """
 
     @staticmethod
-    def calculate_customer_frequencies(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
+    def calculate_customer_frequencies(
+        conn: sqlite3.Connection,
+        business_id: str,
+        lookback_days: Optional[int] = 180
+    ) -> List[Dict[str, Any]]:
         """
         Analyzes the canonical `sales` table to determine the purchasing frequency for each customer.
         Calculates:
@@ -151,58 +158,83 @@ class CoreBrainEngine:
         - Last purchase date
         - Natural language description (e.g. 'Sharma ji har 20 din me aata lete hain')
         """
-        rows = conn.execute(
-            """
-            SELECT
-                customer_name,
-                customer_phone,
-                items_json,
-                total_amount,
-                COALESCE(sale_date, substr(created_at, 1, 10)) AS sale_date
-            FROM sales
-            WHERE business_id=?
-            ORDER BY customer_name, COALESCE(sale_date, substr(created_at, 1, 10)) ASC
-            """,
-            (business_id,)
-        ).fetchall()
+        if lookback_days is not None:
+            cutoff_date = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
+            rows = conn.execute(
+                """
+                SELECT customer_name, customer_phone, items_json, sale_date
+                FROM sales
+                WHERE business_id=? AND sale_date >= ?
+                UNION ALL
+                SELECT customer_name, customer_phone, items_json, substr(created_at, 1, 10) AS sale_date
+                FROM sales
+                WHERE business_id=? AND sale_date IS NULL AND substr(created_at, 1, 10) >= ?
+                """,
+                (business_id, cutoff_date, business_id, cutoff_date)
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT
+                    customer_name,
+                    customer_phone,
+                    items_json,
+                    COALESCE(sale_date, substr(created_at, 1, 10)) AS sale_date
+                FROM sales
+                WHERE business_id=?
+                """,
+                (business_id,)
+            ).fetchall()
 
         if not rows:
             return []
 
-        # Group sales by customer
-        customer_sales: Dict[str, List[Dict[str, Any]]] = {}
+        # Group sales by customer while parsing each distinct YYYY-MM-DD date once
+        parsed_dates: Dict[str, Optional[date]] = {}
+        customer_data: Dict[str, Dict[str, Any]] = {}
+
         for r in rows:
             cname = (r["customer_name"] or "").strip()
             if not cname:
                 continue
-            if cname not in customer_sales:
-                customer_sales[cname] = []
-            customer_sales[cname].append({
-                "phone": r["customer_phone"],
-                "items": json.loads(r["items_json"] or "[]"),
-                "total_amount": r["total_amount"],
-                "date_str": r["sale_date"][:10]  # YYYY-MM-DD
-            })
+
+            date_str = r["sale_date"][:10]  # YYYY-MM-DD
+            if date_str in parsed_dates:
+                parsed_dt = parsed_dates[date_str]
+            else:
+                try:
+                    parsed_dt = date.fromisoformat(date_str)
+                except ValueError:
+                    parsed_dt = None
+                parsed_dates[date_str] = parsed_dt
+
+            entry = customer_data.get(cname)
+            if entry is None:
+                entry = {
+                    "dates": set(),
+                    "item_counts": {},
+                    "phone": r["customer_phone"] or "",
+                    "raw_last_date": date_str,
+                }
+                customer_data[cname] = entry
+            elif date_str >= entry["raw_last_date"]:
+                entry["raw_last_date"] = date_str
+                entry["phone"] = r["customer_phone"] or ""
+
+            if parsed_dt is not None:
+                entry["dates"].add(parsed_dt)
+
+            item_counts = entry["item_counts"]
+            for it in json.loads(r["items_json"] or "[]"):
+                it_name = it.get("name") or it.get("item") or "Kirana Item"
+                item_counts[it_name] = item_counts.get(it_name, 0) + int(it.get("quantity", 1))
 
         results = []
-        for name, history in customer_sales.items():
-            dates = []
-            item_counts: Dict[str, int] = {}
-            phone = history[-1]["phone"] or ""
-
-            for s in history:
-                try:
-                    dt = datetime.strptime(s["date_str"], "%Y-%m-%d")
-                    dates.append(dt)
-                except ValueError:
-                    pass
-
-                for it in s["items"]:
-                    it_name = it.get("name") or it.get("item") or "Kirana Item"
-                    item_counts[it_name] = item_counts.get(it_name, 0) + int(it.get("quantity", 1))
-
-            dates = sorted(list(set(dates)))
+        for name, entry in customer_data.items():
+            dates = sorted(entry["dates"])
             visit_count = len(dates)
+            item_counts = entry["item_counts"]
+            phone = entry["phone"]
 
             # Calculate average interval
             if visit_count > 1:
@@ -222,7 +254,7 @@ class CoreBrainEngine:
             else:
                 freq_desc = f"{name} mahine me ek baar (har {int(avg_interval)} din me) rashan lete hain"
 
-            last_date_str = dates[-1].strftime("%Y-%m-%d") if dates else history[-1]["date_str"]
+            last_date_str = dates[-1].isoformat() if dates else entry["raw_last_date"]
 
             results.append({
                 "customer_name": name,
@@ -246,15 +278,27 @@ class CoreBrainEngine:
         E.g. If Sharma ji usually visits every 20 days and 40 days have passed without a visit.
         """
         ref = reference_date or datetime.now(timezone.utc)
+        ref_date = ref.date() if isinstance(ref, datetime) else ref
+        parsed_dates: Dict[str, Optional[date]] = {}
         missed = []
 
         for p in customer_profiles:
-            try:
-                last_dt = datetime.strptime(p["last_visit_date"], "%Y-%m-%d").replace(tzinfo=timezone.utc)
-            except Exception:
+            last_str = p.get("last_visit_date")
+            if not isinstance(last_str, str):
+                continue
+            if last_str in parsed_dates:
+                last_date = parsed_dates[last_str]
+            else:
+                try:
+                    last_date = date.fromisoformat(last_str)
+                except ValueError:
+                    last_date = None
+                parsed_dates[last_str] = last_date
+
+            if last_date is None:
                 continue
 
-            days_inactive = (ref - last_dt).days
+            days_inactive = (ref_date - last_date).days
             avg_cycle = p["avg_interval_days"]
 
             # If inactive for >= 1.5x of usual cycle OR > 35 days
@@ -278,19 +322,27 @@ class CoreBrainEngine:
         return missed
 
     @staticmethod
-    def detect_urgent_reorders(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
+    def detect_urgent_reorders(
+        conn: sqlite3.Connection,
+        business_id: str,
+        products: Optional[List[Any]] = None
+    ) -> List[Dict[str, Any]]:
         """
         Scans products inventory for items that have breached reorder thresholds.
         """
-        rows = conn.execute(
-            """
-            SELECT id, name, category, unit, quantity, reorder_level, cost_price, selling_price
-            FROM products
-            WHERE business_id=? AND quantity <= reorder_level
-            ORDER BY (quantity / CASE WHEN reorder_level=0 THEN 1 ELSE reorder_level END) ASC
-            """,
-            (business_id,)
-        ).fetchall()
+        if products is None:
+            rows = conn.execute(
+                """
+                SELECT id, name, category, unit, quantity, reorder_level, cost_price, selling_price
+                FROM products
+                WHERE business_id=? AND quantity <= reorder_level
+                ORDER BY (quantity / CASE WHEN reorder_level=0 THEN 1 ELSE reorder_level END) ASC
+                """,
+                (business_id,)
+            ).fetchall()
+        else:
+            rows = [r for r in products if r["quantity"] <= r["reorder_level"]]
+            rows.sort(key=lambda r: r["quantity"] / (1 if r["reorder_level"] == 0 else r["reorder_level"]))
 
         reorders = []
         for r in rows:
@@ -708,11 +760,18 @@ class SupplierRateAnalyzer:
         return goto, fail, min_rank
 
     @staticmethod
-    def analyze_margins_and_savings(conn: sqlite3.Connection, business_id: str) -> Dict[str, Any]:
-        shop_prods = conn.execute(
-            "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=?",
-            (business_id,)
-        ).fetchall()
+    def analyze_margins_and_savings(
+        conn: sqlite3.Connection,
+        business_id: str,
+        products: Optional[List[Any]] = None
+    ) -> Dict[str, Any]:
+        if products is None:
+            shop_prods = conn.execute(
+                "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=? AND cost_price > 0",
+                (business_id,)
+            ).fetchall()
+        else:
+            shop_prods = products
 
         benchmarks = conn.execute("SELECT * FROM supplier_benchmarks").fetchall()
         bm_map = {b["item_name"].lower(): dict(b) for b in benchmarks}
@@ -739,10 +798,11 @@ class SupplierRateAnalyzer:
         total_monthly_saving_potential = 0.0
 
         for p in shop_prods:
-            p_name = p["name"].lower()
             cost = p["cost_price"] or 0.0
             if cost <= 0:
                 continue
+
+            p_name = p["name"].lower()
 
             # Match earliest benchmark in bm_map by keyword substring via Aho-Corasick
             state = 0
@@ -1020,8 +1080,18 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
     2. Missed Customers List (Toote hue regular grahak)
     3. Ready Offers (Hinglish marketing copy with 1-tap WhatsApp wa.me links)
     """
+    # Load products once and share across urgent reorders and supplier arbitrage
+    products = conn.execute(
+        """
+        SELECT id, name, category, unit, quantity, reorder_level, cost_price, selling_price
+        FROM products
+        WHERE business_id=?
+        """,
+        (business_id,)
+    ).fetchall()
+
     # 1. Urgent Reorders
-    reorders = CoreBrainEngine.detect_urgent_reorders(conn, business_id)
+    reorders = CoreBrainEngine.detect_urgent_reorders(conn, business_id, products=products)
 
     # 2. Customer Frequency & Missed Customers
     frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
@@ -1035,7 +1105,7 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
     offers = CoreBrainEngine.generate_ready_offers(missed, shop_name=shop_name)
 
     # Supplier arbitrage summary
-    supplier_analysis = SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id)
+    supplier_analysis = SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id, products=products)
 
     return {
         "status": "success",
