@@ -738,7 +738,7 @@ export const StoreDashboard: React.FC<{
           <div className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
             <div>
               <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
-                ODIN Edge-AI Shelf Scanner
+                AI Shelf Scanner
               </h2>
               <p className="text-xs text-slate-500">
                 Visual shelf detection for quick stock checks, or switch back to Bulk Catalog Import for CSV/Excel uploads.
