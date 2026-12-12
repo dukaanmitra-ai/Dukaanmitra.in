@@ -96,14 +96,14 @@ class TestSharedRuntime(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             shared_runtime.ensure_role_allowed("viewer", {"owner"}, lambda: RuntimeError("nope"))
 
-        app.require_role("owner", {"owner"})
+        app.require_role("client", {"client"})
         with self.assertRaises(HTTPException) as ctx:
-            app.require_role("viewer", {"owner"})
+            app.require_role("sales_rep", {"client"})
         self.assertEqual(ctx.exception.status_code, 403)
 
-        auth_ctx = superintelligence.AuthContext("u1", "b1", "staff")
+        auth_ctx = superintelligence.AuthContext("u1", "b1", "sales_rep")
         with self.assertRaises(shared_runtime.SecurityPolicyException) as sctx:
-            superintelligence.require_role(auth_ctx, {"owner"})
+            superintelligence.require_role(auth_ctx, {"client"})
         self.assertEqual(sctx.exception.code, 403)
 
     def test_dynamic_app_db_path_monkeypatch(self):

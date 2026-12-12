@@ -376,7 +376,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         # Verify token is accepted by superintelligence.verify_token and is short-lived (<= 48h, not 365d)
         auth_ctx = superintelligence.verify_token(self.conn, f"Bearer {session['token']}")
         self.assertEqual(auth_ctx.business_id, prov["business_id"])
-        self.assertEqual(auth_ctx.role, "owner")
+        self.assertEqual(auth_ctx.role, "client")
 
         tok_row = self.conn.execute("SELECT expires_at FROM auth_tokens WHERE token=?", (session["token"],)).fetchone()
         exp_dt = datetime.fromisoformat(tok_row["expires_at"])

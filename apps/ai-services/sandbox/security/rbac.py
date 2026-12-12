@@ -17,21 +17,18 @@ CANONICAL_ROLES: Set[str] = {
     "client",
 }
 
-# Roles permitted to approve financial ledger mutations
+# Roles permitted to approve financial ledger mutations (canonical 5-tier)
 FINANCIAL_APPROVER_ROLES: Set[str] = {
     "super_admin",
     "finance",
-    "merchant",
-    # Legacy aliases preserved for backward compatibility with existing superintelligence tests
-    "owner",
-    "manager",
+    "client",
 }
 
 # Roles explicitly forbidden from self-approving or approving financial mutations
 FORBIDDEN_APPROVER_ROLES: Set[str] = {
     "sales_rep",
     "delivery_lead",
-    "client",
+    "ai_agent",
     "system",
     "bot",
     "ai",
@@ -44,13 +41,10 @@ FORBIDDEN_APPROVER_ROLES: Set[str] = {
 # Allowed sandbox agents per RBAC tier
 ROLE_AGENT_PERMISSIONS: Dict[str, Set[str]] = {
     "super_admin": {"inventory", "procurement", "pricing", "marketing", "shopping", "credit_recovery"},
-    "finance": {"credit_recovery", "pricing", "procurement", "inventory"},
-    "sales_rep": {"marketing", "shopping", "pricing"},
-    "delivery_lead": {"inventory", "procurement"},
-    "client": {"shopping"},
-    # Legacy aliases
-    "owner": {"inventory", "procurement", "pricing", "marketing", "shopping", "credit_recovery"},
-    "manager": {"credit_recovery", "pricing", "procurement", "inventory", "marketing", "shopping"},
+    "finance": {"credit_recovery", "pricing"},
+    "sales_rep": {"marketing", "shopping"},
+    "delivery_lead": {"inventory", "procurement", "shopping"},
+    "client": {"inventory", "procurement", "pricing", "marketing", "shopping", "credit_recovery"},
 }
 
 # Allowed feedback categories per RBAC tier (strictly prevents financial ledger leakage)
@@ -59,10 +53,7 @@ ROLE_FEEDBACK_CATEGORIES: Dict[str, Set[str]] = {
     "finance": {"hinglish_khata", "mrr_variance", "approval_outcome"},
     "sales_rep": {"sales_ops"},
     "delivery_lead": {"fulfillment_ops"},
-    "client": set(),
-    # Legacy aliases
-    "owner": {"hinglish_khata", "mrr_variance", "approval_outcome", "sales_ops", "fulfillment_ops"},
-    "manager": {"hinglish_khata", "mrr_variance", "approval_outcome"},
+    "client": {"hinglish_khata", "mrr_variance", "approval_outcome"},
 }
 
 # Allowed n8n webhook event scopes per RBAC tier
@@ -71,9 +62,7 @@ ROLE_N8N_SCOPES: Dict[str, Set[str]] = {
     "finance": {"finance", "accounting", "mrr_followup"},
     "sales_rep": {"onboarding", "sales"},
     "delivery_lead": {"fulfillment"},
-    "client": {"consumer"},
-    "owner": {"finance", "accounting", "mrr_followup", "onboarding", "fulfillment", "sales", "consumer"},
-    "manager": {"finance", "accounting", "mrr_followup", "fulfillment"},
+    "client": {"finance", "accounting", "mrr_followup", "consumer"},
 }
 
 

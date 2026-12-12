@@ -22,6 +22,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    gnupg \
     openssl \
     sqlite3 \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
@@ -39,6 +40,7 @@ COPY --from=core-builder /app/node_modules ./node_modules
 COPY apps/core-engine/prisma ./apps/core-engine/prisma
 COPY apps/core-engine/package.json ./apps/core-engine/
 COPY apps/ai-services ./apps/ai-services
+COPY packages/rbac ./packages/rbac
 COPY scripts ./scripts
 COPY package.json ./
 

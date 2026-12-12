@@ -8,6 +8,18 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from shared_runtime import DEFAULT_DB_PATH, ensure_role_allowed, open_db, utc_now as now, verify_hmac_sha256_signature
 
+from rbac_bridge import (
+    CANONICAL_ROLES,
+    VALID_CANONICAL_ROLES,
+    can_approve_proposals,
+    can_execute_copilot_intent,
+    emit_rbac_denial,
+    has_permission,
+    is_canonical_role,
+    is_non_human_actor_role,
+)
+from migrations.migrate_roles_5tier import migrate_sqlite_roles
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = DEFAULT_DB_PATH
 APP_SECRET = os.getenv("APP_SECRET", "dev-only-change-me")
@@ -49,7 +61,7 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS users(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, display_name TEXT NOT NULL,
-          role TEXT NOT NULL CHECK(role IN ('owner','manager','staff','viewer','merchant','finance','ops','growth','super_admin','sales_rep','delivery_lead','client')),
+          role TEXT NOT NULL CHECK(role IN ('super_admin','sales_rep','delivery_lead','finance','client')),
           created_at TEXT NOT NULL, FOREIGN KEY(business_id) REFERENCES businesses(id)
         );
         CREATE TABLE IF NOT EXISTS products(
@@ -85,10 +97,11 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS channel_links(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, channel TEXT NOT NULL,
-          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'staff',
+          external_user_id TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'delivery_lead',
           created_at TEXT NOT NULL, UNIQUE(channel, external_user_id)
         );
         """)
+    migrate_sqlite_roles(DB_PATH)
 
 init_db()
 
@@ -149,15 +162,91 @@ def get_business(c, business_id):
     if not row: raise HTTPException(404, "Business not found")
     return dict(row)
 
-def role_for(c, business_id, actor_id):
-    if not actor_id:
-        return "owner" if os.getenv("ALLOW_DEMO_OWNER", "true").lower() == "true" else "viewer"
-    r = c.execute("SELECT role FROM users WHERE id=? AND business_id=?", (actor_id,business_id)).fetchone()
-    if not r: raise HTTPException(403, "User is not a member of this business")
-    return r["role"]
+def _is_local_test_mode() -> bool:
+    app_env = os.getenv("APP_ENV", "").strip().lower()
+    node_env = os.getenv("NODE_ENV", "").strip().lower()
+    return (
+        os.getenv("ALLOW_DEMO_OWNER", "false").lower() == "true"
+        and app_env in ("local", "test")
+        and node_env != "production"
+    )
 
-def require_role(role, allowed):
-    ensure_role_allowed(role, allowed, lambda: HTTPException(403, f"Role '{role}' cannot perform this action"))
+def role_for(c, business_id, actor_id, *, action: str = "unknown", resource: str = "ai-services"):
+    if not actor_id:
+        if _is_local_test_mode():
+            return "client"
+        emit_rbac_denial(
+            service="ai-services",
+            surface="copilot",
+            actor_id=None,
+            role=None,
+            action=action,
+            resource=resource,
+            tenant_id=business_id,
+            reason="Verified actor identity is required",
+            status_code=401,
+            conn=c,
+        )
+        raise HTTPException(401, "Verified actor identity is required")
+    r = c.execute("SELECT role FROM users WHERE id=? AND business_id=?", (actor_id, business_id)).fetchone()
+    if not r:
+        emit_rbac_denial(
+            service="ai-services",
+            surface="copilot",
+            actor_id=actor_id,
+            role=None,
+            action=action,
+            resource=resource,
+            tenant_id=business_id,
+            reason="User is not a member of this business",
+            status_code=403,
+            conn=c,
+        )
+        raise HTTPException(403, "User is not a member of this business")
+    role = r["role"]
+    if not is_canonical_role(role):
+        emit_rbac_denial(
+            service="ai-services",
+            surface="copilot",
+            actor_id=actor_id,
+            role=str(role),
+            action=action,
+            resource=resource,
+            tenant_id=business_id,
+            reason=f"Unrecognized role '{role}'",
+            status_code=403,
+            conn=c,
+        )
+        raise HTTPException(403, f"Unrecognized role '{role}'")
+    return role
+
+def require_role(
+    role,
+    allowed,
+    *,
+    conn=None,
+    business_id=None,
+    actor_id=None,
+    action: str = "unknown",
+    resource: str = "ai-services",
+    surface: str = "copilot",
+):
+    if not is_canonical_role(role) or role not in allowed:
+        reason = f"Role '{role}' cannot perform this action"
+        emit_rbac_denial(
+            service="ai-services",
+            surface=surface,
+            actor_id=actor_id,
+            role=str(role) if role is not None else None,
+            action=action,
+            resource=resource,
+            tenant_id=business_id,
+            reason=reason,
+            status_code=403,
+            conn=conn,
+        )
+        raise HTTPException(403, reason)
+    return role
 
 def product_dict(r):
     d = dict(r); d["attributes"] = json.loads(d.pop("attributes_json") or "{}"); return d
@@ -190,7 +279,7 @@ def create_business(body: BusinessIn):
     bid, uid = str(uuid.uuid4()), str(uuid.uuid4())
     with db() as c:
         c.execute("INSERT INTO businesses VALUES(?,?,?,?,?)",(bid,body.name,body.kind,"INR",now()))
-        c.execute("INSERT INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"owner",now()))
+        c.execute("INSERT INTO users VALUES(?,?,?,?,?)",(uid,bid,body.owner_name,"client",now()))
         audit(c,bid,"business.created","business",bid,uid,{"kind":body.kind})
     return {"business_id":bid,"owner_id":uid,"name":body.name,"kind":body.kind,"template":TEMPLATES[body.kind]}
 
@@ -210,7 +299,11 @@ def list_products(business_id: str, q: str = ""):
 def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = None):
     with db() as c:
         get_business(c,business_id)
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(
+            role_for(c,business_id,actor_id,action="product.create",resource="products"),
+            {"super_admin","client","delivery_lead"},
+            conn=c,business_id=business_id,actor_id=actor_id,action="product.create",resource="products",surface="desktop"
+        )
         pid=str(uuid.uuid4()); ts=now()
         c.execute("""INSERT INTO products(id,business_id,name,sku,category,unit,quantity,reorder_level,cost_price,selling_price,batch,expiry_date,attributes_json,created_at,updated_at)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -223,7 +316,11 @@ def create_product(business_id: str, body: ProductIn, actor_id: Optional[str] = 
 @app.patch("/api/businesses/{business_id}/products/{product_id}")
 def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: Optional[str] = None):
     with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager","staff"})
+        require_role(
+            role_for(c,business_id,actor_id,action="product.update",resource="products"),
+            {"super_admin","client","delivery_lead"},
+            conn=c,business_id=business_id,actor_id=actor_id,action="product.update",resource="products",surface="desktop"
+        )
         old=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(product_id,business_id)).fetchone()
         if not old: raise HTTPException(404,"Product not found")
         if body.quantity != old["quantity"]:
@@ -236,7 +333,11 @@ def edit_product(business_id: str, product_id: str, body: ProductIn, actor_id: O
 @app.post("/api/businesses/{business_id}/stock-movements")
 def stock_change(business_id: str, body: StockChange):
     with db() as c:
-        require_role(role_for(c,business_id,body.actor_id),{"owner","manager","staff"})
+        require_role(
+            role_for(c,business_id,body.actor_id,action="stock.change",resource="stock_movements"),
+            {"super_admin","client","delivery_lead"},
+            conn=c,business_id=business_id,actor_id=body.actor_id,action="stock.change",resource="stock_movements",surface="desktop"
+        )
         p=c.execute("SELECT * FROM products WHERE id=? AND business_id=?",(body.product_id,business_id)).fetchone()
         if not p: raise HTTPException(404,"Product not found")
         newq=p["quantity"]+body.delta
@@ -259,7 +360,11 @@ def summary(business_id: str):
 @app.post("/api/businesses/{business_id}/knowledge")
 def add_knowledge(business_id: str, body: KnowledgeIn, actor_id: Optional[str] = None):
     with db() as c:
-        require_role(role_for(c,business_id,actor_id),{"owner","manager"})
+        require_role(
+            role_for(c,business_id,actor_id,action="knowledge.create",resource="knowledge"),
+            {"super_admin","client","delivery_lead"},
+            conn=c,business_id=business_id,actor_id=actor_id,action="knowledge.create",resource="knowledge",surface="desktop"
+        )
         kid=str(uuid.uuid4()); ts=now()
         c.execute("INSERT INTO knowledge VALUES(?,?,?,?,?,?,?)",(kid,business_id,body.title,body.body,body.tags,ts,ts))
         audit(c,business_id,"knowledge.created","knowledge",kid,actor_id,{"title":body.title})
@@ -309,19 +414,66 @@ def interpret_command(c,bid,command,actor_id):
 @app.post("/api/agent/command")
 def agent_command(body: CommandIn):
     with db() as c:
-        get_business(c,body.business_id)
-        role_for(c,body.business_id,body.actor_id)
-        result=interpret_command(c,body.business_id,body.command,body.actor_id)
-        audit(c,body.business_id,"agent.command","agent",None,body.actor_id,{"command":body.command,"result_type":result["type"]})
+        get_business(c, body.business_id)
+        caller_role = role_for(
+            c,
+            body.business_id,
+            body.actor_id,
+            action="agent.command",
+            resource="/api/agent/command",
+        )
+        require_role(
+            caller_role,
+            {"super_admin", "client", "delivery_lead"},
+            conn=c,
+            business_id=body.business_id,
+            actor_id=body.actor_id,
+            action="agent.command",
+            resource="/api/agent/command",
+            surface="copilot",
+        )
+        result = interpret_command(c, body.business_id, body.command, body.actor_id)
+        audit(c, body.business_id, "agent.command", "agent", None, body.actor_id, {"command": body.command, "role": caller_role, "result_type": result["type"]})
         return result
 
 @app.post("/api/agent/actions/{action_id}/confirm")
-def confirm_action(action_id: str, body: ConfirmIn):
+def confirm_action(action_id: str, body: ConfirmIn, actor_id: Optional[str] = None):
     with db() as c:
-        a=c.execute("SELECT * FROM pending_actions WHERE id=?",(action_id,)).fetchone()
-        if not a: raise HTTPException(404,"Pending action not found")
-        if a["status"]!="pending": raise HTTPException(409,"Action is no longer pending")
-        require_role(role_for(c,a["business_id"],a["actor_id"]),{"owner","manager"})
+        a = c.execute("SELECT * FROM pending_actions WHERE id=?", (action_id,)).fetchone()
+        if not a: raise HTTPException(404, "Pending action not found")
+        if a["status"] != "pending": raise HTTPException(409, "Action is no longer pending")
+        approver_id = actor_id or a["actor_id"]
+        approver_role = role_for(
+            c,
+            a["business_id"],
+            approver_id,
+            action="agent.action.confirm",
+            resource="/api/agent/actions/confirm",
+        )
+        if is_non_human_actor_role(approver_role):
+            emit_rbac_denial(
+                service="ai-services",
+                surface="copilot",
+                actor_id=approver_id,
+                role=approver_role,
+                action="agent.action.confirm",
+                resource="/api/agent/actions/confirm",
+                tenant_id=a["business_id"],
+                reason="AI or system actors cannot self-approve pending actions",
+                status_code=403,
+                conn=c,
+            )
+            raise HTTPException(403, "AI or system actors cannot self-approve pending actions")
+        require_role(
+            approver_role,
+            {"super_admin", "client", "delivery_lead"},
+            conn=c,
+            business_id=a["business_id"],
+            actor_id=approver_id,
+            action="agent.action.confirm",
+            resource="/api/agent/actions/confirm",
+            surface="copilot",
+        )
         if not body.approve:
             c.execute("UPDATE pending_actions SET status='rejected' WHERE id=?",(action_id,))
             audit(c,a["business_id"],"agent.action.rejected","pending_action",action_id,a["actor_id"])

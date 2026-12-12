@@ -1,12 +1,17 @@
 """
 DukaanMitra AI Engineering Sandbox - Security Policy & Human Approval Gate
-Enforces Deny-by-Default authorization, sensitive keyword guards, and immutable audit logs.
+Enforces Deny-by-Default 5-tier RBAC authorization, sensitive keyword guards, and immutable audit logs.
 """
 
 import os
 import sys
 from typing import Dict, Any, FrozenSet, Optional, Union
 from ..schemas import PolicyEvaluationResult
+from rbac_bridge import (
+    can_run_sandbox_agent,
+    is_canonical_role,
+    is_non_human_actor_role,
+)
 
 _ADK_ROOT = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "sdks", "agent-development-kit")
@@ -35,62 +40,46 @@ APPROVAL_MANDATED_AGENTS = [
     "credit_recovery"
 ]
 
-ALL_SANDBOX_AGENTS: FrozenSet[str] = frozenset({
-    "inventory",
-    "procurement",
-    "pricing",
-    "marketing",
-    "shopping",
-    "credit_recovery",
-})
-
-# Deny-by-default role allowlist covering 5-tier RBAC roles and legacy roles
-ROLE_AGENT_ALLOWLIST: Dict[str, FrozenSet[str]] = {
-    # 5-tier RBAC roles
-    "super_admin": ALL_SANDBOX_AGENTS,
-    "finance": ALL_SANDBOX_AGENTS,
-    "sales_rep": frozenset({"marketing", "shopping", "pricing"}),
-    "delivery_lead": frozenset({"inventory", "procurement"}),
-    "client": frozenset({"shopping"}),
-    "operations": frozenset({"inventory", "procurement", "pricing", "marketing", "shopping"}),
-    "support": frozenset({"inventory", "marketing", "shopping"}),
-    "developer": ALL_SANDBOX_AGENTS,
-    # Legacy roles
-    "owner": ALL_SANDBOX_AGENTS,
-    "manager": ALL_SANDBOX_AGENTS,
-    "franchise_admin": ALL_SANDBOX_AGENTS,
-    "staff": frozenset({"inventory", "marketing", "shopping"}),
-    "operator": ALL_SANDBOX_AGENTS,
-}
-
+# Canonical 5-tier RBAC roles authorized to decide maker-checker approval tickets
 APPROVER_ROLES: FrozenSet[str] = frozenset({
     "super_admin",
     "finance",
-    "owner",
+    "client",
 })
 
 def evaluate_request(
     agent: str,
     question: str,
-    role: str = "operator",
+    role: Optional[str] = None,
     guard_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
 ) -> PolicyEvaluationResult:
     """
-    Evaluates whether an incoming agent request is safe to execute or requires human approval.
+    Evaluates whether an incoming agent request is authorized for the caller's 5-tier role
+    and safe to execute or requires human approval.
     Follows zero-trust & deny-by-default principles, plus recursion depth/cycle/budget guards.
     """
     normalized_role = (role or "").strip().lower()
     normalized_agent = (agent or "").strip().lower()
 
-    # 0a. Deny-by-default RBAC authorization check
-    allowed_agents = ROLE_AGENT_ALLOWLIST.get(normalized_role)
-    if not allowed_agents or normalized_agent not in allowed_agents:
+    # 0a. Strict 5-tier RBAC check (fail closed when role is missing, non-human, or unauthorized)
+    if not normalized_role or is_non_human_actor_role(normalized_role) or not is_canonical_role(normalized_role):
         return PolicyEvaluationResult(
             allowed=False,
             approval_required=False,
             requires_maker_checker=False,
+            denied_by_rbac=True,
             flagged_terms=[],
-            reason=f"Role '{role}' is not authorized to invoke agent '{agent}'."
+            reason=f"Unauthorized or unrecognized caller role '{role}'. A valid 5-tier canonical role is required."
+        )
+
+    if not can_run_sandbox_agent(normalized_role, normalized_agent):
+        return PolicyEvaluationResult(
+            allowed=False,
+            approval_required=False,
+            requires_maker_checker=False,
+            denied_by_rbac=True,
+            flagged_terms=[],
+            reason=f"Role '{role}' is not authorized to invoke sandbox agent '{agent}'."
         )
 
     # 0b. Recursion depth, cycle, and budget guard (blocks autonomous runaway loops immediately)
@@ -117,6 +106,7 @@ def evaluate_request(
             allowed=False,
             approval_required=True,
             requires_maker_checker=True,
+            denied_by_rbac=False,
             flagged_terms=flagged,
             reason=f"Request contains sensitive action keywords: {', '.join(flagged)}. Autonomous execution is blocked. Explicit human approval ticket required."
         )
@@ -127,6 +117,7 @@ def evaluate_request(
             allowed=True,
             approval_required=True,
             requires_maker_checker=True,
+            denied_by_rbac=False,
             flagged_terms=[],
             reason=f"Agent '{agent}' operates on sensitive business domains (procurement/pricing/receivables). Maker-checker human signoff is required."
         )
@@ -136,6 +127,7 @@ def evaluate_request(
         allowed=True,
         approval_required=False,
         requires_maker_checker=False,
+        denied_by_rbac=False,
         flagged_terms=[],
         reason="Action permitted within safe sandbox operational boundaries."
     )

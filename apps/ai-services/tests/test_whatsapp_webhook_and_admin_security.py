@@ -151,35 +151,35 @@ class TestWhatsAppGatewayAuthorization(unittest.TestCase):
             (biz_id, utc_now(), utc_now()),
         )
 
-        # Link a staff phone via channel_links
+        # Link a delivery_lead phone via channel_links (5-tier canonical equivalent of legacy staff)
         staff_phone = "919800000099"
         self.conn.execute(
             "INSERT INTO channel_links (id, business_id, channel, external_user_id, role, created_at) "
-            "VALUES (?, ?, 'whatsapp', ?, 'staff', ?)",
+            "VALUES (?, ?, 'whatsapp', ?, 'delivery_lead', ?)",
             (f"cl_{uuid.uuid4().hex[:8]}", biz_id, staff_phone, utc_now()),
         )
         self.conn.commit()
 
-        # Staff can initiate a proposal
+        # delivery_lead can initiate an OCR purchase invoice proposal
         res1 = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
-            self.conn, staff_phone, "Ramesh Kumar ki 300 udhari likho"
+            self.conn, staff_phone, "bill photo", media_kind="image"
         )
         self.assertEqual(res1["status"], "proposal_created")
         prop_id = res1["proposal_id"]
 
-        # Staff MUST NOT be able to approve (role='staff', not hardcoded 'owner')
+        # delivery_lead MUST NOT be able to approve (role='delivery_lead', not hardcoded 'client')
         res_approve = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
             self.conn, staff_phone, "1"
         )
         self.assertEqual(res_approve["status"], "error")
-        self.assertIn("staff", res_approve["whatsapp_reply"].lower())
+        self.assertIn("delivery_lead", res_approve["whatsapp_reply"].lower())
 
-        # Staff MUST NOT be able to reject either
+        # delivery_lead MUST NOT be able to reject either
         res_reject = WhatsAppAiBotGateway.process_incoming_whatsapp_message(
             self.conn, staff_phone, "2"
         )
         self.assertEqual(res_reject["status"], "error")
-        self.assertIn("staff", res_reject["whatsapp_reply"].lower())
+        self.assertIn("delivery_lead", res_reject["whatsapp_reply"].lower())
 
         # Proposal remains pending and customer balance unchanged
         prop = self.conn.execute("SELECT status FROM proposals WHERE id=?", (prop_id,)).fetchone()

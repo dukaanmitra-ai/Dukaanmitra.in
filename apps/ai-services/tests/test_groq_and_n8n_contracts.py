@@ -3,7 +3,6 @@ DukaanMitra AI Engineering Sandbox - Groq Llama-3.3-70b & n8n HMAC Webhook Contr
 Runs deterministically without live Groq API keys or live n8n servers using HTTP replay fixtures.
 """
 
-import io
 import json
 import os
 import sys
@@ -106,7 +105,7 @@ def _load_fixture_and_schema():
 
 
 @contextmanager
-def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
+def _seeded_sandbox_auth(tenant_id: str, role: str = "client"):
     app_module.init_db()
     init_superintelligence_db(sandbox_store.get_db_path())
     conn = sandbox_store.get_connection()
@@ -121,7 +120,7 @@ def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
         )
     conn.execute(
         "INSERT INTO users VALUES(?,?,?,?,?)",
-        (user_id, tenant_id, "Groq Test Owner", role, now_ts),
+        (user_id, tenant_id, "Groq Test Client", role, now_ts),
     )
     conn.commit()
     conn.close()
@@ -165,7 +164,7 @@ def test_agent_run_routes_through_groq_and_emits_signed_n8n_webhook():
     }
 
     with (
-        _seeded_sandbox_auth(fixture["groq_request"]["tenant_id"]) as auth_ctx,
+        _seeded_sandbox_auth(fixture["groq_request"]["tenant_id"], role="delivery_lead") as auth_ctx,
         patch.dict(os.environ, env, clear=False),
         patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
     ):
@@ -222,7 +221,7 @@ def test_max_unapproved_spending_guardrail_blocks_webhook_emission():
 
     # 1. Blocked financial prompt must never emit webhook
     with (
-        _seeded_sandbox_auth("tenant_kanpur_kirana_01") as auth_ctx,
+        _seeded_sandbox_auth("tenant_kanpur_kirana_01", role="client") as auth_ctx,
         patch.dict(os.environ, env, clear=False),
         patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
     ):

@@ -37,8 +37,8 @@ class TestProposalFeedbackLoop(unittest.TestCase):
 
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_a, "Gupta Kirana", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_b, "Patel Mart", "retail", "INR", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_a, self.biz_a, "Guptaji", "owner", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_b, self.biz_b, "Patelji", "owner", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_a, self.biz_a, "Guptaji", "client", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_b, self.biz_b, "Patelji", "client", now_ts))
 
         self.cust_a = f"cust_a_{uuid.uuid4().hex[:6]}"
         self.cust_b = f"cust_b_{uuid.uuid4().hex[:6]}"
@@ -88,7 +88,7 @@ class TestProposalFeedbackLoop(unittest.TestCase):
         self.assertEqual(res1["type"], "proposal_created")
         prop_id = res1["proposal_id"]
 
-        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="owner")
+        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="client")
         rej_res = ProposalEngine.reject(
             self.conn, prop_id, owner_ctx, reason="Wrong customer — Ramesh already paid cash", channel="whatsapp"
         )
@@ -106,7 +106,7 @@ class TestProposalFeedbackLoop(unittest.TestCase):
         self.assertEqual(res_b["type"], "proposal_created")
 
     def test_feedback_context_bounded_to_max_5_items(self):
-        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="owner")
+        owner_ctx = AuthContext(user_id=self.user_a, business_id=self.biz_a, role="client")
         for i in range(1, 8):
             res = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_a, f"Ramesh ka {100 + i} udhaari likho")
             ProposalEngine.approve(self.conn, res["proposal_id"], owner_ctx, reason=f"OK {i}")

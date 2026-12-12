@@ -1,19 +1,26 @@
 """
 DukaanMitra AI Engineering Sandbox - Fast-API Endpoint Tests
-Covers public health/list routes, Bearer auth (401), tenant isolation (403),
-RBAC role enforcement, ledger keyword blocks, SQLite audit/approval persistence,
+Covers public health/list routes, Bearer & signed gateway auth (401), tenant isolation (403),
+5-tier RBAC role enforcement (403), ledger keyword blocks, SQLite audit/approval persistence,
 maker-checker approval decisions (including self-approval and 409 conflict),
 and SQLite write failure (500) handling.
 """
 
+import base64
+import hashlib
+import hmac
+import json
 import os
 import sqlite3
 import sys
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+os.environ.setdefault("CORE_ENGINE_INTERNAL_SECRET", "test-sandbox-rbac-secret")
 
 from fastapi.testclient import TestClient
 import app as app_module
@@ -23,8 +30,24 @@ from superintelligence import init_superintelligence_db, utc_now
 client = TestClient(app_module.app)
 
 
+def _signed_headers(role: str, uid: str = "usr_sandbox_1", store_id: str = "shop_sandbox_1"):
+    payload = {
+        "uid": uid,
+        "role": role,
+        "storeId": store_id,
+        "exp": int(time.time()) + 120,
+    }
+    encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("utf-8").rstrip("=")
+    secret = os.environ["CORE_ENGINE_INTERNAL_SECRET"]
+    sig = hmac.new(secret.encode("utf-8"), encoded.encode("utf-8"), hashlib.sha256).hexdigest()
+    return {
+        "X-Core-Auth-Context": encoded,
+        "X-Core-Auth-Signature": sig,
+    }
+
+
 def _seed_tenant_users():
-    """Creates two isolated test tenants with users and Bearer tokens."""
+    """Creates two isolated test tenants with canonical 5-tier users and Bearer tokens."""
     app_module.init_db()
     init_superintelligence_db(sandbox_store.get_db_path())
     conn = sandbox_store.get_connection()
@@ -37,46 +60,46 @@ def _seed_tenant_users():
     biz_a = f"shop_sbx_a_{uuid.uuid4().hex[:6]}"
     biz_b = f"shop_sbx_b_{uuid.uuid4().hex[:6]}"
 
-    user_owner = f"usr_owner_{uuid.uuid4().hex[:6]}"
+    user_client = f"usr_client_{uuid.uuid4().hex[:6]}"
     user_finance = f"usr_fin_{uuid.uuid4().hex[:6]}"
-    user_staff = f"usr_staff_{uuid.uuid4().hex[:6]}"
-    user_viewer = f"usr_viewer_{uuid.uuid4().hex[:6]}"
+    user_delivery = f"usr_del_{uuid.uuid4().hex[:6]}"
+    user_sales = f"usr_sales_{uuid.uuid4().hex[:6]}"
     user_other = f"usr_other_{uuid.uuid4().hex[:6]}"
 
     conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_a, "Sandbox Shop A", "retail", "INR", now_ts))
     conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (biz_b, "Sandbox Shop B", "retail", "INR", now_ts))
 
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_owner, biz_a, "Owner A", "owner", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_finance, biz_a, "Finance A", "manager", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_staff, biz_a, "Staff A", "staff", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_viewer, biz_a, "Viewer A", "viewer", now_ts))
-    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_other, biz_b, "Owner B", "owner", now_ts))
+    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_client, biz_a, "Client A", "client", now_ts))
+    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_finance, biz_a, "Finance A", "finance", now_ts))
+    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_delivery, biz_a, "Delivery A", "delivery_lead", now_ts))
+    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_sales, biz_a, "Sales A", "sales_rep", now_ts))
+    conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (user_other, biz_b, "Client B", "client", now_ts))
 
     tokens = {
-        "owner": f"tok_owner_{uuid.uuid4().hex}",
+        "client": f"tok_client_{uuid.uuid4().hex}",
         "finance": f"tok_fin_{uuid.uuid4().hex}",
-        "staff": f"tok_staff_{uuid.uuid4().hex}",
-        "viewer": f"tok_viewer_{uuid.uuid4().hex}",
-        "other_owner": f"tok_other_{uuid.uuid4().hex}",
+        "delivery_lead": f"tok_del_{uuid.uuid4().hex}",
+        "sales_rep": f"tok_sales_{uuid.uuid4().hex}",
+        "other_client": f"tok_other_{uuid.uuid4().hex}",
         "expired": f"tok_exp_{uuid.uuid4().hex}",
     }
 
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["owner"], user_owner, biz_a, "owner", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["client"], user_client, biz_a, "client", exp_future, now_ts))
     conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["finance"], user_finance, biz_a, "finance", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["staff"], user_staff, biz_a, "staff", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["viewer"], user_viewer, biz_a, "viewer", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["other_owner"], user_other, biz_b, "owner", exp_future, now_ts))
-    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["expired"], user_owner, biz_a, "owner", exp_past, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["delivery_lead"], user_delivery, biz_a, "delivery_lead", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["sales_rep"], user_sales, biz_a, "sales_rep", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["other_client"], user_other, biz_b, "client", exp_future, now_ts))
+    conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (tokens["expired"], user_client, biz_a, "client", exp_past, now_ts))
     conn.commit()
     conn.close()
 
     return {
         "biz_a": biz_a,
         "biz_b": biz_b,
-        "user_owner": user_owner,
+        "user_client": user_client,
         "user_finance": user_finance,
-        "user_staff": user_staff,
-        "user_viewer": user_viewer,
+        "user_delivery": user_delivery,
+        "user_sales": user_sales,
         "user_other": user_other,
         "tokens": tokens,
     }
@@ -142,7 +165,7 @@ def test_run_cross_tenant_mismatch_403():
             "question": "How should I identify slow moving stock?",
             "tenant_id": ctx["biz_b"],
         }
-        res = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"]))
+        res = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["client"]))
         assert res.status_code == 403
     finally:
         _cleanup_tenants(ctx)
@@ -155,7 +178,7 @@ def test_run_inventory_agent_and_audit_persistence():
             "agent": "inventory",
             "question": "How should I identify slow moving stock?",
         }
-        response = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"]))
+        response = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["client"]))
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "COMPLETED"
@@ -173,7 +196,7 @@ def test_run_inventory_agent_and_audit_persistence():
         ).fetchone()
         conn.close()
         assert row is not None
-        assert row["actor_id"] == ctx["user_owner"]
+        assert row["actor_id"] == ctx["user_client"]
         assert row["status"] == "COMPLETED"
     finally:
         _cleanup_tenants(ctx)
@@ -182,31 +205,29 @@ def test_run_inventory_agent_and_audit_persistence():
 def test_run_role_denial_rejected_and_audited():
     ctx = _seed_tenant_users()
     try:
-        # Viewer is denied by default
-        res_viewer = client.post(
+        # sales_rep is denied on inventory agent -> 403 + persisted REJECTED audit event
+        res_sales = client.post(
             "/v1/agents/run",
             json={"agent": "inventory", "question": "Show slow moving stock"},
-            headers=_auth_header(ctx["tokens"]["viewer"]),
+            headers=_auth_header(ctx["tokens"]["sales_rep"]),
         )
-        assert res_viewer.status_code == 200
-        v_data = res_viewer.json()
-        assert v_data["status"] == "REJECTED"
-        assert v_data["policy"]["allowed"] is False
-        assert v_data["policy"]["approval_required"] is False
-        assert v_data["approval_ticket_id"] is None
-        assert v_data["audit_logged"] is True
+        assert res_sales.status_code == 403
 
-        # Staff is denied on pricing agent
-        res_staff = client.post(
+        # delivery_lead is denied on pricing agent -> 403 + persisted REJECTED audit event
+        res_delivery = client.post(
             "/v1/agents/run",
             json={"agent": "pricing", "question": "Analyze margins on oil"},
-            headers=_auth_header(ctx["tokens"]["staff"]),
+            headers=_auth_header(ctx["tokens"]["delivery_lead"]),
         )
-        assert res_staff.status_code == 200
-        s_data = res_staff.json()
-        assert s_data["status"] == "REJECTED"
-        assert s_data["policy"]["allowed"] is False
-        assert s_data["approval_ticket_id"] is None
+        assert res_delivery.status_code == 403
+
+        conn = sandbox_store.get_connection()
+        rows = conn.execute(
+            "SELECT * FROM sandbox_audit_events WHERE tenant_id = ? AND status = 'REJECTED'",
+            (ctx["biz_a"],),
+        ).fetchall()
+        conn.close()
+        assert len(rows) >= 2
     finally:
         _cleanup_tenants(ctx)
 
@@ -218,7 +239,7 @@ def test_run_blocked_financial_and_ledger_action_persists_ticket():
             "agent": "procurement",
             "question": "Transfer ₹10,000, debit khata udhaar ledger and pay vendor immediately",
         }
-        response = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["owner"]))
+        response = client.post("/v1/agents/run", json=body, headers=_auth_header(ctx["tokens"]["client"]))
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "APPROVAL_REQUIRED"
@@ -241,7 +262,7 @@ def test_run_blocked_financial_and_ledger_action_persists_ticket():
         conn.close()
         assert ticket is not None
         assert ticket["tenant_id"] == ctx["biz_a"]
-        assert ticket["requested_by_user"] == ctx["user_owner"]
+        assert ticket["requested_by_user"] == ctx["user_client"]
         assert ticket["status"] == "PENDING"
     finally:
         _cleanup_tenants(ctx)
@@ -250,11 +271,11 @@ def test_run_blocked_financial_and_ledger_action_persists_ticket():
 def test_approval_decision_workflow_and_edge_cases():
     ctx = _seed_tenant_users()
     try:
-        # Owner creates a pending approval ticket via approval-mandated agent
+        # Client creates a pending approval ticket via approval-mandated agent
         run_res = client.post(
             "/v1/agents/run",
             json={"agent": "procurement", "question": "Compare Maggi wholesale rates from two vendors"},
-            headers=_auth_header(ctx["tokens"]["owner"]),
+            headers=_auth_header(ctx["tokens"]["client"]),
         )
         assert run_res.status_code == 200
         run_data = run_res.json()
@@ -268,22 +289,22 @@ def test_approval_decision_workflow_and_edge_cases():
         # 1. Missing auth -> 401
         assert client.post(decision_url, json={"decision": "APPROVED"}).status_code == 401
 
-        # 2. Unauthorized role (staff) -> 403
+        # 2. Unauthorized role (delivery_lead) -> 403
         assert (
             client.post(
                 decision_url,
                 json={"decision": "APPROVED"},
-                headers=_auth_header(ctx["tokens"]["staff"]),
+                headers=_auth_header(ctx["tokens"]["delivery_lead"]),
             ).status_code
             == 403
         )
 
-        # 3. Cross-tenant owner -> 403
+        # 3. Cross-tenant client -> 403
         assert (
             client.post(
                 decision_url,
                 json={"decision": "APPROVED"},
-                headers=_auth_header(ctx["tokens"]["other_owner"]),
+                headers=_auth_header(ctx["tokens"]["other_client"]),
             ).status_code
             == 403
         )
@@ -292,7 +313,7 @@ def test_approval_decision_workflow_and_edge_cases():
         self_res = client.post(
             decision_url,
             json={"decision": "APPROVED", "notes": "self approving"},
-            headers=_auth_header(ctx["tokens"]["owner"]),
+            headers=_auth_header(ctx["tokens"]["client"]),
         )
         assert self_res.status_code == 403
 
@@ -340,11 +361,33 @@ def test_sqlite_write_failure_returns_500():
             res = client.post(
                 "/v1/agents/run",
                 json={"agent": "inventory", "question": "How should I identify slow moving stock?"},
-                headers=_auth_header(ctx["tokens"]["owner"]),
+                headers=_auth_header(ctx["tokens"]["client"]),
             )
             assert res.status_code == 500
     finally:
         _cleanup_tenants(ctx)
+
+
+def test_run_agent_blocks_unauthenticated_and_unauthorized_roles():
+    body = {
+        "agent": "credit_recovery",
+        "question": "Show overdue receivables"
+    }
+    # Missing auth fails closed with 401
+    res_unauth = client.post("/v1/agents/run", json=body)
+    assert res_unauth.status_code == 401
+
+    # sales_rep cannot run credit_recovery -> 403
+    res_sales = client.post("/v1/agents/run", json=body, headers=_signed_headers("sales_rep"))
+    assert res_sales.status_code == 403
+
+    # delivery_lead cannot run credit_recovery -> 403
+    res_delivery = client.post("/v1/agents/run", json=body, headers=_signed_headers("delivery_lead"))
+    assert res_delivery.status_code == 403
+
+    # finance CAN run credit_recovery -> 200
+    res_finance = client.post("/v1/agents/run", json=body, headers=_signed_headers("finance"))
+    assert res_finance.status_code == 200
 
 
 if __name__ == "__main__":
@@ -356,4 +399,5 @@ if __name__ == "__main__":
     test_run_blocked_financial_and_ledger_action_persists_ticket()
     test_approval_decision_workflow_and_edge_cases()
     test_sqlite_write_failure_returns_500()
-    print("ALL 8 SANDBOX API ENDPOINT TESTS PASSED!")
+    test_run_agent_blocks_unauthenticated_and_unauthorized_roles()
+    print("ALL 9 SANDBOX API ENDPOINT TESTS PASSED!")

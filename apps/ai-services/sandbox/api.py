@@ -3,9 +3,14 @@ DukaanMitra AI Engineering Sandbox - Fast-API Router
 Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 """
 
+import base64
+import hashlib
+import hmac
+import json
 import os
 import sqlite3
 import sys
+import time
 import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -37,6 +42,7 @@ from .feedback import feedback_store
 from .providers.factory import get_model
 from . import store
 from .webhooks import emit_n8n_recommendation_webhook
+from rbac_bridge import can_approve_proposals, emit_rbac_denial, is_canonical_role
 
 _ADK_ROOT = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "sdks", "agent-development-kit")
@@ -52,17 +58,99 @@ from dukan_mitra_adk.recursion_guard import (
 router = APIRouter()
 
 
-def get_sandbox_auth(authorization: Optional[str] = Header(default=None)) -> AuthContext:
-    """Verifies Bearer token and shop membership for authenticated sandbox routes."""
-    conn = store.get_connection()
-    try:
-        auth_ctx = verify_token(conn, authorization)
-        verify_shop_membership(conn, auth_ctx, None)
+def get_sandbox_auth(
+    authorization: Optional[str] = Header(default=None),
+    x_core_auth_context: Optional[str] = Header(default=None),
+    x_core_auth_signature: Optional[str] = Header(default=None),
+) -> AuthContext:
+    """
+    Verifies caller identity & canonical 5-tier role from either:
+    1. Signed internal gateway headers (`X-Core-Auth-Context` + `X-Core-Auth-Signature`), or
+    2. Bearer token in SQLite `auth_tokens` with shop membership verification.
+    Fails closed with HTTP 401/403 when missing, expired, or unrecognized.
+    """
+    # Path 1: Signed internal gateway context
+    if (
+        isinstance(x_core_auth_context, str)
+        and x_core_auth_context
+        and isinstance(x_core_auth_signature, str)
+        and x_core_auth_signature
+    ):
+        secret = os.getenv("CORE_ENGINE_INTERNAL_SECRET", "").strip()
+        if not secret:
+            raise HTTPException(
+                status_code=401,
+                detail="Signed context verification secret is not configured.",
+            )
+        expected_sig = hmac.new(
+            secret.encode("utf-8"),
+            x_core_auth_context.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected_sig, x_core_auth_signature.strip()):
+            emit_rbac_denial(
+                service="sandbox-api",
+                surface="copilot",
+                action="sandbox.auth",
+                resource="/v1/agents/run",
+                reason="Invalid signed auth context signature",
+                status_code=401,
+            )
+            raise HTTPException(status_code=401, detail="Invalid signed auth context signature.")
+        try:
+            padded = x_core_auth_context + "=" * (-len(x_core_auth_context) % 4)
+            parsed = json.loads(base64.urlsafe_b64decode(padded.encode("utf-8")).decode("utf-8"))
+        except Exception:
+            raise HTTPException(status_code=401, detail="Malformed signed auth context.")
+        exp = parsed.get("exp")
+        if not isinstance(exp, (int, float)) or exp <= time.time():
+            raise HTTPException(status_code=401, detail="Signed auth context has expired.")
+        uid = parsed.get("uid")
+        role = parsed.get("role")
+        tenant = parsed.get("storeId") or parsed.get("shopId") or ""
+        if not isinstance(uid, str) or not uid.strip():
+            raise HTTPException(status_code=401, detail="Missing uid in signed auth context.")
+        if not is_canonical_role(role):
+            emit_rbac_denial(
+                service="sandbox-api",
+                surface="copilot",
+                actor_id=uid,
+                role=str(role),
+                tenant_id=tenant or None,
+                action="sandbox.auth",
+                resource="/v1/agents/run",
+                reason=f"Unrecognized role '{role}'",
+                status_code=403,
+            )
+            raise HTTPException(status_code=403, detail=f"Unrecognized role '{role}'.")
+        auth_ctx = AuthContext(user_id=uid.strip(), business_id=tenant, role=role)
+        setattr(auth_ctx, "is_signed_gateway", True)
         return auth_ctx
-    except SecurityPolicyException as spe:
-        raise HTTPException(status_code=spe.code, detail=spe.message)
-    finally:
-        conn.close()
+
+    # Path 2: Bearer token lookup & shop membership verification in SQLite
+    if isinstance(authorization, str) and authorization.startswith("Bearer "):
+        conn = store.get_connection()
+        try:
+            auth_ctx = verify_token(conn, authorization)
+            verify_shop_membership(conn, auth_ctx, None)
+            return auth_ctx
+        except SecurityPolicyException as spe:
+            raise HTTPException(status_code=spe.code, detail=spe.message)
+        finally:
+            conn.close()
+
+    emit_rbac_denial(
+        service="sandbox-api",
+        surface="copilot",
+        action="sandbox.auth",
+        resource="/v1/agents/run",
+        reason="Missing verified authentication credentials",
+        status_code=401,
+    )
+    raise HTTPException(
+        status_code=401,
+        detail="Authentication required. Provide a valid Bearer token or signed auth context.",
+    )
 
 
 @router.get("/health", response_model=HealthStatus)
@@ -93,7 +181,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
     Executes the controlled 7-step Agent Execution Lifecycle:
     1. Authenticate, enforce 5-tier RBAC & validate tenant context
     2. Retrieve tenant- and role-isolated feedback + evidence
-    3. Validate security policy & recursion guard
+    3. Validate security policy (5-tier role + sensitive keywords) & recursion guard
     4. Generate recommendation via Model Provider (Groq / Mock / Ollama / Vertex)
     5. Evaluate approval gate (maker-checker requirement)
     6. Simulate sandbox action
@@ -101,10 +189,35 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
     """
     conn = store.get_connection()
     try:
-        try:
-            tenant_id = verify_shop_membership(conn, auth_ctx, req.tenant_id)
-        except SecurityPolicyException as spe:
-            raise HTTPException(status_code=spe.code, detail=spe.message)
+        if getattr(auth_ctx, "is_signed_gateway", False):
+            if (
+                req.tenant_id
+                and auth_ctx.business_id
+                and req.tenant_id != auth_ctx.business_id
+                and auth_ctx.role != "super_admin"
+            ):
+                emit_rbac_denial(
+                    service="sandbox-api",
+                    surface="copilot",
+                    actor_id=auth_ctx.user_id,
+                    role=auth_ctx.role,
+                    tenant_id=req.tenant_id,
+                    action="shop.membership",
+                    resource="/v1/agents/run",
+                    reason=f"Access denied: User is not authorized for shop '{req.tenant_id}'",
+                    status_code=403,
+                    conn=conn,
+                )
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Access denied: User is not authorized for shop '{req.tenant_id}'",
+                )
+            tenant_id = auth_ctx.business_id or req.tenant_id or "tenant_sandbox_default"
+        else:
+            try:
+                tenant_id = verify_shop_membership(conn, auth_ctx, req.tenant_id)
+            except SecurityPolicyException as spe:
+                raise HTTPException(status_code=spe.code, detail=spe.message)
 
         user_id = auth_ctx.user_id
         role = auth_ctx.role
@@ -119,41 +232,8 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 detail=f"Unknown agent '{req.agent}'. Available: {list_registered_agents()}"
             )
 
-        # 1. Strict 5-tier RBAC check for sales_rep, delivery_lead, client
-        if effective_role in ("sales_rep", "delivery_lead", "client") and not is_agent_allowed(effective_role, agent_id):
-            audit_store.record(
-                tenant_id=tenant_id,
-                actor_id=user_id,
-                role=effective_role,
-                action=f"agent.run.{agent_id}",
-                outcome="DENIED",
-                details={"reason": "RBAC policy denied agent access", "agent": agent_id},
-            )
-            try:
-                store.init_sandbox_db(conn)
-                store.record_audit_event(
-                    conn,
-                    tenant_id=tenant_id,
-                    run_id=run_id,
-                    actor_id=user_id,
-                    actor_type="human",
-                    event_type="sandbox.agent.run",
-                    action=f"agent.{agent_id}",
-                    status="DENIED",
-                    payload={"agent": agent_id, "role": effective_role, "question": req.question},
-                    reasoning=[f"RBAC Denied: role '{effective_role}' cannot invoke agent '{agent_id}'."],
-                )
-                conn.commit()
-            except sqlite3.Error:
-                conn.rollback()
-            raise HTTPException(
-                status_code=403,
-                detail=f"RBAC Denied: role '{effective_role}' cannot invoke agent '{agent_id}'."
-            )
-
         raw_guard = req.guard_context.model_dump(by_alias=True) if req.guard_context else None
         guard_ctx = create_guard_context(raw_guard, mode="agent")
-
         # 2. Retrieve Evidence & Tenant/RBAC-Isolated Feedback Examples
         feedback_examples = feedback_store.query_feedback(
             tenant_id=tenant_id,
@@ -167,7 +247,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             {"source": "rbac_context", "key": "role", "value": effective_role, "confidence": 1.0},
         ]
 
-        # 3. Security Policy & Recursion Guard Evaluation (with authenticated caller role)
+        # 3. Security Policy & Recursion Guard Evaluation (with verified caller 5-tier role)
         policy_result = evaluate_request(
             agent_id,
             req.question,
@@ -175,7 +255,54 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             guard_context=guard_ctx,
         )
 
-        # 4. Check whether action is rejected or blocked pending approval
+        # 4a. Block unauthorized roles with HTTP 403 and persist structured audit records
+        if not policy_result.allowed and policy_result.denied_by_rbac:
+            audit_store.record(
+                tenant_id=tenant_id,
+                actor_id=user_id,
+                role=effective_role,
+                action=f"agent.run.{agent_id}",
+                outcome="DENIED",
+                details={"reason": policy_result.reason, "agent": agent_id},
+            )
+            try:
+                store.init_sandbox_db(conn)
+                store.record_audit_event(
+                    conn,
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    actor_id=user_id,
+                    actor_type="human",
+                    event_type="sandbox.agent.run",
+                    action=f"agent.{agent_id}",
+                    status="REJECTED",
+                    payload={
+                        "agent": agent_id,
+                        "role": role,
+                        "question": req.question,
+                        "denied_by_rbac": True,
+                    },
+                    reasoning=[policy_result.reason],
+                )
+                conn.commit()
+            except sqlite3.Error:
+                conn.rollback()
+
+            emit_rbac_denial(
+                service="sandbox-api",
+                surface="copilot",
+                actor_id=user_id,
+                role=role,
+                tenant_id=tenant_id,
+                action=f"sandbox.agent.{agent_id}",
+                resource="/v1/agents/run",
+                reason=policy_result.reason,
+                status_code=403,
+                conn=conn,
+            )
+            raise HTTPException(status_code=403, detail=policy_result.reason)
+
+        # 4b. Check whether action is blocked pending human approval (sensitive keywords)
         if not policy_result.allowed:
             approval_ticket = f"ticket_{uuid.uuid4().hex[:8]}" if policy_result.approval_required else None
             status_str = "APPROVAL_REQUIRED" if policy_result.approval_required else "REJECTED"
@@ -370,14 +497,24 @@ def decide_approval_ticket(
 ):
     """
     Records a maker-checker approval or rejection decision for a persisted sandbox approval ticket.
-    Restricted to super_admin, finance, and owner roles; rejects self-approval and duplicate decisions.
+    Restricted to canonical 5-tier approver roles (super_admin, finance, client);
+    rejects self-approval and duplicate decisions.
     """
     caller_role = (auth_ctx.role or "").strip().lower()
-    if caller_role not in APPROVER_ROLES:
-        raise HTTPException(
+    if caller_role not in APPROVER_ROLES or not can_approve_proposals(caller_role):
+        reason = f"Role '{auth_ctx.role}' is not authorized to decide approval tickets. Required: {sorted(APPROVER_ROLES)}"
+        emit_rbac_denial(
+            service="sandbox-api",
+            surface="copilot",
+            actor_id=auth_ctx.user_id,
+            role=auth_ctx.role,
+            tenant_id=auth_ctx.business_id,
+            action="sandbox.approval.decision",
+            resource=f"/v1/agents/approvals/{ticket_id}/decision",
+            reason=reason,
             status_code=403,
-            detail=f"Role '{auth_ctx.role}' is not authorized to decide approval tickets. Required: {sorted(APPROVER_ROLES)}",
         )
+        raise HTTPException(status_code=403, detail=reason)
 
     normalized_decision = (req.decision or "").strip().upper()
     if normalized_decision in ("APPROVE", "APPROVED"):

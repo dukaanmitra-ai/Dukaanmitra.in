@@ -19,8 +19,8 @@ DB_PATH = DEFAULT_DB_PATH
 
 STATUTORY_READ_ONLY_TOOLS = {"get_compliance_deadlines"}
 CORE_BRAIN_TOOLS = {"get_magic_insights", "record_voice_transaction", "get_supplier_mandi_arbitrage"}
-MUTATING_STAFF_ROLES = {"owner", "manager", "staff"}
-APPROVER_ROLES = {"owner", "manager"}
+MUTATING_STAFF_ROLES = {"super_admin", "client", "finance", "delivery_lead"}
+APPROVER_ROLES = {"super_admin", "finance", "client"}
 
 def get_db():
     return open_db(DB_PATH)

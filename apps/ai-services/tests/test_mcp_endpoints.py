@@ -128,11 +128,11 @@ class TestMcpIntegration(unittest.TestCase):
         self.viewer_a = f"viewer_a_{uuid.uuid4().hex[:6]}"
         self.owner_b = f"owner_b_{uuid.uuid4().hex[:6]}"
 
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a, self.biz_a, "Owner A", "owner", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.manager_a, self.biz_a, "Manager A", "manager", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a, self.biz_a, "Staff A", "staff", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.viewer_a, self.biz_a, "Viewer A", "viewer", ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b, self.biz_b, "Owner B", "owner", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_a, self.biz_a, "Owner A", "client", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.manager_a, self.biz_a, "Manager A", "finance", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.staff_a, self.biz_a, "Staff A", "delivery_lead", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.viewer_a, self.biz_a, "Viewer A", "sales_rep", ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.owner_b, self.biz_b, "Owner B", "client", ts))
 
         self.tok_owner_a = f"tok_owner_a_{uuid.uuid4().hex}"
         self.tok_manager_a = f"tok_mgr_a_{uuid.uuid4().hex}"
@@ -142,12 +142,12 @@ class TestMcpIntegration(unittest.TestCase):
         self.tok_expired_a = f"tok_exp_a_{uuid.uuid4().hex}"
 
         tokens = [
-            (self.tok_owner_a, self.owner_a, self.biz_a, "owner", exp_future, ts),
-            (self.tok_manager_a, self.manager_a, self.biz_a, "manager", exp_future, ts),
-            (self.tok_staff_a, self.staff_a, self.biz_a, "staff", exp_future, ts),
-            (self.tok_viewer_a, self.viewer_a, self.biz_a, "viewer", exp_future, ts),
-            (self.tok_owner_b, self.owner_b, self.biz_b, "owner", exp_future, ts),
-            (self.tok_expired_a, self.owner_a, self.biz_a, "owner", exp_past, ts),
+            (self.tok_owner_a, self.owner_a, self.biz_a, "client", exp_future, ts),
+            (self.tok_manager_a, self.manager_a, self.biz_a, "finance", exp_future, ts),
+            (self.tok_staff_a, self.staff_a, self.biz_a, "delivery_lead", exp_future, ts),
+            (self.tok_viewer_a, self.viewer_a, self.biz_a, "sales_rep", exp_future, ts),
+            (self.tok_owner_b, self.owner_b, self.biz_b, "client", exp_future, ts),
+            (self.tok_expired_a, self.owner_a, self.biz_a, "client", exp_past, ts),
         ]
         self.conn.executemany("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", tokens)
 
@@ -379,7 +379,7 @@ class TestMcpIntegration(unittest.TestCase):
         approve_data = json.loads(approve_res.json()["content"][0]["text"])
         self.assertTrue(approve_data["success"])
         self.assertEqual(approve_data["status"], "approved")
-        self.assertEqual(approve_data["approved_by_role"], "manager")
+        self.assertEqual(approve_data["approved_by_role"], "finance")
 
         # Verify audit_log actor_id for both PO draft and approval
         draft_aud = self.conn.execute(

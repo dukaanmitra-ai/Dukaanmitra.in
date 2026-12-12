@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Pre-Launch Audit, Phase 2 Verification Suite
 20 / 20 Automated Acceptance Tests with Reproducible Verification Evidence:
 - P0: Critical Security (5 Tests)
@@ -42,10 +42,10 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_a, "Audit Retailer A", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_b, "Audit Retailer B", "pharmacy", "INR", now_ts))
 
-        # Users
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_owner_a, self.biz_a, "Owner Sharma", "owner", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_staff_a, self.biz_a, "Staff Suresh", "staff", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_ai_bot, self.biz_a, "AI Agent", "viewer", now_ts))
+        # Users (canonical 5-tier RBAC roles)
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_owner_a, self.biz_a, "Owner Sharma", "client", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_staff_a, self.biz_a, "Staff Suresh", "delivery_lead", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_ai_bot, self.biz_a, "AI Agent", "sales_rep", now_ts))
 
         # Tokens
         exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
@@ -53,14 +53,14 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         self.token_staff_a = f"tok_staff_{uuid.uuid4().hex}"
         self.token_bot = f"tok_bot_{uuid.uuid4().hex}"
 
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_owner_a, self.user_owner_a, self.biz_a, "owner", exp_future, now_ts))
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_staff_a, self.user_staff_a, self.biz_a, "staff", exp_future, now_ts))
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_bot, self.user_ai_bot, self.biz_a, "viewer", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_owner_a, self.user_owner_a, self.biz_a, "client", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_staff_a, self.user_staff_a, self.biz_a, "delivery_lead", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_bot, self.user_ai_bot, self.biz_a, "sales_rep", exp_future, now_ts))
 
         # Expired token
         self.token_expired = f"tok_expired_{uuid.uuid4().hex}"
         exp_past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_expired, self.user_owner_a, self.biz_a, "owner", exp_past, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_expired, self.user_owner_a, self.biz_a, "client", exp_past, now_ts))
 
         # Customers
         self.cust_id = f"cust_audit_{uuid.uuid4().hex[:6]}"
@@ -109,7 +109,7 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
     def test_p0_03_client_cannot_override_role_or_shop_permissions(self):
         """P0.3: Server resolves identity and membership; forged client payload cannot escalate."""
         auth_staff = verify_token(self.conn, f"Bearer {self.token_staff_a}")
-        self.assertEqual(auth_staff.role, "staff")
+        self.assertEqual(auth_staff.role, "delivery_lead")
         with self.assertRaises(SecurityPolicyException):
             superintelligence.require_role(auth_staff, {"owner", "manager"})
 

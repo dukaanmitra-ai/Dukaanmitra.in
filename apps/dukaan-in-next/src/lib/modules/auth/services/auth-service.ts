@@ -6,8 +6,20 @@ import { AuditService } from '../../audit/services/audit-service';
 import { publishServerEvent } from '@/lib/services/server-event-publisher';
 import crypto from 'crypto';
 
+const VALID_CANONICAL_ROLES = new Set<UserProfile['role']>([
+  'super_admin',
+  'sales_rep',
+  'delivery_lead',
+  'finance',
+  'client',
+]);
+
+export function isValidCanonicalRole(role: unknown): role is UserProfile['role'] {
+  return typeof role === 'string' && VALID_CANONICAL_ROLES.has(role as UserProfile['role']);
+}
+
 /**
- * AuthService: Hardened User Management.
+ * AuthService: Hardened User Management (5-tier RBAC).
  */
 export class AuthService {
   static async updateRole(
@@ -16,7 +28,35 @@ export class AuthService {
     newRole: UserProfile['role']
   ) {
     if (actor.role !== 'super_admin') {
+      await AuditService.log({
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'rbac.denied',
+        targetType: 'user',
+        targetId: targetUid,
+        after: {
+          attemptedRole: newRole,
+          reason: 'SuperAdmin role required for role updates',
+          statusCode: 403,
+        },
+      });
       throw new Error('[AuthService] Permission Denied: SuperAdmin path required.');
+    }
+
+    if (!isValidCanonicalRole(newRole)) {
+      await AuditService.log({
+        actorId: actor.id,
+        actorRole: actor.role,
+        action: 'rbac.denied',
+        targetType: 'user',
+        targetId: targetUid,
+        after: {
+          attemptedRole: newRole,
+          reason: `Invalid role '${String(newRole)}'. Must be one of: super_admin, sales_rep, delivery_lead, finance, client`,
+          statusCode: 403,
+        },
+      });
+      throw new Error(`[AuthService] Invalid role '${String(newRole)}': must be a canonical 5-tier RBAC role.`);
     }
 
     const userRef = adminDb.collection('users').doc(targetUid);

@@ -210,7 +210,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
         )
         proposal_id = res["proposal_id"]
 
-        for forbidden_role in ("sales_rep", "delivery_lead", "client", "system", "bot"):
+        for forbidden_role in ("sales_rep", "delivery_lead", "ai_agent", "system", "bot"):
             ctx = AuthContext(user_id=f"u_{forbidden_role}", business_id=self.tenant_a, role=forbidden_role)
             with self.assertRaises(SecurityPolicyException) as err:
                 ProposalEngine.approve(self.conn, proposal_id, ctx)
@@ -218,7 +218,7 @@ class TestGroqGatewayAndRBAC(unittest.TestCase):
 
         # Verify immutable audit records written for every denied attempt
         rows = self.conn.execute(
-            "SELECT * FROM audit_log WHERE business_id=? AND action='proposal.approval_denied'",
+            "SELECT * FROM audit_log WHERE business_id=? AND action='rbac.denied'",
             (self.tenant_a,),
         ).fetchall()
         self.assertEqual(len(rows), 5)

@@ -130,12 +130,12 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
             (self.biz_b, "Verma Pharmacy", "pharmacy", "INR", now_ts),
         )
 
-        # Create users across 5-tier RBAC roles in Shop A + Owner in Shop B
+        # Create users across canonical 5-tier RBAC roles in Shop A + Client in Shop B
         self.users = {}
         self.tokens = {}
         exp_future = (datetime.now(timezone.utc) + timedelta(hours=4)).isoformat()
 
-        for role in ("owner", "merchant", "finance", "ops", "growth", "super_admin"):
+        for role in ("client", "finance", "delivery_lead", "sales_rep", "super_admin"):
             uid = f"user_{role}_{uuid.uuid4().hex[:6]}"
             tok = f"tok_{role}_{uuid.uuid4().hex}"
             self.users[role] = uid
@@ -153,11 +153,11 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         self.token_b = f"tok_b_{uuid.uuid4().hex}"
         self.conn.execute(
             "INSERT INTO users VALUES(?,?,?,?,?)",
-            (self.user_b, self.biz_b, "Verma Owner", "owner", now_ts),
+            (self.user_b, self.biz_b, "Verma Client", "client", now_ts),
         )
         self.conn.execute(
             "INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)",
-            (self.token_b, self.user_b, self.biz_b, "owner", exp_future, now_ts),
+            (self.token_b, self.user_b, self.biz_b, "client", exp_future, now_ts),
         )
 
         # Seed customer in Shop A & Shop B
@@ -210,7 +210,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
             business_id=self.biz_a,
             target_tier="silver_299",
             payment_reference="pay_rzp_001",
-            actor_id=self.users["owner"],
+            actor_id=self.users["client"],
             verified=True,
         )
         self.conn.commit()
@@ -250,7 +250,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
             business_id=self.biz_a,
             target_tier="gold_599",
             payment_reference="pay_rzp_gold_1",
-            actor_id=self.users["owner"],
+            actor_id=self.users["client"],
             verified=True,
         )
         # Insert a sale in canonical sales table (exposed via sales_log view) for Shop A
@@ -321,7 +321,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         res_zero = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "What is my MRR forecast for next month?", "locale": "en-IN"},
-            headers={"Authorization": f"Bearer {self.tokens['owner']}"},
+            headers={"Authorization": f"Bearer {self.tokens['client']}"},
         )
         self.assertEqual(res_zero.status_code, 200)
         body_zero = res_zero.json()
@@ -381,7 +381,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         """Requirement 6: Pending approval prompts return active shop proposals and never alter status."""
         # Create one pending proposal in Shop A via Copilot
         create_res = SharedAIBrain.process_command(
-            self.conn, self.biz_a, self.users["owner"], "Ramesh ki 750 udhaari likho"
+            self.conn, self.biz_a, self.users["client"], "Ramesh ki 750 udhaari likho"
         )
         prop_a_id = create_res["proposal_id"]
 
@@ -409,7 +409,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         res_en = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "Show pending approvals", "locale": "en-IN"},
-            headers={"Authorization": f"Bearer {self.tokens['owner']}"},
+            headers={"Authorization": f"Bearer {self.tokens['client']}"},
         )
         self.assertEqual(res_en.status_code, 200)
         body_en = res_en.json()
@@ -424,7 +424,7 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
         res_hi = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "Mere shop mein kitne approval baki hain?", "locale": "hi-IN"},
-            headers={"Authorization": f"Bearer {self.tokens['ops']}"},
+            headers={"Authorization": f"Bearer {self.tokens['finance']}"},
         )
         self.assertEqual(res_hi.status_code, 200)
         body_hi = res_hi.json()
@@ -485,55 +485,63 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
 
     def test_07_rbac_cross_role_rejection_and_tenant_isolation(self):
         """Constraint 3: 5-tier RBAC rejects cross-role access and cross-shop access."""
-        # Growth role CANNOT access MRR forecast (403)
-        res_growth_mrr = self.client.post(
+        # sales_rep role CANNOT access MRR forecast (403)
+        res_sales_mrr = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "What is the MRR forecast?"},
-            headers={"Authorization": f"Bearer {self.tokens['growth']}"},
+            headers={"Authorization": f"Bearer {self.tokens['sales_rep']}"},
         )
-        self.assertEqual(res_growth_mrr.status_code, 403)
+        self.assertEqual(res_sales_mrr.status_code, 403)
 
-        # Growth role CANNOT access pending approvals (403)
-        res_growth_prop = self.client.post(
+        # sales_rep role CANNOT access pending approvals (403)
+        res_sales_prop = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "Show pending approvals"},
-            headers={"Authorization": f"Bearer {self.tokens['growth']}"},
+            headers={"Authorization": f"Bearer {self.tokens['sales_rep']}"},
         )
-        self.assertEqual(res_growth_prop.status_code, 403)
+        self.assertEqual(res_sales_prop.status_code, 403)
 
-        # Ops role CANNOT access MRR forecast (403)
-        res_ops_mrr = self.client.post(
+        # delivery_lead role CANNOT access MRR forecast (403)
+        res_delivery_mrr = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "Show MRR forecast"},
-            headers={"Authorization": f"Bearer {self.tokens['ops']}"},
+            headers={"Authorization": f"Bearer {self.tokens['delivery_lead']}"},
         )
-        self.assertEqual(res_ops_mrr.status_code, 403)
+        self.assertEqual(res_delivery_mrr.status_code, 403)
 
-        # Shop A owner CANNOT query Shop B via shopId override (403)
+        # delivery_lead role CANNOT access pending approvals (403)
+        res_delivery_prop = self.client.post(
+            "/api/v1/ai/command",
+            json_body={"message": "Show pending approvals"},
+            headers={"Authorization": f"Bearer {self.tokens['delivery_lead']}"},
+        )
+        self.assertEqual(res_delivery_prop.status_code, 403)
+
+        # Shop A client CANNOT query Shop B via shopId override (403)
         res_cross_shop = self.client.post(
             "/api/v1/ai/command",
             json_body={"message": "Show pending approvals", "shopId": self.biz_b},
-            headers={"Authorization": f"Bearer {self.tokens['owner']}"},
+            headers={"Authorization": f"Bearer {self.tokens['client']}"},
         )
         self.assertEqual(res_cross_shop.status_code, 403)
 
     def test_08_maker_checker_blocks_ai_bot_system_and_unauthorized_roles(self):
-        """Constraint 2: AI, bot, system, growth, ops roles cannot approve proposals."""
+        """Constraint 2: AI, bot, system, sales_rep, delivery_lead roles cannot approve proposals."""
         prop = SharedAIBrain.process_command(
-            self.conn, self.biz_a, self.users["owner"], "Ramesh ki 300 udhaari likho"
+            self.conn, self.biz_a, self.users["client"], "Ramesh ki 300 udhaari likho"
         )
         prop_id = prop["proposal_id"]
         self.conn.commit()
 
-        for blocked_role in ("ai", "bot", "system", "growth", "ops", "staff", "viewer"):
+        for blocked_role in ("ai", "bot", "system", "ai_agent", "sales_rep", "delivery_lead", "staff", "viewer"):
             ctx = AuthContext(user_id=f"actor_{blocked_role}", business_id=self.biz_a, role=blocked_role)
             with self.assertRaises(SecurityPolicyException) as err:
                 ProposalEngine.approve(self.conn, prop_id, ctx)
             self.assertEqual(err.exception.code, 403)
 
-        # Human merchant/owner CAN approve
-        owner_ctx = AuthContext(user_id=self.users["owner"], business_id=self.biz_a, role="owner")
-        approved = ProposalEngine.approve(self.conn, prop_id, owner_ctx)
+        # Human client CAN approve
+        client_ctx = AuthContext(user_id=self.users["client"], business_id=self.biz_a, role="client")
+        approved = ProposalEngine.approve(self.conn, prop_id, client_ctx)
         self.assertTrue(approved["success"])
         self.assertEqual(approved["status"], "approved")
 
