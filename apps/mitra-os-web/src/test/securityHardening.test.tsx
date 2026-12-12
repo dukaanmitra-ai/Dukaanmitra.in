@@ -100,7 +100,7 @@ describe("apps/mitra-os-web security hardening", () => {
 
   it("routes all 12 geminiService functions through /api/ai/* with Bearer token", async () => {
     const calledUrls: string[] = [];
-    global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    global.fetch = vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
       const url = String(input);
       calledUrls.push(url);
       expect(init?.method).toBe("POST");
@@ -196,7 +196,7 @@ describe("apps/mitra-os-web security hardening", () => {
           }),
         })),
       },
-    } as any;
+    } as unknown as NonNullable<Parameters<typeof createAiProxyRouter>[0]>["aiClient"];
 
     const app = express();
     app.use(
