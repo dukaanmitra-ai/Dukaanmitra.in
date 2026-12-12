@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useInRouterContext, useSearchParams } from "react-router-dom";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { Outlet, useInRouterContext, useLocation } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -11,116 +11,53 @@ import {
   DocumentSnapshot,
   QuerySnapshot,
 } from "firebase/firestore";
-import {
-  TrendingUp,
-  Users,
-  CreditCard,
-  Clock,
-  ArrowUpRight,
-  ArrowDownRight,
-  IndianRupee,
-  Bell,
-  Sparkles,
-  FileSpreadsheet,
-  FileText,
-} from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-} from "recharts";
-import { cn } from "../lib/utils";
-import {
-  generateAlertAction,
-  generateMarketingContent,
-  generateMarketingPoster,
-} from "../services/geminiService";
+import { Clock } from "lucide-react";
+import { generateAlertAction } from "../services/geminiService";
+import { logTransaction } from "../services/storeService";
 import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
-import { Transaction, Customer as CustomerType } from "../types";
-import { Button } from "./ui/Button";
-import { Input } from "./ui/Input";
-import { Card } from "./ui/Card";
-import { StatWidget } from "./ui/StatWidget";
-import { BulkCatalogImport } from "./BulkCatalogImport";
+import {
+  Transaction,
+  Customer as CustomerType,
+  InventoryItem,
+  ParsedTransaction,
+} from "../types";
 import { SkeletonCard } from "./ui/SkeletonCard";
-import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/ErrorBanner";
 import { useToast } from "./ui/ToastProvider";
+import {
+  StoreDashboardContext,
+  StoreData,
+  AlertModalTarget,
+} from "./dashboard/StoreDashboardContext";
+import { ReminderModal } from "./dashboard/ReminderModal";
 
-interface StoreData {
-  id: string;
-  name: string;
-  totalSales: number;
-  totalUdhaar: number;
-}
-
-type StoreTab =
-  | "overview"
-  | "live-desk"
-  | "inventory"
-  | "alerts"
-  | "marketing"
-  | "qr";
-
-function parseStoreTab(raw: string | null): StoreTab | null {
-  if (
-    raw === "overview" ||
-    raw === "live-desk" ||
-    raw === "inventory" ||
-    raw === "alerts" ||
-    raw === "marketing" ||
-    raw === "qr"
-  ) {
-    return raw;
-  }
-  return null;
-}
-
-const RouterTabSync: React.FC<{ onTabChange: (tab: StoreTab) => void }> = ({
-  onTabChange,
-}) => {
-  const [searchParams] = useSearchParams();
-  useEffect(() => {
-    const nextTab = parseStoreTab(searchParams.get("tab"));
-    if (nextTab) {
-      onTabChange(nextTab);
-    }
-  }, [searchParams, onTabChange]);
-  return null;
-};
-
-const DEMO_STORE: StoreData = {
+const INITIAL_DEMO_STORE: StoreData = {
   id: "sharma-kirana-demo",
   name: "Sharma Kirana & General Store (Live Demo)",
   totalSales: 45200,
   totalUdhaar: 12500,
 };
 
-const DEMO_TRANSACTIONS: Transaction[] = [
+const INITIAL_DEMO_TRANSACTIONS: Transaction[] = [
   {
     id: "1",
     type: "sale",
     amount: 500,
     items: "2kg Sugar, Milk",
     date: "Just now",
-    timestamp: 0,
+    timestamp: Date.now(),
     customerName: "",
     customerPhone: "",
   },
   {
     id: "2",
     type: "udhaar",
-    amount: 1500,
-    items: "Flour 10kg, Cooking Oil",
-    date: "2 hours ago",
-    timestamp: 0,
-    customerName: "",
-    customerPhone: "",
+    amount: 1200,
+    items: "Atta 10kg, Mustard Oil",
+    date: "2 hrs ago",
+    timestamp: Date.now() - 7200000,
+    customerName: "Ramesh Singh",
+    customerPhone: "9876543210",
   },
   {
     id: "3",
@@ -128,33 +65,112 @@ const DEMO_TRANSACTIONS: Transaction[] = [
     amount: 800,
     items: "Paid old udhaar",
     date: "Yesterday",
-    timestamp: 0,
-    customerName: "",
-    customerPhone: "",
+    timestamp: Date.now() - 86400000,
+    customerName: "Suresh Kumar",
+    customerPhone: "9876543211",
   },
 ];
 
-const DEMO_CUSTOMERS: CustomerType[] = [
+const INITIAL_DEMO_CUSTOMERS: CustomerType[] = [
   {
+    id: "cust-ramesh",
     phone: "9876543210",
     name: "Ramesh Singh",
     totalLTV: 4500,
     balance: 2500,
-    lastSeen: "",
+    lastSeen: "Today",
   },
   {
+    id: "cust-suresh",
     phone: "9876543211",
     name: "Suresh Kumar",
     totalLTV: 1500,
     balance: 1500,
-    lastSeen: "",
+    lastSeen: "Yesterday",
   },
 ];
 
-export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+const INITIAL_DEMO_INVENTORY: InventoryItem[] = [
+  {
+    id: "inv-1",
+    name: "Amul Gold 500ml",
+    quantity: 4,
+    unit: "pack",
+    price: 34,
+    lowStockThreshold: 5,
+    updatedAt: "Today",
+  },
+  {
+    id: "inv-2",
+    name: "Aashirvaad Atta 10kg",
+    quantity: 14,
+    unit: "pack",
+    price: 420,
+    lowStockThreshold: 5,
+    updatedAt: "Today",
+  },
+  {
+    id: "inv-3",
+    name: "Tata Salt 1kg",
+    quantity: 0,
+    unit: "pack",
+    price: 28,
+    lowStockThreshold: 5,
+    updatedAt: "Yesterday",
+  },
+  {
+    id: "inv-4",
+    name: "Fortune Mustard Oil 1L",
+    quantity: 18,
+    unit: "L",
+    price: 165,
+    lowStockThreshold: 5,
+    updatedAt: "Today",
+  },
+];
+
+function getTimestampMillis(ts: Transaction["timestamp"]): number {
+  if (typeof ts === "number") return ts;
+  if (
+    ts &&
+    typeof ts === "object" &&
+    "toMillis" in ts &&
+    typeof ts.toMillis === "function"
+  ) {
+    return ts.toMillis();
+  }
+  return 0;
+}
+
+const RouterAwareBasePath: React.FC<{
+  children: (basePath: string) => React.ReactNode;
+}> = ({ children }) => {
+  const location = useLocation();
+  const basePath = location.pathname.startsWith("/demo")
+    ? "/demo"
+    : "/dashboard";
+  return <>{children(basePath)}</>;
+};
+
+const StoreDashboardShell: React.FC<{
+  storeId: string;
+  basePath: string;
+  inRouter: boolean;
+}> = ({ storeId, basePath, inRouter }) => {
   const isDemoMode =
     storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
   const { toast, dismissToast } = useToast();
+
+  const [demoStore, setDemoStore] = useState<StoreData>(INITIAL_DEMO_STORE);
+  const [demoTransactions, setDemoTransactions] = useState<Transaction[]>(
+    INITIAL_DEMO_TRANSACTIONS,
+  );
+  const [demoCustomers, setDemoCustomers] = useState<CustomerType[]>(
+    INITIAL_DEMO_CUSTOMERS,
+  );
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(
+    INITIAL_DEMO_INVENTORY,
+  );
 
   const storeSub = useFirestoreSubscription<StoreData | null>(
     () => doc(db, "stores", storeId),
@@ -172,7 +188,8 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   );
 
   const transactionsSub = useFirestoreSubscription<Transaction[]>(
-    () => query(collection(doc(db, "stores", storeId), "transactions"), limit(10)),
+    () =>
+      query(collection(doc(db, "stores", storeId), "transactions"), limit(50)),
     {
       enabled: !isDemoMode,
       initialData: [],
@@ -182,8 +199,10 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         const txs = querySnap.docs.map(
           (item) => ({ id: item.id, ...item.data() }) as Transaction,
         );
-        // Memory sort to prevent index missing errors
-        txs.sort((a, b) => b.timestamp - a.timestamp);
+        txs.sort(
+          (a, b) =>
+            getTimestampMillis(b.timestamp) - getTimestampMillis(a.timestamp),
+        );
         return txs;
       },
     },
@@ -194,7 +213,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       query(
         collection(doc(db, "stores", storeId), "customers"),
         where("balance", ">", 0),
-        limit(10),
+        limit(50),
       ),
     {
       enabled: !isDemoMode,
@@ -206,16 +225,15 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           (item) =>
             ({ id: item.id, ...item.data() }) as unknown as CustomerType,
         );
-        // Memory sort to prevent index missing errors
         custs.sort((a, b) => b.balance - a.balance);
         return custs;
       },
     },
   );
 
-  const store = isDemoMode ? DEMO_STORE : storeSub.data;
-  const transactions = isDemoMode ? DEMO_TRANSACTIONS : transactionsSub.data;
-  const customers = isDemoMode ? DEMO_CUSTOMERS : customersSub.data;
+  const store = isDemoMode ? demoStore : storeSub.data;
+  const transactions = isDemoMode ? demoTransactions : transactionsSub.data;
+  const customers = isDemoMode ? demoCustomers : customersSub.data;
   const storeError = storeSub.error;
   const transactionsError = transactionsSub.error;
   const customersError = customersSub.error;
@@ -267,57 +285,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     }
   }, [syncError, toast, dismissToast, handleRetrySync]);
 
-  const inRouter = useInRouterContext();
-  const initialTab: StoreTab =
-    (typeof window !== "undefined"
-      ? parseStoreTab(new URLSearchParams(window.location.search).get("tab"))
-      : null) ?? "overview";
-
-  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
-  const [inventoryMode, setInventoryMode] = useState<"import" | "scanner">("import");
-  const [marketingType, setMarketingType] = useState("Festival Greeting");
-  const [capturedImage, setCapturedImage] = useState<string | null>(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [scanResults, setScanResults] = useState<
-    { item: string; status: string; confidence: number }[]
-  >([]);
-
-  const handleScanShelf = async () => {
-    setIsScanning(true);
-    setScanResults([]);
-    // Simulate Edge-AI processing (ParallelDots/ODIN style)
-    await new Promise((r) => setTimeout(r, 2000));
-    setScanResults([
-      {
-        item: "Amul Gold 500ml",
-        status: "Low Stock (2 remaining)",
-        confidence: 0.98,
-      },
-      {
-        item: "Britannia Marie Gold",
-        status: "In Stock (12 remaining)",
-        confidence: 0.95,
-      },
-      { item: "Tata Salt 1kg", status: "Out of Stock", confidence: 0.99 },
-    ]);
-    setIsScanning(false);
-  };
-  const [marketingDetails, setMarketingDetails] = useState("");
-  const [generatedContent, setGeneratedContent] = useState("");
-  const [generatedPoster, setGeneratedPoster] = useState<string | null>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isPosterGenerating, setIsPosterGenerating] = useState(false);
-  const [marketingError, setMarketingError] = useState<string | null>(null);
-  const [lastMarketingAction, setLastMarketingAction] = useState<
-    "text" | "poster"
-  >("text");
-  const [qrShopName, setQrShopName] = useState("My Inventory Business");
-  const [qrUpi, setQrUpi] = useState("shop@upi");
-  const [selectedAlert, setSelectedAlert] = useState<{
-    title: string;
-    desc: string;
-    count: number;
-  } | null>(null);
+  const [selectedAlert, setSelectedAlert] = useState<AlertModalTarget | null>(
+    null,
+  );
   const [alertNudge, setAlertNudge] = useState("");
   const [alertError, setAlertError] = useState<string | null>(null);
   const [isAlertProcessing, setIsAlertProcessing] = useState(false);
@@ -329,51 +299,182 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
 
-  useEffect(() => {
-    if (!selectedAlert) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setSelectedAlert(null);
+  const recordTransaction = useCallback(
+    async (parsed: ParsedTransaction) => {
+      if (!isDemoMode) {
+        await logTransaction(storeId, parsed);
+        return;
       }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedAlert]);
 
-  const chatAvatarBgClasses: Record<string, string> = {
-    indigo: "bg-indigo-600",
-    emerald: "bg-emerald-600",
-    rose: "bg-rose-600",
-  };
-  const handleAlertAction = async (
-    title: string,
-    desc: string,
-    count: number,
-  ) => {
-    setSelectedAlert({ title, desc, count });
-    setAlertError(null);
-    setAlertNudge("");
-    setIsAlertProcessing(true);
-    try {
-      let nudge = "";
-      if (storeId === "demo-mode") {
-        await new Promise((r) => setTimeout(r, 1500));
-        nudge =
-          "Namaste Ramesh, aapka ₹2450 ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
-      } else {
-        nudge = await generateAlertAction(title, desc);
+      const itemText =
+        "items" in parsed && parsed.items
+          ? parsed.items
+          : parsed.description || "";
+      const customerName = parsed.customerName?.trim() || "";
+
+      const newTx: Transaction = {
+        id: `demo-tx-${Date.now()}`,
+        type: parsed.type,
+        amount: parsed.amount,
+        items: itemText,
+        description: parsed.description || itemText,
+        customerName,
+        date: "Just now",
+        timestamp: Date.now(),
+      };
+
+      setDemoTransactions((prev) => [newTx, ...prev]);
+
+      setDemoStore((prev) => ({
+        ...prev,
+        totalSales:
+          prev.totalSales + (parsed.type === "sale" ? parsed.amount : 0),
+        totalUdhaar: Math.max(
+          0,
+          prev.totalUdhaar +
+            (parsed.type === "udhaar"
+              ? parsed.amount
+              : parsed.type === "payment"
+                ? -parsed.amount
+                : 0),
+        ),
+      }));
+
+      if (customerName) {
+        setDemoCustomers((prev) => {
+          const idx = prev.findIndex(
+            (c) => c.name.trim().toLowerCase() === customerName.toLowerCase(),
+          );
+          if (idx >= 0) {
+            const updated = [...prev];
+            const existing = updated[idx];
+            const balanceDelta =
+              parsed.type === "udhaar"
+                ? parsed.amount
+                : parsed.type === "payment"
+                  ? -parsed.amount
+                  : 0;
+            const ltvDelta =
+              parsed.type === "sale" || parsed.type === "udhaar"
+                ? parsed.amount
+                : 0;
+            updated[idx] = {
+              ...existing,
+              balance: Math.max(0, existing.balance + balanceDelta),
+              totalLTV: (existing.totalLTV || 0) + ltvDelta,
+              lastSeen: "Just now",
+            };
+            updated.sort((a, b) => b.balance - a.balance);
+            return updated;
+          }
+
+          if (parsed.type === "udhaar") {
+            const added: CustomerType = {
+              id: `demo-cust-${Date.now()}`,
+              phone: "",
+              name: customerName,
+              balance: parsed.amount,
+              totalLTV: parsed.amount,
+              lastSeen: "Just now",
+            };
+            return [...prev, added].sort((a, b) => b.balance - a.balance);
+          }
+
+          return prev;
+        });
       }
-      setAlertNudge(nudge);
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : "Unable to generate WhatsApp nudge. Please try again.";
-      setAlertError(message);
-    } finally {
-      setIsAlertProcessing(false);
-    }
-  };
+    },
+    [isDemoMode, storeId],
+  );
+
+  const addInventoryItem = useCallback(
+    (item: Omit<InventoryItem, "id" | "updatedAt">) => {
+      setInventoryItems((prev) => [
+        {
+          ...item,
+          id: `inv-${Date.now()}`,
+          updatedAt: "Just now",
+        },
+        ...prev,
+      ]);
+    },
+    [],
+  );
+
+  const adjustInventoryQuantity = useCallback((id: string, delta: number) => {
+    setInventoryItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              quantity: Math.max(0, item.quantity + delta),
+              updatedAt: "Just now",
+            }
+          : item,
+      ),
+    );
+  }, []);
+
+  const openReminderForCustomer = useCallback((customer: CustomerType) => {
+    const formattedBalance = customer.balance.toLocaleString();
+    setSelectedAlert({
+      title: `Udhaar Reminder • ${customer.name}`,
+      desc: `Pending Udhaar balance of ₹${formattedBalance} for ${customer.name}.`,
+      count: 1,
+    });
+    setAlertError(null);
+    setIsAlertProcessing(false);
+    setAlertNudge(
+      `Namaste ${customer.name}, aapka ₹${formattedBalance} ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.`,
+    );
+  }, []);
+
+  const openRemindAll = useCallback(() => {
+    const pending = customers.filter((c) => c.balance > 0);
+    if (pending.length === 0) return;
+    const totalPending = pending.reduce((sum, c) => sum + c.balance, 0);
+    setSelectedAlert({
+      title: "Bulk Udhaar Reminder",
+      desc: `Send reminders to ${pending.length} customers with ₹${totalPending.toLocaleString()} total pending Udhaar.`,
+      count: pending.length,
+    });
+    setAlertError(null);
+    setIsAlertProcessing(false);
+    setAlertNudge(
+      `Namaste, aapka kirana khata udhaar baki hai (Total ₹${totalPending.toLocaleString()} across ${pending.length} accounts). Kripya jaldi payment karein. — ${store?.name?.replace(/\s*\(Live Demo\)\s*/i, "") || "DukaanMitra"}`,
+    );
+  }, [customers, store?.name]);
+
+  const openAlertAction = useCallback(
+    async (title: string, desc: string, count: number) => {
+      setSelectedAlert({ title, desc, count });
+      setAlertError(null);
+      setAlertNudge("");
+      setIsAlertProcessing(true);
+      try {
+        let nudge = "";
+        if (isDemoMode) {
+          await new Promise((r) => setTimeout(r, 800));
+          const topCust = customers.find((c) => c.balance > 0);
+          nudge = topCust
+            ? `Namaste ${topCust.name}, aapka ₹${topCust.balance.toLocaleString()} ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.`
+            : "Namaste, aapka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
+        } else {
+          nudge = await generateAlertAction(title, desc);
+        }
+        setAlertNudge(nudge);
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : "Unable to generate WhatsApp nudge. Please try again.";
+        setAlertError(message);
+      } finally {
+        setIsAlertProcessing(false);
+      }
+    },
+    [isDemoMode, customers],
+  );
 
   const handleExecuteBlast = async () => {
     setIsBlasting(true);
@@ -385,15 +486,15 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           clearInterval(interval);
           return 100;
         }
-        return prev + 5;
+        return prev + 10;
       });
     }, 100);
 
-    await new Promise((r) => setTimeout(r, 2500));
+    await new Promise((r) => setTimeout(r, 1200));
+    clearInterval(interval);
+    setBlastProgress(100);
     setIsBlasting(false);
-    alert(
-      `DukaanMitra Blast: Campaign successfully dispatched to ${selectedAlert?.count || 0} Grahaks!`,
-    );
+
     if (selectedAlert) {
       const currentAlertTitle = selectedAlert.title;
       setTriggeredAlerts((prev) => new Set(prev).add(currentAlertTitle));
@@ -402,95 +503,49 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         setRemovingAlerts((prev) => new Set(prev).add(currentAlertTitle));
         setTimeout(() => {
           setHiddenAlerts((prev) => new Set(prev).add(currentAlertTitle));
-        }, 500); // Wait for transition to complete
+        }, 500);
       }, 1000);
     }
   };
 
-  const handleGenerateMarketing = async () => {
-    setLastMarketingAction("text");
-    setMarketingError(null);
-    setIsGenerating(true);
-    try {
-      if (storeId === "demo-mode") {
-        await new Promise((r) => setTimeout(r, 1500));
-        setGeneratedContent(
-          "🎉 Festive Offer! 🎉 20% off on all dairy items this Sunday! Jaldi aaiye Amit's Supermart mein. 🏃‍♂️💨",
-        );
-      } else {
-        const content = await generateMarketingContent(
-          marketingType,
-          marketingDetails,
-        );
-        setGeneratedContent(content);
-      }
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : "Unable to generate marketing copy. Please try again.";
-      setMarketingError(message);
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  const handleGeneratePoster = async () => {
-    setLastMarketingAction("poster");
-    setMarketingError(null);
-    setIsPosterGenerating(true);
-    try {
-      if (storeId === "demo-mode") {
-        await new Promise((r) => setTimeout(r, 2000));
-        setGeneratedPoster(
-          "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgMTIwMCI+PHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik00MDAgMzAwQTEwMCAxMDAgMCAwIDEgNTAwIDQwMEExMDAgMTAwIDAgMCAxIDQwMCA1MDBBMTAwIDEwMCAwIDAgMSA1MDAgMzAwWiIgZmlsbD0iI2U1ZTdlYiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBkeT0iLjNlbSIgZmlsbD0iIzZiNzI4MCIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjYwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5Qcm9tb3Rpb25hbCBQb3N0ZXI8L3RleHQ+PC9zdmc+",
-        );
-      } else {
-        const poster = await generateMarketingPoster(
-          `${marketingType}: ${marketingDetails}`,
-        );
-        setGeneratedPoster(poster);
-      }
-    } catch (error: unknown) {
-      console.error("Poster gen failed", error);
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : "Unable to generate promotional poster. Please try again.";
-      setMarketingError(message);
-    } finally {
-      setIsPosterGenerating(false);
-    }
-  };
-
-  const chartData = [
-    { name: "Sales", value: store?.totalSales || 0, color: "#10b981" },
-    { name: "Udhaar", value: store?.totalUdhaar || 0, color: "#ef4444" },
-  ];
-
-  const alerts = [
-    {
-      title: "Udhaar Recovery",
-      icon: "💸",
-      desc: "4 customers haven't paid in 15+ days. Recover ₹2,450.",
-      count: 4,
-      priority: "High",
-    },
-    {
-      title: "Review Prompt",
-      icon: "⭐",
-      desc: "12 happy customers from yesterday. Ask for Google Reviews.",
-      count: 12,
-      priority: "Med",
-    },
-    {
-      title: "Restock: Sugar",
-      icon: "📦",
-      desc: "Frequently logged in bills, but stock is low.",
-      count: 1,
-      priority: "Urgent",
-    },
-  ];
+  const contextValue = useMemo(
+    () => ({
+      storeId,
+      isDemoMode,
+      basePath,
+      store,
+      transactions,
+      customers,
+      inventoryItems,
+      recordTransaction,
+      addInventoryItem,
+      adjustInventoryQuantity,
+      openReminderForCustomer,
+      openRemindAll,
+      openAlertAction,
+      triggeredAlerts,
+      removingAlerts,
+      hiddenAlerts,
+    }),
+    [
+      storeId,
+      isDemoMode,
+      basePath,
+      store,
+      transactions,
+      customers,
+      inventoryItems,
+      recordTransaction,
+      addInventoryItem,
+      adjustInventoryQuantity,
+      openReminderForCustomer,
+      openRemindAll,
+      openAlertAction,
+      triggeredAlerts,
+      removingAlerts,
+      hiddenAlerts,
+    ],
+  );
 
   if (loading) {
     return (
@@ -524,1045 +579,90 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   }
 
   return (
-    <div className="p-6 space-y-8 max-w-6xl mx-auto">
-      {inRouter && <RouterTabSync onTabChange={setActiveTab} />}
-      {syncError && (
-        <ErrorBanner
-          title="Unable to sync live store data"
-          message={
-            syncError.message ||
-            "We could not connect to Firestore to refresh your store dashboard."
-          }
-          onRetry={handleRetrySync}
-          retryLabel="Retry Sync"
-        />
-      )}
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">{store?.name}</h1>
-          <p className="text-gray-500">Aapka Digital Munim Dashboard</p>
-        </div>
-        <div className="bg-indigo-100 text-indigo-700 px-4 py-2 rounded-full flex items-center gap-2 font-medium">
-          <Clock size={18} />
-          <span>Live Updates</span>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex space-x-6 border-b border-gray-200 overflow-x-auto no-scrollbar">
-        <button
-          onClick={() => setActiveTab("overview")}
-          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "overview" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
-        >
-          Overview
-        </button>
-        <button
-          onClick={() => setActiveTab("live-desk")}
-          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "live-desk" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
-        >
-          Live Desk (WhatsApp)
-        </button>
-        <button
-          onClick={() => setActiveTab("inventory")}
-          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "inventory" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
-        >
-          Inventory
-        </button>
-        <button
-          onClick={() => setActiveTab("alerts")}
-          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === "alerts" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
-        >
-          <Bell size={16} />
-          Smart Alerts
-        </button>
-        <button
-          onClick={() => setActiveTab("marketing")}
-          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "marketing" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
-        >
-          Marketing Hub
-        </button>
-        <button
-          onClick={() => setActiveTab("qr")}
-          className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "qr" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
-        >
-          QR Assets
-        </button>
-      </div>
-
-      {activeTab === "live-desk" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-[700px] animate-in fade-in zoom-in duration-500">
-          {/* Chat List */}
-          <Card className="lg:col-span-1 p-0 flex flex-col overflow-hidden h-[400px] lg:h-auto">
-            <div className="p-4 border-b bg-slate-900 text-white flex items-center justify-between">
-              <h3 className="font-black uppercase text-xs tracking-widest leading-none">
-                Active Channels
-              </h3>
-              <span className="bg-emerald-500 text-xs font-black px-1.5 py-0.5 rounded leading-none">
-                4 LIVE
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-              {[
-                {
-                  name: "Rahul (Customer)",
-                  lastMsg: "Payment proof sent",
-                  time: "2m",
-                  status: "unread",
-                  color: "indigo",
-                },
-                {
-                  name: "Sunita (Order)",
-                  lastMsg: "Add 2kg Sugar",
-                  time: "15m",
-                  status: "read",
-                  color: "emerald",
-                },
-                {
-                  name: "Aman (Udhaar)",
-                  lastMsg: "Kitna baki hai?",
-                  time: "1h",
-                  status: "read",
-                  color: "rose",
-                },
-              ].map((chat, i) => (
-                <div
-                  key={i}
-                  className="p-4 hover:bg-slate-50 cursor-pointer flex gap-3 transition-colors"
-                >
-                  <div
-                    className={`w-10 h-10 rounded-full ${chatAvatarBgClasses[chat.color] ?? "bg-indigo-600"} flex items-center justify-center text-white font-bold`}
-                  >
-                    {chat.name[0]}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex justify-between items-center">
-                      <h4 className="text-sm font-bold text-slate-800 truncate">
-                        {chat.name}
-                      </h4>
-                      <span className="text-xs text-muted-on-light">
-                        {chat.time} ago
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 truncate">
-                      {chat.lastMsg}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* Live Chat Interface */}
-          <Card className="lg:col-span-2 p-0 flex flex-col overflow-hidden border-2 border-indigo-100 shadow-2xl relative">
-            <div className="absolute top-4 right-4 z-20 flex gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                className="bg-success-solid hover:bg-emerald-800 h-8 px-3 text-xs text-white"
-              >
-                CONFIRM ORDER
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                className="bg-indigo-600 h-8 px-3 text-xs"
-              >
-                PAYMENT LINK
-              </Button>
-            </div>
-            <div className="p-4 border-b bg-white flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-slate-900"></div>
-              <div>
-                <h3 className="font-black uppercase text-xs tracking-tight">
-                  Rahul Khurana
-                </h3>
-                <p className="text-xs font-black text-success-fg uppercase tracking-widest">
-                  Customer Note: Prefers Amul Milk
-                </p>
-              </div>
-            </div>
-            <div className="flex-1 bg-slate-100 p-6 overflow-y-auto space-y-4">
-              <div className="bg-white p-4 rounded-3xl rounded-tl-none max-w-[80%] shadow-sm">
-                <p className="text-sm text-slate-800 font-medium">
-                  Bhaiya, pichle mahine ka kitna balance hai? Aur 2 doodh ke
-                  packet bhej dena.
-                </p>
-              </div>
-              <div className="bg-indigo-600 p-4 rounded-3xl rounded-tr-none max-w-[80%] ml-auto text-white shadow-lg relative">
-                <div className="absolute -top-6 right-0 bg-indigo-950 text-xs font-black uppercase px-2 py-1 rounded-full border border-indigo-500/20">
-                  Smart Khata Reply
-                </div>
-                <p className="text-sm font-medium">
-                  Rahul ji, aapka total ₹450 baki hai. Doodh ke packet bhej raha
-                  hoon. Total ₹450 + ₹66 = ₹516 ho jayega.
-                </p>
-              </div>
-            </div>
-            <div className="p-4 bg-white border-t flex gap-2">
-              <Input
-                className="flex-1"
-                placeholder="Type a message or use One-Click Actions..."
-              />
-              <Button variant="primary">SEND</Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {activeTab === "inventory" && (
-        inventoryMode === "import" ? (
-          <BulkCatalogImport
-            storeId={storeId}
-            onSwitchToScanner={() => setInventoryMode("scanner")}
-          />
-        ) : (
-        <div className="space-y-6 animate-in fade-in duration-500">
-          <div className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
-                Shelf Photo Scanner
-              </h2>
-              <p className="text-xs text-slate-500">
-                Visual shelf detection for quick stock checks, or switch back to Bulk Catalog Import for CSV/Excel uploads.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setInventoryMode("import")}
-              className="bg-indigo-600 text-white hover:bg-indigo-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Switch to Bulk Import</span>
-            </button>
-          </div>
-          <div className="grid lg:grid-cols-2 gap-10">
-            <Card className="p-10 space-y-8 bg-slate-900 border-none shadow-2xl relative overflow-hidden">
-              <div className="relative z-10 space-y-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-white">
-                    <Sparkles />
-                  </div>
-                  <h3 className="text-3xl font-black text-white italic tracking-tighter uppercase italic">
-                    Shelf Photo Scanner
-                  </h3>
-                </div>
-                <p className="text-indigo-200 text-sm font-medium opacity-80 leading-relaxed italic">
-                  Snap a photo of your shelves. DukaanMitra scans your shelf
-                  photo to detect products and spot low-stock items automatically.
-                </p>
-
-                <div className="aspect-video bg-slate-800 rounded-[2.5rem] border-4 border-dashed border-slate-700 flex flex-col items-center justify-center gap-4 relative overflow-hidden group">
-                  {capturedImage ? (
-                    <img
-                      loading="lazy"
-                      src={capturedImage}
-                      className="w-full h-full object-cover"
-                      alt="Shelf"
-                    />
-                  ) : (
-                    <>
-                      <div className="text-6xl group-hover:scale-110 transition-transform">
-                        📸
-                      </div>
-                      <Button
-                        onClick={() =>
-                          setCapturedImage(
-                            "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgNjAwIj48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSIjZjFmNTRjIi8+PHRleHQgeD0iNTAlIiB5PSI1MCUiIGR5PSIuM2VtIiBmaWxsPSIjOWU5ZWE0IiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iNDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkludmVudG9yeSBTY2FuPC90ZXh0Pjwvc3ZnPg==",
-                          )
-                        }
-                        variant="secondary"
-                      >
-                        OPEN CAMERA
-                      </Button>
-                    </>
-                  )}
-                </div>
-
-                <Button
-                  onClick={handleScanShelf}
-                  isLoading={isScanning}
-                  disabled={!capturedImage}
-                  variant="primary"
-                  className="w-full py-8 text-lg bg-indigo-600 hover:bg-indigo-500 shadow-2xl shadow-indigo-500/20"
-                >
-                  {isScanning ? "ANALYZING SKUs..." : "SCAN & LOG INVENTORY"}
-                </Button>
-              </div>
-              <div className="absolute bottom-0 right-0 w-64 h-64 bg-indigo-500/20 rounded-full blur-[80px] -translate-x-1/2 translate-y-1/2"></div>
-            </Card>
-
-            <div className="space-y-6 flex flex-col">
-              <h4 className="font-black text-xs uppercase tracking-widest text-slate-400">
-                Scan Results (Real-time Analytics)
-              </h4>
-              <Card className="flex-1 p-6 space-y-4 overflow-y-auto">
-                {scanResults.length > 0 ? (
-                  scanResults.map((res, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] animate-in slide-in-from-right duration-300"
-                      style={{ animationDelay: `${i * 100}ms` }}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div
-                          className={cn(
-                            "w-3 h-3 rounded-full",
-                            res.status.includes("Low")
-                              ? "bg-orange-500 animate-pulse"
-                              : res.status.includes("Out")
-                                ? "bg-rose-500"
-                                : "bg-emerald-500",
-                          )}
-                        ></div>
-                        <div>
-                          <p className="text-sm font-black text-slate-800">
-                            {res.item}
-                          </p>
-                          <p className="text-xs font-bold text-slate-400 uppercase tracking-tight">
-                            {res.status}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs font-black text-indigo-600">
-                          {(res.confidence * 100).toFixed(0)}% AI CONF
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-6 px-2 text-xs mt-1 italic"
-                        >
-                          RESTOCK ➔
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center opacity-30 gap-3 grayscale">
-                    <div className="text-6xl animate-bounce">📦</div>
-                    <p className="text-xs font-black uppercase tracking-widest text-center">
-                      Ready to scan your shelf.
-                      <br />
-                      Take a photo to check stock.
-                    </p>
-                  </div>
-                )}
-              </Card>
-
-              <Card className="bg-emerald-950 p-6 text-white border-none shadow-xl">
-                <div className="flex items-center gap-4">
-                  <div className="text-2xl">⚡</div>
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-widest text-emerald-400 leading-none mb-1">
-                      Stock Optimization Path
-                    </p>
-                    <p className="text-xs font-bold text-indigo-50 leading-tight">
-                      Smart stock forecast predicts 3 items may run out by
-                      tomorrow based on recent sales.
-                    </p>
-                  </div>
-                </div>
-              </Card>
-            </div>
-          </div>
-        </div>
-        )
-      )}
-
-      {activeTab === "overview" && (
-        <>
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <StatWidget
-              label="Total Sales"
-              value={`₹${store?.totalSales?.toLocaleString() || 0}`}
-              icon={<TrendingUp size={24} />}
-              color="emerald"
-              trend={{ value: 12, isUp: true }}
-            />
-            <StatWidget
-              label="Total Udhaar"
-              value={`₹${store?.totalUdhaar?.toLocaleString() || 0}`}
-              icon={<CreditCard size={24} />}
-              color="rose"
-              trend={{ value: 5, isUp: false }}
-            />
-            <StatWidget
-              label="Pending Customers"
-              value={customers.length}
-              icon={<Users size={24} />}
-              color="indigo"
-            />
-            <Card className="md:col-span-3 bg-blue-50 border-blue-200 border">
-              <Card.Content className="py-4 flex items-center justify-between p-0">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold">
-                    ₹
-                  </div>
-                  <div>
-                    <p className="text-sm font-black text-blue-900 uppercase tracking-tighter">
-                      July 2025 Pricing Guard
-                    </p>
-                    <p className="text-xs text-blue-700">
-                      92% of your messages are categorized as{" "}
-                      <span className="font-bold underline text-blue-900">
-                        Utility
-                      </span>{" "}
-                      (Free within 24hr window). Smart logic saved you ₹420 this
-                      week.
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-blue-300 text-blue-800 hover:bg-blue-100 italic h-10"
-                >
-                  OPTIMIZE ➔
-                </Button>
-              </Card.Content>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            {/* Recent Transactions */}
-            <Card>
-              <Card.Header className="flex-row items-center justify-between">
-                <Card.Title as="h2">Recent Transactions</Card.Title>
-                <Button variant="ghost" size="sm" className="h-10">
-                  View All
-                </Button>
-              </Card.Header>
-              <Card.Content>
-                {transactions.length === 0 ? (
-                  <EmptyState
-                    icon={<FileText className="w-6 h-6" aria-hidden="true" />}
-                    iconTone="indigo"
-                    title="No transactions recorded yet"
-                    description="Log your first sale or payment on Live Desk to see live entries here."
-                    actionLabel="Open Live Desk"
-                    onAction={() => setActiveTab("live-desk")}
-                    actionVariant="primary"
-                  />
-                ) : (
-                  transactions.map((tx) => (
-                    <div
-                      key={tx.id}
-                      className="flex items-center justify-between p-4 hover:bg-slate-50 rounded-[1.5rem] transition-colors border border-transparent hover:border-slate-100"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={cn(
-                            "w-10 h-10 rounded-full flex items-center justify-center",
-                            tx.type === "sale"
-                              ? "bg-emerald-100 text-success-fg"
-                              : tx.type === "udhaar"
-                                ? "bg-rose-100 text-danger-fg"
-                                : "bg-blue-100 text-blue-600",
-                          )}
-                        >
-                          {tx.type === "sale" ? (
-                            <ArrowUpRight size={20} />
-                          ) : tx.type === "udhaar" ? (
-                            <ArrowDownRight size={20} />
-                          ) : (
-                            <IndianRupee size={20} />
-                          )}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-slate-900 capitalize">
-                            {tx.type}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {tx.items || "No description"}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p
-                          className={cn(
-                            "text-sm font-bold",
-                            tx.type === "sale"
-                              ? "text-success-fg"
-                              : tx.type === "udhaar"
-                                ? "text-danger-fg"
-                                : "text-blue-600",
-                          )}
-                        >
-                          {tx.type === "udhaar" ? "-" : "+"}₹{tx.amount}
-                        </p>
-                        <p className="text-xs text-muted-on-light">{tx.date}</p>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </Card.Content>
-            </Card>
-
-            {/* Top Udhaar Customers */}
-            <Card>
-              <Card.Header className="flex-row items-center justify-between">
-                <Card.Title as="h2">Top Udhaar Customers</Card.Title>
-                <Button variant="ghost" size="sm" className="h-10">
-                  Remind All
-                </Button>
-              </Card.Header>
-              <Card.Content>
-                {customers.length === 0 ? (
-                  <EmptyState
-                    icon={<Users className="w-6 h-6" aria-hidden="true" />}
-                    iconTone="rose"
-                    title="No pending udhaar balances"
-                    description="Customers with open credit balances will appear here automatically."
-                    actionLabel="Record Udhaar Entry"
-                    onAction={() => setActiveTab("live-desk")}
-                    actionVariant="outline"
-                  />
-                ) : (
-                  customers.map((cust) => (
-                    <div
-                      key={cust.phone}
-                      className="flex items-center justify-between p-4 bg-slate-50 rounded-[1.5rem] border border-slate-100"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-indigo-600 text-white rounded-full flex items-center justify-center font-bold">
-                          {cust.name[0]}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-slate-900">
-                            {cust.name}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            Last seen: Today
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm font-bold text-danger-fg">
-                          ₹{cust.totalLTV}
-                        </p>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          className="mt-1 h-6 px-2 text-xs"
-                        >
-                          Send Reminder
-                        </Button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </Card.Content>
-
-              {/* Chart */}
-              <div className="h-48 mt-8">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                    <YAxis axisLine={false} tickLine={false} hide />
-                    <Tooltip cursor={{ fill: "transparent" }} />
-                    <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                      {chartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
-          </div>
-        </>
-      )}
-
-      {activeTab === "alerts" && (
-        <div className="space-y-8 animate-in fade-in duration-700">
-          <Card
-            variant="glass"
-            className="bg-indigo-950 p-10 text-white flex flex-col md:flex-row items-center justify-between gap-8 relative overflow-hidden shadow-2xl"
-          >
-            <div className="relative z-10 space-y-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center text-2xl">
-                  🤖
-                </div>
-                <h3 className="text-4xl font-black italic tracking-tighter uppercase leading-none">
-                  Smart Recovery
-                </h3>
-              </div>
-              <p className="text-indigo-200 text-base font-bold max-w-xl opacity-80 uppercase tracking-tight italic leading-relaxed">
-                Automated debt management protocols to improve cash flow without
-                damaging local shop relationships.
-              </p>
-            </div>
-            <div className="relative z-10 bg-white/10 backdrop-blur-xl p-8 rounded-[2.5rem] border border-white/10 text-center min-w-[240px] shadow-2xl">
-              <p className="text-5xl font-black italic tracking-tighter text-indigo-400">
-                ₹2,450
-              </p>
-              <p className="text-xs font-black uppercase tracking-[0.3em] opacity-60 mt-3 leading-none">
-                Potential Recovery
-              </p>
-            </div>
-            <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/20 rounded-full blur-[120px] translate-x-1/4 -translate-y-1/4"></div>
-          </Card>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {alerts.map((alert, i) => {
-              if (hiddenAlerts.has(alert.title)) return null;
-              return (
-                <div
-                  key={i}
-                  className={cn(
-                    "transition-all duration-500 ease-in-out transform",
-                    removingAlerts.has(alert.title)
-                      ? "opacity-0 scale-90 translate-y-4 pointer-events-none"
-                      : "opacity-100 scale-100 translate-y-0",
-                  )}
-                >
-                  <Card
-                    className={cn(
-                      "border-2 transition-all group relative overflow-hidden h-full",
-                      triggeredAlerts.has(alert.title)
-                        ? "border-emerald-300 bg-emerald-50/20"
-                        : "border-slate-50 hover:border-indigo-200 shadow-sm hover:shadow-xl",
-                    )}
-                  >
-                    <Card.Header className="flex-row items-center justify-between">
-                      <div
-                        className={cn(
-                          "w-16 h-16 rounded-[1.5rem] flex items-center justify-center text-3xl shadow-inner transition-colors",
-                          triggeredAlerts.has(alert.title)
-                            ? "bg-emerald-100"
-                            : "bg-slate-50 group-hover:bg-indigo-50",
-                        )}
-                      >
-                        {alert.icon}
-                      </div>
-                      <span
-                        className={cn(
-                          "px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-widest shadow-sm",
-                          alert.priority === "Urgent"
-                            ? "bg-rose-100 text-rose-600"
-                            : alert.priority === "High"
-                              ? "bg-orange-100 text-orange-600"
-                              : "bg-blue-100 text-blue-600",
-                        )}
-                      >
-                        {alert.priority} Priority
-                      </span>
-                    </Card.Header>
-                    <Card.Content>
-                      <Card.Title>{alert.title}</Card.Title>
-                      <Card.Description>"{alert.desc}"</Card.Description>
-                      <div
-                        className={cn(
-                          "h-1 w-12 rounded-full transition-all duration-700",
-                          triggeredAlerts.has(alert.title)
-                            ? "w-full bg-emerald-500"
-                            : "bg-indigo-200 group-hover:w-full",
-                        )}
-                      ></div>
-                    </Card.Content>
-                    <Card.Footer className="border-none mt-4 pt-0">
-                      <Button
-                        onClick={() =>
-                          handleAlertAction(
-                            alert.title,
-                            alert.desc,
-                            alert.count,
-                          )
-                        }
-                        disabled={triggeredAlerts.has(alert.title)}
-                        variant={
-                          triggeredAlerts.has(alert.title)
-                            ? "primary"
-                            : "secondary"
-                        }
-                        className={cn(
-                          "w-full py-4 h-12",
-                          triggeredAlerts.has(alert.title) &&
-                            "bg-emerald-600 hover:bg-emerald-600",
-                        )}
-                      >
-                        {triggeredAlerts.has(alert.title)
-                          ? "COMMAND DEPLOYED"
-                          : "RESOLVE & SEND ➔"}
-                      </Button>
-                    </Card.Footer>
-                    {triggeredAlerts.has(alert.title) && (
-                      <div className="absolute top-4 right-4 text-emerald-500 text-xl font-black">
-                        ✓
-                      </div>
-                    )}
-                  </Card>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {activeTab === "marketing" && (
-        <div className="grid lg:grid-cols-2 gap-10 animate-in fade-in duration-700">
-          <Card className="p-10 space-y-8">
-            <div className="space-y-4">
-              <Card.Title>AI Creative Studio</Card.Title>
-              <Card.Description>
-                Professional marketing assets for your shop, designed by Munim's
-                visual engine.
-              </Card.Description>
-            </div>
-
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {[
-                  "Festival Greeting",
-                  "New Stock Arrival",
-                  "Weekend Sale",
-                  "Loyalty Reward",
-                ].map((type) => (
-                  <Button
-                    key={type}
-                    onClick={() => setMarketingType(type)}
-                    variant={marketingType === type ? "primary" : "outline"}
-                    className="h-auto py-4"
-                  >
-                    <span className="text-xs font-black uppercase tracking-widest text-center">
-                      {type}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest ml-2">
-                  Campaign Details
-                </label>
-                <textarea
-                  value={marketingDetails}
-                  onChange={(e) => setMarketingDetails(e.target.value)}
-                  placeholder="e.g., 20% off on all dairy items this Sunday!"
-                  className="w-full bg-slate-50 border-2 border-slate-100 rounded-3xl p-6 h-32 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div className="flex gap-4">
-                <Button
-                  onClick={handleGenerateMarketing}
-                  isLoading={isGenerating}
-                  variant="secondary"
-                  className="flex-1"
-                >
-                  {isGenerating ? "Drafting..." : "Write Text"}
-                </Button>
-                <Button
-                  onClick={handleGeneratePoster}
-                  isLoading={isPosterGenerating}
-                  variant="primary"
-                  className="flex-1"
-                >
-                  {isPosterGenerating ? "Designing..." : "AI Poster"}
-                </Button>
-              </div>
-            </div>
-          </Card>
-
-          <div className="space-y-8 flex flex-col h-full">
-            <Card
-              variant="glass"
-              className="bg-slate-900 text-white p-10 relative overflow-hidden flex-1 flex flex-col"
-            >
-              <div className="relative z-10 space-y-6 flex flex-col h-full">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-black text-xs uppercase tracking-[0.2em] text-indigo-400 italic">
-                    Campaign Output
-                  </h4>
-                  {generatedPoster && (
-                    <span className="bg-emerald-500 text-xs font-black uppercase px-2 py-1 rounded">
-                      Visual Asset Ready
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex-1 bg-white/5 backdrop-blur-md border border-white/10 p-6 rounded-[2rem] flex flex-col items-center justify-center text-center relative overflow-hidden min-h-[250px]">
-                  {marketingError ? (
-                    <ErrorBanner
-                      variant="dark"
-                      title={
-                        lastMarketingAction === "poster"
-                          ? "Poster generation failed"
-                          : "Marketing copy failed"
-                      }
-                      message={marketingError}
-                      onRetry={
-                        lastMarketingAction === "poster"
-                          ? handleGeneratePoster
-                          : handleGenerateMarketing
-                      }
-                      retryLabel="Try Again"
-                      isRetrying={isGenerating || isPosterGenerating}
-                      className="w-full"
-                    />
-                  ) : isPosterGenerating ? (
-                    <div className="space-y-4">
-                      <div className="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                      <p className="text-indigo-400 font-black uppercase text-xs tracking-widest animate-pulse">
-                        Rendering...
-                      </p>
-                    </div>
-                  ) : generatedPoster ? (
-                    <img
-                      loading="lazy"
-                      src={generatedPoster}
-                      className="w-full h-full object-cover rounded-2xl shadow-lg animate-in zoom-in duration-500"
-                      alt="Generated Campaign"
-                    />
-                  ) : generatedContent ? (
-                    <p className="text-lg font-bold italic leading-relaxed text-indigo-50 animate-in fade-in duration-500">
-                      "{generatedContent}"
-                    </p>
-                  ) : (
-                    <div className="opacity-30 space-y-2">
-                      <span className="text-4xl">✨</span>
-                      <p className="text-xs font-black uppercase tracking-widest">
-                        Awaiting Creation
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {(generatedContent || generatedPoster) && (
-                  <div className="grid grid-cols-2 gap-4">
-                    <Button
-                      variant="outline"
-                      className="bg-white text-slate-900 border-none"
-                      onClick={() => alert("Asset saved to Shop Media Library")}
-                    >
-                      Save Asset
-                    </Button>
-                    <Button
-                      variant="primary"
-                      className="bg-emerald-600 hover:bg-emerald-700"
-                    >
-                      Launch 🚀
-                    </Button>
-                  </div>
-                )}
-              </div>
-              <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/20 rounded-full blur-[80px] pointer-events-none"></div>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "qr" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center py-4 animate-in fade-in duration-700">
-          <div className="lg:col-span-7 space-y-8">
-            <div className="space-y-4">
-              <h3 className="text-4xl font-black text-slate-900 italic tracking-tighter leading-none">
-                Smart Standee
-              </h3>
-              <p className="text-slate-500 text-sm font-bold uppercase opacity-80 italic tracking-tight">
-                Your physical bridge to digital finance.
-              </p>
-            </div>
-
-            <Card className="p-8 space-y-6">
-              <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                Customize Standee
-              </h4>
-              <div className="grid sm:grid-cols-2 gap-6">
-                <Input
-                  label="Shop Display Name"
-                  value={qrShopName}
-                  onChange={(e) => setQrShopName(e.target.value)}
-                />
-                <Input
-                  label="UPI Identifier"
-                  value={qrUpi}
-                  onChange={(e) => setQrUpi(e.target.value)}
-                />
-              </div>
-              <div className="flex gap-4 pt-2">
-                <Button variant="secondary" className="flex-1">
-                  Download PDF
-                </Button>
-                <Button variant="primary" className="flex-1">
-                  Order Acrylic
-                </Button>
-              </div>
-            </Card>
-          </div>
-
-          <div className="lg:col-span-5 flex justify-center">
-            <div className="bg-white p-2 shadow-2xl rounded-[3rem] border-[8px] border-gray-900 max-w-sm w-full transform -rotate-2 hover:rotate-0 transition-transform duration-500">
-              <div className="bg-indigo-600 rounded-[2.5rem] p-8 text-center text-white space-y-8 flex flex-col items-center">
-                <div className="space-y-1">
-                  <h4 className="text-3xl font-black italic tracking-tighter">
-                    DukaanMitra
-                  </h4>
-                  <p className="text-xs font-black uppercase tracking-[0.4em] opacity-80">
-                    Aapka Digital Munim
-                  </p>
-                </div>
-
-                <div className="bg-white p-6 rounded-3xl shadow-inner flex items-center justify-center relative w-48 h-48">
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 w-full h-full">
-                    {[...Array(25)].map((_, i) => (
-                      <div
-                        key={i}
-                        className={`rounded-sm ${Math.random() > 0.3 ? "bg-gray-900" : "bg-transparent"}`}
-                      ></div>
-                    ))}
-                  </div>
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="bg-white p-2 rounded-xl shadow-lg">
-                      <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-black text-xs">
-                        ₹
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2 w-full">
-                  <p className="font-black text-xl tracking-tight truncate px-4">
-                    {qrShopName}
-                  </p>
-                  <div className="bg-indigo-800/50 py-2 px-4 rounded-full inline-block">
-                    <p className="text-xs font-bold tracking-widest opacity-90">
-                      {qrUpi}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Alert Action Modal */}
-      {selectedAlert && (
-        <div
-          className="fixed inset-0 bg-slate-950/80 backdrop-blur-xl z-[150] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setSelectedAlert(null);
+    <StoreDashboardContext.Provider value={contextValue}>
+      <div className="px-6 py-7 lg:px-10 space-y-6 max-w-6xl mx-auto">
+        {syncError && (
+          <ErrorBanner
+            title="Unable to sync live store data"
+            message={
+              syncError.message ||
+              "We could not connect to Firestore to refresh your store dashboard."
             }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="alert-modal-title"
-            className="w-full max-w-xl bg-white rounded-[3rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 border border-white/10"
-          >
-            <div className="bg-slate-900 p-8 text-white flex justify-between items-start relative overflow-hidden">
-              <div className="relative z-10 space-y-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-2xl shadow-lg">
-                    🧠
-                  </div>
-                  <h4
-                    id="alert-modal-title"
-                    className="font-black text-2xl uppercase tracking-tighter italic leading-none"
-                  >
-                    Smart Reminder Preview
-                  </h4>
-                </div>
-                <p className="text-xs text-indigo-400 uppercase font-black tracking-[0.4em] ml-14 leading-none">
-                  Campaign: {selectedAlert.title}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close alert modal"
-                onClick={() => setSelectedAlert(null)}
-                className="relative z-10 text-slate-500 hover:text-white transition-colors"
-              >
-                <span className="text-3xl font-light leading-none" aria-hidden="true">✕</span>
-              </button>
-              <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-600/20 rounded-full blur-[100px] translate-x-1/3 -translate-y-1/3"></div>
-            </div>
+            onRetry={handleRetrySync}
+            retryLabel="Retry Sync"
+          />
+        )}
 
-            <div className="p-10 space-y-8">
-              <div className="space-y-6">
-                <div className="flex justify-between items-center px-4">
-                  <p className="text-xs font-black text-slate-400 uppercase tracking-widest leading-none">
-                    Optimized for {selectedAlert.count} Contacts
-                  </p>
-                  <span className="bg-emerald-500/10 text-emerald-600 text-xs font-black px-2 py-1 rounded-full border border-emerald-500/20">
-                    Ready to Send
-                  </span>
-                </div>
-                <div className="p-8 bg-slate-50 rounded-[2.5rem] border-2 border-slate-100 min-h-[180px] flex items-center justify-center relative shadow-inner group overflow-y-auto max-h-[300px]">
-                  {isAlertProcessing ? (
-                    <div className="flex flex-col items-center gap-6">
-                      <div className="flex gap-3">
-                        <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce"></div>
-                        <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-150"></div>
-                        <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-300"></div>
-                      </div>
-                      <span className="text-xs font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
-                        Preparing reminder message...
-                      </span>
-                    </div>
-                  ) : alertError ? (
-                    <ErrorBanner
-                      title="Could not generate reminder nudge"
-                      message={alertError}
-                      onRetry={() =>
-                        handleAlertAction(
-                          selectedAlert.title,
-                          selectedAlert.desc,
-                          selectedAlert.count,
-                        )
-                      }
-                      retryLabel="Try Again"
-                      isRetrying={isAlertProcessing}
-                      className="w-full"
-                    />
-                  ) : (
-                    <div className="space-y-4 text-center animate-in fade-in duration-500">
-                      <p className="text-xl font-black italic text-slate-800 leading-relaxed tracking-tight">
-                        "{alertNudge}"
-                      </p>
-                      <p className="text-xs text-slate-400 font-bold uppercase tracking-widest">
-                        Nudge Tone: Persuasive Hinglish
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-6">
-                <Button
-                  onClick={() => setSelectedAlert(null)}
-                  variant="outline"
-                  className="py-5"
-                >
-                  Reject & Close
-                </Button>
-                <Button
-                  onClick={handleExecuteBlast}
-                  isLoading={isBlasting}
-                  disabled={isAlertProcessing || Boolean(alertError) || !alertNudge}
-                  variant="primary"
-                  className="py-5 relative overflow-hidden"
-                >
-                  {isBlasting ? "Sending..." : "Execute Blast ➔"}
-                  {isBlasting && (
-                    <div
-                      className="absolute bottom-0 left-0 h-1 bg-white/40 transition-all duration-100"
-                      style={{ width: `${blastProgress}%` }}
-                    />
-                  )}
-                </Button>
-              </div>
-            </div>
+        {/* Store Header */}
+        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
+              {store?.name}
+            </h1>
+            <p className="text-sm font-medium text-slate-500 mt-0.5">
+              Aapka Digital Munim Dashboard
+            </p>
           </div>
-        </div>
-      )}
-    </div>
+          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#EEF0FF] text-[#4F39F6] text-xs font-bold self-start sm:self-auto">
+            <Clock size={16} />
+            <span>Live Updates</span>
+          </div>
+        </header>
+
+        {/* Dedicated Route Module Content */}
+        {inRouter ? <Outlet /> : null}
+
+        {/* Shared Reminder / Smart Alert Modal */}
+        <ReminderModal
+          selectedAlert={selectedAlert}
+          alertNudge={alertNudge}
+          alertError={alertError}
+          isAlertProcessing={isAlertProcessing}
+          isBlasting={isBlasting}
+          blastProgress={blastProgress}
+          onClose={() => {
+            setSelectedAlert(null);
+            setAlertError(null);
+          }}
+          onRetry={
+            selectedAlert
+              ? () =>
+                  openAlertAction(
+                    selectedAlert.title,
+                    selectedAlert.desc,
+                    selectedAlert.count,
+                  )
+              : undefined
+          }
+          onExecuteBlast={handleExecuteBlast}
+        />
+      </div>
+    </StoreDashboardContext.Provider>
+  );
+};
+
+export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+  const inRouter = useInRouterContext();
+
+  if (inRouter) {
+    return (
+      <RouterAwareBasePath>
+        {(basePath) => (
+          <StoreDashboardShell
+            storeId={storeId}
+            basePath={basePath}
+            inRouter={true}
+          />
+        )}
+      </RouterAwareBasePath>
+    );
+  }
+
+  return (
+    <StoreDashboardShell
+      storeId={storeId}
+      basePath="/dashboard"
+      inRouter={false}
+    />
   );
 };

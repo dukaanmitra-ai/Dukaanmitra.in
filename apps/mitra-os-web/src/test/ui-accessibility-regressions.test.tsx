@@ -3,11 +3,12 @@ import path from 'node:path';
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import Layout from '../../components/Layout';
 import { AuthSessionProvider } from '../../contexts/AuthSessionContext';
 import { StoreDashboard } from '../../components/StoreDashboard';
+import { AlertsModule } from '../../components/dashboard/AlertsModule';
 import { ToastProvider } from '../../components/ui/ToastProvider';
 import { WhatsAppSimulation } from '../../components/WhatsAppSimulation';
 import { PrivacyPolicy } from '../../components/PrivacyPolicy';
@@ -31,17 +32,12 @@ describe('Visual assets and static Tailwind utilities', () => {
     }
   });
 
-  it('uses static Tailwind color classes in StoreDashboard Live Desk and LandingPage Munim Flow', () => {
-    const storeSource = fs.readFileSync(
-      path.join(APP_ROOT, 'components/StoreDashboard.tsx'),
-      'utf8',
-    );
+  it('uses static Tailwind color classes in LandingPage Munim Flow and avoids dynamic color interpolation', () => {
     const landingSource = fs.readFileSync(
       path.join(APP_ROOT, 'components/LandingPage.tsx'),
       'utf8',
     );
 
-    expect(storeSource).not.toMatch(/bg-\$\{[^}]+\}-600/);
     expect(landingSource).not.toMatch(/bg-\$\{[^}]+\}-600/);
     expect(landingSource).not.toMatch(/shadow-\$\{[^}]+\}-900\/50/);
 
@@ -50,16 +46,20 @@ describe('Visual assets and static Tailwind utilities', () => {
     expect(landingSource).toContain('bg-blue-600 shadow-blue-900/50');
     expect(landingSource).toContain('bg-amber-600 shadow-amber-900/50');
 
-    const { container } = render(
-      <ToastProvider>
-        <StoreDashboard storeId="demo-mode" />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /Live Desk \(WhatsApp\)/i }));
+    const componentsDir = path.join(APP_ROOT, 'components');
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) return walk(full);
+        return /\.(tsx|ts)$/.test(entry.name) ? [full] : [];
+      });
 
-    expect(container.querySelector('.bg-indigo-600')).toBeTruthy();
-    expect(container.querySelector('.bg-emerald-600')).toBeTruthy();
-    expect(container.querySelector('.bg-rose-600')).toBeTruthy();
+    for (const file of walk(componentsDir)) {
+      const content = fs.readFileSync(file, 'utf8');
+      expect(content, `Dynamic Tailwind class found in ${file}`).not.toMatch(
+        /(?:bg|shadow)-\$\{[^}]+\}/,
+      );
+    }
   });
 
   it('uses overflow-x: clip on html, body so sticky navigation works', () => {
@@ -90,11 +90,16 @@ describe('Modal ARIA semantics and Escape key closing', () => {
   it('StoreDashboard alert modal exposes role="dialog", aria-modal, aria-labelledby, accessible close button, and closes on Escape', () => {
     render(
       <ToastProvider>
-        <StoreDashboard storeId="demo-mode" />
+        <MemoryRouter initialEntries={['/demo/alerts']}>
+          <Routes>
+            <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />}>
+              <Route path="alerts" element={<AlertsModule />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
       </ToastProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Smart Alerts/i }));
     const resolveButtons = screen.getAllByRole('button', {
       name: /RESOLVE & SEND/i,
     });
@@ -109,7 +114,7 @@ describe('Modal ARIA semantics and Escape key closing', () => {
     );
 
     expect(
-      screen.getByRole('button', { name: /Close alert modal/i }),
+      screen.getByRole('button', { name: /Close alert dialog/i }),
     ).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
