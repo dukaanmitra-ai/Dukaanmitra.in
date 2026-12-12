@@ -1,3 +1,5 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -22,15 +24,22 @@ android {
 
     signingConfigs {
         create("release") {
-            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+            val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
+            val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")?.trim()
+            val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
+
+            if (
+                !ksPath.isNullOrEmpty() &&
+                file(ksPath).isFile &&
+                !ksPassword.isNullOrEmpty() &&
+                !keyAliasVal.isNullOrEmpty() &&
+                !keyPasswordVal.isNullOrEmpty()
+            ) {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            } else {
-                // Use Android debug certificate when dedicated Play keystore isn't configured so sideload APKs remain installable.
-                initWith(getByName("debug"))
+                storePassword = ksPassword
+                keyAlias = keyAliasVal
+                keyPassword = keyPasswordVal
             }
         }
     }
@@ -64,9 +73,50 @@ android {
     }
 }
 
+gradle.taskGraph.whenReady {
+    val releaseSigningTasks = setOf(
+        "assembleRelease",
+        "bundleRelease",
+        "packageRelease",
+        "validateSigningRelease",
+        "signReleaseBundle",
+        "installRelease"
+    )
+    val requireReleaseSigningEnv =
+        System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true
+    val requiresReleaseSigning = requireReleaseSigningEnv || allTasks.any { task ->
+        task.project == project && task.name in releaseSigningTasks
+    }
+
+    if (requiresReleaseSigning) {
+        val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()
+        val ksPassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        val keyAliasVal = System.getenv("ANDROID_KEY_ALIAS")?.trim()
+        val keyPasswordVal = System.getenv("ANDROID_KEY_PASSWORD")
+
+        val missing = mutableListOf<String>()
+        if (ksPath.isNullOrEmpty()) {
+            missing.add("ANDROID_KEYSTORE_PATH")
+        } else if (!file(ksPath).isFile) {
+            missing.add("ANDROID_KEYSTORE_PATH (file not found at $ksPath)")
+        }
+        if (ksPassword.isNullOrEmpty()) missing.add("ANDROID_KEYSTORE_PASSWORD")
+        if (keyAliasVal.isNullOrEmpty()) missing.add("ANDROID_KEY_ALIAS")
+        if (keyPasswordVal.isNullOrEmpty()) missing.add("ANDROID_KEY_PASSWORD")
+
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release builds require persistent release signing credentials. " +
+                    "Missing or invalid environment variables: ${missing.joinToString(", ")}"
+            )
+        }
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.webkit:webkit:1.12.1")
+    testImplementation("junit:junit:4.13.2")
 }

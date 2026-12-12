@@ -245,7 +245,7 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         phone = f"+91983{uuid.uuid4().hex[:7]}"
         # Seed merchant
         verification_token = self._verify_phone_for_provision(phone)
-        prov = AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
+        AccessService.provision_merchant_shop(self.conn, MerchantProvisionIn(
             phone=phone, shop_name="DevConsole Shop", owner_name="Dev Tester", business_kind="kirana",
             verification_token=verification_token,
         ))
