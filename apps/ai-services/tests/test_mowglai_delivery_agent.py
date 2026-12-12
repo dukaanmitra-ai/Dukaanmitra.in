@@ -10,11 +10,9 @@ Tests end-to-end workflow:
 """
 
 import sys
-import os
 import unittest
 import shutil
 import pathlib
-import json
 
 CURRENT_DIR = pathlib.Path(__file__).resolve().parent
 AI_SERVICES_DIR = CURRENT_DIR.parent
