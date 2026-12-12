@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { Sparkles, ShieldCheck, ArrowRight, AlertCircle, MailCheck } from "lucide-react";
+import { Sparkles, ShieldCheck, ArrowRight, AlertCircle, MailCheck, CheckCircle2 } from "lucide-react";
 import {
   GoogleAuthProvider,
   sendEmailVerification,
@@ -10,6 +10,11 @@ import {
   User,
 } from "firebase/auth";
 import { auth } from "../firebase";
+import {
+  PLAN_PRICE_SUMMARY,
+  getPlanById,
+  isCanonicalPlanId,
+} from "../lib/plans";
 import { useAuthSession } from "../contexts/AuthSessionContext";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
@@ -70,6 +75,7 @@ function getMerchantFriendlyAuthError(
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { trackEvent } = useAnalyticsEvent();
   const { startDemoSession } = useAuthSession();
   const [email, setEmail] = useState("");
@@ -80,12 +86,23 @@ export const LoginPage: React.FC = () => {
   const [unverifiedUser, setUnverifiedUser] = useState<User | null>(null);
   const [resendingVerification, setResendingVerification] = useState(false);
 
+  const searchParams = new URLSearchParams(location.search);
+  const planParam = searchParams.get("plan");
+  const redirectParam = searchParams.get("redirect");
+  const selectedPlan = isCanonicalPlanId(planParam) ? getPlanById(planParam) : null;
+  const safeRedirectPath =
+    redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")
+      ? redirectParam
+      : selectedPlan && !selectedPlan.isFree
+        ? `/pricing?plan=${selectedPlan.id}`
+        : "/dashboard";
+
   const handleLaunchMerchantDemo = () => {
     setErrorMsg(null);
     setVerificationNotice(null);
     trackEvent("demo_login", { role: "merchant", source: "login_page" });
     startDemoSession();
-    navigate("/dashboard");
+    navigate(safeRedirectPath);
   };
 
   const handleGoogleLogin = async () => {
@@ -96,7 +113,7 @@ export const LoginPage: React.FC = () => {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       trackEvent("auth_login", { method: "google_popup", source: "login_page" });
-      navigate("/dashboard");
+      navigate(safeRedirectPath);
     } catch (err: unknown) {
       trackEvent("auth_error", {
         method: "google_popup",
@@ -133,7 +150,7 @@ export const LoginPage: React.FC = () => {
         return;
       }
       trackEvent("auth_login", { method: "email", source: "login_page" });
-      navigate("/dashboard");
+      navigate(safeRedirectPath);
     } catch (err: unknown) {
       trackEvent("auth_error", {
         method: "email",
@@ -194,6 +211,17 @@ export const LoginPage: React.FC = () => {
           <p className="mt-2 text-sm sm:text-base text-slate-400 font-medium">
             AI Business OS for Indian Retail Shops
           </p>
+
+          {selectedPlan && (
+            <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>
+                {selectedPlan.isFree
+                  ? `Starting on ${selectedPlan.name} (Free Forever)`
+                  : `Sign in to activate ${selectedPlan.name} (${selectedPlan.priceDisplay}${selectedPlan.periodDisplay})`}
+              </span>
+            </div>
+          )}
 
           <div
             className="mt-7 w-full rounded-2xl border border-indigo-500/40 p-6"
@@ -400,7 +428,7 @@ export const LoginPage: React.FC = () => {
           className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-400"
         >
           <Link to="/pricing" className="hover:text-white transition-colors">
-            Plans (₹0 / ₹299 / ₹899)
+            Plans ({PLAN_PRICE_SUMMARY})
           </Link>
           <span aria-hidden="true" className="text-slate-700">
             •

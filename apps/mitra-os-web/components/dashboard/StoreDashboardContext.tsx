@@ -11,6 +11,9 @@ export interface StoreData {
   name: string;
   totalSales: number;
   totalUdhaar: number;
+  plan?: string;
+  status?: string;
+  paid_till?: unknown;
 }
 
 export interface AlertModalTarget {

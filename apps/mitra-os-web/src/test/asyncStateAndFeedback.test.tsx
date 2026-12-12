@@ -32,6 +32,7 @@ const mockAuthState: {
     displayName?: string | null;
     email?: string | null;
     phoneNumber?: string | null;
+    getIdToken?: () => Promise<string>;
   } | null;
 } = {
   currentUser: null,
@@ -441,53 +442,35 @@ describe("RazorpayCheckoutButton", () => {
     vi.unstubAllEnvs();
   });
 
-  const completeLeadCapture = async (amount: number, opts?: { name?: string; phone?: string; email?: string }) => {
-    fireEvent.change(screen.getByLabelText(/your name/i), {
-      target: { value: opts?.name ?? "Ramesh Merchant" },
-    });
-    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
-      target: { value: opts?.phone ?? "9876543210" },
-    });
-    if (opts?.email) {
-      fireEvent.change(screen.getByLabelText(/work email/i), {
-        target: { value: opts.email },
-      });
-    }
-    fireEvent.click(
-      screen.getByRole("button", { name: new RegExp(`continue to pay ₹${amount}`, "i") }),
-    );
-  };
-
   it("fails cleanly without alert() when VITE_RAZORPAY_KEY_ID is missing", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "");
+    mockAuthState.currentUser = {
+      displayName: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      getIdToken: vi.fn().mockResolvedValue("mock-token"),
+    };
 
-    renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
-    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
+    renderWithToast(<RazorpayCheckoutButton planId="merchant_pro" />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Checkout unavailable")).toBeInTheDocument();
-    });
+    expect(
+      screen.getByRole("button", { name: /Upgrade to ₹299\/mo/i }),
+    ).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /VITE_RAZORPAY_KEY_ID/i,
+    );
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it("fails cleanly without alert() when window.Razorpay SDK is missing", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
-    global.fetch = vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          success: true,
-          leadId: "DM-20261211-SDK01",
-          referenceId: "DM-20261211-SDK01",
-          webhookStatus: "delivered",
-          message: "Saved",
-        }),
-        { status: 201, headers: { "content-type": "application/json" } },
-      ),
-    );
+    mockAuthState.currentUser = {
+      displayName: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      getIdToken: vi.fn().mockResolvedValue("mock-token"),
+    };
 
-    renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
-    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
-    await completeLeadCapture(999);
+    renderWithToast(<RazorpayCheckoutButton planId="merchant_pro" />);
+    fireEvent.click(screen.getByRole("button", { name: /Upgrade to ₹299\/mo/i }));
 
     await waitFor(() => {
       expect(
@@ -513,6 +496,11 @@ describe("RazorpayCheckoutButton", () => {
 
   it("handles non-JSON HTTP error responses cleanly without SyntaxError or alert()", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
+    mockAuthState.currentUser = {
+      displayName: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      getIdToken: vi.fn().mockResolvedValue("mock-token"),
+    };
     (window as unknown as { Razorpay?: unknown }).Razorpay = vi.fn();
 
     global.fetch = vi.fn().mockImplementation((url: string) => {
@@ -538,20 +526,19 @@ describe("RazorpayCheckoutButton", () => {
       );
     });
 
-    renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
-    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
-    await completeLeadCapture(999);
+    renderWithToast(<RazorpayCheckoutButton planId="merchant_pro" />);
+    fireEvent.click(screen.getByRole("button", { name: /Upgrade to ₹299\/mo/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Checkout failed")).toBeInTheDocument();
       expect(
-        screen.getAllByText(/Subscription creation failed \(HTTP 502\)/i).length,
+        screen.getAllByText(/Order creation failed \(HTTP 502\)/i).length,
       ).toBeGreaterThan(0);
     });
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  it("populates prefill from captured lead details and auth.currentUser fallback without alert()", async () => {
+  it("populates prefill from auth.currentUser when authenticated and verifies payment without alert()", async () => {
     vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_live_12345");
 
     const capturedOptions: Array<Record<string, unknown>> = [];
@@ -580,73 +567,63 @@ describe("RazorpayCheckoutButton", () => {
           ),
         );
       }
-      if (url === "/api/create-subscription") {
+      if (url === "/api/create-order") {
         return Promise.resolve(
           new Response(
-            JSON.stringify({ subscription_id: "sub_123", amount: 99900, currency: "INR" }),
+            JSON.stringify({ order_id: "order_123", amount: 29900, currency: "INR" }),
             { status: 200, headers: { "content-type": "application/json" } },
           ),
         );
       }
       return Promise.resolve(
-        new Response(JSON.stringify({ success: true }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
+        new Response(
+          JSON.stringify({
+            success: true,
+            planName: "Merchant Pro",
+            paid_till: "2027-01-10T00:00:00.000Z",
+            receipt: "rcpt_123",
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        ),
       );
     });
 
-    // 1. Unauthenticated: prefill uses real captured lead details (no Demo Merchant)
-    const { unmount } = renderWithToast(
-      <RazorpayCheckoutButton amount={999} planName="Pro" />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹999/mo" }));
-    await completeLeadCapture(999, { name: "Ramesh Kirana", phone: "9876543210" });
+    // Authenticated via auth.currentUser: prefill populated with real details
+    mockAuthState.currentUser = {
+      displayName: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      phoneNumber: "+919876543210",
+      getIdToken: vi.fn().mockResolvedValue("mock-token"),
+    };
+
+    renderWithToast(<RazorpayCheckoutButton planId="merchant_pro" />);
+    fireEvent.click(screen.getByRole("button", { name: /Upgrade to ₹299\/mo/i }));
 
     await waitFor(() => {
       expect(openMock).toHaveBeenCalledTimes(1);
     });
     expect(capturedOptions[0].key).toBe("rzp_live_12345");
     expect(capturedOptions[0].prefill).toEqual({
-      name: "Ramesh Kirana",
-      contact: "9876543210",
+      name: "Amit Sharma",
+      email: "amit@sharmakirana.in",
+      contact: "+919876543210",
     });
 
-    // Simulate payment verification callback -> toast success without alert()
+    // Simulate payment verification callback -> toast & inline confirmation without alert()
     await act(async () => {
       const handler = capturedOptions[0].handler as (res: Record<string, string>) => Promise<void>;
       await handler({
         razorpay_payment_id: "pay_1",
-        razorpay_subscription_id: "sub_123",
+        razorpay_order_id: "order_123",
         razorpay_signature: "sig_1",
       });
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Subscription activated")).toBeInTheDocument();
-    });
-    expect(alertSpy).not.toHaveBeenCalled();
-
-    unmount();
-
-    // 2. Authenticated via auth.currentUser: email falls back to auth.currentUser when omitted in modal
-    mockAuthState.currentUser = {
-      displayName: "Amit Sharma",
-      email: "amit@sharmakirana.in",
-      phoneNumber: "+919876543210",
-    };
-
-    renderWithToast(<RazorpayCheckoutButton amount={1499} planName="Growth" />);
-    fireEvent.click(screen.getByRole("button", { name: "Subscribe ₹1499/mo" }));
-    await completeLeadCapture(1499, { name: "Amit Sharma", phone: "9876543210" });
-
-    await waitFor(() => {
-      expect(openMock).toHaveBeenCalledTimes(2);
-    });
-    expect(capturedOptions[1].prefill).toEqual({
-      name: "Amit Sharma",
-      email: "amit@sharmakirana.in",
-      contact: "9876543210",
+      expect(screen.getByText("Payment successful")).toBeInTheDocument();
     });
     expect(alertSpy).not.toHaveBeenCalled();
   });

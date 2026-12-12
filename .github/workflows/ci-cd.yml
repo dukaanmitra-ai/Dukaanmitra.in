@@ -76,6 +76,10 @@ jobs:
                   apps/core-engine/*|apps/stitch-site/*)
                     core_engine=true
                     ;;
+                  packages/plan-catalog/*)
+                    mitra_os_web=true
+                    dukaan_in_next=true
+                    ;;
                   apps/mitra-os-web/*)
                     mitra_os_web=true
                     ;;

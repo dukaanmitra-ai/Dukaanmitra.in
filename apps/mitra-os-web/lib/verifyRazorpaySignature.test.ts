@@ -158,103 +158,90 @@ describe("api/verify-payment handler", () => {
     }
   });
 
-  it("returns 405 for non-POST requests", () => {
+  it("returns 405 for non-POST requests", async () => {
     const { res, status, json } = createMockResponse();
-    verifyPaymentHandler({ method: "GET" } as VercelRequest, res);
+    await verifyPaymentHandler({ method: "GET" } as VercelRequest, res);
 
     expect(status).toHaveBeenCalledWith(405);
     expect(json).toHaveBeenCalledWith({ error: "Method not allowed" });
   });
 
-  it("returns 500 when RAZORPAY_KEY_SECRET is unset", () => {
-    delete process.env.RAZORPAY_KEY_SECRET;
-    const { res, status, json } = createMockResponse();
-
-    verifyPaymentHandler(
-      {
-        method: "POST",
-        body: {
-          razorpay_order_id: orderId,
-          razorpay_payment_id: paymentId,
-          razorpay_signature: sign(orderId, paymentId, ""),
-        },
-      } as VercelRequest,
-      res
-    );
-
-    expect(status).toHaveBeenCalledWith(500);
-    expect(json).toHaveBeenCalledWith({
-      success: false,
-      error: "Payment verification is not configured",
-    });
-  });
-
-  it("returns 400 for invalid signature", () => {
+  it("returns 401 when Authorization header is missing on client checkout verification", async () => {
     process.env.RAZORPAY_KEY_SECRET = "configured_secret";
     const { res, status, json } = createMockResponse();
 
-    verifyPaymentHandler(
+    await verifyPaymentHandler(
       {
         method: "POST",
-        body: {
-          razorpay_order_id: orderId,
-          razorpay_payment_id: paymentId,
-          razorpay_signature: "wrong_length_sig",
-        },
-      } as VercelRequest,
-      res
-    );
-
-    expect(status).toHaveBeenCalledWith(400);
-    expect(json).toHaveBeenCalledWith({
-      success: false,
-      error: "Invalid signature",
-    });
-  });
-
-  it("returns 400 for non-string body fields", () => {
-    process.env.RAZORPAY_KEY_SECRET = "configured_secret";
-    const { res, status, json } = createMockResponse();
-
-    verifyPaymentHandler(
-      {
-        method: "POST",
-        body: {
-          razorpay_order_id: { toString: () => orderId },
-          razorpay_payment_id: paymentId,
-          razorpay_signature: sign(orderId, paymentId, "configured_secret"),
-        },
-      } as VercelRequest,
-      res
-    );
-
-    expect(status).toHaveBeenCalledWith(400);
-    expect(json).toHaveBeenCalledWith({
-      success: false,
-      error: "Missing required fields",
-    });
-  });
-
-  it("returns 200 for a valid signature when secret is configured", () => {
-    process.env.RAZORPAY_KEY_SECRET = "configured_secret";
-    const { res, status, json } = createMockResponse();
-
-    verifyPaymentHandler(
-      {
-        method: "POST",
+        headers: {},
         body: {
           razorpay_order_id: orderId,
           razorpay_payment_id: paymentId,
           razorpay_signature: sign(orderId, paymentId, "configured_secret"),
         },
-      } as VercelRequest,
+      } as unknown as VercelRequest,
       res
     );
 
-    expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith({
-      success: true,
-      message: "Payment verified successfully",
-    });
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+      })
+    );
+  });
+
+  it("returns 500 on webhook callback when RAZORPAY_WEBHOOK_SECRET is unset", async () => {
+    const prevWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+    try {
+      const { res, status, json } = createMockResponse();
+
+      await verifyPaymentHandler(
+        {
+          method: "POST",
+          headers: { "x-razorpay-signature": "any_sig" },
+          body: JSON.stringify({ event: "payment.captured" }),
+        } as unknown as VercelRequest,
+        res
+      );
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith({
+        error: "RAZORPAY_WEBHOOK_SECRET is not configured",
+      });
+    } finally {
+      if (prevWebhookSecret !== undefined) {
+        process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
+      }
+    }
+  });
+
+  it("returns 400 on webhook callback for invalid signature", async () => {
+    const prevWebhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    process.env.RAZORPAY_WEBHOOK_SECRET = "configured_webhook_secret";
+    try {
+      const { res, status, json } = createMockResponse();
+
+      await verifyPaymentHandler(
+        {
+          method: "POST",
+          headers: { "x-razorpay-signature": "wrong_length_sig" },
+          body: JSON.stringify({ event: "payment.captured" }),
+        } as unknown as VercelRequest,
+        res
+      );
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith({
+        error: "Invalid webhook signature",
+      });
+    } finally {
+      if (prevWebhookSecret === undefined) {
+        delete process.env.RAZORPAY_WEBHOOK_SECRET;
+      } else {
+        process.env.RAZORPAY_WEBHOOK_SECRET = prevWebhookSecret;
+      }
+    }
   });
 });

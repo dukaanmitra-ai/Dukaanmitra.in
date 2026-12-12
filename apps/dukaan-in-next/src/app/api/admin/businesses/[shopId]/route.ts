@@ -3,7 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
-import { PLAN_IDS } from '@/lib/plans';
+import { ALL_PLAN_IDS } from '@/lib/plans';
 import {
   applyMetricsDeltaInTransaction,
   computeShopMetricsDelta,
@@ -26,7 +26,7 @@ const updateBusinessSchema = z
     name: z.string().min(2).optional(),
     owner_name: z.string().optional(),
     phone: z.string().min(10).optional(),
-    plan: z.enum(PLAN_IDS).optional(),
+    plan: z.enum(ALL_PLAN_IDS).optional(),
     mrr: z.coerce.number().min(0).optional(),
     status: z.enum(SHOP_STATUSES).optional(),
     action: z.string().max(100).optional(),

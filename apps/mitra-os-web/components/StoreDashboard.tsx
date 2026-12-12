@@ -30,6 +30,11 @@ import {
   InventoryItem,
   ParsedTransaction,
 } from "../types";
+import {
+  formatPlanExpiry,
+  getPlanById,
+  normalizePlanId,
+} from "../lib/plans";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { ErrorBanner } from "./ui/ErrorBanner";
 import { useToast } from "./ui/ToastProvider";
@@ -668,7 +673,36 @@ const StoreDashboardShell: React.FC<{
               Aapka Digital Munim Dashboard
             </p>
           </div>
-          <div className="flex items-center gap-3 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            {(() => {
+              const activePlan = getPlanById(normalizePlanId(store?.plan));
+              const expiryText = formatPlanExpiry(store?.paid_till);
+              return (
+                <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-900 px-3.5 py-2 rounded-full text-xs font-semibold">
+                  <span>{activePlan.name}</span>
+                  {expiryText && (
+                    <span className="text-emerald-700 font-normal">
+                      · Active until {expiryText}
+                    </span>
+                  )}
+                  {inRouter ? (
+                    <Link
+                      to="/pricing"
+                      className="ml-1 text-indigo-700 hover:text-indigo-900 underline"
+                    >
+                      {activePlan.isFree ? "Upgrade" : "Manage"}
+                    </Link>
+                  ) : (
+                    <a
+                      href="/pricing"
+                      className="ml-1 text-indigo-700 hover:text-indigo-900 underline"
+                    >
+                      {activePlan.isFree ? "Upgrade" : "Manage"}
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
             {inRouter && staffRole === "OWNER" && (
               <Link
                 to={`${basePath}/team-billing`}

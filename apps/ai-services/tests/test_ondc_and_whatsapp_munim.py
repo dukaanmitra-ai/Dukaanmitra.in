@@ -213,7 +213,7 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
     # 7. WhatsApp Munim Billing & Maker-Checker Flow
     # ─────────────────────────────────────────────────────────────────────────
     def test_08_whatsapp_munim_udhaar_and_approval(self):
-        phone = f"+91980{uuid.uuid4().hex[:7]}"
+        phone = f"+91980{uuid.uuid4().int % 10_000_000:07d}"
         captured = {}
         def _fake_send(target_phone: str, otp_code: str) -> str:
             captured["otp"] = otp_code

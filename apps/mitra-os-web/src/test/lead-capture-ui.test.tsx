@@ -114,7 +114,10 @@ describe("Contact page lead capture", () => {
   });
 });
 
-describe("Pricing and RazorpayCheckoutButton lead capture", () => {
+import { MemoryRouter } from "react-router-dom";
+import { auth } from "../../firebase";
+
+describe("Pricing and RazorpayCheckoutButton canonical checkout", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     window.gtag = vi.fn();
@@ -125,50 +128,20 @@ describe("Pricing and RazorpayCheckoutButton lead capture", () => {
     vi.unstubAllEnvs();
   });
 
-  it("opens LeadCaptureModal on Khata Basic CTA before WhatsApp handoff", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          success: true,
-          leadId: "DM-20261211-FREE01",
-          referenceId: "DM-20261211-FREE01",
-          webhookStatus: "delivered",
-          message: "Saved",
-        }),
-        { status: 201, headers: { "Content-Type": "application/json" } }
-      )
-    );
-
+  it("routes Khata Basic CTA directly to /login?plan=khata_basic", async () => {
     render(
       <HelmetProvider>
-        <Pricing />
+        <MemoryRouter>
+          <Pricing />
+        </MemoryRouter>
       </HelmetProvider>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /get started/i }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/your name/i), {
-      target: { value: "Vikram Patel" },
-    });
-    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
-      target: { value: "9988776655" },
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: /start free trial/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/DM-20261211-FREE01/)).toBeInTheDocument();
-    });
-    expect(
-      screen.getByRole("link", { name: /continue to whatsapp/i })
-    ).toHaveAttribute(
-      "href",
-      "https://whatsapp.com/channel/0029VbBxi9eJZg4DGvYpBx0U"
-    );
+    const freeLink = screen.getByRole("link", { name: /get started/i });
+    expect(freeLink).toHaveAttribute("href", "/login?plan=khata_basic");
   });
 
-  it("captures real buyer details and prefills Razorpay without dummy values", async () => {
+  it("prefills Razorpay from authenticated merchant details without dummy values", async () => {
     let capturedRazorpayOptions: Record<string, any> | null = null;
     const openSpy = vi.fn();
 
@@ -182,61 +155,44 @@ describe("Pricing and RazorpayCheckoutButton lead capture", () => {
       }
     };
 
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            success: true,
-            leadId: "DM-20261211-PAY01",
-            referenceId: "DM-20261211-PAY01",
-            webhookStatus: "delivered",
-            message: "Saved",
-          }),
-          { status: 201, headers: { "Content-Type": "application/json" } }
-        )
+    const currentUserMock = {
+      uid: "usr_ananya",
+      displayName: "Ananya Kapoor",
+      email: "ananya@kapoorstores.in",
+      phoneNumber: "9123456789",
+      getIdToken: vi.fn().mockResolvedValue("mock-id-token"),
+    };
+    const authSpy = vi
+      .spyOn(auth, "currentUser", "get")
+      .mockReturnValue(currentUserMock as any);
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          order_id: "order_real_123",
+          amount: 29900,
+          currency: "INR",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
       )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            subscription_id: "sub_real_123",
-            amount: 29900,
-            currency: "INR",
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-      );
+    );
 
     render(
-      <RazorpayCheckoutButton
-        amount={299}
-        planName="Merchant Pro"
-        sourceRoute="/pricing"
-      />
+      <MemoryRouter>
+        <RazorpayCheckoutButton
+          planId="merchant_pro"
+          sourceRoute="/pricing"
+        />
+      </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /subscribe ₹299\/mo/i }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/your name/i), {
-      target: { value: "Ananya Kapoor" },
-    });
-    fireEvent.change(screen.getByLabelText(/whatsapp number/i), {
-      target: { value: "9123456789" },
-    });
-    fireEvent.change(screen.getByLabelText(/work email/i), {
-      target: { value: "ananya@kapoorstores.in" },
-    });
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /continue to pay ₹299/i })
-    );
+    fireEvent.click(screen.getByRole("button", { name: /upgrade to ₹299\/mo/i }));
 
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledTimes(1);
     });
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(capturedRazorpayOptions?.prefill).toEqual({
       name: "Ananya Kapoor",
       contact: "9123456789",
@@ -244,5 +200,7 @@ describe("Pricing and RazorpayCheckoutButton lead capture", () => {
     });
     expect(capturedRazorpayOptions?.prefill?.email).not.toBe("merchant@example.com");
     expect(capturedRazorpayOptions?.prefill?.contact).not.toBe("9999999999");
+
+    authSpy.mockRestore();
   });
 });

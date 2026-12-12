@@ -1,16 +1,15 @@
-
 import { NextRequest, NextResponse } from 'next/server';
-import crypto from 'crypto';
+import { auth } from 'firebase-admin';
 import { adminDb } from '@/lib/firebase-admin';
-import { addMonths, format } from 'date-fns';
+import { format } from 'date-fns';
 import { sendWhatsAppMessage } from '@/lib/services/whatsapp';
-import { getPlanById } from '@/lib/plans';
+import { signInternalRequest } from '@/lib/internal-auth';
 import {
-  applyMetricsDeltaInTransaction,
-  computeShopMetricsDelta,
-  normalizeMrr,
-} from '@/lib/metrics';
-import { signInternalRequest, timingSafeEqualHex } from '@/lib/internal-auth';
+  computeRazorpayCheckoutSignature,
+  computeRazorpayWebhookSignature,
+  provisionShopOrderAtomically,
+  timingSafeHexEqual,
+} from '@/lib/billing-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,137 +49,220 @@ async function notifyAiServiceSubscriptionSync(
   }
 }
 
-export async function POST(request: NextRequest) {
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!secret) {
-    return NextResponse.json({ message: 'Webhook secret not configured' }, { status: 503 });
-  }
-
-  const signature = request.headers.get('x-razorpay-signature');
-
-  if (!signature) {
-    return NextResponse.json({ message: 'Signature missing' }, { status: 400 });
-  }
-
-  const rawBody = await request.text();
-
+async function notifyMerchantWhatsApp(
+  phone: string,
+  shopName: string,
+  planName: string,
+  amountInr: number,
+  paidTill: Date
+) {
+  if (!phone) return;
   try {
-    const expectedSignature = crypto
-      .createHmac('sha256', secret)
-      .update(rawBody)
-      .digest('hex');
+    const formattedExpiry = format(paidTill, 'dd MMMM yyyy');
+    const confirmationMessage = `Namaste ${shopName || ''} 🎉\n\n₹${amountInr} payment received successfully for ${planName}.\nDukaanMitra active till ${formattedExpiry}.`;
+    await sendWhatsAppMessage(phone, confirmationMessage);
+  } catch (err) {
+    console.warn('[/api/verify-payment] WhatsApp confirmation skipped:', err);
+  }
+}
 
-    if (!timingSafeEqualHex(expectedSignature, signature)) {
+export async function POST(request: NextRequest) {
+  const webhookSignature = request.headers.get('x-razorpay-signature');
+
+  // Mode 1: Razorpay Webhook (payment.captured)
+  if (webhookSignature) {
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+    if (!webhookSecret) {
+      return NextResponse.json(
+        { message: 'RAZORPAY_WEBHOOK_SECRET is not configured' },
+        { status: 503 }
+      );
+    }
+
+    const rawBody = await request.text();
+    const expectedSignature = computeRazorpayWebhookSignature(
+      rawBody,
+      webhookSecret
+    );
+
+    if (!timingSafeHexEqual(expectedSignature, webhookSignature)) {
       return NextResponse.json({ message: 'Invalid signature' }, { status: 400 });
     }
 
-    const event = JSON.parse(rawBody);
+    try {
+      const event = JSON.parse(rawBody);
 
-    if (event.event === 'payment.captured') {
-      const payment = event.payload.payment.entity;
-      const razorpayOrderId = payment.order_id;
-      const { shopId, plan } = payment.notes ?? {};
+      if (event.event === 'payment.captured') {
+        const payment = event.payload?.payment?.entity;
+        const razorpayOrderId = payment?.order_id;
+        const razorpayPaymentId = payment?.id;
 
-      if (!shopId) {
-        throw new Error('shopId not found in payment notes');
+        if (!razorpayOrderId || !razorpayPaymentId) {
+          return NextResponse.json(
+            { message: 'Missing order_id or payment id' },
+            { status: 400 }
+          );
+        }
+
+        const result = await provisionShopOrderAtomically(adminDb, {
+          razorpayOrderId,
+          razorpayPaymentId,
+        });
+
+        if (!result.ok) {
+          return NextResponse.json(
+            { message: result.error },
+            { status: result.status }
+          );
+        }
+
+        if (!result.alreadyProcessed) {
+          await notifyAiServiceSubscriptionSync(
+            result.shopId,
+            result.planId,
+            result.amountInr,
+            result.paidTill
+          );
+
+          if (result.shopOwnerPhone) {
+            await notifyMerchantWhatsApp(
+              result.shopOwnerPhone,
+              result.shopName,
+              result.planName,
+              result.amountInr,
+              result.paidTill
+            );
+          }
+        }
+
+        return NextResponse.json(
+          {
+            status: 'ok',
+            alreadyProcessed: result.alreadyProcessed,
+            planId: result.planId,
+            paid_till: result.paidTill.toISOString(),
+          },
+          { status: 200 }
+        );
       }
 
-      const firestore = adminDb;
-      let shopOwnerPhone = '';
-      let shopName = '';
-      let alreadyProcessed = false;
-      let syncedPlanId = 'free';
-      let syncedMrr = 0;
-      const newExpiryDate = addMonths(new Date(), 1);
+      return NextResponse.json({ status: 'ok' }, { status: 200 });
+    } catch (error: any) {
+      console.error('[/api/verify-payment] Webhook error:', error);
+      return NextResponse.json(
+        { message: error.message || 'Webhook failed' },
+        { status: 500 }
+      );
+    }
+  }
 
-      await firestore.runTransaction(async (transaction) => {
-        const orderQueryRef = firestore
-          .collection('orders')
-          .where('razorpayOrderId', '==', razorpayOrderId)
-          .limit(1);
-        const orderQuery = await transaction.get(orderQueryRef);
+  // Mode 2: Authenticated client-side Razorpay checkout verification
+  try {
+    const authHeader = request.headers.get('Authorization');
+    const idToken = authHeader?.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : null;
 
-        if (orderQuery.empty) {
-          throw new Error(`Order not found for razorpayOrderId: ${razorpayOrderId}`);
-        }
+    if (!idToken) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Firebase ID token required' },
+        { status: 401 }
+      );
+    }
 
-        const orderDoc = orderQuery.docs[0];
-        const orderData = orderDoc.data();
-        if (orderData.status === 'paid') {
-          alreadyProcessed = true;
-          return;
-        }
+    let userId: string;
+    try {
+      const decoded = await auth().verifyIdToken(idToken);
+      userId = decoded.uid;
+    } catch {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: invalid Firebase ID token' },
+        { status: 401 }
+      );
+    }
 
-        const shopRef = firestore.collection('shops').doc(shopId);
-        const metricsRef = firestore.collection('metrics').doc('global');
+    const body = await request.json().catch(() => ({}));
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = body;
 
-        const [shopDoc, metricsSnap] = await Promise.all([
-          transaction.get(shopRef),
-          transaction.get(metricsRef),
-        ]);
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return NextResponse.json(
+        { success: false, error: 'Missing required payment verification fields' },
+        { status: 400 }
+      );
+    }
 
-        if (!shopDoc.exists) {
-          throw new Error(`Shop with ID ${shopId} not found.`);
-        }
+    const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+    if (!keySecret) {
+      return NextResponse.json(
+        { success: false, error: 'RAZORPAY_KEY_SECRET is not configured' },
+        { status: 500 }
+      );
+    }
 
-        const shopData = shopDoc.data() ?? {};
-        shopOwnerPhone = shopData.phone || '';
-        shopName = shopData.name || '';
+    const expectedSignature = computeRazorpayCheckoutSignature(
+      razorpay_order_id,
+      razorpay_payment_id,
+      keySecret
+    );
 
-        const canonicalPlan = getPlanById(orderData.plan ?? plan);
-        const verifiedMrr =
-          typeof orderData.amount === 'number' &&
-          Number.isFinite(orderData.amount) &&
-          orderData.amount >= 0
-            ? orderData.amount
-            : canonicalPlan.monthlyFeeInr;
+    if (!timingSafeHexEqual(expectedSignature, razorpay_signature)) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid payment signature' },
+        { status: 400 }
+      );
+    }
 
-        syncedPlanId = canonicalPlan.id;
-        syncedMrr = normalizeMrr(verifiedMrr);
+    const result = await provisionShopOrderAtomically(adminDb, {
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
+      expectedUserId: userId,
+    });
 
-        const metricsDelta = computeShopMetricsDelta(
-          { status: shopData.status, mrr: shopData.mrr },
-          { status: 'active', mrr: syncedMrr }
+    if (!result.ok) {
+      return NextResponse.json(
+        { success: false, error: result.error },
+        { status: result.status }
+      );
+    }
+
+    if (!result.alreadyProcessed) {
+      await notifyAiServiceSubscriptionSync(
+        result.shopId,
+        result.planId,
+        result.amountInr,
+        result.paidTill
+      );
+
+      if (result.shopOwnerPhone) {
+        await notifyMerchantWhatsApp(
+          result.shopOwnerPhone,
+          result.shopName,
+          result.planName,
+          result.amountInr,
+          result.paidTill
         );
-
-        transaction.update(orderDoc.ref, {
-          status: 'paid',
-          paidAt: new Date(),
-          razorpayPaymentId: payment.id,
-        });
-
-        transaction.update(shopRef, {
-          status: 'active',
-          plan: syncedPlanId,
-          mrr: syncedMrr,
-          paid_till: newExpiryDate,
-          updated_at: new Date(),
-        });
-
-        applyMetricsDeltaInTransaction(
-          transaction,
-          metricsRef,
-          metricsSnap,
-          metricsDelta,
-          { status: 'active', mrr: syncedMrr }
-        );
-      });
-
-      if (!alreadyProcessed) {
-        await notifyAiServiceSubscriptionSync(shopId, syncedPlanId, syncedMrr, newExpiryDate);
-
-        if (shopOwnerPhone) {
-          const formattedExpiry = format(newExpiryDate, 'dd MMMM yyyy');
-          const confirmationMessage = `Namaste ${shopName || ''} 🎉\n\n₹${payment.amount / 100} payment received successfully.\nDukaanMitra active till ${formattedExpiry}.`;
-          await sendWhatsAppMessage(shopOwnerPhone, confirmationMessage);
-        }
       }
     }
 
-    return NextResponse.json({ status: 'ok' }, { status: 200 });
-    
+    return NextResponse.json(
+      {
+        success: true,
+        alreadyProcessed: result.alreadyProcessed,
+        orderId: result.orderId,
+        planId: result.planId,
+        planName: result.planName,
+        shopId: result.shopId,
+        status: 'active',
+        paid_till: result.paidTill.toISOString(),
+        receipt: result.receipt,
+      },
+      { status: 200 }
+    );
   } catch (error: any) {
-    console.error('[/api/verify-payment] Error:', error);
-    return NextResponse.json({ message: error.message || 'Webhook failed' }, { status: 500 });
+    console.error('[/api/verify-payment] Verification error:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Verification failed' },
+      { status: 500 }
+    );
   }
 }

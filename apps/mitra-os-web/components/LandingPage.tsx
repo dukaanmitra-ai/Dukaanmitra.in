@@ -1,6 +1,6 @@
 import React, { useState, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
-import { LeadCaptureModal } from "./LeadCaptureModal";
+import { CANONICAL_PLANS, type PaidPlanId } from "../lib/plans";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ChevronDown, Play } from "lucide-react";
@@ -19,7 +19,6 @@ const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
-  const [selectedFreePlan, setSelectedFreePlan] = useState<string | null>(null);
 
   const webPageSchema = {
     "@context": "https://schema.org",
@@ -294,40 +293,7 @@ const LandingPage: React.FC = () => {
     },
   ];
 
-  const pricing = [
-    {
-      name: "Khata Basic",
-      price: "Free Forever",
-      features: [
-        "100 transactions/mo",
-        "Basic udhaar tracking",
-        "WhatsApp reports",
-      ],
-      bestFor: "New shops adopting digital.",
-    },
-    {
-      name: "Merchant Pro",
-      price: "₹299/mo",
-      features: [
-        "Unlimited transactions",
-        "Inventory alerts",
-        "Google Business Setup",
-        "GST-Ready Billing",
-      ],
-      bestFor: "Growing businesses aiming for more footfall.",
-    },
-    {
-      name: "Growth + Supply",
-      price: "₹899/mo",
-      features: [
-        "Advanced Analytics",
-        "B2B Supply chain leads",
-        "Google Cloud Backup",
-        "Distributor Referrals",
-      ],
-      bestFor: "Established businesses wanting to optimize procurement.",
-    },
-  ];
+  const pricing = CANONICAL_PLANS;
 
   return (
     <HybridMovieWrapper>
@@ -580,14 +546,16 @@ const LandingPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 items-stretch">
-              {pricing.map((p, i) => (
+              {pricing.map((p) => (
                 <Card
-                  key={i}
+                  key={p.id}
                   className={cn(
                     "p-8 flex flex-col border-b-8 transition-all duration-300 relative overflow-hidden h-full",
-                    p.name === "Growth + Supply"
+                    p.id === "growth_supply"
                       ? "bg-slate-900 text-white border-indigo-500 shadow-2xl"
-                      : "bg-white text-slate-900 border-slate-200 shadow-lg",
+                      : p.popular
+                        ? "bg-indigo-600 text-white border-indigo-800 shadow-2xl"
+                        : "bg-white text-slate-900 border-slate-200 shadow-lg",
                   )}
                 >
                   <div className="mb-8">
@@ -596,17 +564,18 @@ const LandingPage: React.FC = () => {
                     </h3>
                     <div className="flex flex-col">
                       <span className="text-4xl font-black italic tracking-tighter">
-                        {p.price}
+                        {p.priceDisplay}
+                        {p.periodDisplay}
                       </span>
                       <span
                         className={cn(
                           "text-xs font-black uppercase tracking-[0.25em] mt-1",
-                          p.name === "Growth + Supply"
+                          p.id === "growth_supply" || p.popular
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
                         )}
                       >
-                        per shop / month
+                        {p.isFree ? "no credit card required" : "per shop / month"}
                       </span>
                     </div>
                   </div>
@@ -626,15 +595,15 @@ const LandingPage: React.FC = () => {
                     <div
                       className={cn(
                         "p-4 rounded-2xl border italic",
-                        p.name === "Growth + Supply"
-                          ? "bg-white/5 border-white/10"
+                        p.id === "growth_supply" || p.popular
+                          ? "bg-white/10 border-white/15"
                           : "bg-slate-50 border-slate-100",
                       )}
                     >
                       <p
                         className={cn(
                           "text-xs font-black uppercase tracking-widest mb-1",
-                          p.name === "Growth + Supply"
+                          p.id === "growth_supply" || p.popular
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
                         )}
@@ -645,24 +614,23 @@ const LandingPage: React.FC = () => {
                         {p.bestFor}
                       </p>
                     </div>
-                    {p.price === "Free Forever" ? (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFreePlan(p.name)}
+                    {p.isFree ? (
+                      <Link
+                        to="/login?plan=khata_basic"
                         className="flex items-center justify-center w-full h-14 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-900 transition-colors italic tracking-tight font-black text-sm uppercase focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
                       >
-                        CHOOSE THIS PLAN ➔
-                      </button>
+                        Get Started ➔
+                      </Link>
                     ) : (
                       <RazorpayCheckoutButton
-                        amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
-                        planName={p.name}
+                        planId={p.id as PaidPlanId}
+                        label={p.ctaLabel}
                         sourceRoute="/#pricing"
                         className={cn(
                           "w-full h-14 rounded-2xl transition-colors italic tracking-tight font-black text-sm uppercase",
-                          p.name === "Growth + Supply"
-                            ? "bg-indigo-600 hover:bg-indigo-500 text-white"
-                            : "bg-slate-200 hover:bg-slate-300 text-slate-900",
+                          p.popular
+                            ? "bg-white text-indigo-700 hover:bg-indigo-50"
+                            : "bg-indigo-600 hover:bg-indigo-500 text-white",
                         )}
                       />
                     )}
@@ -739,17 +707,6 @@ const LandingPage: React.FC = () => {
             </div>
           </div>
         </section>
-
-        <LeadCaptureModal
-          isOpen={selectedFreePlan !== null}
-          onClose={() => setSelectedFreePlan(null)}
-          planName={selectedFreePlan || "Khata Basic"}
-          sourceRoute="/#pricing"
-          ctaAction="whatsapp_handoff"
-          title="Start Your Free Khata Trial"
-          subtitle="Share your WhatsApp number so our onboarding team can activate Khata Basic and connect you on WhatsApp."
-          submitLabel="Start Free Trial"
-        />
       </div>
     </HybridMovieWrapper>
   );
