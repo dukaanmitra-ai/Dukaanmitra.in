@@ -52,7 +52,7 @@ const StaticPage: React.FC = () => {
         <section className="space-y-4">
           <h2 className="text-2xl font-black text-slate-900 uppercase italic">3. Bulk Catalog Management</h2>
           <p className="text-slate-600 font-medium leading-relaxed">
-            Upload your inventory using our pre-formatted Excel template. Simply navigate to the <Link to="/dashboard" className="text-indigo-600 font-bold underline">Merchant Dashboard</Link>, click "Inventory", and upload your spreadsheet. Our AI syncs it instantly.
+            Import your existing item catalog from Vyapar, myBillBook, Excel (<code>.xlsx</code>), or CSV directly in the browser. Open the <Link to="/dashboard?tab=inventory" className="text-indigo-600 font-bold underline">Merchant Dashboard → Inventory</Link> tab, download our CSV or Excel starter template (or drop your existing export), confirm the auto-mapped columns, fix or skip any flagged rows inline, and import up to 5,000 SKUs idempotently without creating duplicates.
           </p>
         </section>
       </div>

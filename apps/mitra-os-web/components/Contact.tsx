@@ -4,6 +4,11 @@ import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from "../lib/supportConfig";
 import { submitSupportTicket } from "../services/supportService";
 import { useOfflineSync } from "../hooks/useOfflineSync";
+import {
+  DEFAULT_OG_IMAGE_URL,
+  OFFICIAL_PARTNERSHIPS_EMAIL,
+  OFFICIAL_PARTNERSHIPS_MAILTO,
+} from "../lib/brandLinks";
 
 const Contact: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
@@ -24,7 +29,7 @@ const Contact: React.FC = () => {
     "@id": "https://dukaanmitra.in",
     url: "https://dukaanmitra.in",
     telephone: SUPPORT_CONFIG.phoneDisplay,
-    email: SUPPORT_CONFIG.email,
+    email: OFFICIAL_PARTNERSHIPS_EMAIL,
     address: {
       "@type": "PostalAddress",
       streetAddress: "Swaroop Nagar",
@@ -53,6 +58,12 @@ const Contact: React.FC = () => {
     setError(null);
     setSubmitting(true);
 
+    trackEvent("form_submission", {
+      form_id: "contact_form",
+      has_message: Boolean(formData.message.trim()),
+      source: "contact_page",
+    });
+
     try {
       const result = await submitSupportTicket({
         name: formData.name,
@@ -62,13 +73,6 @@ const Contact: React.FC = () => {
       });
 
       refreshPendingTickets();
-      trackEvent("form_submission", {
-        form_id: "contact_form",
-        shop_or_name: formData.name,
-        has_message: !!formData.message,
-        status: result.status,
-      });
-
       setSubmissionResult({
         ticketId: result.ticketId,
         status: result.status,
@@ -94,6 +98,21 @@ const Contact: React.FC = () => {
           content="Contact DukaanMitra for merchant support, WhatsApp business setup, and Google Business Profile consulting in Kanpur and across India."
         />
         <link rel="canonical" href="https://dukaanmitra.in/contact" />
+        <meta
+          property="og:title"
+          content="Contact Us | DukaanMitra Support Kanpur"
+        />
+        <meta
+          property="og:description"
+          content="Contact DukaanMitra for merchant support, WhatsApp business setup, and Google Business Profile consulting in Kanpur and across India."
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://dukaanmitra.in/contact" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
         <script type="application/ld+json">
           {JSON.stringify(localBusinessSchema)}
         </script>
@@ -150,10 +169,10 @@ const Contact: React.FC = () => {
                 For business partnerships or detailed SEO consultation.
               </p>
               <a
-                href={SUPPORT_CONFIG.emailHref}
+                href={OFFICIAL_PARTNERSHIPS_MAILTO}
                 className="text-indigo-600 font-black uppercase tracking-widest text-sm hover:underline"
               >
-                {SUPPORT_CONFIG.email}
+                {OFFICIAL_PARTNERSHIPS_EMAIL}
               </a>
             </div>
           </div>

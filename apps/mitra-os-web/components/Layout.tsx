@@ -18,6 +18,7 @@ import { cn } from "../lib/utils";
 import { Button } from "./ui/Button";
 import { SupportDrawer } from "./SupportDrawer";
 import { useOfflineSync } from "../hooks/useOfflineSync";
+import { COMPANY_LINKEDIN_URL } from "../lib/brandLinks";
 import { SkipLink } from "./ui/SkipLink";
 import {
   Drawer,
@@ -400,7 +401,7 @@ const Layout: React.FC<LayoutProps> = ({
               </p>
               <div className="pt-2 flex items-center gap-3">
                 <a
-                  href="https://www.linkedin.com/company/dukaanmitra/"
+                  href={COMPANY_LINKEDIN_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center p-2 rounded-full bg-slate-800 hover:bg-[#0A66C2] text-slate-300 hover:text-white transition-all hover:-translate-y-1"

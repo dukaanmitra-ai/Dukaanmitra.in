@@ -8,10 +8,12 @@ import { NotFound } from './components/NotFound';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
 import { OfflineSyncProvider } from './hooks/useOfflineSync';
+import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
+import { initAnalytics, trackPageView } from './lib/analytics';
 
 function lazyNamed<
   T extends Record<string, React.ComponentType<any>>,
@@ -174,43 +176,14 @@ function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Dynamic initialization of Google Analytics (GA4)
+  // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      // Check if gtag script is already added to prevent duplicate additions
-      if (!document.querySelector(`script[src*="gtag/js?id=${measurementId}"]`)) {
-        const script1 = document.createElement('script');
-        script1.async = true;
-        script1.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
-        document.head.appendChild(script1);
-
-        const script2 = document.createElement('script');
-        script2.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){window.dataLayer.push(arguments);}
-          window.gtag = gtag;
-          gtag('js', new Date());
-          gtag('config', '${measurementId}', { send_page_view: false });
-        `;
-        document.head.appendChild(script2);
-      }
-    }
+    initAnalytics();
   }, []);
 
-  // Track page views on route changes
+  // Track SPA page views and capture any new UTM query parameters on route changes
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      const gtag = window.gtag || function(...args: any[]) { 
-        (window.dataLayer = window.dataLayer || []).push(args); 
-      };
-      gtag('config', measurementId, {
-        page_path: location.pathname + location.search,
-        page_location: window.location.href,
-        page_title: document.title,
-      });
-    }
+    trackPageView(location.pathname, location.search, document.title);
   }, [location]);
 
   const handleLogin = () => {
@@ -223,8 +196,10 @@ function AppContent() {
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
-        <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
-        <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
       <Layout isAdmin={isAdmin} user={user} storeId={role?.storeId} onLogin={handleLogin}>
       <ScrollToTop />
