@@ -45,9 +45,12 @@ export class InventoryAgent {
   private async handleOnboarded(event: BaseEvent): Promise<void> {
     const { storeId, templateKey } = event.payload;
     const result = await this.inventory.seedFromTemplate(storeId, templateKey);
+    const parentGuard = event.guardContext
+      ? { ...event.guardContext, causationId: event.id ?? event.guardContext.causationId }
+      : undefined;
 
     await this.eventRouter.route({
-      type: EventType.INVENTORY_INTENT, // reuse as generic system notice carrier
+      type: EventType.INVENTORY_INTENT,
       source: EventSource.SYSTEM,
       payload: {
         storeId,
@@ -55,7 +58,8 @@ export class InventoryAgent {
         note: `template_seeded`,
         seeded: result,
       },
-      metadata: { parentEventId: event.id, systemNotice: true },
+      metadata: { parentEventId: event.id },
+      guardContext: parentGuard,
     });
   }
 
@@ -64,11 +68,8 @@ export class InventoryAgent {
     const p = event.payload as {
       storeId: string; intent: string; sku?: string; productId?: string; name?: string;
       quantity?: number; price?: number; fields?: Record<string, unknown>;
-      source?: string; confidence?: number; systemNotice?: boolean; note?: string; seeded?: unknown;
+      source?: string; confidence?: number; note?: string; seeded?: unknown;
     };
-
-    // Ignore our own system notices to avoid loops.
-    if (event.metadata?.systemNotice) return;
 
     const source = (p.source ?? 'APP').toUpperCase();
     const confidence = p.confidence;
@@ -273,6 +274,10 @@ export class InventoryAgent {
       name = name ?? product?.name;
     }
 
+    const parentGuard = event.guardContext
+      ? { ...event.guardContext, causationId: event.id ?? event.guardContext.causationId }
+      : undefined;
+
     await this.eventRouter.route({
       type: EventType.STOCK_MOVED,
       source: EventSource.SYSTEM,
@@ -289,6 +294,7 @@ export class InventoryAgent {
         confidence: (event.payload as { confidence?: number })?.confidence,
       },
       metadata: { parentEventId: event.id },
+      guardContext: parentGuard,
     });
   }
 
