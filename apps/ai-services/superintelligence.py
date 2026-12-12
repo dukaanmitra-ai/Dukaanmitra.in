@@ -9,7 +9,7 @@ Implements:
 """
 import json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
