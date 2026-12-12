@@ -604,5 +604,50 @@ STRICT CONVERSION & SEO ARCHITECTURE:
     }
   });
 
+  router.post("/temporal-forecast", async (req: Request, res: Response) => {
+    const ai = requireAi(res);
+    if (!ai) return;
+    const snapshots = Array.isArray(req.body?.snapshots) ? req.body.snapshots.slice(-6) : [];
+    const baseline = req.body?.baseline || {};
+    if (snapshots.length === 0) {
+      return res.status(400).json({ error: "Non-empty 'snapshots' array is required." });
+    }
+    try {
+      const snapshotContext = snapshots
+        .map(
+          (s: {
+            periodKey?: string;
+            mrr?: number;
+            forecastedMrr?: number;
+            varianceAmount?: number;
+            variancePct?: number;
+          }) =>
+            `${s.periodKey ?? "unknown"}: actual_mrr=${s.mrr ?? 0}, forecasted_mrr=${s.forecastedMrr ?? s.mrr ?? 0}, variance=${s.varianceAmount ?? 0} (${s.variancePct ?? 0}%)`
+        )
+        .join("\n");
+
+      const response = await ai.models.generateContent({
+        model: "gemini-1.5-flash",
+        contents: `You are a SaaS finance analyst for DukaanMitra.
+Recent MRR snapshots and forecast variance deltas:
+${snapshotContext}
+
+Deterministic variance-adjusted 7-period projection: ${JSON.stringify(baseline.predicted_revenue ?? [])}
+Variance summary: ${String(baseline.variance_summary ?? "")}
+
+Return JSON with keys: predicted_revenue (array of 7 integers), confidence_interval (string like "88%"), growth_strategy (concise actionable advice referencing the variance), variance_summary (short explanation of prior prediction error).`,
+        config: {
+          responseMimeType: "application/json",
+        },
+      });
+
+      const parsed = JSON.parse(response.text || "{}");
+      return res.json(parsed);
+    } catch (error) {
+      console.error("[AI Proxy] /temporal-forecast error:", error);
+      return res.status(500).json({ error: "Failed to enrich temporal forecast." });
+    }
+  });
+
   return router;
 }

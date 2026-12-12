@@ -613,7 +613,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
               <div className="text-sm font-bold text-slate-500 uppercase tracking-widest">
                 Annual Traffic
               </div>
-              <div className="text-[10px] text-slate-400 font-medium">
+              <div className="text-xs text-slate-400 font-medium">
                 (156 * 50 * 365)
               </div>
             </div>
@@ -622,7 +622,7 @@ export const ProgrammaticSeoPage: React.FC = () => {
               <div className="text-sm font-bold text-slate-700 uppercase tracking-widest">
                 New Customers
               </div>
-              <div className="text-[10px] text-slate-400 font-medium">
+              <div className="text-xs text-slate-400 font-medium">
                 (at 1% conversion)
               </div>
             </div>

@@ -55,7 +55,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
       }
       return new Response(
         JSON.stringify({
-          order_id: "order_test_123",
+          subscription_id: "sub_test_123",
           amount: 99900,
           currency: "INR",
         }),
@@ -70,7 +70,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
       document.querySelector(`script[src="${RAZORPAY_URL}"]`),
     ).toBeNull();
 
-    const button = screen.getByRole("button", { name: "Pay ₹999" });
+    const button = screen.getByRole("button", { name: "Subscribe ₹999/mo" });
     fireEvent.click(button);
 
     // Opening the lead capture modal should still not inject the script yet
@@ -106,23 +106,22 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/create-order",
+      "/api/create-subscription",
       expect.objectContaining({ method: "POST" }),
     );
     expect(RazorpayCtor).toHaveBeenCalledWith(
       expect.objectContaining({
-        order_id: "order_test_123",
-        amount: 99900,
-        currency: "INR",
-        description: "Subscription for Pro Plan",
+        subscription_id: "sub_test_123",
+        description: "Pro Plan Monthly Subscription (₹999/mo)",
       }),
     );
     expect(onMock).toHaveBeenCalledWith("payment.failed", expect.any(Function));
     expect(window.gtag).toHaveBeenCalledWith(
       "event",
-      "payment_initiated",
+      "subscription_initiated",
       expect.objectContaining({
         plan_name: "Pro Plan",
+        plan_key: "growth_supply",
         amount: 999,
         lead_id: "DM-20261211-RZP01",
       }),
@@ -163,7 +162,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
       }
       return new Response(
         JSON.stringify({
-          order_id: "order_retry_456",
+          subscription_id: "sub_retry_456",
           amount: 49900,
           currency: "INR",
         }),
@@ -174,7 +173,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
 
     render(<RazorpayCheckoutButton amount={499} planName="Starter Plan" />);
 
-    const button = screen.getByRole("button", { name: "Pay ₹499" });
+    const button = screen.getByRole("button", { name: "Subscribe ₹499/mo" });
     fireEvent.click(button);
 
     fireEvent.change(screen.getByLabelText(/your name/i), {
@@ -205,7 +204,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
 
     expect(window.gtag).toHaveBeenCalledWith(
       "event",
-      "payment_initialization_error",
+      "subscription_initialization_error",
       expect.objectContaining({
         plan_name: "Starter Plan",
         amount: 499,
@@ -214,7 +213,7 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
       }),
     );
     expect(fetchMock).not.toHaveBeenCalledWith(
-      "/api/create-order",
+      "/api/create-subscription",
       expect.anything(),
     );
     expect(button).not.toBeDisabled();
