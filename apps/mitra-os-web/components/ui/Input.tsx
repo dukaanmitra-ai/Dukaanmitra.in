@@ -71,14 +71,14 @@ export function Input({
         className={cn(
           isDark
             ? cn(
-                "w-full rounded-xl bg-[#131b2e] border border-slate-700/80 text-white placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 focus:outline-none transition-colors",
+                "w-full rounded-xl bg-[#131b2e] border border-slate-700/80 text-white placeholder:text-slate-400 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors",
                 isCompact ? "px-4 py-2.5 text-xs" : "px-4 py-3 text-sm",
                 leftIcon && "pl-10",
                 error &&
                   "border-rose-500/80 focus:ring-rose-500 focus:border-rose-500",
               )
             : cn(
-                "w-full bg-slate-50 border-[3px] border-slate-100 rounded-[1.5rem] font-bold text-slate-800 placeholder:text-slate-300 focus:outline-none focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 transition-all",
+                "w-full bg-slate-50 border-[3px] border-slate-100 rounded-[1.5rem] font-bold text-slate-800 placeholder:text-slate-300 focus:ring-4 focus:ring-indigo-100 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all",
                 isCompact ? "px-4 py-3 text-sm" : "px-6 py-5 text-base",
                 leftIcon && "pl-16",
                 error &&

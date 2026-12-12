@@ -3,35 +3,38 @@ import { Check, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import Link from 'next/link';
+import { Link } from '@/i18n/routing';
 
 const plans = [
   {
-    title: 'Free Trial',
+    id: 'free',
+    title: 'Khata Basic',
     price: '₹0',
-    period: '/ 90 days',
-    description: 'Pilot program special. Full access for early shops.',
-    features: ['WhatsApp Integration', 'Digital Munim AI', 'Daily Profit Summaries', 'Unlimited Customers', 'Hinglish Support'],
+    period: '/ forever',
+    description: 'New shops adopting digital Khata and WhatsApp reports.',
+    features: ['100 transactions/mo', 'Basic udhaar tracking', 'WhatsApp reports', 'Digital Munim AI', 'Hinglish Support'],
     isRecommended: false,
-    cta: 'Start Free Trial',
+    cta: 'Start Free',
   },
   {
-    title: 'Mitra Plan',
-    price: '₹499',
+    id: 'merchant_pro',
+    title: 'Merchant Pro',
+    price: '₹299',
     period: '/ month',
-    description: 'Grow your local shop with the memory engine.',
-    features: ['Auto Payment Reminders', 'Loyalty Alerts', 'Winback Campaigns', 'Sales Analytics', 'Priority Support'],
+    description: 'Growing shops aiming for more footfall and faster billing.',
+    features: ['Unlimited transactions', 'Inventory alerts', 'Google Business Setup', 'GST-Ready Billing', 'Priority Support'],
     isRecommended: true,
-    cta: 'Activate Mitra',
+    cta: 'Choose Merchant Pro',
   },
   {
-    title: 'Vyapari Pro',
-    price: '₹999',
+    id: 'growth',
+    title: 'Growth + Supply',
+    price: '₹899',
     period: '/ month',
-    description: 'For busy shops with multiple staff members.',
-    features: ['Everything in Mitra', 'Multi-Staff Access', 'Inventory Movement Alerts', 'Regional Trends AI', 'Custom Reports'],
+    description: 'Established stores optimizing procurement and analytics.',
+    features: ['Everything in Merchant Pro', 'Advanced FMCG analytics', 'B2B Supply chain leads', 'Google Cloud Backup', 'Distributor Referrals'],
     isRecommended: false,
-    cta: 'Go Pro',
+    cta: 'Choose Growth + Supply',
   }
 ];
 
@@ -79,7 +82,7 @@ export default function PricingPage() {
               </CardContent>
               <CardFooter className="p-8">
                   <Button asChild className={cn('w-full rounded-2xl h-16 font-black text-xl uppercase tracking-tighter shadow-lg')} variant={plan.isRecommended ? "default" : "secondary"}>
-                  <Link href="/login">{plan.cta}</Link>
+                  <Link href={`/login?plan=${plan.id}`}>{plan.cta}</Link>
                   </Button>
               </CardFooter>
             </Card>

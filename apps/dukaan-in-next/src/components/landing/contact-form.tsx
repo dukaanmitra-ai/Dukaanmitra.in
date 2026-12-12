@@ -20,6 +20,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useFirestore } from "@/firebase";
+import { getLeadAttribution } from "@/lib/utm";
+import { trackAnalyticsEvent } from "@/lib/analytics";
 
 const formSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters."),
@@ -48,19 +50,46 @@ export default function ContactForm() {
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
+        const attribution = getLeadAttribution();
+        const hasAttribution = Object.keys(attribution).length > 0;
+        const payload = hasAttribution
+          ? {
+              ...values,
+              utm_source: attribution.utm_source,
+              utm_medium: attribution.utm_medium,
+              utm_campaign: attribution.utm_campaign,
+              utm_content: attribution.utm_content,
+              utm_term: attribution.utm_term,
+              li_fat_id: attribution.li_fat_id,
+              landing_path: attribution.landing_path,
+              referrer: attribution.referrer,
+              attribution,
+            }
+          : values;
+
         const response = await fetch('/api/contact', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(values),
+          body: JSON.stringify(payload),
         });
 
         if (!response.ok) {
           throw new Error('An error occurred while sending the message.');
         }
 
+        trackAnalyticsEvent('form_submission', {
+          form_id: 'contact_form',
+          has_message: Boolean(values.message.trim()),
+          source: 'dukaan_in_next_contact',
+        });
+
         // Email sent successfully, now save to Firestore for records
         const submissionsCollection = collection(firestore, "contactFormSubmissions");
-        const submissionData = { ...values, submittedAt: serverTimestamp() };
+        const submissionData = {
+          ...values,
+          ...(hasAttribution ? { attribution } : {}),
+          submittedAt: serverTimestamp(),
+        };
         addDoc(submissionsCollection, submissionData).catch(error => {
           console.error("Failed to save contact submission to Firestore:", error);
           // Don't bother user if this part fails, email is the priority

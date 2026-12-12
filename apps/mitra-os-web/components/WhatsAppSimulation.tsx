@@ -10,6 +10,7 @@ import { ParsedTransaction, AgentRoutingResponse } from "../types";
 import { cn } from "../lib/utils";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 import { Input } from "./ui/Input";
+import { Button } from "./ui/Button";
 
 type Message =
   | {
@@ -118,9 +119,9 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <Bot size={28} />
           </div>
           <div className="flex flex-col -space-y-1">
-            <h3 className="font-black text-lg italic uppercase tracking-tighter">
+            <p className="font-black text-lg italic uppercase tracking-tighter">
               Munim AI
-            </h3>
+            </p>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
               <span className="text-[10px] font-black uppercase tracking-widest text-muted-on-dark italic">
@@ -131,7 +132,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
         </div>
         <div className="bg-white/10 px-3 py-1.5 rounded-lg border border-white/10 hidden sm:block">
           <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-200 italic">
-            v2.0 Hyper-ledger
+            Live Khata Sync
           </span>
         </div>
       </div>
@@ -158,11 +159,8 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
               <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
                 <div className="p-1 px-2 bg-indigo-600 text-white rounded text-[8px] font-black uppercase tracking-widest flex items-center gap-1 shadow-sm italic">
                   <Sparkles size={8} className="animate-pulse" />
-                  {msg.triage.intent} AGENT
+                  Saved to Khata
                 </div>
-                <span className="text-[9px] font-bold text-muted-on-light italic truncate max-w-[150px]">
-                  {msg.triage.reasoning}
-                </span>
               </div>
             )}
             <div className="flex items-center justify-end gap-2 mt-2">
@@ -232,18 +230,20 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             </kbd>
           </div>
         </div>
-        <button
+        <Button
+          variant="secondary"
+          size="icon"
+          aria-label="Send message"
           onClick={handleSend}
           disabled={!input.trim()}
-          aria-label="Send message"
-          className="w-16 h-16 bg-slate-900 text-white rounded-[1.5rem] flex items-center justify-center hover:bg-indigo-600 active:scale-90 transition-all disabled:opacity-50 disabled:grayscale shadow-[6px_6px_0px_0px_rgba(79,70,229,0.2)] hover:shadow-none"
+          className="w-16 h-16 md:w-16 md:h-16 bg-slate-900 text-white rounded-[1.5rem] hover:bg-indigo-600 active:scale-90 disabled:grayscale shadow-[6px_6px_0px_0px_rgba(79,70,229,0.2)] hover:shadow-none"
         >
           <Send
-            aria-hidden="true"
             size={24}
+            aria-hidden="true"
             className="hover:rotate-12 transition-transform"
           />
-        </button>
+        </Button>
       </div>
     </div>
   );

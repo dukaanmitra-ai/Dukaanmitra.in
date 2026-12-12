@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-variant": "#dae2fd", "on-secondary-fixed": "#2a1700", "on-secondary-container": "#684000", "primary-container": "#008376", "surface-container-highest": "#dae2fd", "error-container": "#ffdad6", "surface-dim": "#d2d9f4", "on-surface-variant": "#3d4946", "secondary-fixed-dim": "#ffb95f", "tertiary-fixed-dim": "#3de273", "on-tertiary-fixed": "#002109", "on-primary-fixed": "#00201c", "tertiary-fixed": "#66ff8e", "surface-container-high": "#e2e7ff", "tertiary-container": "#00873c", "on-tertiary-container": "#f7fff3", "on-primary-fixed-variant": "#005047", "primary-fixed": "#8ff4e3", "background": "#faf8ff", "on-primary-container": "#f4fffb", "surface-container-low": "#f2f3ff", "surface-container": "#eaedff", "on-tertiary": "#ffffff", "secondary-fixed": "#ffddb8", "inverse-on-surface": "#eef0ff", "on-error-container": "#93000a", "inverse-surface": "#283044", "surface-bright": "#faf8ff", "outline-variant": "#bdc9c5", "primary": "#00685d", "primary-fixed-dim": "#72d8c8", "on-primary": "#ffffff", "surface-container-lowest": "#ffffff", "on-tertiary-fixed-variant": "#005322", "secondary": "#855300", "on-background": "#131b2e", "on-secondary-fixed-variant": "#653e00", "outline": "#6d7a77", "tertiary": "#006b2e", "surface": "#faf8ff", "error": "#ba1a1a", "on-surface": "#131b2e", "on-secondary": "#ffffff", "on-error": "#ffffff", "inverse-primary": "#72d8c8", "surface-tint": "#006b5f", "secondary-container": "#fea619" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-xs": "0.25rem", "margin": "1rem", "space-xl": "2rem", "margin-tablet": "1.5rem", "space-sm": "0.5rem", "gutter": "1rem", "space-lg": "1.25rem", "gutter-desktop": "1.5rem", "space-md": "0.75rem", "gutter-tablet": "1.25rem", "margin-desktop": "2rem" }, "fontFamily": { "currency-md": ["Space Grotesk"], "headline-lg": ["Plus Jakarta Sans"], "display-lg-mobile": ["Plus Jakarta Sans"], "body-md": ["Plus Jakarta Sans"], "body-sm": ["Plus Jakarta Sans"], "body-lg": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "label-md": ["Space Grotesk"], "headline-md": ["Plus Jakarta Sans"], "label-sm": ["Space Grotesk"], "display-lg": ["Plus Jakarta Sans"], "currency-display": ["Space Grotesk"], "headline-lg-mobile": ["Plus Jakarta Sans"] }, "fontSize": { "currency-md": ["18px", { "lineHeight": "24px", "fontWeight": "700" }], "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }], "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }], "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "500" }], "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }], "label-md": ["13px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" }], "headline-md": ["20px", { "lineHeight": "28px", "fontWeight": "700" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.05em", "fontWeight": "600" }], "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "currency-display": ["32px", { "lineHeight": "36px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-lg-mobile": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "700" }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=arrow_back,autorenew,battery_5_bar,campaign,check_circle,chevron_right,edit,graphic_eq,health_and_safety,notifications,notifications_active,payments,person,play_circle,point_of_sale,radio_button_checked,radio_button_unchecked,record_voice_over,sensors,signal_cellular_4_bar,smart_toy,speaker,verified,volume_up&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-4 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0 flex-1"><button aria-label="Go back" class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-on-surface hover:bg-surface-container active:bg-surface-container-high transition-colors -ml-2" onclick="history.back()" type="button"><span class="material-symbols-outlined text-[24px]">arrow_back</span></button><div class="flex flex-col min-w-0"><h1 class="font-headline-sm text-headline-sm text-on-surface truncate leading-tight">Upi Payment Sandbox</h1><div class="flex items-center gap-1.5 mt-0.5"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-secondary-container/20 text-on-secondary-container font-label-sm text-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>SANDBOX MODE</span></div></div></div><div class="flex items-center gap-2 flex-shrink-0"><button aria-label="Toggle bilingual script" class="min-h-[44px] px-2.5 py-1 rounded-full bg-surface-container-low hover:bg-surface-container active:bg-surface-container-high transition-colors flex items-center justify-center" type="button"><span class="font-label-md text-label-md text-primary tracking-wide">अ / EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 bg-surface flex-1 pb-safe"><div class="flex flex-col w-full">
+<!-- Live Status Bar Ribbon -->
+<div class="px-4 py-2.5 bg-surface-container flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="relative flex h-2.5 w-2.5">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary"></span>
+</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">हार्डवेयर लैब सिम्युलेटर • Live Speaker Audio Preview</span>
+</div>
+<div class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[16px]">sensors</span>
+<span class="font-label-sm text-label-sm font-semibold">4G LTE ONLINE</span>
+</div>
+</div>
+<div class="p-4 space-y-4">
+<!-- Interactive Device Widget (DukaanMitra 4G Soundbox) -->
+<div class="bg-surface-container-lowest rounded-xl p-4 shadow-sm relative overflow-hidden">
+<!-- Glow ambient backdrop effect -->
+<div class="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-primary/10 blur-2xl pointer-events-none transition-all duration-700" id="ambient-glow"></div>
+<!-- Device Top Header Spec -->
+<div class="flex items-center justify-between pb-3">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[20px]">speaker</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface leading-tight">DukaanMitra 4G Smart Soundbox</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">मॉडल: DM-Pro VoLTE • फर्मवेयर v3.4.1</p>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">verified</span>
+          PAIRED
+        </span>
+</div>
+<!-- Visual Device Front View Simulator -->
+<div class="bg-inverse-surface rounded-xl p-4 text-inverse-on-surface relative shadow-inner">
+<!-- Status Bar on Device LCD -->
+<div class="flex items-center justify-between text-inverse-on-surface/80 pb-3 font-label-sm text-label-sm">
+<div class="flex items-center gap-2">
+<span class="flex items-center gap-0.5 text-tertiary-fixed">
+<span class="material-symbols-outlined text-[16px]">signal_cellular_4_bar</span>
+<span class="tracking-widest font-mono">VoLTE</span>
+</span>
+<span class="text-inverse-on-surface/40">|</span>
+<span class="text-xs">Jio 4G BahiNet</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="font-mono text-tertiary-fixed font-bold">88%</span>
+<span class="material-symbols-outlined text-tertiary-fixed text-[18px]">battery_5_bar</span>
+</div>
+</div>
+<!-- Speaker Grille & Glowing Pulsating Ring -->
+<div class="flex flex-col items-center justify-center py-4 relative">
+<!-- Circular LED Light Ring -->
+<div class="relative w-32 h-32 rounded-full flex items-center justify-center p-2.5 transition-all duration-500 bg-surface-variant/20 shadow-[0_0_24px_rgba(0,104,93,0.35)]" id="soundbox-led-ring">
+<!-- Pulsating animation ring when playing -->
+<div class="absolute inset-0 rounded-full bg-tertiary-fixed/30 animate-ping opacity-0" id="pulsating-ring"></div>
+<!-- High-Decibel Speaker Grille -->
+<div class="w-full h-full rounded-full bg-surface-variant/10 flex flex-col items-center justify-center p-3 relative overflow-hidden backdrop-blur-sm">
+<!-- Radial acoustic mesh dots -->
+<div class="absolute inset-0 opacity-40 bg-[radial-gradient(circle,#dae2fd_1.5px,transparent_1.5px)] [background-size:8px_8px]"></div>
+<div class="relative z-10 flex flex-col items-center">
+<span class="material-symbols-outlined text-tertiary-fixed text-[36px] transition-transform duration-300" id="speaker-center-icon">volume_up</span>
+<span class="font-currency-md text-[12px] text-tertiary-fixed font-mono tracking-tight mt-0.5" id="speaker-display-text">READY</span>
+</div>
+</div>
+</div>
+<!-- Dynamic Audio Real-Time Waveform Monitor -->
+<div class="w-full max-w-[260px] h-8 mt-4 flex items-center justify-center gap-1.5 px-3 bg-inverse-surface/60 rounded-lg">
+<span class="waveform-bar w-1.5 h-2 bg-primary-fixed-dim rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-3 bg-tertiary-fixed rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-5 bg-tertiary-fixed rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-2 bg-primary-fixed-dim rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-6 bg-primary-fixed rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-4 bg-tertiary-fixed rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-7 bg-tertiary-fixed rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-3 bg-primary-fixed-dim rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-5 bg-tertiary-fixed rounded-full transition-all duration-150"></span>
+<span class="waveform-bar w-1.5 h-2 bg-primary-fixed-dim rounded-full transition-all duration-150"></span>
+</div>
+</div>
+<!-- Live Volume & Noise-Boost Control Shelf -->
+<div class="mt-2 pt-3 bg-surface-variant/10 rounded-lg p-3 space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5 text-inverse-on-surface">
+<span class="material-symbols-outlined text-[18px]">volume_up</span>
+<span class="font-body-sm text-body-sm font-semibold">वॉल्यूम स्तर (Master Volume)</span>
+</div>
+<span class="font-currency-md text-currency-md text-tertiary-fixed" id="volume-readout">85%</span>
+</div>
+<!-- Tactile Range Slider Input -->
+<div class="relative flex items-center w-full">
+<input class="w-full h-2 bg-surface-variant/30 rounded-lg appearance-none cursor-pointer accent-primary-fixed" id="volume-slider" max="100" min="20" type="range" value="85"/>
+</div>
+<!-- Loudness Bazaar Booster Toggle Switch -->
+<div class="flex items-center justify-between pt-1">
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary-fixed text-[18px]">campaign</span>
+<span class="font-body-sm text-body-sm font-bold text-inverse-on-surface">बाज़ार शोर बूस्ट (High-Decibel 105dB)</span>
+</div>
+<span class="font-body-sm text-body-sm text-inverse-on-surface/70 text-[11px]">ट्रैफिक और भीड़ में सुपर-क्रिस्टल क्लियरिटी</span>
+</div>
+<button class="w-12 h-6 rounded-full bg-primary p-0.5 transition-colors relative flex items-center" id="boost-toggle-btn" onclick="toggleBoost()" type="button">
+<span class="w-5 h-5 rounded-full bg-surface-container-lowest shadow transform translate-x-6 transition-transform" id="boost-thumb"></span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Quick Audio Test Trigger Amount Shelf -->
+<div class="bg-surface-container-lowest rounded-xl p-4 shadow-sm space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">payments</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">नकली पेमेंट टेस्ट (Payment Trigger)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">पसंदीदा रकम चुनकर सीधे आवाज़ जांचें</p>
+</div>
+</div>
+</div>
+<!-- Quick Amount Selection Grid -->
+<div class="grid grid-cols-2 gap-2">
+<button class="amount-btn p-2.5 rounded-xl bg-surface-container text-left transition-all hover:bg-surface-container-high flex items-center justify-between" onclick="selectAmount(10, this)" type="button">
+<div class="flex flex-col">
+<span class="font-currency-md text-currency-md text-on-surface">₹10</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[11px]">छोटा भुगतान</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">play_circle</span>
+</button>
+<button class="amount-btn p-2.5 rounded-xl bg-primary text-on-primary text-left transition-all shadow-sm flex items-center justify-between" onclick="selectAmount(150, this)" type="button">
+<div class="flex flex-col">
+<div class="flex items-center gap-1">
+<span class="font-currency-md text-currency-md text-on-primary">₹150</span>
+<span class="px-1.5 py-0.2 bg-secondary-container text-on-secondary-container font-label-sm text-[9px] rounded uppercase font-bold">लोकप्रिय</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-primary/80 text-[11px]">दैनिक औसत बिल</span>
+</div>
+<span class="material-symbols-outlined text-on-primary text-[20px]">check_circle</span>
+</button>
+<button class="amount-btn p-2.5 rounded-xl bg-surface-container text-left transition-all hover:bg-surface-container-high flex items-center justify-between" onclick="selectAmount(500, this)" type="button">
+<div class="flex flex-col">
+<span class="font-currency-md text-currency-md text-on-surface">₹500</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[11px]">थोक / गल्ला बिक्री</span>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px]">play_circle</span>
+</button>
+<button class="amount-btn p-2.5 rounded-xl bg-surface-container text-left transition-all hover:bg-surface-container-high flex items-center justify-between" onclick="promptCustomAmount()" type="button">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-primary">₹ कस्टम</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant text-[11px]">मनपसंद रकम</span>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]">edit</span>
+</button>
+</div>
+<!-- Live Master Sound Play Button -->
+<button class="w-full min-h-[52px] bg-primary text-on-primary rounded-xl font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow hover:opacity-95 active:scale-[0.99] transition-all" id="master-play-btn" onclick="playLiveSoundTest()" type="button">
+<span class="material-symbols-outlined text-[24px]">volume_up</span>
+<span>🔊 साउंडबॉक्स पर आवाज़ बजाकर चेक करें</span>
+</button>
+<!-- Speaker status feedback strip -->
+<div class="p-2.5 rounded-lg bg-surface-container-low flex items-center gap-2 text-on-surface" id="speaker-feedback-bar">
+<span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Everycom Soundbox-4G पर टेस्ट आवाज़ 1.2 सेकंड में सफलतापूर्वक बजी।</span>
+</div>
+</div>
+<!-- Voice & Dialect Playground (बोलती आवाज़ें व भाषाएं) -->
+<div class="bg-surface-container-lowest rounded-xl p-4 shadow-sm space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-7 h-7 rounded-lg bg-secondary-fixed/50 flex items-center justify-center text-on-secondary-fixed">
+<span class="material-symbols-outlined text-[18px]">record_voice_over</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">बोलती आवाज़ व भाषाएं (Voice &amp; Dialect)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">अपनी दुकान के अनुकूल स्थानीय लहज़ा चुनें</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-primary font-semibold">4 उपलब्ध</span>
+</div>
+<!-- Voice Cards Stack -->
+<div class="space-y-2.5">
+<!-- Voice Option 1: Hindi (Active Default) -->
+<div class="voice-card p-3 rounded-xl bg-surface-container-low border-2 border-primary cursor-pointer transition-all" onclick="selectVoice('hindi', this)">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">
+                अ
+              </div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">शुद्ध हिंदी (Hindi Voice)</span>
+<span class="px-1.5 py-0.2 bg-primary/10 text-primary font-label-sm text-[10px] rounded font-bold">डिफ़ॉल्ट</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">महिला स्वर • स्पष्ट उच्चारण व गति</span>
+</div>
+</div>
+<button class="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20" onclick="event.stopPropagation(); playSample('hindi')" type="button">
+<span class="material-symbols-outlined text-[20px]">volume_up</span>
+</button>
+</div>
+<!-- Preview Box with Waveform -->
+<div class="mt-2.5 p-2 rounded-lg bg-surface-container-lowest flex items-center justify-between">
+<p class="font-body-sm text-body-sm text-primary font-medium italic">
+              "दुकान मित्र पर एक सौ पचास रुपये प्राप्त हुए!"
+            </p>
+<span class="material-symbols-outlined text-primary text-[18px]">graphic_eq</span>
+</div>
+</div>
+<!-- Voice Option 2: Marwari / Rajasthani -->
+<div class="voice-card p-3 rounded-xl bg-surface-container-lowest cursor-pointer hover:bg-surface-container-low transition-all" onclick="selectVoice('marwari', this)">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-full bg-secondary-container/40 text-on-secondary-container flex items-center justify-center font-bold">
+                सा
+              </div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">राजस्थानी / मारवाड़ी (Marwari Dialect)</span>
+<span class="px-1.5 py-0.2 bg-secondary-container/20 text-on-secondary-container font-label-sm text-[10px] rounded font-bold">क्षेत्रीय</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">पारंपरिक आत्मीय स्वर • मारवाड़ स्टाइल</span>
+</div>
+</div>
+<button class="w-9 h-9 rounded-full bg-surface-container text-on-surface flex items-center justify-center hover:bg-surface-container-high" onclick="event.stopPropagation(); playSample('marwari')" type="button">
+<span class="material-symbols-outlined text-[20px]">volume_up</span>
+</button>
+</div>
+<div class="mt-2.5 p-2 rounded-lg bg-surface-container-low flex items-center justify-between">
+<p class="font-body-sm text-body-sm text-on-surface-variant italic">
+              "शर्मा किराना पे डेढ़ सौ रुपया जमा हो गया सा!"
+            </p>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-mono">1.8s</span>
+</div>
+</div>
+<!-- Voice Option 3: Hinglish Fast -->
+<div class="voice-card p-3 rounded-xl bg-surface-container-lowest cursor-pointer hover:bg-surface-container-low transition-all" onclick="selectVoice('hinglish', this)">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center font-bold">
+                EN
+              </div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">हिंग्लिश क्विक (Hinglish Fast)</span>
+<span class="px-1.5 py-0.2 bg-surface-container text-on-surface font-label-sm text-[10px] rounded font-bold">मेट्रो गति</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">युवा ग्राहकों हेतु द्रुत पेमेंट बीप</span>
+</div>
+</div>
+<button class="w-9 h-9 rounded-full bg-surface-container text-on-surface flex items-center justify-center hover:bg-surface-container-high" onclick="event.stopPropagation(); playSample('hinglish')" type="button">
+<span class="material-symbols-outlined text-[20px]">volume_up</span>
+</button>
+</div>
+<div class="mt-2.5 p-2 rounded-lg bg-surface-container-low flex items-center justify-between">
+<p class="font-body-sm text-body-sm text-on-surface-variant italic">
+              "₹150 PhonePe payment received successfully!"
+            </p>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-mono">1.1s</span>
+</div>
+</div>
+<!-- Voice Option 4: Other Dialects Expansion Drawer -->
+<div class="p-3 rounded-xl bg-surface-container-low flex items-center justify-between cursor-pointer hover:bg-surface-container transition-all">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-full bg-surface-container-highest text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">autorenew</span>
+</div>
+<div>
+<span class="font-headline-sm text-headline-sm text-on-surface">अन्य बोलियां व भाषाएं</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">गुजराती, पंजाबी, भोजपुरी, हरियाणवी</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]">chevron_right</span>
+</div>
+</div>
+</div>
+<!-- Sound Effect / Payment Chime Selector -->
+<div class="bg-surface-container-lowest rounded-xl p-4 shadow-sm space-y-3">
+<div class="flex items-center gap-2">
+<div class="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">notifications_active</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">पेमेंट पूर्व धुन (Payment Alert Chime)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">आवाज़ बोलने से पहले बजने वाली धुन</p>
+</div>
+</div>
+<div class="space-y-2">
+<!-- Chime 1 (Active) -->
+<div class="chime-row p-3 rounded-xl bg-surface-container-low flex items-center justify-between cursor-pointer border-2 border-primary" onclick="selectChime('bell', this)">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-secondary-container/30 text-on-secondary-container flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+</div>
+<div>
+<span class="font-body-lg text-body-lg font-bold text-on-surface">मंदिर की मधुर घंटी (Kirana Temple Bell)</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">शुभ व शांत घंटी ध्वनि • 1.2 सेकंड</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[22px]">radio_button_checked</span>
+</div>
+</div>
+<!-- Chime 2 -->
+<div class="chime-row p-3 rounded-xl bg-surface-container-lowest flex items-center justify-between cursor-pointer hover:bg-surface-container-low" onclick="selectChime('beep', this)">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-surface-container text-on-surface flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">point_of_sale</span>
+</div>
+<div>
+<span class="font-body-lg text-body-lg font-bold text-on-surface">स्टैंडर्ड डिजिटल बीप (Cash Register Tone)</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">क्लासिक काउंटर बीप • 0.8 सेकंड</p>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-outline-variant text-[22px]">radio_button_unchecked</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Munim AI Dukaan Insight Learning Tip Card -->
+<div class="bg-surface-container rounded-xl p-4 shadow-sm relative overflow-hidden flex items-start gap-3">
+<div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center flex-shrink-0 shadow-sm mt-0.5">
+<span class="material-symbols-outlined text-[22px]">smart_toy</span>
+</div>
+<div class="flex flex-col space-y-1">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface">मुनीम जी स्मार्ट टिप</span>
+<span class="px-1.5 py-0.2 rounded bg-tertiary/10 text-tertiary font-label-sm text-[10px] font-bold">दुकानदारी नुस्खा</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+          "शाम को काउंटर पर जब भारी भीड़ व बाज़ार का शोर हो, तब साउंडबॉक्स आवाज़ <strong class="text-on-surface font-semibold">80% से ऊपर</strong> रखें ताकि आपको बार-बार फ़ोन स्क्रीन देखे बिना सीधे कान से पेमेंट की पक्की तसल्ली मिल सके!"
+        </p>
+</div>
+</div>
+<!-- Merchant Workshop Hardware Test Checklist -->
+<div class="p-3 bg-surface-container-low rounded-xl flex items-center justify-between text-on-surface-variant">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">health_and_safety</span>
+<span class="font-body-sm text-body-sm">हार्डवेयर डायग्नोस्टिक: स्पीकर डायाफ्राम व 4G VoLTE सामान्य है।</span>
+</div>
+<span class="material-symbols-outlined text-[18px]">verified</span>
+</div>
+</div>
+</div>
+<script>
+  let currentAmount = 150;
+  let activeVoice = 'hindi';
+  let activeChime = 'bell';
+  let isBoostOn = true;
+
+  const audioVoices = {
+    hindi: {
+      text: "दुकान मित्र पर एक सौ पचास रुपये प्राप्त हुए!",
+      display: "₹150 HINDI"
+    },
+    marwari: {
+      text: "शर्मा किराना पे डेढ़ सौ रुपया जमा हो गया सा!",
+      display: "₹150 MARWARI"
+    },
+    hinglish: {
+      text: "₹150 PhonePe payment received successfully!",
+      display: "₹150 FAST"
+    }
+  };
+
+  const volumeSlider = document.getElementById('volume-slider');
+  const volumeReadout = document.getElementById('volume-readout');
+  const ledRing = document.getElementById('soundbox-led-ring');
+  const pulsatingRing = document.getElementById('pulsating-ring');
+  const speakerText = document.getElementById('speaker-display-text');
+  const speakerIcon = document.getElementById('speaker-center-icon');
+  const waveformBars = document.querySelectorAll('.waveform-bar');
+  const feedbackBar = document.getElementById('speaker-feedback-bar');
+  const boostThumb = document.getElementById('boost-thumb');
+  const boostBtn = document.getElementById('boost-toggle-btn');
+
+  // Slider change
+  if (volumeSlider) {
+    volumeSlider.addEventListener('input', (e) => {
+      volumeReadout.innerText = e.target.value + '%';
+    });
+  }
+
+  function toggleBoost() {
+    isBoostOn = !isBoostOn;
+    if (isBoostOn) {
+      boostBtn.classList.remove('bg-outline-variant');
+      boostBtn.classList.add('bg-primary');
+      boostThumb.classList.remove('translate-x-0');
+      boostThumb.classList.add('translate-x-6');
+    } else {
+      boostBtn.classList.remove('bg-primary');
+      boostBtn.classList.add('bg-outline-variant');
+      boostThumb.classList.remove('translate-x-6');
+      boostThumb.classList.add('translate-x-0');
+    }
+  }
+
+  function selectAmount(amt, el) {
+    currentAmount = amt;
+    document.querySelectorAll('.amount-btn').forEach(btn => {
+      btn.classList.remove('bg-primary', 'text-on-primary');
+      btn.classList.add('bg-surface-container', 'text-on-surface');
+      const icon = btn.querySelector('.material-symbols-outlined');
+      if (icon) icon.innerText = 'play_circle';
+      const label = btn.querySelector('.font-currency-md, .font-headline-sm');
+      if (label) {
+        label.classList.remove('text-on-primary');
+        label.classList.add('text-on-surface');
+      }
+    });
+
+    el.classList.remove('bg-surface-container', 'text-on-surface');
+    el.classList.add('bg-primary', 'text-on-primary');
+    const label = el.querySelector('.font-currency-md, .font-headline-sm');
+    if (label) {
+      label.classList.remove('text-on-surface');
+      label.classList.add('text-on-primary');
+    }
+    const icon = el.querySelector('.material-symbols-outlined');
+    if (icon) icon.innerText = 'check_circle';
+
+    playLiveSoundTest();
+  }
+
+  function promptCustomAmount() {
+    const val = prompt("कस्टम रकम डालें (रुपये में):", "250");
+    if (val && !isNaN(val)) {
+      currentAmount = parseInt(val, 10);
+      playLiveSoundTest();
+    }
+  }
+
+  function selectVoice(voiceKey, card) {
+    activeVoice = voiceKey;
+    document.querySelectorAll('.voice-card').forEach(c => {
+      c.classList.remove('border-2', 'border-primary', 'bg-surface-container-low');
+      c.classList.add('bg-surface-container-lowest');
+    });
+    card.classList.add('border-2', 'border-primary', 'bg-surface-container-low');
+    card.classList.remove('bg-surface-container-lowest');
+
+    playLiveSoundTest();
+  }
+
+  function selectChime(chimeKey, row) {
+    activeChime = chimeKey;
+    document.querySelectorAll('.chime-row').forEach(r => {
+      r.classList.remove('border-2', 'border-primary', 'bg-surface-container-low');
+      r.classList.add('bg-surface-container-lowest');
+      const icon = r.querySelector('.material-symbols-outlined:last-child');
+      if (icon) {
+        icon.innerText = 'radio_button_unchecked';
+        icon.classList.remove('text-primary');
+        icon.classList.add('text-outline-variant');
+      }
+    });
+    row.classList.add('border-2', 'border-primary', 'bg-surface-container-low');
+    row.classList.remove('bg-surface-container-lowest');
+    const checkedIcon = row.querySelector('.material-symbols-outlined:last-child');
+    if (checkedIcon) {
+      checkedIcon.innerText = 'radio_button_checked';
+      checkedIcon.classList.add('text-primary');
+      checkedIcon.classList.remove('text-outline-variant');
+    }
+    
+    playLiveSoundTest();
+  }
+
+  function playSample(voiceKey) {
+    activeVoice = voiceKey;
+    playLiveSoundTest();
+  }
+
+  function playLiveSoundTest() {
+    // LED and display feedback
+    speakerText.innerText = `₹${currentAmount} PAID`;
+    speakerIcon.classList.add('scale-125', 'text-tertiary-fixed');
+    pulsatingRing.classList.remove('opacity-0');
+    ledRing.classList.add('ring-4', 'ring-tertiary-fixed/60');
+
+    // Animate visual equalizer bars
+    waveformBars.forEach(bar => {
+      bar.style.height = `${Math.floor(Math.random() * 20) + 8}px`;
+    });
+
+    // Update feedback bar
+    feedbackBar.innerHTML = `
+      <span class="material-symbols-outlined text-tertiary text-[18px]">volume_up</span>
+      <span class="font-body-sm text-body-sm text-on-surface">Everycom Soundbox-4G पर <strong>₹${currentAmount}</strong> का ऑडियो संदेश बजाया जा रहा है...</span>
+    `;
+
+    // Attempt web speech synthesis for high delight if supported
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      let phrase = `दुकान मित्र पर ${currentAmount} रुपये प्राप्त हुए`;
+      if (activeVoice === 'marwari') {
+        phrase = `शर्मा किराना पे ${currentAmount} रुपया जमा हो गया सा`;
+      } else if (activeVoice === 'hinglish') {
+        phrase = `${currentAmount} rupees received successfully on PhonePe`;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(phrase);
+      utterance.lang = activeVoice === 'hinglish' ? 'en-IN' : 'hi-IN';
+      utterance.rate = activeVoice === 'hinglish' ? 1.15 : 0.95;
+      utterance.pitch = 1.05;
+      
+      utterance.onend = () => {
+        resetSpeakerState();
+      };
+
+      utterance.onerror = () => {
+        setTimeout(resetSpeakerState, 1400);
+      };
+
+      window.speechSynthesis.speak(utterance);
+    } else {
+      setTimeout(resetSpeakerState, 1500);
+    }
+  }
+
+  function resetSpeakerState() {
+    speakerText.innerText = "READY";
+    speakerIcon.classList.remove('scale-125');
+    pulsatingRing.classList.add('opacity-0');
+    ledRing.classList.remove('ring-4', 'ring-tertiary-fixed/60');
+    waveformBars.forEach((bar, index) => {
+      bar.style.height = (index % 2 === 0 ? '10px' : '18px');
+    });
+    feedbackBar.innerHTML = `
+      <span class="material-symbols-outlined text-tertiary text-[18px]">check_circle</span>
+      <span class="font-body-sm text-body-sm text-on-surface-variant">✓ Everycom Soundbox-4G पर टेस्ट आवाज़ 1.2 सेकंड में सफलतापूर्वक बजी।</span>
+    `;
+  }
+</script></main></body></html>

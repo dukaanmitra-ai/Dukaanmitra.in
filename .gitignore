@@ -17,12 +17,16 @@ Thumbs.db
 *.db-wal
 *.db-shm
 
+# Local Firebase project config (keep out of public commits; rotate/restrict keys)
+apps/mitra-os-web/firebase-applet-config.json
+
 apps/ai-services/data/
 whatsapp_auth/
 .wwebjs_auth/
 .wwebjs_cache/
 test_write.txt
 *.local
+desktop/src-tauri/target/
 
 # Generated static site output & prompt logs
 dist-site/
