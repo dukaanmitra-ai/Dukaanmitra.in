@@ -19,7 +19,7 @@ export function loadRazorpayScript(
     return Promise.reject(new Error("Razorpay checkout requires a browser environment."));
   }
 
-  if ((window as any).Razorpay) {
+  if ((window as WindowWithRazorpay).Razorpay) {
     return Promise.resolve();
   }
 
@@ -53,7 +53,7 @@ export function loadRazorpayScript(
 
     const handleLoad = () => {
       if (settled) return;
-      if ((window as any).Razorpay) {
+      if ((window as WindowWithRazorpay).Razorpay) {
         settled = true;
         cleanup();
         resolve();

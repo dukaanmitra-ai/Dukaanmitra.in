@@ -67,6 +67,7 @@ export function createCoreApp(options: CoreAppOptions = {}) {
 
   app.use(
     express.json({
+      limit: '2mb',
       verify: (req, _res, buf) => {
         (req as express.Request).rawBody = buf;
       },
