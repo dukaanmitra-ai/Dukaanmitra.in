@@ -253,10 +253,10 @@ class TestDailySnapshotsAndCopilotTools(unittest.TestCase):
             actor_id=self.users["owner"],
             verified=True,
         )
-        # Insert a sale in sales_log for Shop A
+        # Insert a sale in canonical sales table (exposed via sales_log view) for Shop A
         self.conn.execute(
             """
-            INSERT INTO sales_log (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
+            INSERT INTO sales (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
             VALUES(?,?,?,?,?,?,?,?,?)
             """,
             (
