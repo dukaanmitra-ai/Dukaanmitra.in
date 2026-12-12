@@ -7,11 +7,13 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, Request, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
+
+from hinglish_parser import parse_hinglish_command
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -193,6 +195,97 @@ class DatabaseWriteGateway:
             "amount": amount,
             "entry_type": entry_type,
             "current_balance": new_balance
+        }
+
+    @staticmethod
+    def record_canonical_sale(
+        conn: sqlite3.Connection,
+        business_id: str,
+        total_amount: float,
+        payment_mode: str,
+        actor_id: str,
+        customer_id: Optional[str] = None,
+        customer_name: Optional[str] = None,
+        customer_phone: Optional[str] = None,
+        items: Optional[List[Dict[str, Any]]] = None,
+        sale_date: Optional[str] = None,
+        source: str = "voice",
+        notes: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if total_amount <= 0:
+            raise ValueError("Sale total_amount must be greater than zero")
+
+        if idempotency_key:
+            existing = conn.execute(
+                "SELECT * FROM sales WHERE business_id=? AND idempotency_key=?",
+                (business_id, idempotency_key),
+            ).fetchone()
+            if existing:
+                return {
+                    "idempotent_replay": True,
+                    "sale_id": existing["id"],
+                    "total_amount": existing["total_amount"],
+                    "payment_mode": existing["payment_mode"],
+                    "source": existing["source"] if "source" in existing.keys() else source,
+                }
+
+        ts = utc_now()
+        sale_id = "sal_" + str(uuid.uuid4())
+        effective_date = (sale_date or ts[:10])[:10]
+        items_json = json.dumps(items or [], ensure_ascii=False)
+
+        conn.execute(
+            """
+            INSERT INTO sales (
+                id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
+                items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                sale_id,
+                business_id,
+                idempotency_key,
+                customer_id,
+                customer_name,
+                customer_phone,
+                items_json,
+                round(total_amount, 2),
+                payment_mode,
+                "completed",
+                effective_date,
+                source,
+                notes,
+                ts,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+            (
+                str(uuid.uuid4()),
+                business_id,
+                actor_id,
+                f"sale.{source}",
+                "sale",
+                sale_id,
+                json.dumps(
+                    {
+                        "total_amount": round(total_amount, 2),
+                        "payment_mode": payment_mode,
+                        "customer_id": customer_id,
+                        "source": source,
+                    },
+                    ensure_ascii=False,
+                ),
+                ts,
+            ),
+        )
+        return {
+            "idempotent_replay": False,
+            "sale_id": sale_id,
+            "total_amount": round(total_amount, 2),
+            "payment_mode": payment_mode,
+            "source": source,
         }
 
 # ==============================================================================
@@ -546,9 +639,10 @@ class SharedAIBrain:
             }
 
         low = normalized.lower()
+        parsed = parse_hinglish_command(normalized)
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
-        if any(x in low for x in ["sales batao", "total sale", "today's sale", "kitni bikri hui", "aaj ki bikri"]):
+        if parsed.intent == "total_sales_query":
             rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
@@ -607,64 +701,31 @@ class SharedAIBrain:
                         "locale": locale
                     }
 
-                # Level 3: AI creates a structured proposal requiring Owner/Manager approval
-                proposal_id = "prop_" + str(uuid.uuid4())
-                ts = utc_now()
-                expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-                action_type = "ledger.credit" if entry_type == "credit" else "ledger.debit"
-                new_balance = round(
-                    cust["current_balance"] - amount if entry_type == "credit" else cust["current_balance"] + amount,
-                    2
-                )
-                if entry_type == "credit":
-                    action_title = f"{cust['name']} Payment (Jama)"
-                    proposal_message = (
-                        f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{amount:.2f} jama (payment) "
-                        f"darj karne ke liye approval chahiye."
-                    )
-                else:
-                    action_title = f"{cust['name']} Udhaari (Debit)"
-                    proposal_message = (
-                        f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{amount:.2f} udhaari "
-                        f"darj karne ke liye approval chahiye."
-                    )
-
-                payload = {
-                    "action": "record_ledger_entry",
-                    "action_title": action_title,
-                    "customer_id": cust["id"],
-                    "customer_name": cust["name"],
-                    "entry_type": entry_type,
-                    "amount": amount,
-                    "notes": f"AI command: {message}"
-                }
-
-                conn.execute(
-                    "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (proposal_id, business_id, actor_id, action_type, json.dumps(payload),
-                     "pending_approval", expires_at, ts, None, None)
+                return ProposalEngine.create_ledger_proposal(
+                    conn=conn,
+                    business_id=business_id,
+                    actor_id=actor_id,
+                    customer_id=cust["id"],
+                    customer_name=cust["name"],
+                    current_balance=cust["current_balance"],
+                    entry_type=entry_type,
+                    amount=amount,
+                    notes=f"AI command: {message}",
+                    locale=locale,
+                    source=channel,
                 )
 
+        # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
+        if parsed.intent == "balance_query" and parsed.customer_name:
+            cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.customer_name)
+            if cust:
                 return {
-                    "type": "proposal_created",
-                    "proposal_id": proposal_id,
-                    "requires_approval": True,
-                    "message": proposal_message,
-                    "proposal": {
-                        "id": proposal_id,
-                        "action_type": action_type,
-                        "action_title": action_title,
-                        "entry_type": entry_type,
-                        "customer_name": cust["name"],
-                        "amount": amount,
-                        "current_balance": cust["current_balance"],
-                        "new_balance": new_balance,
-                        "expires_at": expires_at
-                    },
+                    "type": "answer",
+                    "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                    "data": cust,
                     "locale": locale
                 }
 
-        # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if any(w in low for w in ["balance", "khata", "hisab", "बैलेंस", "खाता", "हिसाब"]):
             words = re.sub(
                 r"\b(?:ka|ki|ke|balance|khata|hisab|kitna|hai|batao|how|much|does|have|what|is|the|of)\b|"
@@ -686,7 +747,7 @@ class SharedAIBrain:
 
         return {
             "type": "fallback",
-            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', ya kisi grahak ka balance poochhein.",
+            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', ya kisi grahak ka balance poochhein.",
             "locale": locale
         }
 
@@ -695,6 +756,106 @@ class SharedAIBrain:
 # ==============================================================================
 
 class ProposalEngine:
+    @staticmethod
+    def create_ledger_proposal(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        customer_name: str,
+        entry_type: str,
+        amount: float,
+        notes: str,
+        customer_id: Optional[str] = None,
+        current_balance: float = 0.0,
+        locale: str = "hi-IN",
+        source: str = "web",
+        record_sale: bool = False,
+        sale_items: Optional[List[Dict[str, Any]]] = None,
+        payment_mode: str = "udhaar",
+        sale_date: Optional[str] = None,
+        item_recorded: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if amount <= 0:
+            raise ValueError("Amount must be greater than zero")
+        if entry_type not in ("debit", "credit"):
+            raise ValueError("entry_type must be 'debit' or 'credit'")
+
+        proposal_id = "prop_" + str(uuid.uuid4())
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        action_type = f"ledger.{entry_type}"
+        action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
+        balance_delta = amount if entry_type == "debit" else -amount
+        new_balance = round(current_balance + balance_delta, 2)
+        idempotency_key = f"prop_{proposal_id}"
+
+        payload: Dict[str, Any] = {
+            "action": "record_ledger_entry",
+            "action_title": action_title,
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "entry_type": entry_type,
+            "amount": amount,
+            "notes": notes,
+            "source": source,
+            "idempotency_key": idempotency_key,
+        }
+        if record_sale:
+            payload["record_sale"] = True
+            payload["sale_items"] = sale_items or []
+            payload["payment_mode"] = payment_mode
+            payload["sale_date"] = (sale_date or ts[:10])[:10]
+            payload["sale_idempotency_key"] = f"sale_prop_{proposal_id}"
+            if item_recorded:
+                payload["item_recorded"] = item_recorded
+
+        conn.execute(
+            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                proposal_id,
+                business_id,
+                actor_id,
+                action_type,
+                json.dumps(payload, ensure_ascii=False),
+                "pending_approval",
+                expires_at,
+                ts,
+                None,
+                None,
+            ),
+        )
+
+        label = "udhaari" if entry_type == "debit" else "jama (payment)"
+        msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
+        proposal_summary: Dict[str, Any] = {
+            "id": proposal_id,
+            "action_type": action_type,
+            "action_title": action_title,
+            "entry_type": entry_type,
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "amount": amount,
+            "current_balance": current_balance,
+            "new_balance": new_balance,
+            "idempotency_key": idempotency_key,
+            "expires_at": expires_at,
+        }
+        if item_recorded:
+            proposal_summary["item_recorded"] = item_recorded
+
+        return {
+            "type": "proposal_created",
+            "action": "proposal_created",
+            "proposal_id": proposal_id,
+            "action_type": action_type,
+            "entry_type": entry_type,
+            "requires_approval": True,
+            "message": msg,
+            "reply": msg,
+            "proposal": proposal_summary,
+            "locale": locale,
+        }
+
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
         require_role(approver_ctx, {"owner", "manager"})
@@ -729,23 +890,60 @@ class ProposalEngine:
         # Execute write through DatabaseWriteGateway
         payload = json.loads(p["payload_json"])
         if payload.get("action") == "record_ledger_entry":
+            customer_id = payload.get("customer_id")
+            customer_name = payload.get("customer_name")
+            if not customer_id and customer_name:
+                existing_cust = SharedAIBrain.find_customer_live(conn, p["business_id"], customer_name)
+                if existing_cust:
+                    customer_id = existing_cust["id"]
+                    customer_name = existing_cust["name"]
+                else:
+                    ts = utc_now()
+                    customer_id = "cst_" + str(uuid.uuid4())
+                    conn.execute(
+                        "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                        (customer_id, p["business_id"], customer_name, None, 0.0, ts, ts),
+                    )
+
+            idempotency_key = payload.get("idempotency_key") or f"prop_{proposal_id}"
             result = DatabaseWriteGateway.record_ledger_entry(
                 conn=conn,
                 business_id=p["business_id"],
-                customer_id=payload["customer_id"],
+                customer_id=customer_id,
                 entry_type=payload["entry_type"],
                 amount=payload["amount"],
                 notes=payload.get("notes", "Approved via proposal"),
                 actor_id=approver_ctx.user_id,
-                idempotency_key=f"prop_{proposal_id}"
+                idempotency_key=idempotency_key
             )
-            return {
+
+            sale_result = None
+            if payload.get("record_sale"):
+                sale_result = DatabaseWriteGateway.record_canonical_sale(
+                    conn=conn,
+                    business_id=p["business_id"],
+                    total_amount=payload["amount"],
+                    payment_mode=payload.get("payment_mode", "udhaar"),
+                    actor_id=approver_ctx.user_id,
+                    customer_id=customer_id,
+                    customer_name=customer_name,
+                    items=payload.get("sale_items") or [],
+                    sale_date=payload.get("sale_date"),
+                    source=payload.get("source", "voice"),
+                    notes=payload.get("notes"),
+                    idempotency_key=payload.get("sale_idempotency_key") or f"sale_prop_{proposal_id}",
+                )
+
+            response: Dict[str, Any] = {
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
                 "action_type": p["action_type"],
                 "execution_result": result
             }
+            if sale_result is not None:
+                response["sale_result"] = sale_result
+            return response
 
         return {"success": True, "proposal_id": proposal_id, "status": "approved"}
 
