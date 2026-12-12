@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<style>@layer base{html,body{width:100%;margin:0;padding:0;}body{overscroll-behavior-y:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary-fixed-dim":"#72d8c8","on-background":"#131b2e","on-secondary-fixed-variant":"#653e00","surface-container-low":"#f2f3ff","inverse-primary":"#72d8c8","primary-fixed":"#8ff4e3","surface-tint":"#006b5f","error":"#ba1a1a","surface-dim":"#d2d9f4","secondary-fixed-dim":"#ffb95f","surface-container":"#eaedff","outline":"#6d7a77","surface-container-lowest":"#ffffff","tertiary-fixed":"#66ff8e","surface-container-highest":"#dae2fd","on-primary-fixed-variant":"#005047","on-tertiary-fixed-variant":"#005322","inverse-on-surface":"#eef0ff","on-secondary":"#ffffff","on-tertiary-fixed":"#002109","on-secondary-container":"#684000","secondary-container":"#fea619","on-tertiary":"#ffffff","primary-container":"#008376","error-container":"#ffdad6","on-surface-variant":"#3d4946","on-tertiary-container":"#f7fff3","on-primary":"#ffffff","on-primary-fixed":"#00201c","surface-bright":"#faf8ff","primary":"#00685d","surface-variant":"#dae2fd","inverse-surface":"#283044","on-error-container":"#93000a","on-secondary-fixed":"#2a1700","on-error":"#ffffff","surface-container-high":"#e2e7ff","tertiary":"#006b2e","background":"#faf8ff","secondary":"#855300","on-surface":"#131b2e","outline-variant":"#bdc9c5","surface":"#faf8ff","secondary-fixed":"#ffddb8","tertiary-container":"#00873c","tertiary-fixed-dim":"#3de273","on-primary-container":"#f4fffb"},borderRadius:{DEFAULT:"0.25rem",lg:"0.5rem",xl:"0.75rem",full:"9999px"},spacing:{"space-md":"0.75rem","margin-tablet":"1.5rem","gutter-tablet":"1.25rem",margin:"1rem","gutter-desktop":"1.5rem","space-sm":"0.5rem","space-xs":"0.25rem","margin-desktop":"2rem","space-xl":"2rem",gutter:"1rem","space-lg":"1.25rem"},fontFamily:{"currency-md":["Space Grotesk"],"headline-lg-mobile":["Plus Jakarta Sans"],"body-lg":["Plus Jakarta Sans"],"headline-md":["Plus Jakarta Sans"],"label-sm":["Space Grotesk"],"headline-sm":["Plus Jakarta Sans"],"body-sm":["Plus Jakarta Sans"],"label-md":["Space Grotesk"],"body-md":["Plus Jakarta Sans"],"currency-display":["Space Grotesk"],"headline-lg":["Plus Jakarta Sans"],"display-lg-mobile":["Plus Jakarta Sans"],"display-lg":["Plus Jakarta Sans"]},fontSize:{"currency-md":["18px",{lineHeight:"24px",fontWeight:"700"}],"headline-lg-mobile":["24px",{lineHeight:"32px",letterSpacing:"-0.01em",fontWeight:"700"}],"body-lg":["16px",{lineHeight:"24px",fontWeight:"500"}],"headline-md":["20px",{lineHeight:"28px",fontWeight:"700"}],"label-sm":["11px",{lineHeight:"14px",letterSpacing:"0.05em",fontWeight:"600"}],"headline-sm":["18px",{lineHeight:"24px",fontWeight:"600"}],"body-sm":["12px",{lineHeight:"16px",fontWeight:"400"}],"label-md":["13px",{lineHeight:"16px",letterSpacing:"0.04em",fontWeight:"600"}],"body-md":["14px",{lineHeight:"20px",fontWeight:"400"}],"currency-display":["32px",{lineHeight:"36px",letterSpacing:"-0.03em",fontWeight:"700"}],"headline-lg":["28px",{lineHeight:"36px",letterSpacing:"-0.01em",fontWeight:"700"}],"display-lg-mobile":["32px",{lineHeight:"40px",letterSpacing:"-0.02em",fontWeight:"800"}],"display-lg":["40px",{lineHeight:"48px",letterSpacing:"-0.02em",fontWeight:"800"}]}}};</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=arrow_forward,auto_awesome,bolt,campaign,cell_tower,chat,check_circle,dashboard,electric_moped,expand_more,history,hub,insights,mark_email_read,pause,pause_circle,person,photo_camera,pin_drop,play_arrow,psychology,receipt,receipt_long,refresh,send,sentiment_satisfied,shield,smart_toy,star,store,storefront,support_agent,sync,task_alt,translate,two_wheeler,verified,verified_user,visibility&display=swap" rel="stylesheet"/></head><body class="bg-surface text-on-surface min-h-screen flex flex-col font-body-md text-body-md"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><div class="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-[22px]">storefront</span></div><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><button class="flex items-center gap-1 font-headline-sm text-headline-sm text-on-surface truncate text-left max-w-[140px]" type="button"><span class="truncate">गुप्ता किराना</span><span class="material-symbols-outlined text-[18px] text-on-surface-variant flex-shrink-0">expand_more</span></button><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-sm text-label-sm flex-shrink-0"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span><span>लाइव</span></span></div><span class="font-label-sm text-label-sm text-on-surface-variant truncate">Super App Hub</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><button aria-label="भाषा बदलें" class="h-9 px-2.5 rounded-full bg-surface-container hover:bg-surface-container-high transition-colors text-on-surface flex items-center gap-1 font-label-md text-label-md" type="button"><span class="material-symbols-outlined text-[16px] text-primary">translate</span><span>अ/A</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Offline / Sync Live Ticker Strip -->
+<div class="px-margin pt-space-xs pb-space-sm">
+<div class="flex items-center justify-between px-space-md py-space-xs rounded-xl bg-tertiary-container/15 text-tertiary">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse flex-shrink-0"></span>
+<span class="font-label-md text-label-md truncate">क्लाउड सिंक लाइव • मुनीम AI ऑटो-पायलट सक्रिय</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-currency-md flex-shrink-0">99.9% अपटाइम</span>
+</div>
+</div>
+<!-- Hero Header Greeting & Status -->
+<section class="px-margin pb-space-md">
+<div class="relative overflow-hidden rounded-xl bg-gradient-to-br from-primary via-primary-container to-surface-tint p-space-md text-on-primary shadow-md">
+<div class="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-white/10 blur-xl pointer-events-none"></div>
+<div class="flex items-start justify-between gap-space-sm relative z-10">
+<div class="flex flex-col gap-1">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-white font-label-sm text-label-sm w-fit">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span>
+<span>डिजिटल पहचान व सुपर हब v3.2</span>
+</div>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile font-bold tracking-tight text-white mt-1">सुपर-ऐप कमांड व डिजिटल पहचान हब</h1>
+<p class="font-body-sm text-body-sm text-white/80">गूगल मैप्स, इंस्टाग्राम रील्स और ऑन-डिमांड स्टोर सर्विस का ऑटोमेशन</p>
+</div>
+</div>
+<!-- Quick KPI Counters -->
+<div class="grid grid-cols-3 gap-2 mt-space-md pt-space-sm border-t border-white/15">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-white/75">स्थानीय पहुंच</span>
+<span class="font-currency-md text-currency-md text-white">12.4K</span>
+<span class="font-label-sm text-label-sm text-tertiary-fixed font-semibold">↑ +18% वृद्धि</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-white/75">रेटिंग स्कोर</span>
+<div class="flex items-center gap-1">
+<span class="font-currency-md text-currency-md text-white">4.8</span>
+<span class="material-symbols-outlined text-secondary-fixed text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<span class="font-label-sm text-label-sm text-white/80">412 समीक्षाएं</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-white/75">AI ऑटो ऑर्डर्स</span>
+<span class="font-currency-md text-currency-md text-white">₹38,450</span>
+<span class="font-label-sm text-label-sm text-tertiary-fixed font-semibold">88 नए ग्राहक</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 1: Google Business Profile (GMB) & Map Review Booster -->
+<section class="px-margin mb-space-md">
+<div class="flex flex-col gap-space-sm rounded-xl bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-9 h-9 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">pin_drop</span>
+</div>
+<div>
+<div class="flex items-center gap-1.5">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">गूगल मैप्स पर शर्मा किराना</h2>
+<span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant">मालवीय नगर, जयपुर • 4.8 ★★★★★ (412 ग्राहक समीक्षाएं)</p>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm font-bold">वेरिफाइड</span>
+</div>
+<!-- Real Map Snapshot Container -->
+<div class="relative w-full h-36 rounded-xl overflow-hidden shadow-inner mt-1">
+<div class="w-full h-full bg-cover bg-center" data-location="Malviya Nagar, Jaipur, Rajasthan, India" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuD4fIIUhyodZVoTOr5uhdnpaBnhCaql15sxO0UikI0GxfAjtJjFj2w8sKNnLp61Ukq7c8YTKnQFwifOJHJ_xmzioA4EpLEGUfS9lR4xyRYcU5TTOXu9fspv1SFqV9D9h6TBaE8VO2S1aYYhih4CM19FxPrsgNSgmS_ar4lJ6aMg8bELB-vQdicXh__chUzLLd_L_4H0So2HLcnBLVfuRqy1qDoyAj1UyRxTZd7FKA')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-on-background/80 via-transparent to-transparent flex items-end justify-between p-space-sm text-white">
+<div class="flex items-center gap-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary animate-ping"></span>
+<span class="font-label-md text-label-md font-semibold">दुकान गूगल सर्च में #1 पर रैंक कर रही है</span>
+</div>
+<button class="px-2.5 py-1 rounded-lg bg-white/20 backdrop-blur-md text-white font-label-sm text-label-sm hover:bg-white/30 transition-colors" type="button">
+            मैप खोलें
+          </button>
+</div>
+</div>
+<!-- Auto Review Invite Feature Highlight -->
+<div class="rounded-xl bg-surface-container-low p-space-sm flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">mark_email_read</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">ऑटो-रिव्यू इनवाइट सक्रिय</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">बिल कटते ही WhatsApp पर 5-स्टार लिंक भेजा जाता है</span>
+</div>
+</div>
+<div class="text-right flex-shrink-0">
+<span class="inline-block px-2 py-0.5 rounded-full bg-tertiary text-on-tertiary font-currency-md text-label-md font-bold">+84</span>
+<span class="block font-label-sm text-label-sm text-on-surface-variant">इस महीने</span>
+</div>
+</div>
+<!-- Latest Customer Review Card with 1-Click AI Reply -->
+<div class="rounded-xl bg-surface-container p-space-md flex flex-col gap-space-xs mt-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<img class="w-8 h-8 rounded-full object-cover shadow-xs" data-alt="Close-up portrait of a friendly smiling middle-aged Indian customer, warm lighting, natural look, high resolution photo" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCsFtXT5OXJnnyswFMizqwVk4YUz9b2qGVz0ZFKEjImZAjeFkpvCftMnJQGUOfei0CdlENPO3I7U2YLv3mmOoTNgaiX7vNbVfCSARzbyzy--Sr4LfGF5qJGiNPWOcul32bu8REatgYmwc-t3PTXN0zOqSbEpNextHRD_QK-YYybO0Ar-GFmXR_0tlDFPD-TMi4OH91wYiIutikrXzLfHSGEXZ9DBAbibeQeuLO41A"/>
+<div>
+<p class="font-body-md text-body-md font-bold text-on-surface">राजेश कुमार जी</p>
+<div class="flex items-center gap-0.5 text-secondary-container">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant ml-1">2 घंटे पहले</span>
+</div>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-highest text-on-surface-variant font-label-sm text-label-sm">5★ समीक्षा</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant italic mt-1">
+          “बहुत बढ़िया दुकान, सारा सामान फ्रेश मिलता है और WhatsApp पर बिल तुरंत आ जाता है!”
+        </p>
+<!-- AI Reply Generator Pill Button -->
+<div class="mt-2 pt-2 border-t border-outline-variant/30 flex flex-col gap-2" id="aiReplyBox">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary flex items-center gap-1 font-semibold">
+<span class="material-symbols-outlined text-[16px]">psychology</span>
+              मुनीम AI सुझाया गया रिप्लाई तैयार है
+            </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">1-टैप पोस्ट</span>
+</div>
+<div class="p-2.5 rounded-lg bg-surface-container-lowest font-body-sm text-body-sm text-on-surface shadow-xs" id="aiDraftText">
+            “नमस्ते राजेश जी! शर्मा किराना परिवार पर भरोसा जताने के लिए दिल से धन्यवाद। अगली बार भी आपको ताजा सामान और सुपरफास्ट सेवा मिलेगी! 🙏✨”
+          </div>
+<div class="flex items-center gap-2">
+<button class="flex-1 min-h-[44px] py-2 px-3 rounded-lg bg-primary text-on-primary font-body-md text-body-md font-semibold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform" id="sendAiReplyBtn" onclick="sendAiReply()" type="button">
+<span class="material-symbols-outlined text-[18px]">send</span>
+<span id="replyBtnText">गूगल पर 'धन्यवाद संदेश' भेजें</span>
+</button>
+<button aria-label="दूसरा रिप्लाई जनरेट करें" class="w-11 h-11 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center active:rotate-180 transition-transform" onclick="refreshAiDraft()" type="button">
+<span class="material-symbols-outlined text-[20px]">refresh</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 2: Instagram & Social Media Auto-Pilot Hub -->
+<section class="px-margin mb-space-md">
+<div class="flex flex-col gap-space-sm rounded-xl bg-surface-container-lowest p-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-9 h-9 rounded-lg bg-gradient-to-tr from-secondary to-secondary-container text-white flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">photo_camera</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1">
+<h2 class="font-headline-sm text-headline-sm text-on-surface truncate">सोशल ऑटो-पायलट हब</h2>
+<span class="w-2 h-2 rounded-full bg-tertiary flex-shrink-0"></span>
+</div>
+<p class="font-label-sm text-label-sm text-primary font-bold truncate">@sharma_kirana_jaipur</p>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm flex-shrink-0">IG + FB कनेक्टेड</span>
+</div>
+<!-- AI Reel & Poster Generator Banner -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container-high p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container font-label-sm text-label-sm font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+            AI ने आज की ताज़ा रील तैयार की
+          </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">आज सुबह 10:15 AM</span>
+</div>
+<div class="flex gap-space-sm items-center">
+<div class="relative w-24 h-32 rounded-lg overflow-hidden flex-shrink-0 shadow-md">
+<img class="w-full h-full object-cover" data-alt="Traditional Indian grocery storefront displaying brass containers of pure desi ghee, assorted almonds and cashews in burlap bags with celebratory festive lighting in warm amber tones" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBtt05DI3RyCTub1XmX3xJmtdC7AHIhxZhOJaWDGG9WYOvaxLTD2nSY0dYYFXTmzTRv-KTjriOhfb_gHFvKAt10ZcUN4RG_TAAqdFQXAKJX53rKLmdikTjUY9yeJ9BDLTHf4ToCfdHeEtfddPW9RFAVdCxDVfjMC7LJfvMDS_VYGNLFbA7KAtEaWK3UmcCkyvtn78h8ID4C6yl5P81YsoURWJc87SPlZYHzVlUWGA"/>
+<div class="absolute inset-0 bg-on-background/25 flex items-center justify-center">
+<div class="w-8 h-8 rounded-full bg-white/90 text-primary flex items-center justify-center shadow-md">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+</div>
+<span class="absolute bottom-1 right-1 px-1 rounded bg-black/60 text-white font-label-sm text-[10px]">0:22</span>
+</div>
+<div class="flex flex-col justify-between h-32 min-w-0 py-0.5">
+<div>
+<p class="font-body-md text-body-md font-bold text-on-surface line-clamp-2">
+                "त्योहारों पर शुद्ध देसी घी व ड्राई फ्रूट्स पर 10% छूट!"
+              </p>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 line-clamp-2">
+                म्यूजिक: ट्रेंडिंग राजस्थानी फेस्टिव बीट + शर्मा किराना ब्रांड वॉटरमार्क
+              </p>
+</div>
+<!-- Single Tap Post Button -->
+<button class="min-h-[44px] px-3 py-2 rounded-lg bg-gradient-to-r from-primary to-primary-container text-on-primary font-body-md text-body-md font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-transform" id="instaPostBtn" onclick="postToSocial(this)" type="button">
+<span class="material-symbols-outlined text-[18px]">cell_tower</span>
+<span>1-टैप पोस्ट टू स्टोरी/रील</span>
+</button>
+</div>
+</div>
+<!-- Social Engagement Analyzer Card -->
+<div class="mt-1 rounded-xl bg-surface-container-lowest p-space-sm flex flex-col gap-space-xs shadow-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md font-bold text-on-surface flex items-center gap-1">
+<span class="material-symbols-outlined text-secondary text-[16px]">insights</span>
+              एंगेजमेंट एनालाइज़र (पिछले 24 घंटे)
+            </span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">+28% ग्रोथ</span>
+</div>
+<div class="grid grid-cols-2 gap-2 mt-1">
+<div class="p-2 rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">visibility</span>
+                पड़ोस के लोग
+              </span>
+<span class="font-currency-display text-[22px] leading-tight text-on-surface font-bold">1,420</span>
+<span class="font-label-sm text-label-sm text-tertiary">3 किमी दायरे में देखा</span>
+</div>
+<div class="p-2 rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">chat</span>
+                WhatsApp ऑर्डर्स
+              </span>
+<span class="font-currency-display text-[22px] leading-tight text-primary font-bold">88</span>
+<span class="font-label-sm text-label-sm text-primary font-semibold">रील से सीधे आए</span>
+</div>
+</div>
+<!-- Micro Engagement Sparkline (Inline SVG) -->
+<div class="pt-2 flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">सक्रिय व्यूअर्स चार्ट:</span>
+<div class="w-36 h-6">
+<svg class="w-full h-full overflow-visible" fill="none" viewbox="0 0 140 24">
+<path d="M0 20 L20 18 L40 14 L60 16 L80 9 L100 11 L120 4 L140 2" stroke="#00685d" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+<circle cx="140" cy="2" fill="#00685d" r="3"></circle>
+</svg>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 3: All-in-One Multi-Service Super App Hub -->
+<section class="px-margin mb-space-lg">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<h2 class="font-headline-md text-headline-md text-on-surface font-bold">सुपर-ऐप क्विक यूटिलिटीज</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">दुकान संचालन व सुरक्षा के 4 मुख्य डिजिटल हथियार</p>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-surface-container-high text-primary font-label-sm text-label-sm font-bold">
+          4 टूल्स लाइव
+        </span>
+</div>
+<!-- Service 1: Porter / Dunzo Parcel Pickup -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-11 h-11 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center flex-shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[24px]">two_wheeler</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">1. डिलीवरी राइडर बुलाएं</h3>
+<span class="px-1.5 py-0.2 rounded bg-tertiary-container/15 text-tertiary font-label-sm text-label-sm">7 मिनट में</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">Porter / Dunzo 1-टैप पार्सल पिकअप व होम डिलीवरी</p>
+</div>
+</div>
+<span class="font-currency-md text-currency-md text-on-surface font-bold">₹35<span class="text-xs font-normal text-on-surface-variant">/से</span></span>
+</div>
+<div class="flex items-center gap-2">
+<button class="flex-1 min-h-[48px] px-space-md py-2.5 rounded-lg bg-primary text-on-primary font-body-md text-body-md font-bold flex items-center justify-center gap-2 shadow-sm active:scale-98 transition-transform" onclick="triggerRiderAlert()" type="button">
+<span class="material-symbols-outlined text-[20px]">electric_moped</span>
+<span>तुरंत डिलीवरी बॉय असाइन करें</span>
+</button>
+<button aria-label="डिलीवरी हिस्ट्री देखें" class="w-12 h-12 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center" type="button">
+<span class="material-symbols-outlined text-[20px]">history</span>
+</button>
+</div>
+</div>
+<!-- Service 2: Electricity & Mandi Tax BBPS -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-11 h-11 rounded-xl bg-surface-container-highest text-primary flex items-center justify-center flex-shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[24px]">receipt</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">2. बिजली व मंडी टैक्स बिल</h3>
+<span class="px-1.5 py-0.2 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">BBPS</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">JVVNL बिजली बिल देय: 28 अक्टूबर (₹2,840)</p>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-bold flex-shrink-0">3 दिन शेष</span>
+</div>
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">जयपुर विद्युत वितरण निगम</span>
+<span class="font-currency-md text-currency-md text-on-surface font-bold">₹2,840.00</span>
+</div>
+<button class="min-h-[44px] px-4 py-2 rounded-lg bg-secondary text-on-secondary font-body-md text-body-md font-bold shadow-xs active:scale-95 transition-transform flex items-center gap-1" onclick="payUtilityBill(this)" type="button">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+<span>1-क्लिक भुगतान</span>
+</button>
+</div>
+</div>
+<!-- Service 3: Kirana Insurance & Cyber Security -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-11 h-11 rounded-xl bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center flex-shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[24px]">verified_user</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">3. दुकान बीमा व साइबर सुरक्षा</h3>
+<span class="px-1.5 py-0.2 rounded bg-tertiary-container/20 text-tertiary font-label-sm text-label-sm font-bold">सक्रिय</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">₹10 लाख आग व चोरी सुरक्षा + UPI फ्रॉड प्रोटेक्शन</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-tertiary text-[24px]" style="font-variation-settings: 'FILL' 1;">shield</span>
+</div>
+<div class="p-2.5 rounded-lg bg-tertiary-container/10 flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-body-sm text-body-sm font-semibold text-on-surface">पॉलिसी सं: ICICI-KIRANA-99214</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">नवीनीकरण: 14 जनवरी 2026 • क्लेम हेल्पलाइन 24x7</span>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-highest text-on-surface font-label-md text-label-md" type="button">
+            सर्टिफिकेट
+          </button>
+</div>
+</div>
+<!-- Service 4: Munim AI Autonomous 24x7 Agent Settings -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-11 h-11 rounded-xl bg-primary-fixed text-on-primary-fixed flex items-center justify-center flex-shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[24px]">support_agent</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<h3 class="font-headline-sm text-headline-sm text-on-surface truncate">4. मुनीम AI 24x7 ऑटोनॉमस एजेंट</h3>
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">कस्टमर मैसेज, उधारी रिमाइंडर व रात के आर्डर हैंडलर</p>
+</div>
+</div>
+<!-- Switch Simulator -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" id="agentToggle" onchange="toggleAiAgent(this)" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+</label>
+</div>
+<div class="grid grid-cols-2 gap-2 mt-1">
+<div class="p-2.5 rounded-lg bg-surface-container-low flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant">रात के व्हाट्सएप आर्डर</span>
+<span class="font-body-md text-body-md font-bold text-primary flex items-center gap-1" id="nightOrderStatus">
+<span class="material-symbols-outlined text-[16px]">task_alt</span>
+              ऑटो-कन्फर्मेशन चालू
+            </span>
+</div>
+<div class="p-2.5 rounded-lg bg-surface-container-low flex flex-col gap-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant">उधारी तकादा टोन</span>
+<span class="font-body-md text-body-md font-bold text-on-surface flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">sentiment_satisfied</span>
+              विनम्र व मधुर (Hindi)
+            </span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant">AI भाषा: हिंदी, इंग्लिश, मारवाड़ी</span>
+<button class="font-label-md text-label-md text-primary font-bold hover:underline flex items-center gap-0.5" type="button">
+<span>एजेंट नियम कस्टमाइज़ करें</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Interactive Feedback Toast Container -->
+<div class="fixed bottom-20 left-4 right-4 z-40 transition-all duration-300 opacity-0 pointer-events-none transform translate-y-4" id="toastNotification">
+<div class="mx-auto max-w-sm rounded-xl bg-on-background text-inverse-on-surface px-4 py-3 shadow-xl flex items-center gap-3">
+<span class="material-symbols-outlined text-tertiary-fixed text-[22px]" id="toastIcon">check_circle</span>
+<p class="font-body-md text-body-md font-semibold text-white" id="toastMessage">कार्य सफलतापूर्वक संपन्न हुआ!</p>
+</div>
+</div>
+</div>
+<script>
+  function showToast(msg, icon = 'check_circle') {
+    const toast = document.getElementById('toastNotification');
+    const toastMsg = document.getElementById('toastMessage');
+    const toastIcon = document.getElementById('toastIcon');
+    if (!toast || !toastMsg) return;
+
+    toastMsg.textContent = msg;
+    toastIcon.textContent = icon;
+    toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-4');
+    toast.classList.add('opacity-100', 'translate-y-0');
+
+    setTimeout(() => {
+      toast.classList.remove('opacity-100', 'translate-y-0');
+      toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-4');
+    }, 2800);
+  }
+
+  function sendAiReply() {
+    const btn = document.getElementById('sendAiReplyBtn');
+    const btnText = document.getElementById('replyBtnText');
+    if (!btn || !btnText) return;
+
+    btn.disabled = true;
+    btnText.textContent = 'संदेश भेजा जा रहा है...';
+
+    setTimeout(() => {
+      btnText.textContent = 'समीक्षा का उत्तर दे दिया गया ✓';
+      btn.classList.remove('bg-primary');
+      btn.classList.add('bg-tertiary');
+      showToast('राजेश कुमार जी को धन्यवाद उत्तर गूगल मैप्स पर पोस्ट हुआ!');
+    }, 700);
+  }
+
+  const aiDraftOptions = [
+    "नमस्ते राजेश जी! शर्मा किराना परिवार पर भरोसा जताने के लिए दिल से धन्यवाद। अगली बार भी आपको ताजा सामान और सुपरफास्ट सेवा मिलेगी! 🙏✨",
+    "धन्यवाद राजेश भाई! आपका फीडबैक हमारी ताकत है। घर-पहुंच सेवा और शुद्धता हमारा पहला संकल्प है। फिर पधारें! 🌾🛒",
+    "बहुत-बहुत शुक्रिया सर! WhatsApp बिलिंग का अनुभव पसंद आया यह जानकर खुशी हुई। शुभ दिन! ✨"
+  ];
+  let draftIndex = 0;
+
+  function refreshAiDraft() {
+    draftIndex = (draftIndex + 1) % aiDraftOptions.length;
+    const draftText = document.getElementById('aiDraftText');
+    if (draftText) {
+      draftText.textContent = `“${aiDraftOptions[draftIndex]}”`;
+      showToast('नया AI रिप्लाई जनरेट हुआ!', 'auto_awesome');
+    }
+  }
+
+  function postToSocial(btn) {
+    if (!btn) return;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="material-symbols-outlined text-[18px] animate-spin">sync</span><span>अपलोड हो रहा है...</span>`;
+
+    setTimeout(() => {
+      btn.classList.remove('from-primary', 'to-primary-container');
+      btn.classList.add('bg-tertiary');
+      btn.innerHTML = `<span class="material-symbols-outlined text-[18px]">verified</span><span>रील पोस्ट हो गई!</span>`;
+      showToast('इंस्टाग्राम स्टोरी और रील्स पर लाइव हो चुकी है!', 'campaign');
+    }, 1200);
+  }
+
+  function triggerRiderAlert() {
+    showToast('Dunzo & Porter को पिकअप रिक्वेस्ट भेजी गई (ETA 6 मिनट)', 'two_wheeler');
+  }
+
+  function payUtilityBill(btn) {
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = 'भुगतान हो रहा है...';
+
+    setTimeout(() => {
+      btn.textContent = 'भुगतान सफल ✓';
+      btn.classList.remove('bg-secondary');
+      btn.classList.add('bg-tertiary');
+      showToast('JVVNL ₹2,840 बिजली बिल का BBPS भुगतान सफल!', 'receipt_long');
+    }, 1000);
+  }
+
+  function toggleAiAgent(checkbox) {
+    const statusText = document.getElementById('nightOrderStatus');
+    if (checkbox.checked) {
+      if (statusText) statusText.innerHTML = `<span class="material-symbols-outlined text-[16px]">task_alt</span>ऑटो-कन्फर्मेशन चालू`;
+      showToast('मुनीम AI ऑटोनॉमस एजेंट चालू कर दिया गया है', 'smart_toy');
+    } else {
+      if (statusText) statusText.innerHTML = `<span class="material-symbols-outlined text-[16px]">pause_circle</span>मैनुअल मोड चालू`;
+      showToast('मुनीम AI एजेंट को पॉज किया गया', 'pause');
+    }
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface-container-lowest/95 backdrop-blur-xl shadow-[0_-4px_16px_-2px_rgba(15,23,42,0.08)]" data-active-classes="text-primary font-bold"><div class="h-16 px-space-xs grid grid-cols-4 items-center"><a class="flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 text-on-surface-variant transition-colors hover:text-on-surface" data-path="dashboard-home" href="#"><span class="material-symbols-outlined text-[22px]">dashboard</span><span class="font-label-sm text-label-sm tracking-tight">होम</span></a><a class="flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 text-on-surface-variant transition-colors hover:text-on-surface" data-path="billing-ledger" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm tracking-tight">खाता व बिल</span></a><a aria-current="page" class="flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 transition-colors text-primary font-bold" data-path="super-app-hub" href="#"><span class="material-symbols-outlined text-[22px]">hub</span><span class="font-label-sm text-label-sm tracking-tight">सुपर हब</span></a><a class="flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 text-on-surface-variant transition-colors hover:text-on-surface" data-path="mandi-settings" href="#"><span class="material-symbols-outlined text-[22px]">store</span><span class="font-label-sm text-label-sm tracking-tight">मार्केट व सेटिंग्स</span></a></div></nav></body></html>

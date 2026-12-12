@@ -7,9 +7,10 @@ import { Loader2, PlusCircle, Download, Users } from "lucide-react";
 import { format } from "date-fns";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
+import { usePaginatedCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import type { Customer } from "@/docs/backend-types";
 import { Button } from "@/components/ui/button";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import AddCustomerForm from "./add-customer-form";
@@ -28,7 +29,15 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
     return query(collection(firestore, "shops", shopId, "customers"), orderBy("created_at", "desc"));
   }, [firestore, shopId]);
 
-  const { data: customers, isLoading } = useCollection<Customer>(queryRef);
+  const {
+    data: customers,
+    isLoading,
+    hasNextPage,
+    hasPrevPage,
+    nextPage,
+    prevPage,
+    refresh,
+  } = usePaginatedCollection<Customer>(queryRef, 50);
 
   const formatDate = (date: any) => {
     if (!date) return 'N/A';
@@ -52,14 +61,24 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 <DialogTitle>New Customer</DialogTitle>
                 <DialogDescription>Add a customer manually.</DialogDescription>
                 </DialogHeader>
-                <AddCustomerForm shopId={shopId} onFinished={() => setAddCustomerOpen(false)} />
+                <AddCustomerForm
+                  shopId={shopId}
+                  onFinished={() => {
+                    setAddCustomerOpen(false);
+                    refresh(true);
+                  }}
+                />
             </DialogContent>
             </Dialog>
         </div>
       </CardHeader>
       <CardContent>
         {isLoading && <div className="flex justify-center p-12"><Loader2 className="animate-spin" /></div>}
-        {!isLoading && customers?.length === 0 && <p className="text-center py-12 text-muted-foreground">No customers yet.</p>}
+        {!isLoading && customers?.length === 0 && (
+          <p className="text-center py-12 text-muted-foreground">
+            {hasPrevPage ? "No more customers on this page." : "No customers yet."}
+          </p>
+        )}
         {!isLoading && customers && customers.length > 0 && (
             <div className="border rounded-md">
                 <Table>
@@ -83,6 +102,16 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 </TableBody>
                 </Table>
             </div>
+        )}
+        {(hasPrevPage || hasNextPage || (customers && customers.length > 0)) && (
+          <PaginationControls
+            hasPrevPage={hasPrevPage}
+            hasNextPage={hasNextPage}
+            isLoading={isLoading}
+            onPrevPage={prevPage}
+            onNextPage={nextPage}
+            onRefresh={() => refresh()}
+          />
         )}
       </CardContent>
     </Card>

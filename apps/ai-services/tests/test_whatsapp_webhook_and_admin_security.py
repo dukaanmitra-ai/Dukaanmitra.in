@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 import uuid
@@ -30,6 +31,19 @@ from dukaanmitra_platform import (
     init_platform_db,
     utc_now,
 )
+
+
+def _verify_phone_for_provision(conn, phone: str) -> str:
+    captured = {}
+
+    def _capture_send(clean_phone: str, otp_code: str) -> str:
+        captured["otp"] = otp_code
+        return "mock_sms"
+
+    with patch.object(AccessService, "send_otp", side_effect=_capture_send):
+        AccessService.request_otp(conn, phone)
+    verify_res = AccessService.verify_otp(conn, phone, captured["otp"])
+    return verify_res["verification_token"]
 
 
 def _sign_body(raw_body: bytes, secret: str) -> str:
@@ -84,8 +98,7 @@ class TestWhatsAppGatewayAuthorization(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def _provision_merchant(self, phone: str, shop_name: str):
-        otp = AccessService.request_otp(self.conn, phone)
-        AccessService.verify_otp(self.conn, phone, otp["dev_otp"])
+        verification_token = _verify_phone_for_provision(self.conn, phone)
         return AccessService.provision_merchant_shop(
             self.conn,
             MerchantProvisionIn(
@@ -93,6 +106,7 @@ class TestWhatsAppGatewayAuthorization(unittest.TestCase):
                 shop_name=shop_name,
                 owner_name="Owner Name",
                 business_kind="kirana",
+                verification_token=verification_token,
             ),
         )
 
@@ -208,8 +222,7 @@ class TestWhatsAppHttpSecurityIntegration(unittest.TestCase):
         with sqlite3.connect(cls.db_path) as conn:
             conn.row_factory = sqlite3.Row
             cls.linked_phone = "919900000001"
-            otp = AccessService.request_otp(conn, cls.linked_phone)
-            AccessService.verify_otp(conn, cls.linked_phone, otp["dev_otp"])
+            verification_token = _verify_phone_for_provision(conn, cls.linked_phone)
             prov = AccessService.provision_merchant_shop(
                 conn,
                 MerchantProvisionIn(
@@ -217,6 +230,7 @@ class TestWhatsAppHttpSecurityIntegration(unittest.TestCase):
                     shop_name="Signed Webhook Shop",
                     owner_name="Verified Owner",
                     business_kind="kirana",
+                    verification_token=verification_token,
                 ),
             )
             cls.linked_biz_id = prov["business_id"]
