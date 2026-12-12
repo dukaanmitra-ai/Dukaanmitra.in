@@ -3,6 +3,7 @@ import express from 'express';
 import http from 'http';
 import { InventoryService } from '../src/core/services/inventory.service';
 import { createAppRoutes } from '../src/api/routes/app.routes';
+import { signMerchantToken } from '../src/api/middleware/auth.middleware';
 
 interface MockProduct {
   id: string;
@@ -138,6 +139,7 @@ async function runHttpRequest(
   method: string,
   path: string,
   body?: unknown,
+  headers?: Record<string, string>,
 ): Promise<{ status: number; body: any }> {
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Invalid server address');
@@ -150,12 +152,15 @@ async function runHttpRequest(
         port: address.port,
         path,
         method,
-        headers: payload
-          ? {
-              'Content-Type': 'application/json',
-              'Content-Length': Buffer.byteLength(payload),
-            }
-          : {},
+        headers: {
+          ...(payload
+            ? {
+                'Content-Type': 'application/json',
+                'Content-Length': String(Buffer.byteLength(payload)),
+              }
+            : {}),
+          ...(headers ?? {}),
+        },
       },
       (res) => {
         let raw = '';
@@ -326,6 +331,13 @@ async function main() {
 
   // 6. Express API route POST /api/stores/:storeId/inventory/bulk-import & GET /api/stores/:storeId/inventory
   {
+    const prevJwtSecret = process.env.JWT_SECRET;
+    const jwtSecret = 'bulk-import-test-secret-key-32-chars!!';
+    process.env.JWT_SECRET = jwtSecret;
+    const authHeaders = {
+      Authorization: `Bearer ${signMerchantToken({ sub: 'merchant_api', storeId: 'store_api' }, jwtSecret)}`,
+    };
+
     const prisma = createTransactionalMockPrisma();
     const app = express();
     app.use(express.json());
@@ -336,23 +348,47 @@ async function main() {
     });
 
     try {
-      const badRes = await runHttpRequest(server, 'POST', '/api/stores/store_api/inventory/bulk-import', {
-        items: [{ sku: '', name: 'No SKU', sellPrice: 20 }],
+      const unauthRes = await runHttpRequest(server, 'POST', '/api/stores/store_api/inventory/bulk-import', {
+        items: [{ sku: 'API-001', name: 'Unauth Item', sellPrice: 20 }],
       });
+      assert.strictEqual(unauthRes.status, 401);
+
+      const forbiddenRes = await runHttpRequest(
+        server,
+        'POST',
+        '/api/stores/other_store/inventory/bulk-import',
+        { items: [{ sku: 'API-001', name: 'Other Store Item', sellPrice: 20 }] },
+        authHeaders,
+      );
+      assert.strictEqual(forbiddenRes.status, 403);
+
+      const badRes = await runHttpRequest(
+        server,
+        'POST',
+        '/api/stores/store_api/inventory/bulk-import',
+        { items: [{ sku: '', name: 'No SKU', sellPrice: 20 }] },
+        authHeaders,
+      );
       assert.strictEqual(badRes.status, 400);
       assert.strictEqual(badRes.body.success, false);
 
-      const goodRes = await runHttpRequest(server, 'POST', '/api/stores/store_api/inventory/bulk-import', {
-        items: [
-          { sku: 'API-001', name: 'Aashirvaad Atta 5kg', unit: 'bag', costPrice: 215, sellPrice: 245, openingStock: 12 },
-          { sku: 'API-002', name: 'Fortune Oil 1L', unit: 'ltr', costPrice: 128, sellPrice: 145, openingStock: 18 },
-        ],
-      });
+      const goodRes = await runHttpRequest(
+        server,
+        'POST',
+        '/api/stores/store_api/inventory/bulk-import',
+        {
+          items: [
+            { sku: 'API-001', name: 'Aashirvaad Atta 5kg', unit: 'bag', costPrice: 215, sellPrice: 245, openingStock: 12 },
+            { sku: 'API-002', name: 'Fortune Oil 1L', unit: 'ltr', costPrice: 128, sellPrice: 145, openingStock: 18 },
+          ],
+        },
+        authHeaders,
+      );
       assert.strictEqual(goodRes.status, 200);
       assert.strictEqual(goodRes.body.success, true);
       assert.strictEqual(goodRes.body.created, 2);
 
-      const invRes = await runHttpRequest(server, 'GET', '/api/stores/store_api/inventory');
+      const invRes = await runHttpRequest(server, 'GET', '/api/stores/store_api/inventory', undefined, authHeaders);
       assert.strictEqual(invRes.status, 200);
       assert.strictEqual(invRes.body.success, true);
       assert.strictEqual(invRes.body.inventory.length, 2);
@@ -360,6 +396,11 @@ async function main() {
       console.log('✓ Test 6 passed: Express bulk-import & inventory GET routes verified end-to-end');
     } finally {
       server.close();
+      if (prevJwtSecret === undefined) {
+        delete process.env.JWT_SECRET;
+      } else {
+        process.env.JWT_SECRET = prevJwtSecret;
+      }
     }
   }
 

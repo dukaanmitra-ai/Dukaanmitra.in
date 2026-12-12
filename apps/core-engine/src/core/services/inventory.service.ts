@@ -64,19 +64,23 @@ export interface StockOpInput {
   note?: string;
 }
 
-export interface ProductEditInput {
-  name?: string;
-  category?: string;
-  unit?: string;
-  costPrice?: number;
-  sellPrice?: number;
-  taxRate?: number;
-  lowStockAlert?: number;
-  barcode?: string;
-  imageUrl?: string;
-  isActive?: boolean;
-  metadata?: any;
-}
+export const ProductEditSchema = z.object({
+  name: z.string().min(1).max(200).optional(),
+  category: z.string().max(100).optional(),
+  unit: z.string().max(32).optional(),
+  costPrice: z.number().nonnegative().optional(),
+  sellPrice: z.number().nonnegative().optional(),
+  taxRate: z.number().min(0).max(100).optional(),
+  lowStockAlert: z.number().nonnegative().optional(),
+  barcode: z.string().max(128).optional(),
+  imageUrl: z.string().url().max(2048).optional(),
+  isActive: z.boolean().optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+export const StrictProductEditSchema = ProductEditSchema.strict();
+
+export type ProductEditInput = z.infer<typeof ProductEditSchema>;
 
 export class InventoryService {
   constructor(private prisma: PrismaClient) {}
@@ -201,9 +205,23 @@ export class InventoryService {
     return product;
   }
 
-  /** Edit any product field — used by app UI and by AI "edit" intents. */
+  /** Edit allowlisted product fields — used by app UI and by AI "edit" intents. */
   async editProduct(productId: string, patch: ProductEditInput) {
-    return this.prisma.product.update({ where: { id: productId }, data: patch as any });
+    const parsed = ProductEditSchema.parse(patch);
+    const data: Record<string, unknown> = {};
+    if (parsed.name !== undefined) data.name = parsed.name;
+    if (parsed.category !== undefined) data.category = parsed.category;
+    if (parsed.unit !== undefined) data.unit = parsed.unit;
+    if (parsed.costPrice !== undefined) data.costPrice = parsed.costPrice;
+    if (parsed.sellPrice !== undefined) data.sellPrice = parsed.sellPrice;
+    if (parsed.taxRate !== undefined) data.taxRate = parsed.taxRate;
+    if (parsed.lowStockAlert !== undefined) data.lowStockAlert = parsed.lowStockAlert;
+    if (parsed.barcode !== undefined) data.barcode = parsed.barcode;
+    if (parsed.imageUrl !== undefined) data.imageUrl = parsed.imageUrl;
+    if (parsed.isActive !== undefined) data.isActive = parsed.isActive;
+    if (parsed.metadata !== undefined) data.metadata = parsed.metadata;
+
+    return this.prisma.product.update({ where: { id: productId }, data: data as any });
   }
 
   /** Soft-delete (keeps ledger history intact). */
