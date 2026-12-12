@@ -239,4 +239,21 @@ class WebViewSecurityPolicyTest {
             )
         )
     }
+
+    @Test
+    fun targetUrlFlavor_scopesAllowedNavigationAndMediaOrigin() {
+        val stagingTarget = "https://staging.dukaanmitra.in/"
+        assertEquals(
+            UrlNavigationDecision.ALLOW_IN_WEBVIEW,
+            WebViewSecurityPolicy.classifyNavigationUrl("https://staging.dukaanmitra.in/orders", stagingTarget)
+        )
+        assertEquals(
+            UrlNavigationDecision.OPEN_EXTERNAL,
+            WebViewSecurityPolicy.classifyNavigationUrl("https://dukaanmitra.in/orders", stagingTarget)
+        )
+        assertTrue(WebViewSecurityPolicy.isTrustedMediaOrigin("https://staging.dukaanmitra.in/", stagingTarget))
+        assertFalse(WebViewSecurityPolicy.isTrustedMediaOrigin("https://dukaanmitra.in/", stagingTarget))
+        assertTrue(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://staging.dukaanmitra.in/admin", stagingTarget))
+        assertFalse(WebViewSecurityPolicy.isTrustedBridgeOrigin("https://dukaanmitra.in/admin", stagingTarget))
+    }
 }

@@ -23,7 +23,7 @@ class DukaanMitraBridge(
     }
 
     private fun isTrustedCaller(): Boolean {
-        return WebViewSecurityPolicy.isTrustedBridgeOrigin(currentUrlProvider())
+        return WebViewSecurityPolicy.isTrustedBridgeOrigin(currentUrlProvider(), BuildConfig.TARGET_URL)
     }
 
     @JavascriptInterface
