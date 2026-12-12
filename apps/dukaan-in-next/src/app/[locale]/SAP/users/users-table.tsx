@@ -2,12 +2,13 @@
 'use client';
 
 import { collection, query, orderBy } from 'firebase/firestore';
-import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { usePaginatedCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import type { UserProfile } from '@/docs/backend-types';
 import { Loader2, MoreHorizontal, UserCheck, Shield, UserX, Crown, Briefcase, UserPlus } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { PaginationControls } from '@/components/ui/pagination-controls';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
@@ -62,7 +63,15 @@ export default function UsersTable() {
         return query(collection(firestore, "users"), orderBy("createdAt", "desc"));
     }, [firestore]);
 
-    const { data: users, isLoading } = useCollection<UserProfile>(usersQuery);
+    const {
+        data: users,
+        isLoading,
+        hasNextPage,
+        hasPrevPage,
+        nextPage,
+        prevPage,
+        refresh,
+    } = usePaginatedCollection<UserProfile>(usersQuery, 50);
     
     const handleUpdateRole = (targetUid: string, newRole: UserProfile['role']) => {
         if (!currentUser?.role) return;
@@ -70,6 +79,7 @@ export default function UsersTable() {
         startTransition(async () => {
             try {
                 await updateUserRole(firestore, { id: currentUser.uid, role: actorRole }, targetUid, newRole);
+                refresh();
                 toast({
                     title: 'Success',
                     description: `User role has been updated to ${newRole}.`,
@@ -91,6 +101,7 @@ export default function UsersTable() {
         startTransition(async () => {
             try {
                 await updateUserStatus(firestore, { id: currentUser.uid, role: actorRole }, targetUid, newStatus);
+                refresh();
                 toast({
                     title: 'Success',
                     description: `User status has been updated to ${newStatus}.`,
@@ -264,6 +275,14 @@ export default function UsersTable() {
                     </TableBody>
                 </Table>
             </div>
+            <PaginationControls
+                hasPrevPage={hasPrevPage}
+                hasNextPage={hasNextPage}
+                isLoading={isLoading}
+                onPrevPage={prevPage}
+                onNextPage={nextPage}
+                onRefresh={() => refresh()}
+            />
         </>
     );
 }

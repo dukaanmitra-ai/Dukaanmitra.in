@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { width: 100vw; margin: 0; padding: 0; min-height: 100%; } body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; } .pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); } .pt-safe { padding-top: env(safe-area-inset-top, 0px); } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-secondary": "#ffffff", "surface-container-highest": "#d3e4fe", "on-surface-variant": "#434655", "error-container": "#ffdad6", "tertiary-fixed": "#7ffc97", "inverse-on-surface": "#eaf1ff", "surface-variant": "#d3e4fe", "error": "#ba1a1a", "inverse-primary": "#b4c5ff", "on-primary-container": "#eeefff", "surface-container-lowest": "#ffffff", "secondary-fixed-dim": "#bec6dc", "on-primary": "#ffffff", "outline": "#737686", "outline-variant": "#c3c6d7", "on-error": "#ffffff", "on-primary-fixed-variant": "#003ea8", "tertiary": "#006329", "inverse-surface": "#213145", "tertiary-container": "#007f36", "on-surface": "#0b1c30", "primary-container": "#2563eb", "on-background": "#0b1c30", "surface-dim": "#cbdbf5", "on-primary-fixed": "#00174b", "secondary-container": "#d8dff5", "surface-container-low": "#eff4ff", "secondary": "#565e71", "on-tertiary-fixed": "#002109", "secondary-fixed": "#dbe2f8", "surface": "#f8f9ff", "on-tertiary-fixed-variant": "#005320", "on-tertiary": "#ffffff", "surface-container": "#e5eeff", "on-tertiary-container": "#c7ffca", "primary": "#004ac6", "on-secondary-container": "#5b6375", "tertiary-fixed-dim": "#62df7d", "on-secondary-fixed": "#131c2b", "primary-fixed-dim": "#b4c5ff", "primary-fixed": "#dbe1ff", "surface-bright": "#f8f9ff", "on-error-container": "#93000a", "surface-container-high": "#dce9ff", "background": "#f8f9ff", "surface-tint": "#0053db", "on-secondary-fixed-variant": "#3f4758" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter": "1rem", "gutter-desktop": "1.5rem", "space-xs": "0.25rem", "space-sm": "0.5rem", "space-xl": "2rem", "margin": "1rem", "margin-desktop": "2rem", "space-lg": "1.25rem", "space-md": "0.75rem" }, "fontFamily": { "body-lg": ["Inter"], "label-mono-lg": ["JetBrains Mono"], "caption": ["Inter"], "headline-lg-mobile": ["Inter"], "headline-xl": ["Inter"], "headline-md": ["Inter"], "headline-xl-mobile": ["Inter"], "headline-lg": ["Inter"], "label-mono-sm": ["JetBrains Mono"], "body-md": ["Inter"], "body-sm": ["Inter"], "label-mono-md": ["JetBrains Mono"] }, "fontSize": { "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }], "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }], "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }], "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }], "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }], "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }] } } } };</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=apartment,chat,check,close,code,edit_note,event_upcoming,expand_more,flaky,link,notifications,open_in_new,person,phone,receipt_long,refresh,rocket_launch,send,space_dashboard,support_agent,sync,task_alt,timer,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface text-on-surface font-body-md text-body-md flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex flex-col justify-center min-w-0"><div class="flex items-center gap-space-xs"><span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span><span class="font-caption text-caption text-primary uppercase font-bold tracking-wider">DukaanMitra Client Portal</span></div><button class="flex items-center gap-space-xs text-left min-w-0 max-w-[200px] group"><span class="font-headline-md text-headline-md text-on-surface font-semibold truncate group-hover:text-primary transition-colors">Tracker</span><span class="material-symbols-outlined text-[18px] text-on-surface-variant flex-shrink-0">expand_more</span></button></div><div class="flex items-center gap-space-xs flex-shrink-0"><button class="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-container-low text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors relative"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 px-gutter bg-surface min-h-screen"><div class="flex flex-col w-full gap-space-lg pb-6">
+<!-- Project Header Meta Card -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-sm relative overflow-hidden">
+<div class="flex items-center justify-between gap-space-xs">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-fixed font-label-mono-sm text-label-mono-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-ping"></span>
+        Sprint 3 In Progress
+      </span>
+<span class="font-label-mono-sm text-label-mono-sm text-secondary">ID: #DKM-9021</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface font-semibold tracking-tight">
+        Zepto Storefront Redesign &amp; Next.js Migration
+      </h1>
+<p class="font-body-sm text-body-sm text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-primary">apartment</span>
+        Zepto Consumer Tech Pvt Ltd
+      </p>
+</div>
+<!-- PM & Direct Sync Strip -->
+<div class="mt-1 pt-space-xs flex items-center justify-between bg-surface-container-low rounded-lg p-space-sm">
+<div class="flex items-center gap-space-xs min-w-0">
+<div class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label-mono-md text-label-mono-md font-semibold flex-shrink-0">
+          IS
+        </div>
+<div class="flex flex-col min-w-0">
+<span class="font-caption text-caption text-secondary uppercase tracking-wider">Project Lead</span>
+<span class="font-body-sm text-body-sm font-semibold text-on-surface truncate">Ishaan Sharma</span>
+</div>
+</div>
+<div class="flex items-center gap-1 flex-shrink-0">
+<a aria-label="WhatsApp PM" class="w-8 h-8 rounded-full bg-tertiary-container/15 text-tertiary flex items-center justify-center hover:scale-105 active:scale-95 transition-transform" href="https://wa.me/919876543210" rel="noopener noreferrer" target="_blank">
+<span class="material-symbols-outlined text-[18px]">chat</span>
+</a>
+<a aria-label="Call PM" class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center hover:scale-105 active:scale-95 transition-transform" href="tel:+919876543210">
+<span class="material-symbols-outlined text-[18px]">phone</span>
+</a>
+</div>
+</div>
+</div>
+<!-- Stage Progress Stepper Card -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-caption text-caption text-secondary uppercase font-semibold">Workflow Velocity</span>
+<span class="font-headline-md text-headline-md font-semibold text-on-surface">Stage 3 of 5 Active</span>
+</div>
+<div class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-label-mono-sm font-semibold">
+<span class="material-symbols-outlined text-[15px]">verified</span>
+        60% Scope Complete
+      </div>
+</div>
+<!-- Visual Progress Track -->
+<div class="w-full bg-surface-container rounded-full h-2 overflow-hidden flex">
+<div class="bg-primary h-full transition-all duration-700 ease-out" style="width: 60%;"></div>
+</div>
+<!-- Horizontal Micro-stepper -->
+<div class="grid grid-cols-5 gap-1 pt-1">
+<!-- 1: Discovery -->
+<div class="flex flex-col items-center text-center gap-1">
+<div class="w-7 h-7 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center text-caption shadow-xs">
+<span class="material-symbols-outlined text-[15px]">check</span>
+</div>
+<span class="font-caption text-[11px] text-on-surface font-medium leading-tight">Discovery</span>
+</div>
+<!-- 2: Design -->
+<div class="flex flex-col items-center text-center gap-1">
+<div class="w-7 h-7 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center text-caption shadow-xs">
+<span class="material-symbols-outlined text-[15px]">check</span>
+</div>
+<span class="font-caption text-[11px] text-on-surface font-medium leading-tight">Design</span>
+</div>
+<!-- 3: Dev (Active) -->
+<div class="flex flex-col items-center text-center gap-1 relative">
+<div class="w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center text-caption shadow-sm ring-2 ring-primary/30 animate-pulse">
+<span class="material-symbols-outlined text-[15px]">code</span>
+</div>
+<span class="font-caption text-[11px] text-primary font-bold leading-tight">Dev (Active)</span>
+</div>
+<!-- 4: QA/Testing -->
+<div class="flex flex-col items-center text-center gap-1 opacity-60">
+<div class="w-7 h-7 rounded-full bg-surface-container text-secondary flex items-center justify-center text-caption">
+<span class="material-symbols-outlined text-[15px]">flaky</span>
+</div>
+<span class="font-caption text-[11px] text-secondary font-medium leading-tight">Testing</span>
+</div>
+<!-- 5: Delivered -->
+<div class="flex flex-col items-center text-center gap-1 opacity-60">
+<div class="w-7 h-7 rounded-full bg-surface-container text-secondary flex items-center justify-center text-caption">
+<span class="material-symbols-outlined text-[15px]">rocket_launch</span>
+</div>
+<span class="font-caption text-[11px] text-secondary font-medium leading-tight">Delivered</span>
+</div>
+</div>
+</div>
+<!-- Sprint Delivery Burndown & Target Card -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-md">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5 text-primary">
+<span class="material-symbols-outlined text-[18px]">event_upcoming</span>
+<span class="font-caption text-caption uppercase font-bold tracking-wider">Target Handover</span>
+</div>
+<div class="font-headline-md text-headline-md font-bold text-on-surface mt-0.5">15 Oct 2025</div>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-caption text-caption text-secondary uppercase">Time Remaining</span>
+<div class="font-label-mono-md text-label-mono-md font-bold text-error bg-error-container/60 px-2 py-0.5 rounded-full mt-0.5" id="countdown-badge">
+          5d 14h 22m
+        </div>
+</div>
+</div>
+<!-- Burndown Matrix Grid -->
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<div class="bg-surface-container-low rounded-lg p-space-sm flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-md bg-primary-fixed flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">timer</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-md text-headline-md font-bold text-on-surface font-label-mono-lg leading-tight">37h</span>
+<span class="font-caption text-caption text-secondary truncate">Dev effort left</span>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-space-sm flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-md bg-tertiary-fixed-dim/40 flex items-center justify-center text-tertiary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">task_alt</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-md text-headline-md font-bold text-on-surface font-label-mono-lg leading-tight">12/15</span>
+<span class="font-caption text-caption text-secondary truncate">Tickets closed</span>
+</div>
+</div>
+</div>
+<!-- Real-time Slack Sync Hook -->
+<div class="flex items-center justify-between text-body-sm font-body-sm bg-surface-container/60 px-3 py-2 rounded-lg">
+<div class="flex items-center gap-2 truncate">
+<span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface font-medium truncate">#zepto-dukaanmitra</span>
+</div>
+<span class="font-caption text-caption text-secondary flex items-center gap-1 flex-shrink-0">
+        Synced 4m ago
+        <span class="material-symbols-outlined text-[14px]">sync</span>
+</span>
+</div>
+</div>
+<!-- Milestones Stream / Sprint Breakdown -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between px-1">
+<h2 class="font-headline-md text-headline-md font-semibold text-on-surface">Milestones Roadmap</h2>
+<span class="font-label-mono-sm text-label-mono-sm text-secondary">4 Planned</span>
+</div>
+<!-- Sprint 1 (Completed) -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-2 transition-all">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-6 h-6 rounded-full bg-tertiary/15 text-tertiary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">Sprint 1: Architecture &amp; Supabase SSR</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-label-mono-sm font-semibold flex-shrink-0">Done</span>
+</div>
+<div class="flex items-center justify-between text-caption font-caption text-secondary pl-8">
+<span>Approved by Zepto Tech Lead</span>
+<span class="font-label-mono-sm text-label-mono-sm">Sep 12, 2025</span>
+</div>
+</div>
+<!-- Sprint 2 (Completed) -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-2 transition-all">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-6 h-6 rounded-full bg-tertiary/15 text-tertiary flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[16px]">check</span>
+</div>
+<span class="font-body-md text-body-md font-semibold text-on-surface truncate">Sprint 2: Catalog UI &amp; Tailwind v4</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-tertiary/10 text-tertiary font-label-mono-sm text-label-mono-sm font-semibold flex-shrink-0">Done</span>
+</div>
+<div class="flex items-center justify-between text-caption font-caption text-secondary pl-8">
+<span>Design Sign-off &amp; Storybook Sync</span>
+<span class="font-label-mono-sm text-label-mono-sm">Sep 28, 2025</span>
+</div>
+</div>
+<!-- Sprint 3 (Active Focus Item + Staging Preview) -->
+<div class="bg-surface-container-lowest rounded-xl shadow-md p-space-md flex flex-col gap-space-sm relative overflow-hidden bg-gradient-to-b from-surface-container-low/40 to-surface-container-lowest">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center flex-shrink-0 text-caption font-bold">
+            3
+          </div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md font-bold text-on-surface">Sprint 3: Next.js 16 &amp; Cart Engine</span>
+<span class="font-caption text-caption text-primary font-medium">Deliverable Ready for Review</span>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-label-mono-sm text-label-mono-sm font-semibold flex-shrink-0">Active</span>
+</div>
+<!-- Deliverable Preview Tile -->
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[20px]">link</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-sm text-body-sm font-semibold text-on-surface truncate">zepto-preview-s3.dukaanmitra.in</span>
+<span class="font-caption text-caption text-secondary">Vercel Edge Staging Build #8841</span>
+</div>
+</div>
+<a class="w-8 h-8 rounded bg-surface-container-highest/60 flex items-center justify-center text-primary hover:bg-surface-container-highest transition-colors" href="https://vercel.com" rel="noopener" target="_blank">
+<span class="material-symbols-outlined text-[18px]">open_in_new</span>
+</a>
+</div>
+<!-- Approval Micro-Interaction Zone -->
+<div class="flex flex-col gap-2 pt-1" id="approval-box">
+<div class="grid grid-cols-2 gap-2">
+<button class="w-full h-10 px-3 rounded-lg bg-surface-container text-on-surface font-body-sm text-body-sm font-semibold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform" id="btn-request-review">
+<span class="material-symbols-outlined text-[16px]">edit_note</span>
+              Feedback
+            </button>
+<button class="w-full h-10 px-3 rounded-lg bg-primary text-on-primary font-body-sm text-body-sm font-semibold flex items-center justify-center gap-1 shadow-sm active:scale-[0.98] transition-all hover:bg-primary-container" id="btn-approve-sprint">
+<span class="material-symbols-outlined text-[16px]">task_alt</span>
+              Approve Sprint
+            </button>
+</div>
+<div class="hidden items-center justify-center gap-1.5 p-2 bg-tertiary/10 text-tertiary rounded-lg font-body-sm text-body-sm font-semibold" id="approval-success-msg">
+<span class="material-symbols-outlined text-[18px]">verified</span>
+            Sprint 3 Approved! Pushing to Main.
+          </div>
+</div>
+</div>
+<div class="flex items-center justify-between text-caption font-caption text-secondary">
+<span>Due milestone date</span>
+<span class="font-label-mono-sm text-label-mono-sm font-semibold text-on-surface">Oct 15, 2025</span>
+</div>
+</div>
+<!-- Sprint 4 (Upcoming) -->
+<div class="bg-surface-container-lowest/80 rounded-xl shadow-xs p-space-md flex flex-col gap-2 opacity-80">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-6 h-6 rounded-full bg-surface-container text-secondary flex items-center justify-center flex-shrink-0 text-caption font-semibold">
+            4
+          </div>
+<span class="font-body-md text-body-md font-semibold text-secondary truncate">Sprint 4: Razorpay Webhooks &amp; Settlement</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-secondary font-label-mono-sm text-label-mono-sm flex-shrink-0">Upcoming</span>
+</div>
+<div class="flex items-center justify-between text-caption font-caption text-secondary pl-8">
+<span>Estimated sprint kick-off</span>
+<span class="font-label-mono-sm text-label-mono-sm">Oct 30, 2025</span>
+</div>
+</div>
+</div>
+<!-- Interactive Feedback Drawer/Modal Container (Hidden by default) -->
+<div class="fixed inset-0 z-50 bg-inverse-surface/40 backdrop-blur-sm hidden flex-col justify-end p-gutter transition-all" id="feedback-modal">
+<div class="bg-surface-container-lowest w-full rounded-2xl p-space-md shadow-2xl flex flex-col gap-space-sm transform transition-transform">
+<div class="flex items-center justify-between">
+<span class="font-headline-md text-headline-md font-bold text-on-surface">Request Deliverable Changes</span>
+<button class="w-8 h-8 rounded-full bg-surface-container-low flex items-center justify-center text-secondary hover:text-on-surface" id="btn-close-modal">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-secondary">
+        Share comments or link a Loom video. Ishaan and the engineering team will be notified directly in Slack.
+      </p>
+<textarea class="w-full bg-surface-container-low rounded-lg p-2.5 font-body-sm text-body-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-outline" id="feedback-notes" placeholder="e.g. Please verify cart slide-over on iPhone 14 Safari..." rows="3"></textarea>
+<div class="flex items-center gap-2 pt-1">
+<button class="w-1/2 h-10 rounded-lg bg-surface-container text-secondary font-body-sm font-semibold" id="btn-cancel-modal">
+          Cancel
+        </button>
+<button class="w-1/2 h-10 rounded-lg bg-primary text-on-primary font-body-sm font-semibold flex items-center justify-center gap-1" id="btn-send-feedback">
+<span class="material-symbols-outlined text-[16px]">send</span>
+          Dispatch
+        </button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    const btnApprove = document.getElementById('btn-approve-sprint');
+    const successMsg = document.getElementById('approval-success-msg');
+    const feedbackModal = document.getElementById('feedback-modal');
+    const btnRequestReview = document.getElementById('btn-request-review');
+    const btnCloseModal = document.getElementById('btn-close-modal');
+    const btnCancelModal = document.getElementById('btn-cancel-modal');
+    const btnSendFeedback = document.getElementById('btn-send-feedback');
+
+    if (btnApprove && successMsg) {
+      btnApprove.addEventListener('click', function() {
+        btnApprove.classList.add('hidden');
+        if (btnRequestReview) btnRequestReview.classList.add('hidden');
+        successMsg.classList.remove('hidden');
+        successMsg.classList.add('flex');
+      });
+    }
+
+    function openModal() {
+      if (!feedbackModal) return;
+      feedbackModal.classList.remove('hidden');
+      feedbackModal.classList.add('flex');
+    }
+
+    function closeModal() {
+      if (!feedbackModal) return;
+      feedbackModal.classList.add('hidden');
+      feedbackModal.classList.remove('flex');
+    }
+
+    if (btnRequestReview) btnRequestReview.addEventListener('click', openModal);
+    if (btnCloseModal) btnCloseModal.addEventListener('click', closeModal);
+    if (btnCancelModal) btnCancelModal.addEventListener('click', closeModal);
+
+    if (btnSendFeedback) {
+      btnSendFeedback.addEventListener('click', function() {
+        btnSendFeedback.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">refresh</span> Sent!';
+        setTimeout(function() {
+          closeModal();
+          btnSendFeedback.innerHTML = '<span class="material-symbols-outlined text-[16px]">send</span> Dispatch';
+        }, 600);
+      });
+    }
+  })();
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/90 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.04)]" data-active-classes="text-primary font-semibold"><div class="flex justify-around items-center h-16 px-space-xs"><a aria-current="page" class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 transition-colors text-primary font-semibold" data-path="tracker" href="#"><span class="material-symbols-outlined text-[22px]">space_dashboard</span><span class="font-caption text-caption">Tracker</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="invoices" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-caption text-caption">Invoices</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="deliverables" href="#"><span class="material-symbols-outlined text-[22px]">task_alt</span><span class="font-caption text-caption">Deliverables</span></a><a class="flex flex-col items-center justify-center gap-0.5 min-w-[64px] h-11 text-on-surface-variant hover:text-on-surface transition-colors" data-path="support" href="#"><span class="material-symbols-outlined text-[22px]">support_agent</span><span class="font-caption text-caption">Support</span></a></div></nav></body></html>
