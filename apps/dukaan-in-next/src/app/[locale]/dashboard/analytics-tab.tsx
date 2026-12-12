@@ -1,7 +1,17 @@
 "use client";
 
-import { useMemo } from "react";
-import { collection, query, orderBy, limit } from "firebase/firestore";
+import { useEffect, useMemo, useState } from "react";
+import {
+  collection,
+  query,
+  orderBy,
+  limit,
+  where,
+  sum,
+  getAggregateFromServer,
+  getCountFromServer,
+  Timestamp,
+} from "firebase/firestore";
 import { Loader2, IndianRupee, Users, Star, TrendingDown, LayoutDashboard, Zap, BadgeCheck } from "lucide-react";
 import { format, isToday } from "date-fns";
 import { useTranslations } from "next-intl";
@@ -17,11 +27,17 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
-import type { LedgerEntry, Customer } from "@/docs/backend-types";
+import type { LedgerEntry } from "@/docs/backend-types";
 import { Badge } from "@/components/ui/badge";
 
 interface AnalyticsTabProps {
   shopId: string;
+}
+
+interface CustomerMetrics {
+  totalVisits: number;
+  vipCount: number;
+  atRiskCount: number;
 }
 
 const StatCard = ({
@@ -57,6 +73,12 @@ const StatCard = ({
 export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
   const t = useTranslations("Dashboard.analytics");
   const firestore = useFirestore();
+  const [customerMetrics, setCustomerMetrics] = useState<CustomerMetrics>({
+    totalVisits: 0,
+    vipCount: 0,
+    atRiskCount: 0,
+  });
+  const [isLoadingCustomers, setIsLoadingCustomers] = useState<boolean>(true);
 
   const ledgerQuery = useMemoFirebase(() => {
     if (!shopId || !firestore) return null;
@@ -67,41 +89,61 @@ export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
     );
   }, [firestore, shopId]);
 
-  const customersQuery = useMemoFirebase(() => {
-    if (!shopId || !firestore) return null;
-    return collection(firestore, "shops", shopId, "customers");
-  }, [firestore, shopId]);
+  const { data: ledgerEntries, isLoading: isLoadingLedger } = useCollection<LedgerEntry>(ledgerQuery);
 
-  const { data: ledgerEntries, isLoading: isLoadingLedger } =
-    useCollection<LedgerEntry>(ledgerQuery);
-  const { data: customers, isLoading: isLoadingCustomers } =
-    useCollection<Customer>(customersQuery);
-
-  const stats = useMemo(() => {
-    if (!ledgerEntries || !customers) {
-      return {
-        stats: { todayRevenue: 0, totalVisits: 0 },
-        chartData: [],
-        vipCount: 0,
-        atRiskCount: 0,
-      };
+  useEffect(() => {
+    if (!shopId || !firestore) {
+      setCustomerMetrics({ totalVisits: 0, vipCount: 0, atRiskCount: 0 });
+      setIsLoadingCustomers(false);
+      return;
     }
 
-    const todayRevenue = ledgerEntries
+    let cancelled = false;
+    setIsLoadingCustomers(true);
+
+    const customersRef = collection(firestore, "shops", shopId, "customers");
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const visitsAggregateQuery = getAggregateFromServer(customersRef, {
+      totalVisits: sum("visit_count"),
+    });
+    const vipCountQuery = getCountFromServer(
+      query(customersRef, where("visit_count", ">=", 5)),
+    );
+    const atRiskCountQuery = getCountFromServer(
+      query(customersRef, where("last_visit", "<", Timestamp.fromDate(thirtyDaysAgo))),
+    );
+
+    Promise.all([visitsAggregateQuery, vipCountQuery, atRiskCountQuery])
+      .then(([visitsSnapshot, vipSnapshot, atRiskSnapshot]) => {
+        if (cancelled) return;
+        setCustomerMetrics({
+          totalVisits: Number(visitsSnapshot.data().totalVisits ?? 0),
+          vipCount: vipSnapshot.data().count,
+          atRiskCount: atRiskSnapshot.data().count,
+        });
+        setIsLoadingCustomers(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Failed to fetch customer analytics aggregations:", error);
+        setIsLoadingCustomers(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firestore, shopId]);
+
+  const stats = useMemo(() => {
+    const entries = ledgerEntries ?? [];
+
+    const todayRevenue = entries
       .filter((entry) => entry.createdAt && isToday(entry.createdAt.toDate()))
       .reduce((acc, entry) => acc + entry.amount, 0);
 
-    const totalVisits = customers.reduce((acc, cust) => acc + (cust.visit_count || 0), 0);
-    const vipCount = customers.filter((c) => (c.visit_count || 0) >= 5).length;
-
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const atRiskCount = customers.filter((c) => {
-      const lastVisitDate = c.last_visit?.toDate?.() || new Date(c.last_visit || 0);
-      return lastVisitDate < thirtyDaysAgo;
-    }).length;
-
-    const revenueByDay = ledgerEntries.reduce(
+    const revenueByDay = entries.reduce(
       (acc, entry) => {
         if (entry.createdAt) {
           const dateStr = format(entry.createdAt.toDate(), "MMM d");
@@ -117,8 +159,13 @@ export default function AnalyticsTab({ shopId }: AnalyticsTabProps) {
       .slice(0, 7)
       .reverse();
 
-    return { stats: { todayRevenue, totalVisits }, chartData, vipCount, atRiskCount };
-  }, [ledgerEntries, customers]);
+    return {
+      stats: { todayRevenue, totalVisits: customerMetrics.totalVisits },
+      chartData,
+      vipCount: customerMetrics.vipCount,
+      atRiskCount: customerMetrics.atRiskCount,
+    };
+  }, [ledgerEntries, customerMetrics]);
 
   if (isLoadingLedger || isLoadingCustomers) {
     return (

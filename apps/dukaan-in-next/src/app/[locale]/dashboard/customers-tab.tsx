@@ -6,9 +6,10 @@ import { Loader2, PlusCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
+import { usePaginatedCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import type { Customer } from "@/docs/backend-types";
 import { Button } from "@/components/ui/button";
+import { PaginationControls } from "@/components/ui/pagination-controls";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +36,15 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
     return query(collection(firestore, "shops", shopId, "customers"), orderBy("created_at", "desc"));
   }, [firestore, shopId]);
 
-  const { data: customers, isLoading } = useCollection<Customer>(queryRef);
+  const {
+    data: customers,
+    isLoading,
+    hasNextPage,
+    hasPrevPage,
+    nextPage,
+    prevPage,
+    refresh,
+  } = usePaginatedCollection<Customer>(queryRef, 50);
 
   const getStatusLabel = (status?: string) => {
     switch (status) {
@@ -71,7 +80,13 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
                 <DialogTitle>{t("dialogTitle")}</DialogTitle>
                 <DialogDescription>{t("dialogDesc")}</DialogDescription>
               </DialogHeader>
-              <AddCustomerForm shopId={shopId} onFinished={() => setAddCustomerOpen(false)} />
+              <AddCustomerForm
+                shopId={shopId}
+                onFinished={() => {
+                  setAddCustomerOpen(false);
+                  refresh(true);
+                }}
+              />
             </DialogContent>
           </Dialog>
         </div>
@@ -83,7 +98,9 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
           </div>
         )}
         {!isLoading && customers?.length === 0 && (
-          <p className="text-center py-12 text-muted-foreground">{t("empty")}</p>
+          <p className="text-center py-12 text-muted-foreground">
+            {hasPrevPage ? t("emptyPage") : t("empty")}
+          </p>
         )}
         {!isLoading && customers && customers.length > 0 && (
           <div className="border rounded-md">
@@ -112,6 +129,16 @@ export default function CustomersTab({ shopId }: CustomersTabProps) {
               </TableBody>
             </Table>
           </div>
+        )}
+        {(hasPrevPage || hasNextPage || (customers && customers.length > 0)) && (
+          <PaginationControls
+            hasPrevPage={hasPrevPage}
+            hasNextPage={hasNextPage}
+            isLoading={isLoading}
+            onPrevPage={prevPage}
+            onNextPage={nextPage}
+            onRefresh={() => refresh()}
+          />
         )}
       </CardContent>
     </Card>

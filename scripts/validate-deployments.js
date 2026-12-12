@@ -25,23 +25,89 @@ check("GitHub Actions CI/CD Workflow exists and is configured", () => {
   if (!content.includes('npm test')) throw new Error("Missing npm test execution");
 });
 
+// Helper: recursively find CNAME files while skipping .git and node_modules
+function findCnameFiles(dir, results = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      findCnameFiles(fullPath, results);
+    } else if (entry.name === 'CNAME') {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function assertCanonicalWwwRedirect(json, label) {
+  if (json.trailingSlash !== false) {
+    throw new Error(`${label} must set "trailingSlash": false`);
+  }
+  const redirects = json.redirects || [];
+  const wwwRedirect = redirects.find(
+    (r) =>
+      r.source === '/:path*' &&
+      r.destination === 'https://dukaanmitra.in/:path*' &&
+      r.statusCode === 301 &&
+      Array.isArray(r.has) &&
+      r.has.some((h) => h.type === 'host' && h.value === 'www.dukaanmitra.in')
+  );
+  if (!wwwRedirect) {
+    throw new Error(
+      `${label} is missing HTTP 301 redirect from www.dukaanmitra.in to https://dukaanmitra.in/:path*`
+    );
+  }
+}
+
 // 2. Vercel Configuration
-check("Root vercel.json is valid JSON with proxy rewrites", () => {
+check("Root vercel.json is valid JSON with proxy rewrites and www 301 redirect", () => {
   const file = path.join(ROOT, 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!json.rewrites || json.rewrites.length === 0) throw new Error("Missing rewrites in root vercel.json");
+  assertCanonicalWwwRedirect(json, 'root vercel.json');
 });
 
-check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration", () => {
+check("apps/mitra-os-web/vercel.json is valid Vite SPA configuration with www 301 redirect", () => {
   const file = path.join(ROOT, 'apps', 'mitra-os-web', 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (json.framework !== 'vite') throw new Error("Expected vite framework");
+  assertCanonicalWwwRedirect(json, 'apps/mitra-os-web/vercel.json');
 });
 
 check("apps/dukaan-in-next/vercel.json is valid Next.js configuration", () => {
   const file = path.join(ROOT, 'apps', 'dukaan-in-next', 'vercel.json');
   const json = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (json.framework !== 'nextjs') throw new Error("Expected nextjs framework");
+});
+
+check("No CNAME files claim dukaanmitra.in", () => {
+  const cnameFiles = findCnameFiles(ROOT);
+  const conflicting = cnameFiles.filter((filePath) => {
+    const content = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    return content.includes('dukaanmitra.in');
+  });
+  if (conflicting.length > 0) {
+    const relPaths = conflicting.map((p) => path.relative(ROOT, p)).join(', ');
+    throw new Error(`Conflicting CNAME file(s) claiming dukaanmitra.in: ${relPaths}`);
+  }
+});
+
+check("Nginx config is restricted to backend subdomains (api & whatsapp) with apex CORS", () => {
+  const file = path.join(ROOT, 'nginx', 'dukaanmitra.in.conf');
+  const content = fs.readFileSync(file, 'utf8');
+  const serverNameLines = content
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('server_name '));
+  for (const line of serverNameLines) {
+    const hosts = line.replace(/^server_name\s+/, '').replace(/;$/, '').split(/\s+/);
+    if (hosts.includes('dukaanmitra.in') || hosts.includes('www.dukaanmitra.in')) {
+      throw new Error(`nginx/dukaanmitra.in.conf must not claim apex or www host: ${line}`);
+    }
+  }
+  if (!content.includes('Access-Control-Allow-Origin "https://dukaanmitra.in"')) {
+    throw new Error('Missing Access-Control-Allow-Origin "https://dukaanmitra.in" header');
+  }
 });
 
 // 3. Railway Configuration
@@ -59,11 +125,14 @@ check("railway.toml and Procfile exist", () => {
 });
 
 // 4. Render Blueprint
-check("render.yaml defines services and persistent disks", () => {
+check("render.yaml defines backend service without competing frontend services", () => {
   const file = path.join(ROOT, 'render.yaml');
   const content = fs.readFileSync(file, 'utf8');
   if (!content.includes('dukaanmitra-os-enterprise')) throw new Error("Missing enterprise service definition");
   if (!content.includes('healthCheckPath: /api/v1/health')) throw new Error("Missing health check path");
+  if (content.includes('dukaanmitra-mitraos-console') || content.includes('dukaanmitra-commercial-portal')) {
+    throw new Error("render.yaml must not define competing frontend services (consolidated on Vercel Edge)");
+  }
 });
 
 // 4b. Production Foreground Supervisor Guardrails
@@ -194,6 +263,54 @@ check("WhatsApp Munim Natural Language Billing & Slip Generators configured", ()
   const content = fs.readFileSync(munimFile, 'utf8');
   if (!content.includes('generateInvoiceSlip')) throw new Error("Missing generateInvoiceSlip");
   if (!content.includes('generateReminderSlip')) throw new Error("Missing generateReminderSlip");
+});
+
+// 9. Tauri v2 Windows Desktop Installer & Release Pipeline
+check("Tauri v2 Windows desktop project and Authenticode release workflow configured", () => {
+  const tauriConfPath = path.join(ROOT, 'desktop', 'src-tauri', 'tauri.conf.json');
+  if (!fs.existsSync(tauriConfPath)) throw new Error("Missing desktop/src-tauri/tauri.conf.json");
+  const tauriConf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
+  if (!tauriConf.build || !String(tauriConf.build.frontendDist || '').includes('apps/mitra-os-web/dist')) {
+    throw new Error("Tauri frontendDist must point to apps/mitra-os-web/dist");
+  }
+  const webviewMode = tauriConf.bundle && tauriConf.bundle.windows && tauriConf.bundle.windows.webviewInstallMode;
+  if (!webviewMode || !webviewMode.type) {
+    throw new Error("Missing Windows WebView2 webviewInstallMode in tauri.conf.json");
+  }
+
+  const cargoPath = path.join(ROOT, 'desktop', 'src-tauri', 'Cargo.toml');
+  if (!fs.existsSync(cargoPath)) throw new Error("Missing desktop/src-tauri/Cargo.toml");
+
+  const winWorkflow = path.join(ROOT, '.github', 'workflows', 'desktop-windows.yml');
+  if (!fs.existsSync(winWorkflow)) throw new Error("Missing .github/workflows/desktop-windows.yml");
+  const wfContent = fs.readFileSync(winWorkflow, 'utf8');
+  if (!wfContent.includes('windows-latest')) throw new Error("desktop-windows.yml must run on windows-latest");
+  if (!wfContent.includes('signtool.exe')) throw new Error("desktop-windows.yml missing Authenticode signtool step");
+  if (!wfContent.includes('.sha256')) throw new Error("desktop-windows.yml missing SHA-256 checksum output");
+});
+
+// 10. Groq Llama-3.3-70b Provider Configuration
+check("Groq Llama-3.3-70b provider registered in AI sandbox", () => {
+  const groqFile = path.join(ROOT, 'apps', 'ai-services', 'sandbox', 'providers', 'groq.py');
+  if (!fs.existsSync(groqFile)) throw new Error("Missing apps/ai-services/sandbox/providers/groq.py");
+  const configContent = fs.readFileSync(path.join(ROOT, 'apps', 'ai-services', 'sandbox', 'config.py'), 'utf8');
+  if (!configContent.includes('llama-3.3-70b-versatile')) throw new Error("Missing llama-3.3-70b-versatile default in config.py");
+  const factoryContent = fs.readFileSync(path.join(ROOT, 'apps', 'ai-services', 'sandbox', 'providers', 'factory.py'), 'utf8');
+  if (!factoryContent.includes('GroqModel')) throw new Error("Missing GroqModel registration in factory.py");
+});
+
+// 11. Versioned n8n Workflows & HMAC Webhook Contract Suite
+check("Versioned n8n workflows, payload schema, and CI contract suite configured", () => {
+  const schemaPath = path.join(ROOT, 'workflows', 'n8n', 'schemas', 'ai-recommendation-webhook.v1.schema.json');
+  if (!fs.existsSync(schemaPath)) throw new Error("Missing n8n webhook v1 JSON Schema");
+  const wfPath = path.join(ROOT, 'workflows', 'n8n', 'v1', 'ai-recommendation-dispatch.workflow.json');
+  if (!fs.existsSync(wfPath)) throw new Error("Missing versioned n8n dispatch workflow JSON");
+  const nodeValidator = path.join(ROOT, 'scripts', 'validate-n8n-contracts.js');
+  if (!fs.existsSync(nodeValidator)) throw new Error("Missing scripts/validate-n8n-contracts.js");
+  const pyContractTests = path.join(ROOT, 'apps', 'ai-services', 'tests', 'test_groq_and_n8n_contracts.py');
+  if (!fs.existsSync(pyContractTests)) throw new Error("Missing apps/ai-services/tests/test_groq_and_n8n_contracts.py");
+  const ciContent = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci-cd.yml'), 'utf8');
+  if (!ciContent.includes('ai-n8n-contracts')) throw new Error("Missing ai-n8n-contracts job in ci-cd.yml");
 });
 
 console.log("\n--------------------------------------------------------------");

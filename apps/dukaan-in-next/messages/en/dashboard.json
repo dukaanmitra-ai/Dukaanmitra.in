@@ -82,6 +82,7 @@
       "dialogTitle": "New Customer",
       "dialogDesc": "Add a customer manually to your shop.",
       "empty": "No customers yet.",
+      "emptyPage": "No more customers on this page.",
       "columns": {
         "name": "Name",
         "phone": "Phone",
