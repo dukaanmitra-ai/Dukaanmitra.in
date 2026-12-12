@@ -31,7 +31,8 @@ jobs:
           cache-dependency-path: apps/ai-services/requirements.txt
 
       - name: Install Core Engine & Workspace Dependencies
-        run: npm --prefix apps/core-engine ci
+        run: |
+          npm --prefix apps/core-engine ci
 
       - name: Install Python AI Dependencies
         run: |
