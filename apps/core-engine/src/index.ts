@@ -166,7 +166,13 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use(
+  '/whatsapp',
+  createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
+    sttConfigured: Boolean(sttProvider),
+    ocrConfigured: Boolean(ocrProvider),
+  })
+);
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
