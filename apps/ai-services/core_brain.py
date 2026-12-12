@@ -13,7 +13,6 @@ Implements:
 - Phase 4: MMP Features: Subscription Tiers (Free, Silver ₹299/mo, Gold ₹599/mo) and Governance.
 """
 
-import os
 import io
 import csv
 import json
@@ -23,14 +22,17 @@ import urllib.parse
 import sqlite3
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
+from fastapi import APIRouter, FastAPI, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
+from extensions import init_extended_db
+from hinglish_parser import parse_hinglish_command
 from superintelligence import (
     AuthContext,
     CanonicalKhataParser,
-    DatabaseWriteGateway,
+    Guardrails,
     ProposalEngine,
     SecurityPolicyException,
+    SharedAIBrain,
     init_superintelligence_db,
 )
 
@@ -43,57 +45,12 @@ def now_iso() -> str:
 
 def init_core_brain_db(db_path: str):
     """Initializes tables required for the Core Brain and all roadmap phases."""
+    init_superintelligence_db(db_path)
+    init_extended_db(db_path)
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys=ON")
     with conn:
         conn.executescript("""
-        -- Customers (Grahak)
-        CREATE TABLE IF NOT EXISTS customers(
-            id TEXT PRIMARY KEY,
-            business_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            phone TEXT,
-            address TEXT,
-            current_balance REAL NOT NULL DEFAULT 0.0,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            FOREIGN KEY(business_id) REFERENCES businesses(id)
-        );
-        CREATE INDEX IF NOT EXISTS idx_cb_customers_biz ON customers(business_id);
-
-        -- Sales Log (Bikri Record)
-        CREATE TABLE IF NOT EXISTS sales_log(
-            id TEXT PRIMARY KEY,
-            business_id TEXT NOT NULL,
-            customer_id TEXT,
-            customer_name TEXT NOT NULL,
-            customer_phone TEXT,
-            items_json TEXT NOT NULL DEFAULT '[]',
-            total_amount REAL NOT NULL,
-            payment_mode TEXT NOT NULL DEFAULT 'cash', -- 'cash', 'udhaar', 'upi'
-            sale_date TEXT NOT NULL,
-            notes TEXT,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY(business_id) REFERENCES businesses(id)
-        );
-        CREATE INDEX IF NOT EXISTS idx_cb_sales_biz ON sales_log(business_id);
-        CREATE INDEX IF NOT EXISTS idx_cb_sales_date ON sales_log(business_id, sale_date);
-
-        -- Ledger Entries (Digital Udhaar & Khata)
-        CREATE TABLE IF NOT EXISTS ledger_entries(
-            id TEXT PRIMARY KEY,
-            business_id TEXT NOT NULL,
-            customer_id TEXT,
-            entry_type TEXT NOT NULL CHECK(entry_type IN ('debit', 'credit')),
-            amount REAL NOT NULL,
-            notes TEXT,
-            idempotency_key TEXT UNIQUE,
-            created_at TEXT NOT NULL,
-            created_by TEXT,
-            FOREIGN KEY(business_id) REFERENCES businesses(id)
-        );
-        CREATE INDEX IF NOT EXISTS idx_cb_ledger_biz ON ledger_entries(business_id);
-
         -- Supplier Benchmark Rates (Mandi & Wholesale Comparison)
         CREATE TABLE IF NOT EXISTS supplier_benchmarks(
             id TEXT PRIMARY KEY,
@@ -149,7 +106,7 @@ class CoreBrainEngine:
     @staticmethod
     def calculate_customer_frequencies(conn: sqlite3.Connection, business_id: str) -> List[Dict[str, Any]]:
         """
-        Analyzes sales_log to determine the purchasing frequency for each customer.
+        Analyzes the canonical `sales` table to determine the purchasing frequency for each customer.
         Calculates:
         - Total visits
         - Average interval between visits in days
@@ -159,10 +116,15 @@ class CoreBrainEngine:
         """
         rows = conn.execute(
             """
-            SELECT customer_name, customer_phone, items_json, total_amount, sale_date
-            FROM sales_log
+            SELECT
+                customer_name,
+                customer_phone,
+                items_json,
+                total_amount,
+                COALESCE(sale_date, substr(created_at, 1, 10)) AS sale_date
+            FROM sales
             WHERE business_id=?
-            ORDER BY customer_name, sale_date ASC
+            ORDER BY customer_name, COALESCE(sale_date, substr(created_at, 1, 10)) ASC
             """,
             (business_id,)
         ).fetchall()
@@ -463,15 +425,33 @@ class CsvImporter:
                 existing_prod[item_name.lower()] = prod_id
                 inserted_products += 1
 
-            # Insert Sale Log
+            # Insert into canonical sales table
             items_payload = [{"name": item_name, "quantity": qty, "price": amount}]
             sale_id = "sal_" + str(uuid.uuid4())
             conn.execute(
                 """
-                INSERT INTO sales_log (id, business_id, customer_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO sales (
+                    id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
+                    items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
+                )
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
-                (sale_id, business_id, cust_id, cust_name, phone, json.dumps(items_payload), amount, pay_mode, date_str, now_ts)
+                (
+                    sale_id,
+                    business_id,
+                    f"csv_{sale_id}",
+                    cust_id,
+                    cust_name,
+                    phone,
+                    json.dumps(items_payload, ensure_ascii=False),
+                    amount,
+                    pay_mode,
+                    "completed",
+                    date_str,
+                    "csv",
+                    "CSV import",
+                    now_ts,
+                ),
             )
             inserted_sales += 1
 
@@ -489,158 +469,196 @@ class CsvImporter:
 
 class VoiceBookkeepingParser:
     """
-    Parses natural Hindi and Hinglish voice bookkeeping inputs via CanonicalKhataParser.
-    Routes all ledger mutations through ProposalEngine and DatabaseWriteGateway.
+    Parses natural Hindi and Hinglish voice bookkeeping inputs via CanonicalKhataParser
+    (with quantity-based product lookup fallback via hinglish_parser) and routes all
+    ledger/sale mutations through ProposalEngine (Level 3 Maker-Checker) with zero
+    direct SQL ledger writes.
     """
     @staticmethod
     def parse_speech_command(
         conn: sqlite3.Connection,
         business_id: str,
         voice_text: str,
-        actor_id: Optional[str] = None,
+        actor_id: str = "voice_agent",
         approver_ctx: Optional[AuthContext] = None,
     ) -> Dict[str, Any]:
-        text = voice_text.strip()
+        text = (voice_text or "").strip()
         now_ts = now_iso()
 
-        # 1. Delegate parsing to the canonical parser (enforces guardrails, no 100.0 fallback)
-        parsed = CanonicalKhataParser.parse(text)
-
-        if (
-            parsed.intent == "CLARIFICATION_REQUIRED"
-            or parsed.amount is None
-            or parsed.amount <= 0
-            or parsed.confidence < CanonicalKhataParser.MIN_WRITE_CONFIDENCE
-        ):
-            return {
-                "action": "clarification_required",
-                "requires_clarification": True,
-                "reply": (
-                    parsed.message
-                    or "Kripya nishchit rashi (exact rupee amount) batayein. "
-                       "Udhaaran: 'Mishra ji ne 500 rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye'."
-                ),
-                "parsed": parsed.model_dump(),
-            }
-
-        if parsed.intent not in ("UDHAAR_ENTRY", "JAMA_ENTRY"):
-            return {
-                "action": "general_voice_noted",
-                "reply": f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 500 rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye' bolein.",
-                "parsed": parsed.model_dump(),
-            }
-
-        # Ensure business exists to satisfy foreign key constraints (only after validation passes)
+        # Reject unknown business_id instead of inserting placeholder rows
         biz = conn.execute("SELECT id FROM businesses WHERE id=?", (business_id,)).fetchone()
         if not biz:
-            conn.execute(
-                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES (?, ?, ?, ?, ?)",
-                (business_id, f"Store {business_id}", "retail", "INR", now_ts)
-            )
+            return {
+                "status": "error",
+                "type": "business_not_found",
+                "action": "business_not_found",
+                "error": "business_not_found",
+                "message": f"Business '{business_id}' not found.",
+                "reply": f"Business '{business_id}' records mein nahi mila.",
+            }
 
-        raw_name = re.sub(r"\bji\b", "", (parsed.customer_name or "Grahak"), flags=re.IGNORECASE).strip().title()
-        if not raw_name:
-            raw_name = "Grahak"
-        amount = float(parsed.amount)
-        entry_type = "credit" if parsed.intent == "JAMA_ENTRY" else "debit"
-        item_desc = ", ".join(parsed.items) if parsed.items else "Kirana Item"
+        # 1. Delegate parsing to CanonicalKhataParser (enforces prompt-injection & ambiguous-amount guardrails)
+        parsed = CanonicalKhataParser.parse(text)
+        hinglish_parsed = parse_hinglish_command(text)
 
-        cust = conn.execute(
-            "SELECT * FROM customers WHERE business_id=? AND LOWER(name) LIKE ?",
-            (business_id, f"%{raw_name.lower()}%")
-        ).fetchone()
-        if not cust:
-            cust_id = "cst_" + str(uuid.uuid4())
-            cust_name = f"{raw_name} ji"
-            conn.execute(
-                "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
-                (cust_id, business_id, cust_name, parsed.phone, 0.0, now_ts, now_ts)
+        # Handle quantity-priced item udhaar (e.g. "Kiran ji ne 2kg daal udhaar li") when no explicit rupee amount was given
+        item_desc: Optional[str] = None
+        sale_items: Optional[List[Dict[str, Any]]] = None
+        resolved_intent: Optional[str] = None
+        resolved_amount: Optional[float] = None
+        raw_name = ""
+
+        if (
+            parsed.intent in ("UDHAAR_ENTRY", "JAMA_ENTRY")
+            and parsed.amount is not None
+            and parsed.amount > 0
+            and parsed.confidence >= CanonicalKhataParser.MIN_WRITE_CONFIDENCE
+        ):
+            resolved_intent = parsed.intent
+            resolved_amount = float(parsed.amount)
+            raw_name = (parsed.customer_name or hinglish_parsed.customer_name or "").strip()
+            if resolved_intent == "UDHAAR_ENTRY":
+                item_desc = ", ".join(parsed.items) if parsed.items else (hinglish_parsed.item_name or "Kirana Item").strip()
+                sale_items = [{"name": item_desc, "quantity": 1, "price": resolved_amount}]
+        elif (
+            hinglish_parsed.intent == "ledger_debit"
+            and hinglish_parsed.amount is None
+            and hinglish_parsed.quantity is not None
+            and not Guardrails.check_ambiguous_amount(text)
+        ):
+            item_cand = (hinglish_parsed.item_name or "").strip()
+            prod = None
+            if item_cand:
+                prod = conn.execute(
+                    """
+                    SELECT id, name, selling_price
+                    FROM products
+                    WHERE business_id=? AND LOWER(name) LIKE ?
+                      AND selling_price IS NOT NULL AND selling_price > 0
+                    """,
+                    (business_id, f"%{item_cand.lower()}%"),
+                ).fetchone()
+            if not prod:
+                msg = f"'{item_cand or 'item'}' ka selling price records mein nahi mila. Kripya sahi rate ya exact amount batayein."
+                return {
+                    "type": "clarification_needed",
+                    "action": "clarification_required",
+                    "requires_clarification": True,
+                    "reason": "unpriced_item",
+                    "item": item_cand,
+                    "message": msg,
+                    "reply": msg,
+                    "parsed": parsed.model_dump(),
+                }
+            resolved_intent = "UDHAAR_ENTRY"
+            resolved_amount = round(float(hinglish_parsed.quantity) * float(prod["selling_price"]), 2)
+            raw_name = (hinglish_parsed.customer_name or parsed.customer_name or "").strip()
+            item_desc = f"{hinglish_parsed.quantity:g} {hinglish_parsed.unit or ''} {prod['name']}".strip()
+            sale_items = [{"name": prod["name"], "quantity": hinglish_parsed.quantity, "price": resolved_amount}]
+        elif (
+            parsed.intent == "CLARIFICATION_REQUIRED"
+            or hinglish_parsed.intent in ("ledger_credit", "ledger_debit")
+        ):
+            msg = (
+                parsed.message
+                or "Kripya nishchit rashi (exact amount) batayein. "
+                   "Udhaaran: 'Mishra ji ne 500 rupaye udhaar li' ya 'Sharma ji ne 500 jama kiye'."
             )
-            curr_balance = 0.0
+            return {
+                "type": "clarification_needed",
+                "action": "clarification_required",
+                "requires_clarification": True,
+                "reason": hinglish_parsed.clarification_reason or "missing_amount",
+                "message": msg,
+                "reply": msg,
+                "parsed": parsed.model_dump(),
+            }
         else:
-            cust_id = cust["id"]
-            curr_balance = cust["current_balance"]
-            cust_name = cust["name"]
+            # Fallback for unrecognized voice commands (no database writes)
+            return {
+                "type": "general_voice_noted",
+                "action": "general_voice_noted",
+                "reply": f"Command darj kar liya gaya hai: '{text}'. Kripya 'Mishra ji ne 5kg daal udhaar li' ya 'Sharma ji ne 500 jama kiye' bolein.",
+                "parsed": parsed.model_dump(),
+            }
 
-        # 2. Create Maker-Checker proposal through ProposalEngine
-        effective_actor_id = actor_id or f"owner_{business_id}"
-        proposal = ProposalEngine.create_ledger_proposal(
+        if not raw_name:
+            msg = "Kripya grahak ka naam batayein."
+            return {
+                "type": "clarification_needed",
+                "action": "clarification_required",
+                "requires_clarification": True,
+                "reason": "missing_customer",
+                "message": msg,
+                "reply": msg,
+                "parsed": parsed.model_dump(),
+            }
+
+        # Read-only customer lookup (no customer row is written until proposal approval)
+        cust = SharedAIBrain.find_customer_live(conn, business_id, raw_name)
+        if not cust and parsed.phone:
+            cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.phone)
+        if cust:
+            cust_id = cust["id"]
+            cust_name = cust["name"]
+            curr_balance = cust["current_balance"]
+        else:
+            cust_id = None
+            titled = re.sub(r"\bji\b", "", raw_name, flags=re.IGNORECASE).strip().title() or raw_name.title()
+            cust_name = titled if titled.lower().endswith(" ji") else f"{titled} ji"
+            curr_balance = 0.0
+
+        is_debit = resolved_intent == "UDHAAR_ENTRY"
+        entry_type = "debit" if is_debit else "credit"
+        proposal_res = ProposalEngine.create_ledger_proposal(
             conn=conn,
             business_id=business_id,
-            actor_id=effective_actor_id,
+            actor_id=actor_id or "voice_agent",
             customer_id=cust_id,
             customer_name=cust_name,
-            entry_type=entry_type,
-            amount=amount,
-            notes=f"Voice Bookkeeping: {text}",
             current_balance=curr_balance,
+            entry_type=entry_type,
+            amount=resolved_amount,
+            notes=f"Voice Udhaar: {text}" if is_debit else f"Voice Bookkeeping: {text}",
+            source="voice",
+            record_sale=is_debit,
+            sale_items=sale_items,
+            payment_mode="udhaar",
+            sale_date=now_ts[:10],
+            item_recorded=item_desc,
         )
-        proposal_id = proposal["id"]
+        proposal_res["parsed"] = parsed.model_dump()
 
-        # 3. Enforce Maker-Checker RBAC:
-        #    - If approver_ctx is explicitly supplied, validate via ProposalEngine.approve (blocks bot/ai/system/staff).
-        #    - If actor_id is supplied without approver_ctx, keep proposal pending_approval (no self-approval).
-        #    - For direct owner voice sessions (no actor_id and no approver_ctx), execute via ProposalEngine.approve
-        #      as owner, which atomically writes through DatabaseWriteGateway.record_ledger_entry.
-        if approver_ctx is None and actor_id is not None:
+        if approver_ctx is not None:
+            approval_res = ProposalEngine.approve(conn, proposal_res["proposal_id"], approver_ctx)
+            exec_res = approval_res["execution_result"]
+            new_balance = exec_res["current_balance"]
+            if entry_type == "credit":
+                return {
+                    "action": "payment_received",
+                    "proposal_id": proposal_res["proposal_id"],
+                    "entry_id": exec_res["entry_id"],
+                    "entry_type": "credit",
+                    "customer_name": cust_name,
+                    "amount": resolved_amount,
+                    "new_balance": new_balance,
+                    "reply": f"✅ {cust_name} ne ₹{resolved_amount:g} jama karwaye. Naya baaki balance: ₹{new_balance:g}",
+                    "parsed": parsed.model_dump(),
+                }
             return {
-                "action": "proposal_created",
-                "proposal_id": proposal_id,
-                "requires_approval": True,
-                "entry_type": entry_type,
-                "customer_name": cust_name,
-                "amount": amount,
-                "current_balance": curr_balance,
-                "projected_balance": proposal["new_balance"],
-                "reply": (
-                    f"⏳ Prastav tayyar hai ({proposal_id}): {cust_name} ke khate me "
-                    f"₹{amount:g} {'jama' if entry_type == 'credit' else 'udhaar'} ke liye owner approval chahiye."
-                ),
-                "parsed": parsed.model_dump(),
-            }
-
-        effective_approver = approver_ctx or AuthContext(
-            user_id=effective_actor_id,
-            business_id=business_id,
-            role="owner",
-        )
-        approval_res = ProposalEngine.approve(conn, proposal_id, effective_approver)
-        exec_res = approval_res["execution_result"]
-        new_balance = exec_res["current_balance"]
-
-        if entry_type == "credit":
-            return {
-                "action": "payment_received",
-                "proposal_id": proposal_id,
+                "action": "udhaar_recorded",
+                "proposal_id": proposal_res["proposal_id"],
                 "entry_id": exec_res["entry_id"],
-                "entry_type": "credit",
+                "entry_type": "debit",
                 "customer_name": cust_name,
-                "amount": amount,
+                "item_recorded": item_desc,
+                "amount": resolved_amount,
                 "new_balance": new_balance,
-                "reply": f"✅ {cust_name} ne ₹{amount:g} jama karwaye. Naya baaki balance: ₹{new_balance:g}",
+                "reply": f"✅ {cust_name} ke khate me {item_desc} (₹{resolved_amount:g}) udhaar darj ho gayi hai. Naya udhaar baaki: ₹{new_balance:g}",
                 "parsed": parsed.model_dump(),
             }
 
-        conn.execute(
-            """
-            INSERT INTO sales_log (id, business_id, customer_id, customer_name, items_json, total_amount, payment_mode, sale_date, created_at)
-            VALUES(?,?,?,?,?,?,?,?,?)
-            """,
-            (str(uuid.uuid4()), business_id, cust_id, cust_name, json.dumps([{"item": item_desc, "amount": amount}]), amount, "udhaar", now_ts[:10], now_ts)
-        )
-
-        return {
-            "action": "udhaar_recorded",
-            "proposal_id": proposal_id,
-            "entry_id": exec_res["entry_id"],
-            "entry_type": "debit",
-            "customer_name": cust_name,
-            "item_recorded": item_desc,
-            "amount": amount,
-            "new_balance": new_balance,
-            "reply": f"✅ {cust_name} ke khate me {item_desc} (₹{amount:g}) udhaar darj ho gayi hai. Naya udhaar baaki: ₹{new_balance:g}",
-            "parsed": parsed.model_dump(),
-        }
+        return proposal_res
 
 
 class SupplierRateAnalyzer:
@@ -844,17 +862,26 @@ async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlit
 def voice_bookkeeping(business_id: str, body: VoiceInput, conn: sqlite3.Connection = Depends(get_db_conn)):
     """
     Phase 3: Voice Bookkeeping.
-    Takes voice transcript (e.g. 'Mishra ji ne 500 rupaye udhaar li')
-    and routes ledger mutations through CanonicalKhataParser, ProposalEngine, and DatabaseWriteGateway.
+    Takes voice transcript (e.g. 'Mishra ji ne 5kg daal udhaar li') and creates
+    a pending ledger proposal requiring Owner/Manager approval via CanonicalKhataParser
+    and ProposalEngine, or returns a structured clarification response without writing
+    to the database.
     """
     try:
         result = VoiceBookkeepingParser.parse_speech_command(
-            conn, business_id, body.voice_text, actor_id=body.actor_id
+            conn,
+            business_id,
+            body.voice_text,
+            actor_id=body.actor_id or "voice_agent",
         )
-        conn.commit()
-        return result
     except SecurityPolicyException as spe:
         raise HTTPException(status_code=spe.code, detail=spe.message)
+
+    if result.get("type") == "business_not_found":
+        raise HTTPException(status_code=404, detail=result["message"])
+
+    conn.commit()
+    return result
 
 
 @router.get("/supplier-arbitrage/{business_id}")

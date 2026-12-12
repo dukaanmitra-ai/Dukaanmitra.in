@@ -139,7 +139,7 @@ class TestCanonicalKhataParser(unittest.TestCase):
         self.conn.commit()
 
     def tearDown(self):
-        self.conn.execute("DELETE FROM sales_log WHERE business_id=?", (self.biz_id,))
+        self.conn.execute("DELETE FROM sales WHERE business_id=?", (self.biz_id,))
         self.conn.execute("DELETE FROM ledger_entries WHERE business_id=?", (self.biz_id,))
         self.conn.execute("DELETE FROM proposals WHERE business_id=?", (self.biz_id,))
         self.conn.execute("DELETE FROM customers WHERE business_id=?", (self.biz_id,))

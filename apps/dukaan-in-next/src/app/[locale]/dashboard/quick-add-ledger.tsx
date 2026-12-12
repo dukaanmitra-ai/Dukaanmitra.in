@@ -38,30 +38,42 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
-        // 1. Parse the natural language query
+        // 1. Parse the natural language query via server API route (proxies to canonical ai-services parser)
         const parseResponse = await fetch('/api/parse-transaction', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: values.query }),
+          body: JSON.stringify({ query: values.query, shopId }),
         });
 
         if (!parseResponse.ok) {
-          throw new Error('Failed to parse transaction');
+          const errPayload = await parseResponse.json().catch(() => ({}));
+          throw new Error(errPayload?.error || 'Failed to parse transaction');
         }
 
         const parsed = await parseResponse.json() as {
+          intent?: string;
+          entry_type?: 'debit' | 'credit' | null;
           phone?: string;
           customer_name: string;
           amount: number;
           items: string;
           type: 'credit' | 'payment';
           confidence_score: number;
+          requires_approval?: boolean;
+          message?: string | null;
         };
         
-        if (parsed.confidence_score < 0.7) {
+        if (
+          parsed.intent === 'CLARIFICATION_REQUIRED' ||
+          !parsed.amount ||
+          parsed.amount <= 0 ||
+          parsed.confidence_score < 0.7
+        ) {
             toast({
-                title: "Low Confidence",
-                description: "The AI wasn't sure about that. Please try rephrasing or add the entry manually.",
+                title: "Clarification Required",
+                description:
+                  parsed.message ||
+                  "The AI wasn't sure about that. Please include a positive rupee amount or add the entry manually.",
                 variant: "destructive"
             });
             return;
