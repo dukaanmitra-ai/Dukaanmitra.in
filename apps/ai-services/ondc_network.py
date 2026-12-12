@@ -9,11 +9,11 @@ Implements full eCommerce Beckn Protocol lifecycle for local Bharat Kirana merch
 - /cancel -> on_cancel: Cancellation reason handling and stock reversal.
 - /catalog/sync: Real-time inventory sync from DukaanMitra DB to ONDC BPP registry.
 """
-import os, sys, sqlite3, uuid, json, re
-from datetime import datetime, timedelta, UTC
+import sqlite3, uuid
+from datetime import datetime, UTC
 from typing import Any
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, Response, Query
+from fastapi import APIRouter
 
 def utc_now() -> str:
     return datetime.now(UTC).isoformat()

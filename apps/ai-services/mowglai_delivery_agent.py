@@ -10,7 +10,6 @@ Enforces:
 5. Human Approval Gate prior to live publishing
 """
 
-import os
 import json
 import re
 import uuid
@@ -148,7 +147,7 @@ class MowglaiDeliveryService:
             cls.generate_ai_plan(project_id)
 
         brief = json.loads(brief_file.read_text(encoding="utf-8"))
-        plan = json.loads(plan_file.read_text(encoding="utf-8"))
+        json.loads(plan_file.read_text(encoding="utf-8"))
 
         p_color = brief.get("brand_primary_color", "#16a34a")
         a_color = brief.get("brand_accent_color", "#ea580c")
@@ -423,14 +422,14 @@ from fastapi.responses import HTMLResponse
 
 def register_mowglai_routes(app):
     @app.post("/api/v1/mowglai/brief")
-    async def create_brief_endpoint(brief: ClientBriefIn):
+    def create_brief_endpoint(brief: ClientBriefIn):
         try:
             return MowglaiDeliveryService.create_project_brief(brief)
         except Exception as e:
             raise HTTPException(500, f"Failed to record client brief: {str(e)}")
 
     @app.post("/api/v1/mowglai/plan/{project_id}")
-    async def plan_project_endpoint(project_id: str):
+    def plan_project_endpoint(project_id: str):
         try:
             return MowglaiDeliveryService.generate_ai_plan(project_id)
         except FileNotFoundError as e:
@@ -439,7 +438,7 @@ def register_mowglai_routes(app):
             raise HTTPException(500, f"Failed to generate site plan: {str(e)}")
 
     @app.post("/api/v1/mowglai/generate/{project_id}")
-    async def generate_site_endpoint(project_id: str):
+    def generate_site_endpoint(project_id: str):
         try:
             return MowglaiDeliveryService.build_sandboxed_site(project_id)
         except FileNotFoundError as e:
@@ -448,14 +447,14 @@ def register_mowglai_routes(app):
             raise HTTPException(500, f"Sandbox generation error: {str(e)}")
 
     @app.post("/api/v1/mowglai/qa-report/{project_id}")
-    async def run_qa_endpoint(project_id: str):
+    def run_qa_endpoint(project_id: str):
         try:
             return MowglaiDeliveryService.run_qa_report(project_id)
         except Exception as e:
             raise HTTPException(500, f"QA execution failed: {str(e)}")
 
     @app.get("/api/v1/mowglai/preview/{project_id}", response_class=HTMLResponse)
-    async def preview_site_endpoint(project_id: str):
+    def preview_site_endpoint(project_id: str):
         sandbox = MowglaiDeliveryService.ensure_sandbox_dir(project_id)
         html_file = sandbox / "index.html"
         if not html_file.exists():
@@ -465,14 +464,14 @@ def register_mowglai_routes(app):
         return HTMLResponse(content=html_file.read_text(encoding="utf-8"))
 
     @app.post("/api/v1/mowglai/approve/{project_id}")
-    async def approve_endpoint(project_id: str, approver_name: str = "Merchant Client", role: str = "merchant"):
+    def approve_endpoint(project_id: str, approver_name: str = "Merchant Client", role: str = "merchant"):
         try:
             return MowglaiDeliveryService.approve_and_handover(project_id, approver_name, role)
         except Exception as e:
             raise HTTPException(500, f"Approval processing error: {str(e)}")
 
     @app.get("/api/v1/mowglai/projects")
-    async def list_projects_endpoint():
+    def list_projects_endpoint():
         SANDBOX_BASE_DIR.mkdir(parents=True, exist_ok=True)
         results = []
         for p in SANDBOX_BASE_DIR.iterdir():

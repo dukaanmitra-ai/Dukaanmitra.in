@@ -6,7 +6,7 @@ DukaanMitra Superintelligence � Pre-Launch Audit, Phase 2 Verification Suite
 - P1: AI Quality & Mobile Web (6 Tests)
 - P2: Operations & Performance (4 Tests)
 """
-import unittest, os, sys, uuid, json, sqlite3, time, threading
+import unittest, os, sys, uuid, sqlite3, time, threading
 from datetime import datetime, timedelta, UTC
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

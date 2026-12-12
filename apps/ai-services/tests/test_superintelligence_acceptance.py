@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence — 15 Go/No-Go Acceptance Tests Suite
 Implements and verifies all 15 criteria from the Master Acceptance Tracker:
 - Authentication (Tests 1-3)
@@ -6,16 +6,15 @@ Implements and verifies all 15 criteria from the Master Acceptance Tracker:
 - Financial Integrity (Tests 8-11)
 - Production Readiness (Tests 12-15)
 """
-import unittest, os, sys, uuid, json, sqlite3, threading
+import unittest, os, sys, uuid, json, sqlite3
 from datetime import datetime, timedelta, UTC
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, superintelligence
+import app
 from superintelligence import (
     SharedAIBrain, DatabaseWriteGateway, ProposalEngine,
-    verify_token, verify_shop_membership, SecurityPolicyException, AuthContext,
-    init_superintelligence_db, utc_now
+    verify_token, verify_shop_membership, SecurityPolicyException, init_superintelligence_db, utc_now
 )
 
 class TestSuperintelligenceAcceptance(unittest.TestCase):
@@ -320,6 +319,235 @@ class TestSuperintelligenceAcceptance(unittest.TestCase):
         # Clean up backup
         if os.path.isfile(backup_path):
             os.remove(backup_path)
+
+    # ==========================================================================
+    # CATEGORY 5: KHATA DEBIT/CREDIT CLASSIFICATION & UNIFIED PARSER TESTS
+    # ==========================================================================
+
+    def test_16_hinglish_jama_payment_creates_credit_proposal_and_reduces_balance(self):
+        """Test 16: 'Ramesh ka 500 jama likho' creates a ledger.credit proposal and subtracts 500 on approval."""
+        # Give Ramesh an initial debit balance of 800
+        DatabaseWriteGateway.record_ledger_entry(
+            self.conn, self.biz_a, self.cust_id, "debit", 800.0, "Initial udhaari", self.user_a
+        )
+        self.conn.commit()
+
+        res = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_a, "Ramesh ka 500 jama likho")
+        self.conn.commit()
+        self.assertEqual(res["type"], "proposal_created")
+        self.assertTrue(res["requires_approval"])
+        self.assertEqual(res["action_type"], "ledger.credit")
+        self.assertEqual(res["entry_type"], "credit")
+        self.assertEqual(res["proposal"]["entry_type"], "credit")
+        self.assertEqual(res["proposal"]["action_type"], "ledger.credit")
+        self.assertEqual(res["proposal"]["amount"], 500.0)
+        self.assertEqual(res["proposal"]["new_balance"], 300.0)
+        self.assertIn("Payment", res["proposal"]["action_title"])
+
+        # Verify persisted proposal row has action_type='ledger.credit' and entry_type='credit'
+        prop_row = self.conn.execute("SELECT * FROM proposals WHERE id=?", (res["proposal_id"],)).fetchone()
+        self.assertEqual(prop_row["action_type"], "ledger.credit")
+        payload = json.loads(prop_row["payload_json"])
+        self.assertEqual(payload["entry_type"], "credit")
+
+        # Approve as owner and verify current_balance decreases by 500 (800 -> 300)
+        auth_a = verify_token(self.conn, f"Bearer {self.token_a}")
+        approved = ProposalEngine.approve(self.conn, res["proposal_id"], auth_a)
+        self.conn.commit()
+        self.assertTrue(approved["success"])
+        self.assertEqual(approved["action_type"], "ledger.credit")
+        self.assertEqual(approved["execution_result"]["entry_type"], "credit")
+        self.assertEqual(approved["execution_result"]["current_balance"], 300.0)
+
+        bal = self.conn.execute("SELECT current_balance FROM customers WHERE id=?", (self.cust_id,)).fetchone()["current_balance"]
+        self.assertEqual(bal, 300.0)
+
+    def test_17_interpret_command_hinglish_and_english_stock_updates(self):
+        """Test 17: 'Maggi stock 5 badhao' and 'add Maggi by 5' create pending_actions with delta 5.0."""
+        prod_id = f"prod_maggi_{uuid.uuid4().hex[:6]}"
+        now_ts = utc_now()
+        self.conn.execute(
+            """
+            INSERT INTO products (id, business_id, name, sku, category, unit, quantity, reorder_level, cost_price, selling_price, attributes_json, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (prod_id, self.biz_a, "Maggi", "MAG01", "noodles", "pcs", 10.0, 5.0, 10.0, 14.0, "{}", now_ts, now_ts),
+        )
+        self.conn.commit()
+
+        try:
+            for cmd in ("Maggi stock 5 badhao", "add Maggi by 5"):
+                res = app.interpret_command(self.conn, self.biz_a, cmd, self.user_a)
+                self.assertEqual(res["type"], "confirmation_required", f"Failed for command: {cmd}")
+                self.assertIn("pending_action_id", res)
+                pa = self.conn.execute(
+                    "SELECT * FROM pending_actions WHERE id=?", (res["pending_action_id"],)
+                ).fetchone()
+                self.assertIsNotNone(pa)
+                self.assertEqual(pa["action_type"], "stock_change")
+                payload = json.loads(pa["payload_json"])
+                self.assertEqual(payload["product_id"], prod_id)
+                self.assertEqual(payload["delta"], 5.0)
+        finally:
+            self.conn.execute("DELETE FROM pending_actions WHERE business_id=?", (self.biz_a,))
+            self.conn.execute("DELETE FROM products WHERE id=?", (prod_id,))
+            self.conn.commit()
+
+    def test_18_jama_and_rupaye_jama_create_credit_proposal_and_reduce_balance(self):
+        """Test 18: 'rupaye jama' and 'jama likho' classify as credit and reduce customer balance after approval."""
+        # Seed initial udhaari balance of ₹500.0
+        DatabaseWriteGateway.record_ledger_entry(
+            self.conn, self.biz_a, self.cust_id, "debit", 500.0, "Initial udhaari", self.user_a
+        )
+        self.conn.commit()
+
+        # 18a. "Ramesh ne 200 rupaye jama kiye" -> credit proposal reducing balance 500 -> 300
+        res = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ne 200 rupaye jama kiye"
+        )
+        self.assertEqual(res["type"], "proposal_created")
+        self.assertTrue(res["requires_approval"])
+        self.assertEqual(res["proposal"]["entry_type"], "credit")
+        self.assertEqual(res["proposal"]["action_type"], "ledger.credit")
+        self.assertEqual(res["proposal"]["amount"], 200.0)
+        self.assertEqual(res["proposal"]["current_balance"], 500.0)
+        self.assertEqual(res["proposal"]["new_balance"], 300.0)
+        self.assertIn("Payment", res["proposal"]["action_title"])
+
+        auth_a = verify_token(self.conn, f"Bearer {self.token_a}")
+        approved = ProposalEngine.approve(self.conn, res["proposal_id"], auth_a)
+        self.assertTrue(approved["success"])
+        self.assertEqual(approved["action_type"], "ledger.credit")
+        self.assertEqual(approved["execution_result"]["entry_type"], "credit")
+        self.assertEqual(approved["execution_result"]["current_balance"], 300.0)
+
+        # 18b. "Ramesh ka 100 jama likho" (contains 'likho' + 'jama') -> must classify as credit, never debit
+        res2 = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ka 100 jama likho"
+        )
+        self.assertEqual(res2["type"], "proposal_created")
+        self.assertEqual(res2["proposal"]["entry_type"], "credit")
+        self.assertEqual(res2["proposal"]["action_type"], "ledger.credit")
+        self.assertEqual(res2["proposal"]["new_balance"], 200.0)
+
+    def test_19_english_payment_phrasing_creates_credit_proposal(self):
+        """Test 19: English payment commands ('paid', 'received') classify as credit and reduce balance."""
+        DatabaseWriteGateway.record_ledger_entry(
+            self.conn, self.biz_a, self.cust_id, "debit", 600.0, "Initial udhaari", self.user_a
+        )
+        self.conn.commit()
+
+        res_paid = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_a, "Ramesh paid 250")
+        self.assertEqual(res_paid["type"], "proposal_created")
+        self.assertEqual(res_paid["proposal"]["entry_type"], "credit")
+        self.assertEqual(res_paid["proposal"]["action_type"], "ledger.credit")
+        self.assertEqual(res_paid["proposal"]["amount"], 250.0)
+        self.assertEqual(res_paid["proposal"]["new_balance"], 350.0)
+
+        auth_a = verify_token(self.conn, f"Bearer {self.token_a}")
+        approved = ProposalEngine.approve(self.conn, res_paid["proposal_id"], auth_a)
+        self.assertEqual(approved["execution_result"]["current_balance"], 350.0)
+
+        res_recv = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_a, "Received 150 from Ramesh")
+        self.assertEqual(res_recv["type"], "proposal_created")
+        self.assertEqual(res_recv["proposal"]["entry_type"], "credit")
+        self.assertEqual(res_recv["proposal"]["amount"], 150.0)
+        self.assertEqual(res_recv["proposal"]["new_balance"], 200.0)
+
+    def test_20_devanagari_debit_payment_and_ambiguous_guardrail(self):
+        """Test 20: Devanagari debits, payments, numerals, customer matching, and ambiguous quantifiers work."""
+        # 20a. Devanagari debit with Devanagari numerals and Devanagari customer name
+        res_debit = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "रमेश की ५०० उधारी लिखो"
+        )
+        self.assertEqual(res_debit["type"], "proposal_created")
+        self.assertEqual(res_debit["proposal"]["customer_name"], "Ramesh Kumar")
+        self.assertEqual(res_debit["proposal"]["entry_type"], "debit")
+        self.assertEqual(res_debit["proposal"]["action_type"], "ledger.debit")
+        self.assertEqual(res_debit["proposal"]["amount"], 500.0)
+        self.assertEqual(res_debit["proposal"]["new_balance"], 500.0)
+
+        auth_a = verify_token(self.conn, f"Bearer {self.token_a}")
+        ProposalEngine.approve(self.conn, res_debit["proposal_id"], auth_a)
+
+        # 20b. Devanagari payment reduces balance 500 -> 300
+        res_credit = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "रमेश ने २०० रुपये जमा किए"
+        )
+        self.assertEqual(res_credit["type"], "proposal_created")
+        self.assertEqual(res_credit["proposal"]["customer_name"], "Ramesh Kumar")
+        self.assertEqual(res_credit["proposal"]["entry_type"], "credit")
+        self.assertEqual(res_credit["proposal"]["action_type"], "ledger.credit")
+        self.assertEqual(res_credit["proposal"]["amount"], 200.0)
+        self.assertEqual(res_credit["proposal"]["new_balance"], 300.0)
+
+        approved = ProposalEngine.approve(self.conn, res_credit["proposal_id"], auth_a)
+        self.assertEqual(approved["execution_result"]["current_balance"], 300.0)
+
+        # 20c. Devanagari ambiguous amount returns clarification_needed
+        res_ambig = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "रमेश की कुछ उधारी लिख दो"
+        )
+        self.assertEqual(res_ambig["type"], "clarification_needed")
+
+        # Verify no extra customers were auto-created by Devanagari lookups
+        cust_count = self.conn.execute("SELECT count(*) as c FROM customers WHERE business_id=?", (self.biz_a,)).fetchone()["c"]
+        self.assertEqual(cust_count, 1)
+
+    def test_21_multi_item_hinglish_totals_and_phone_exclusion(self):
+        """Test 21: Multi-item Hinglish totals sum correctly while excluding 10-digit phone numbers and quantities."""
+        res_multi = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ka 200 atta aur 150 tel udhaari likho"
+        )
+        self.assertEqual(res_multi["type"], "proposal_created")
+        self.assertEqual(res_multi["proposal"]["entry_type"], "debit")
+        self.assertEqual(res_multi["proposal"]["amount"], 350.0)
+        self.assertEqual(res_multi["proposal"]["new_balance"], 350.0)
+
+        # Quantity units (e.g. '2 kg') must not be summed into the monetary total
+        res_qty = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ka 2 kg atta 200 aur 1 liter tel 150 udhaari likho"
+        )
+        self.assertEqual(res_qty["type"], "proposal_created")
+        self.assertEqual(res_qty["proposal"]["amount"], 350.0)
+
+        # 10-digit customer phone number must be excluded from amount extraction
+        res_phone = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh 9876543210 ka 250 jama"
+        )
+        self.assertEqual(res_phone["type"], "proposal_created")
+        self.assertEqual(res_phone["proposal"]["entry_type"], "credit")
+        self.assertEqual(res_phone["proposal"]["amount"], 250.0)
+
+    def test_22_conflicting_keywords_zero_amounts_and_bare_likho_guards(self):
+        """Test 22: Conflicting debit/credit keywords and zero positive amounts request clarification; bare likho is not debit."""
+        # Conflicting keywords in one message
+        res_conflict = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ka 500 udhaari aur 200 jama"
+        )
+        self.assertEqual(res_conflict["type"], "clarification_needed")
+
+        # Zero positive amount
+        res_zero = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ka 0 udhaari likho"
+        )
+        self.assertEqual(res_zero["type"], "clarification_needed")
+
+        # Missing amount with debit keyword
+        res_missing = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ki udhaari likho"
+        )
+        self.assertEqual(res_missing["type"], "clarification_needed")
+
+        # Bare 'likho' without debit/credit keyword does not create a debit proposal
+        res_bare = SharedAIBrain.process_command(
+            self.conn, self.biz_a, self.user_a, "Ramesh ka 200 likho"
+        )
+        self.assertEqual(res_bare["type"], "fallback")
+
+        # Verify no proposals were created by any of the guarded messages
+        pending = self.conn.execute("SELECT count(*) as c FROM proposals WHERE business_id=?", (self.biz_a,)).fetchone()["c"]
+        self.assertEqual(pending, 0)
 
 if __name__ == "__main__":
     unittest.main()

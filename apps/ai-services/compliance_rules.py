@@ -7,7 +7,6 @@ Official References:
 - Ministry of Corporate Affairs: mca.gov.in
 """
 import re
-from datetime import datetime
 from typing import Any
 
 GSTIN_REGEX = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$")
@@ -169,7 +168,6 @@ def match_gstr2b(
                 "action_required": "Confirm if purchase bill was received and record in books"
             })
 
-    total_eligible_itc = sum(m.get("book_value", 0) for m in matched)
     itc_at_risk = sum(m.get("tax_amount", 0) for m in missing_in_2b)
 
     return {
