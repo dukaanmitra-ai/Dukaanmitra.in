@@ -1,18 +1,18 @@
-import crypto from 'crypto';
-import { PrismaClient } from '@prisma/client';
-import { BaseEvent, EventSource, EventStatus, EventType } from '../events/types';
-import { ActorContext, canRoleResolveApproval } from './rbac';
+import crypto from "crypto";
+import { PrismaClient } from "@prisma/client";
+import { BaseEvent, EventSource, EventStatus, EventType } from "../events/types";
+import { ActorContext, canRoleResolveApproval } from "./rbac";
 import {
   evaluateApprovalRequirement,
   resolveWorkflowRoute,
   WorkflowConfigOptions,
-} from './workflow-config';
+} from "./workflow-config";
 
 export class ForbiddenError extends Error {
   public readonly statusCode = 403;
   constructor(message: string) {
     super(message);
-    this.name = 'ForbiddenError';
+    this.name = "ForbiddenError";
   }
 }
 
@@ -20,7 +20,7 @@ export class NotFoundError extends Error {
   public readonly statusCode = 404;
   constructor(message: string) {
     super(message);
-    this.name = 'NotFoundError';
+    this.name = "NotFoundError";
   }
 }
 
@@ -28,7 +28,7 @@ export class ConflictError extends Error {
   public readonly statusCode = 409;
   constructor(message: string) {
     super(message);
-    this.name = 'ConflictError';
+    this.name = "ConflictError";
   }
 }
 
@@ -46,10 +46,10 @@ export interface AuditEntryInput {
   actorRole?: string;
   action: string;
   endpoint: string;
-  outcome: 'ALLOWED' | 'DENIED' | 'ERROR';
+  outcome: "ALLOWED" | "DENIED" | "ERROR";
   statusCode: number;
   reason?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export class OutboxService {
@@ -64,10 +64,7 @@ export class OutboxService {
    * Deduplicates strictly by `idempotencyKey` so duplicate deliveries never
    * create a second Event or WorkflowOutbox row.
    */
-  async ingestEvent(
-    event: BaseEvent,
-    actor?: ActorContext
-  ): Promise<IngestEventResult> {
+  async ingestEvent(event: BaseEvent, actor?: ActorContext): Promise<IngestEventResult> {
     const idempotencyKey =
       event.idempotencyKey ||
       (event.metadata?.idempotencyKey as string | undefined) ||
@@ -77,7 +74,7 @@ export class OutboxService {
     const approvalEval = evaluateApprovalRequirement(event, this.workflowConfig);
 
     try {
-      return await this.prisma.$transaction(async (tx: any) => {
+      return await this.prisma.$transaction(async (tx) => {
         const existingEvent = await tx.event.findUnique({
           where: { idempotencyKey },
           include: {
@@ -95,8 +92,8 @@ export class OutboxService {
               idempotencyKey: existingEvent.idempotencyKey ?? undefined,
               type: existingEvent.type as EventType,
               source: existingEvent.source as EventSource,
-              payload: existingEvent.payload as Record<string, any>,
-              metadata: (existingEvent.metadata as Record<string, any>) ?? undefined,
+              payload: existingEvent.payload as Record<string, unknown>,
+              metadata: (existingEvent.metadata as Record<string, unknown>) ?? undefined,
               status: existingEvent.status as EventStatus,
               createdAt: existingEvent.createdAt,
             },
@@ -113,22 +110,22 @@ export class OutboxService {
             idempotencyKey,
             type: event.type,
             source: event.source,
-            payload: event.payload,
+            payload: event.payload as never,
             metadata: {
               ...(event.metadata || {}),
               ...(actor ? { actorId: actor.id, actorRole: actor.role } : {}),
-            },
+            } as never,
             status: EventStatus.PENDING,
           },
         });
 
-        let outboxRecord: any = null;
-        let checkpointRecord: any = null;
+        let outboxRecord: { id: string; status: string } | null = null;
+        let checkpointRecord: { id: string; status: string } | null = null;
 
         if (route) {
           const initialOutboxStatus = approvalEval.requiresApproval
-            ? 'AWAITING_APPROVAL'
-            : 'PENDING';
+            ? "AWAITING_APPROVAL"
+            : "PENDING";
 
           outboxRecord = await tx.workflowOutbox.create({
             data: {
@@ -144,7 +141,7 @@ export class OutboxService {
                 idempotencyKey,
                 payload: savedEvent.payload,
                 metadata: savedEvent.metadata,
-              },
+              } as never,
               status: initialOutboxStatus,
               attempts: 0,
               maxAttempts: route.maxAttempts,
@@ -158,17 +155,17 @@ export class OutboxService {
                 eventId: savedEvent.id,
                 outboxId: outboxRecord.id,
                 workflowKey: route.workflowKey,
-                reason: approvalEval.reason || 'Approval required before dispatch',
+                reason: approvalEval.reason || "Approval required before dispatch",
                 riskLevel: approvalEval.riskLevel,
                 requiredRoles: approvalEval.requiredRoles,
-                status: 'PENDING',
+                status: "PENDING",
                 requestedBy: actor?.id,
                 requestedRole: actor?.role,
                 metadata: {
                   idempotencyKey,
                   eventType: savedEvent.type,
-                  amount: (event.payload as any)?.amount,
-                },
+                  amount: (event.payload as Record<string, unknown>)?.amount,
+                } as never,
               },
             });
           }
@@ -180,8 +177,8 @@ export class OutboxService {
             idempotencyKey: savedEvent.idempotencyKey ?? undefined,
             type: savedEvent.type as EventType,
             source: savedEvent.source as EventSource,
-            payload: savedEvent.payload as Record<string, any>,
-            metadata: (savedEvent.metadata as Record<string, any>) ?? undefined,
+            payload: savedEvent.payload as Record<string, unknown>,
+            metadata: (savedEvent.metadata as Record<string, unknown>) ?? undefined,
             status: savedEvent.status as EventStatus,
             createdAt: savedEvent.createdAt,
           },
@@ -192,10 +189,11 @@ export class OutboxService {
           approvalStatus: checkpointRecord?.status,
         };
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       // Handle concurrent unique constraint race on idempotencyKey
-      if (err?.code === 'P2002') {
-        const existingEvent: any = await (this.prisma.event as any).findUnique({
+      const prismaErr = err as { code?: string };
+      if (prismaErr?.code === "P2002") {
+        const existingEvent = await this.prisma.event.findUnique({
           where: { idempotencyKey },
           include: {
             outboxItems: true,
@@ -211,8 +209,8 @@ export class OutboxService {
               idempotencyKey: existingEvent.idempotencyKey ?? undefined,
               type: existingEvent.type as EventType,
               source: existingEvent.source as EventSource,
-              payload: existingEvent.payload as Record<string, any>,
-              metadata: (existingEvent.metadata as Record<string, any>) ?? undefined,
+              payload: existingEvent.payload as Record<string, unknown>,
+              metadata: (existingEvent.metadata as Record<string, unknown>) ?? undefined,
               status: existingEvent.status as EventStatus,
               createdAt: existingEvent.createdAt,
             },
@@ -235,11 +233,11 @@ export class OutboxService {
    */
   async resolveApproval(
     checkpointId: string,
-    decision: 'APPROVED' | 'REJECTED',
+    decision: "APPROVED" | "REJECTED",
     actor: ActorContext,
     note?: string
   ) {
-    return await this.prisma.$transaction(async (tx: any) => {
+    return await this.prisma.$transaction(async (tx) => {
       const checkpoint = await tx.approvalCheckpoint.findUnique({
         where: { id: checkpointId },
       });
@@ -250,11 +248,11 @@ export class OutboxService {
 
       if (!canRoleResolveApproval(actor.role, checkpoint.requiredRoles)) {
         throw new ForbiddenError(
-          `Role '${actor.role}' is not authorized to resolve checkpoint '${checkpointId}' (required: ${checkpoint.requiredRoles.join(', ')})`
+          `Role '${actor.role}' is not authorized to resolve checkpoint '${checkpointId}' (required: ${checkpoint.requiredRoles.join(", ")})`
         );
       }
 
-      if (checkpoint.status !== 'PENDING') {
+      if (checkpoint.status !== "PENDING") {
         throw new ConflictError(
           `Approval checkpoint ${checkpointId} is already ${checkpoint.status}`
         );
@@ -272,19 +270,19 @@ export class OutboxService {
         },
       });
 
-      let updatedOutbox: any = null;
+      let updatedOutbox: { id: string; status: string } | null = null;
       if (checkpoint.outboxId) {
         updatedOutbox = await tx.workflowOutbox.update({
           where: { id: checkpoint.outboxId },
           data:
-            decision === 'APPROVED'
+            decision === "APPROVED"
               ? {
-                  status: 'PENDING',
+                  status: "PENDING",
                   nextAttemptAt: now,
                   lastError: null,
                 }
               : {
-                  status: 'CANCELLED',
+                  status: "CANCELLED",
                   lastError: note || `Rejected by ${actor.role} (${actor.id})`,
                 },
         });
@@ -321,17 +319,17 @@ export class OutboxService {
   }
 
   async listApprovals(status?: string) {
-    return (this.prisma.approvalCheckpoint as any).findMany({
+    return this.prisma.approvalCheckpoint.findMany({
       where: status ? { status } : undefined,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       take: 100,
     });
   }
 
   async listOutbox(status?: string) {
-    return (this.prisma.workflowOutbox as any).findMany({
+    return this.prisma.workflowOutbox.findMany({
       where: status ? { status } : undefined,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
       take: 100,
     });
   }
@@ -341,18 +339,18 @@ export class OutboxService {
     eventType: EventType;
     workflowKey: string;
     intervalMinutes: number;
-    payload?: Record<string, any>;
+    payload?: Record<string, unknown>;
     enabled?: boolean;
     nextRunAt?: Date;
   }) {
     const nextRunAt = input.nextRunAt || new Date();
-    return (this.prisma.workflowSchedule as any).upsert({
+    return this.prisma.workflowSchedule.upsert({
       where: { scheduleKey: input.scheduleKey },
       update: {
         eventType: input.eventType,
         workflowKey: input.workflowKey,
         intervalMinutes: input.intervalMinutes,
-        payload: input.payload || {},
+        payload: (input.payload || {}) as never,
         enabled: input.enabled ?? true,
         nextRunAt,
       },
@@ -361,7 +359,7 @@ export class OutboxService {
         eventType: input.eventType,
         workflowKey: input.workflowKey,
         intervalMinutes: input.intervalMinutes,
-        payload: input.payload || {},
+        payload: (input.payload || {}) as never,
         enabled: input.enabled ?? true,
         nextRunAt,
       },
@@ -370,7 +368,7 @@ export class OutboxService {
 
   async recordAudit(entry: AuditEntryInput): Promise<void> {
     try {
-      await (this.prisma.integrationAuditLog as any).create({
+      await this.prisma.integrationAuditLog.create({
         data: {
           actorId: entry.actorId,
           actorRole: entry.actorRole,
@@ -379,11 +377,11 @@ export class OutboxService {
           outcome: entry.outcome,
           statusCode: entry.statusCode,
           reason: entry.reason,
-          metadata: entry.metadata || {},
+          metadata: (entry.metadata || {}) as never,
         },
       });
     } catch (err) {
-      console.error('[OutboxService] Failed to persist IntegrationAuditLog:', err);
+      console.error("[OutboxService] Failed to persist IntegrationAuditLog:", err);
     }
   }
 }

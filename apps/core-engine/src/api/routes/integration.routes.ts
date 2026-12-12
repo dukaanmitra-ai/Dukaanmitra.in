@@ -1,20 +1,20 @@
-import { Router, Request, Response, NextFunction } from 'express';
-import { z } from 'zod';
-import { EventRouter } from '../../core/events/event-router';
-import { BaseEventSchema, EventSource, EventType } from '../../core/events/types';
+import { Router, Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { EventRouter } from "../../core/events/event-router";
+import { BaseEventSchema, EventSource, EventType } from "../../core/events/types";
 import {
   APPROVER_ROLES,
   ActorContext,
   canRoleIngestEvent,
   isValidActorRole,
   verifyHmacSha256,
-} from '../../core/outbox/rbac';
+} from "../../core/outbox/rbac";
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   OutboxService,
-} from '../../core/outbox/outbox.service';
+} from "../../core/outbox/outbox.service";
 
 export interface IntegrationRoutesOptions {
   serviceToken?: string;
@@ -26,7 +26,7 @@ interface AuthenticatedRequest extends Request {
 }
 
 const ResolveApprovalBodySchema = z.object({
-  decision: z.enum(['APPROVED', 'REJECTED']),
+  decision: z.enum(["APPROVED", "REJECTED"]),
   note: z.string().max(1000).optional(),
   actor: z
     .object({
@@ -47,13 +47,13 @@ const UpsertScheduleBodySchema = z.object({
 });
 
 function extractActor(req: Request): { id?: string; role?: string } {
-  const headerId = req.header('x-actor-id')?.trim();
-  const headerRole = req.header('x-actor-role')?.trim();
+  const headerId = req.header("x-actor-id")?.trim();
+  const headerRole = req.header("x-actor-role")?.trim();
   const bodyActor = req.body?.actor;
 
   return {
-    id: headerId || (typeof bodyActor?.id === 'string' ? bodyActor.id.trim() : undefined),
-    role: headerRole || (typeof bodyActor?.role === 'string' ? bodyActor.role.trim() : undefined),
+    id: headerId || (typeof bodyActor?.id === "string" ? bodyActor.id.trim() : undefined),
+    role: headerRole || (typeof bodyActor?.role === "string" ? bodyActor.role.trim() : undefined),
   };
 }
 
@@ -68,13 +68,13 @@ export function createIntegrationRoutes(
     options.serviceToken ??
     process.env.INTEGRATION_SERVICE_TOKEN ??
     process.env.CORE_ENGINE_SERVICE_TOKEN ??
-    '';
+    "";
 
   const expectedHmacSecret =
     options.hmacSecret ??
     process.env.INTEGRATION_HMAC_SECRET ??
     process.env.CORE_ENGINE_HMAC_SECRET ??
-    '';
+    "";
 
   /**
    * 1. Service authentication middleware: verifies either X-Service-Token
@@ -85,15 +85,15 @@ export function createIntegrationRoutes(
     res: Response,
     next: NextFunction
   ) => {
-    const providedToken = req.header('x-service-token')?.trim();
-    const providedSig = req.header('x-dukaanmitra-signature')?.trim();
+    const providedToken = req.header("x-service-token")?.trim();
+    const providedSig = req.header("x-dukaanmitra-signature")?.trim();
     const rawBody = Buffer.isBuffer(req.rawBody)
-      ? req.rawBody.toString('utf8')
-      : typeof req.rawBody === 'string'
+      ? req.rawBody.toString("utf8")
+      : typeof req.rawBody === "string"
         ? req.rawBody
         : req.body
           ? JSON.stringify(req.body)
-          : '';
+          : "";
 
     const tokenValid = Boolean(expectedServiceToken && providedToken === expectedServiceToken);
     const sigValid = Boolean(
@@ -102,24 +102,22 @@ export function createIntegrationRoutes(
 
     // If neither secret is configured in non-production, still require a non-empty token or signature
     const isAuthenticated =
-      expectedServiceToken || expectedHmacSecret
-        ? tokenValid || sigValid
-        : false;
+      expectedServiceToken || expectedHmacSecret ? tokenValid || sigValid : false;
 
     if (!isAuthenticated) {
       const actor = extractActor(req);
       await outboxService.recordAudit({
         actorId: actor.id,
         actorRole: actor.role,
-        action: 'integration:auth',
+        action: "integration:auth",
         endpoint: req.originalUrl || req.path,
-        outcome: 'DENIED',
+        outcome: "DENIED",
         statusCode: 401,
-        reason: 'Missing or invalid service authentication credentials',
+        reason: "Missing or invalid service authentication credentials",
       });
       res.status(401).json({
         success: false,
-        error: 'Unauthorized: valid service token or HMAC signature required',
+        error: "Unauthorized: valid service token or HMAC signature required",
       });
       return;
     }
@@ -130,26 +128,22 @@ export function createIntegrationRoutes(
   /**
    * 2. 5-tier RBAC actor extraction & validation middleware.
    */
-  const validateActor = async (
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction
-  ) => {
+  const validateActor = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const { id, role } = extractActor(req);
     if (!id || !role || !isValidActorRole(role)) {
       await outboxService.recordAudit({
         actorId: id,
         actorRole: role,
-        action: 'integration:rbac',
+        action: "integration:rbac",
         endpoint: req.originalUrl || req.path,
-        outcome: 'DENIED',
+        outcome: "DENIED",
         statusCode: 403,
-        reason: `Invalid or missing 5-tier RBAC actor role '${role || 'none'}'`,
+        reason: `Invalid or missing 5-tier RBAC actor role '${role || "none"}'`,
       });
       res.status(403).json({
         success: false,
         error:
-          'Forbidden: valid actor id and 5-tier RBAC role (super_admin, sales_rep, delivery_lead, finance, client) required',
+          "Forbidden: valid actor id and 5-tier RBAC role (super_admin, sales_rep, delivery_lead, finance, client) required",
       });
       return;
     }
@@ -167,10 +161,10 @@ export function createIntegrationRoutes(
    * enforces strict 5-tier RBAC per event type, and routes internal agents for
    * non-duplicate events.
    */
-  router.post('/events', async (req: AuthenticatedRequest, res: Response) => {
+  router.post("/events", async (req: AuthenticatedRequest, res: Response) => {
     const actor = req.actor!;
     try {
-      const headerIdempotencyKey = req.header('idempotency-key')?.trim();
+      const headerIdempotencyKey = req.header("idempotency-key")?.trim();
       const event = BaseEventSchema.parse({
         ...req.body,
         idempotencyKey: req.body?.idempotencyKey || headerIdempotencyKey,
@@ -182,8 +176,8 @@ export function createIntegrationRoutes(
           actorId: actor.id,
           actorRole: actor.role,
           action: `event:ingest:${event.type}`,
-          endpoint: '/integrations/events',
-          outcome: 'DENIED',
+          endpoint: "/integrations/events",
+          outcome: "DENIED",
           statusCode: 403,
           reason: `Role '${actor.role}' is not permitted to ingest event type '${event.type}'`,
           metadata: { eventType: event.type, idempotencyKey: event.idempotencyKey },
@@ -205,8 +199,8 @@ export function createIntegrationRoutes(
         actorId: actor.id,
         actorRole: actor.role,
         action: `event:ingest:${event.type}`,
-        endpoint: '/integrations/events',
-        outcome: 'ALLOWED',
+        endpoint: "/integrations/events",
+        outcome: "ALLOWED",
         statusCode: 202,
         metadata: {
           eventId: result.event.id,
@@ -229,7 +223,7 @@ export function createIntegrationRoutes(
     } catch (error) {
       res.status(400).json({
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : "Unknown error",
       });
     }
   });
@@ -238,26 +232,26 @@ export function createIntegrationRoutes(
    * GET /integrations/approvals
    * Lists approval checkpoints (super_admin & finance only).
    */
-  router.get('/approvals', async (req: AuthenticatedRequest, res: Response) => {
+  router.get("/approvals", async (req: AuthenticatedRequest, res: Response) => {
     const actor = req.actor!;
     if (!APPROVER_ROLES.includes(actor.role)) {
       await outboxService.recordAudit({
         actorId: actor.id,
         actorRole: actor.role,
-        action: 'approval:list',
-        endpoint: '/integrations/approvals',
-        outcome: 'DENIED',
+        action: "approval:list",
+        endpoint: "/integrations/approvals",
+        outcome: "DENIED",
         statusCode: 403,
         reason: `Role '${actor.role}' cannot inspect approval checkpoints`,
       });
       res.status(403).json({
         success: false,
-        error: 'Forbidden: super_admin or finance role required',
+        error: "Forbidden: super_admin or finance role required",
       });
       return;
     }
 
-    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
     const approvals = await outboxService.listApprovals(status);
     res.json({ success: true, approvals });
   });
@@ -266,7 +260,7 @@ export function createIntegrationRoutes(
    * POST /integrations/approvals/:id/resolve
    * Approves or rejects a pending human-in-the-loop ApprovalCheckpoint.
    */
-  router.post('/approvals/:id/resolve', async (req: AuthenticatedRequest, res: Response) => {
+  router.post("/approvals/:id/resolve", async (req: AuthenticatedRequest, res: Response) => {
     const actor = req.actor!;
     const checkpointId = req.params.id;
 
@@ -274,16 +268,16 @@ export function createIntegrationRoutes(
       await outboxService.recordAudit({
         actorId: actor.id,
         actorRole: actor.role,
-        action: 'approval:resolve',
+        action: "approval:resolve",
         endpoint: `/integrations/approvals/${checkpointId}/resolve`,
-        outcome: 'DENIED',
+        outcome: "DENIED",
         statusCode: 403,
         reason: `Role '${actor.role}' is not authorized to resolve approvals`,
         metadata: { checkpointId },
       });
       res.status(403).json({
         success: false,
-        error: 'Forbidden: only super_admin or finance can resolve approval checkpoints',
+        error: "Forbidden: only super_admin or finance can resolve approval checkpoints",
       });
       return;
     }
@@ -302,7 +296,7 @@ export function createIntegrationRoutes(
         actorRole: actor.role,
         action: `approval:${parsed.decision.toLowerCase()}`,
         endpoint: `/integrations/approvals/${checkpointId}/resolve`,
-        outcome: 'ALLOWED',
+        outcome: "ALLOWED",
         statusCode: 200,
         metadata: {
           checkpointId,
@@ -322,9 +316,9 @@ export function createIntegrationRoutes(
         await outboxService.recordAudit({
           actorId: actor.id,
           actorRole: actor.role,
-          action: 'approval:resolve',
+          action: "approval:resolve",
           endpoint: `/integrations/approvals/${checkpointId}/resolve`,
-          outcome: 'DENIED',
+          outcome: "DENIED",
           statusCode: 403,
           reason: error.message,
           metadata: { checkpointId },
@@ -342,7 +336,7 @@ export function createIntegrationRoutes(
       }
       res.status(400).json({
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : "Unknown error",
       });
     }
   });
@@ -351,26 +345,26 @@ export function createIntegrationRoutes(
    * GET /integrations/outbox
    * Lists WorkflowOutbox records for monitoring & dead-letter inspection.
    */
-  router.get('/outbox', async (req: AuthenticatedRequest, res: Response) => {
+  router.get("/outbox", async (req: AuthenticatedRequest, res: Response) => {
     const actor = req.actor!;
     if (!APPROVER_ROLES.includes(actor.role)) {
       await outboxService.recordAudit({
         actorId: actor.id,
         actorRole: actor.role,
-        action: 'outbox:list',
-        endpoint: '/integrations/outbox',
-        outcome: 'DENIED',
+        action: "outbox:list",
+        endpoint: "/integrations/outbox",
+        outcome: "DENIED",
         statusCode: 403,
         reason: `Role '${actor.role}' cannot inspect workflow outbox`,
       });
       res.status(403).json({
         success: false,
-        error: 'Forbidden: super_admin or finance role required',
+        error: "Forbidden: super_admin or finance role required",
       });
       return;
     }
 
-    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
     const items = await outboxService.listOutbox(status);
     res.json({ success: true, items });
   });
@@ -379,21 +373,21 @@ export function createIntegrationRoutes(
    * POST /integrations/schedules
    * Creates or updates a PostgreSQL-backed WorkflowSchedule cursor.
    */
-  router.post('/schedules', async (req: AuthenticatedRequest, res: Response) => {
+  router.post("/schedules", async (req: AuthenticatedRequest, res: Response) => {
     const actor = req.actor!;
     if (!APPROVER_ROLES.includes(actor.role)) {
       await outboxService.recordAudit({
         actorId: actor.id,
         actorRole: actor.role,
-        action: 'schedule:upsert',
-        endpoint: '/integrations/schedules',
-        outcome: 'DENIED',
+        action: "schedule:upsert",
+        endpoint: "/integrations/schedules",
+        outcome: "DENIED",
         statusCode: 403,
         reason: `Role '${actor.role}' cannot manage workflow schedules`,
       });
       res.status(403).json({
         success: false,
-        error: 'Forbidden: super_admin or finance role required',
+        error: "Forbidden: super_admin or finance role required",
       });
       return;
     }
@@ -408,7 +402,7 @@ export function createIntegrationRoutes(
     } catch (error) {
       res.status(400).json({
         success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error: error instanceof Error ? error.message : "Unknown error",
       });
     }
   });

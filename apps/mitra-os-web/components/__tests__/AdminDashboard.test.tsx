@@ -66,13 +66,11 @@ vi.mock("firebase/firestore", () => {
     type: "startAfter",
     cursor,
   }));
-  const query = vi.fn(
-    (ref: unknown, ...constraints: MockConstraint[]): MockQuery => ({
-      type: "query",
-      ref,
-      constraints,
-    }),
-  );
+  const query = vi.fn((ref: unknown, ...constraints: MockConstraint[]): MockQuery => ({
+    type: "query",
+    ref,
+    constraints,
+  }));
   const count = vi.fn(() => ({ type: "count" }));
   const sum = vi.fn((field: string) => ({ type: "sum", field }));
 
@@ -85,24 +83,20 @@ vi.mock("firebase/firestore", () => {
     const constraints = q.constraints || [];
     const orderConstraint = constraints.find((c) => c.type === "orderBy");
     const limitConstraint = constraints.find((c) => c.type === "limit");
-    const startAfterConstraint = constraints.find(
-      (c) => c.type === "startAfter",
-    );
+    const startAfterConstraint = constraints.find((c) => c.type === "startAfter");
 
     const ordered = [...mockState.stores];
     if (orderConstraint?.field === "createdAt") {
       ordered.sort((a, b) =>
         orderConstraint.direction === "desc"
           ? b.createdAt.toMillis() - a.createdAt.toMillis()
-          : a.createdAt.toMillis() - b.createdAt.toMillis(),
+          : a.createdAt.toMillis() - b.createdAt.toMillis()
       );
     }
 
     let startIdx = 0;
     if (startAfterConstraint?.cursor) {
-      const idx = ordered.findIndex(
-        (d) => d.id === startAfterConstraint.cursor?.id,
-      );
+      const idx = ordered.findIndex((d) => d.id === startAfterConstraint.cursor?.id);
       startIdx = idx >= 0 ? idx + 1 : ordered.length;
     }
 
@@ -129,27 +123,19 @@ vi.mock("firebase/firestore", () => {
     };
   });
 
-  const getAggregateFromServer = vi.fn(
-    async (_ref: unknown, spec: Record<string, unknown>) => {
-      mockState.aggregateCalls.push(spec);
-      const totalStores = mockState.stores.length;
-      const totalSales = mockState.stores.reduce(
-        (acc, s) => acc + (s.totalSales || 0),
-        0,
-      );
-      const totalUdhaar = mockState.stores.reduce(
-        (acc, s) => acc + (s.totalUdhaar || 0),
-        0,
-      );
-      return {
-        data: () => ({
-          totalStores,
-          totalSales,
-          totalUdhaar,
-        }),
-      };
-    },
-  );
+  const getAggregateFromServer = vi.fn(async (_ref: unknown, spec: Record<string, unknown>) => {
+    mockState.aggregateCalls.push(spec);
+    const totalStores = mockState.stores.length;
+    const totalSales = mockState.stores.reduce((acc, s) => acc + (s.totalSales || 0), 0);
+    const totalUdhaar = mockState.stores.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0);
+    return {
+      data: () => ({
+        totalStores,
+        totalSales,
+        totalUdhaar,
+      }),
+    };
+  });
 
   return {
     collection,
@@ -214,16 +200,14 @@ describe("AdminDashboard cursor pagination and server-side KPI aggregations", ()
           direction: "desc",
         }),
         expect.objectContaining({ type: "limit", value: 50 }),
-      ]),
+      ])
     );
 
     // Server-side KPI aggregations reflect all 550 stores
     expect(mockState.aggregateCalls).toHaveLength(1);
     expect(screen.getByText("550")).toBeInTheDocument();
     // Sum of 1..550 = 151525 => totalSales = 15,152,500
-    expect(
-      screen.getByText(`₹${(15152500).toLocaleString()}`),
-    ).toBeInTheDocument();
+    expect(screen.getByText(`₹${(15152500).toLocaleString()}`)).toBeInTheDocument();
     // Store 501 is the 50th item on page 1; Store 500 should not be loaded yet
     expect(screen.getByText("Store 501")).toBeInTheDocument();
     expect(screen.queryByText("Store 500")).not.toBeInTheDocument();
@@ -245,7 +229,7 @@ describe("AdminDashboard cursor pagination and server-side KPI aggregations", ()
       expect.arrayContaining([
         expect.objectContaining({ type: "startAfter" }),
         expect.objectContaining({ type: "limit", value: 50 }),
-      ]),
+      ])
     );
     expect(prevBtn).toBeEnabled();
 

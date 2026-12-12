@@ -15,5 +15,6 @@ apps/dukaan-in-next/functions/lib/
 apps/dukaan-in-next/functions/generated/
 apps/mitra-os-web/public/
 apps/mitra-os-web/migrated_prompt_history/
+apps/stitch-site/stitch-screens/
 *.min.js
 *.min.css

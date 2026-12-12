@@ -2,12 +2,7 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "./Dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./Dialog";
 import Layout from "../Layout";
 
 const mockLogout = vi.fn().mockResolvedValue(undefined);
@@ -40,7 +35,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
             <DialogTitle>Test Dialog</DialogTitle>
             <DialogDescription>Dialog description</DialogDescription>
           </DialogContent>
-        </Dialog>,
+        </Dialog>
       );
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
@@ -58,7 +53,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
             </DialogDescription>
             <button type="button">Action</button>
           </DialogContent>
-        </Dialog>,
+        </Dialog>
       );
 
       const dialog = screen.getByRole("dialog", {
@@ -89,7 +84,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
           <Layout>
             <div>Public Content</div>
           </Layout>
-        </MemoryRouter>,
+        </MemoryRouter>
       );
 
       const trigger = screen.getByRole("button", {
@@ -98,7 +93,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       expect(
-        screen.queryByRole("button", { name: /close navigation menu/i }),
+        screen.queryByRole("button", { name: /close navigation menu/i })
       ).not.toBeInTheDocument();
 
       fireEvent.click(trigger);
@@ -109,9 +104,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
       expect(drawer).toBeInTheDocument();
       expect(drawer).toHaveAttribute("aria-modal", "true");
       expect(trigger).toHaveAttribute("aria-expanded", "true");
-      expect(
-        screen.getByRole("button", { name: /close navigation menu/i }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /close navigation menu/i })).toBeInTheDocument();
 
       fireEvent.keyDown(drawer, { key: "Escape" });
 
@@ -127,7 +120,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
           <Layout>
             <div>Dashboard Content</div>
           </Layout>
-        </MemoryRouter>,
+        </MemoryRouter>
       );
 
       const trigger = screen.getByRole("button", {
@@ -144,9 +137,7 @@ describe("Radix Dialog & Drawer accessibility", () => {
       expect(drawer).toBeInTheDocument();
       expect(drawer).toHaveAttribute("aria-modal", "true");
       expect(trigger).toHaveAttribute("aria-expanded", "true");
-      expect(
-        screen.getByRole("button", { name: /close navigation menu/i }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /close navigation menu/i })).toBeInTheDocument();
 
       fireEvent.keyDown(drawer, { key: "Escape" });
 

@@ -5,10 +5,7 @@ import { verifyRazorpaySignature } from "./verifyRazorpaySignature";
 import verifyPaymentHandler from "../api/verify-payment";
 
 function sign(orderId: string, paymentId: string, secret: string): string {
-  return crypto
-    .createHmac("sha256", secret)
-    .update(`${orderId}|${paymentId}`)
-    .digest("hex");
+  return crypto.createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");
 }
 
 function createMockResponse() {
@@ -64,8 +61,7 @@ describe("verifyRazorpaySignature", () => {
 
   it("returns 400 for an invalid signature of the same length", () => {
     const validSignature = sign(orderId, paymentId, secret);
-    const tamperedSignature =
-      (validSignature[0] === "a" ? "b" : "a") + validSignature.slice(1);
+    const tamperedSignature = (validSignature[0] === "a" ? "b" : "a") + validSignature.slice(1);
 
     expect(
       verifyRazorpaySignature(

@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface PaginationControlsProps {
   hasPrevPage: boolean;
@@ -22,14 +22,8 @@ export function PaginationControls({
 }: PaginationControlsProps) {
   return (
     <div className="flex items-center justify-between gap-2 pt-4">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onRefresh}
-        disabled={isLoading}
-      >
-        <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+      <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={isLoading}>
+        <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
         Refresh
       </Button>
       <div className="flex items-center gap-2">

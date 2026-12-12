@@ -2,20 +2,20 @@ name: Build & Release DukaanMitra Windows Installer
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
-      - 'desktop/**'
-      - 'apps/mitra-os-web/**'
-      - '.github/workflows/desktop-windows.yml'
+      - "desktop/**"
+      - "apps/mitra-os-web/**"
+      - ".github/workflows/desktop-windows.yml"
     tags:
-      - 'desktop-v*'
-      - 'v*'
+      - "desktop-v*"
+      - "v*"
   workflow_dispatch:
     inputs:
       version_name:
-        description: 'Release version prefix (e.g. 1.0)'
+        description: "Release version prefix (e.g. 1.0)"
         required: false
-        default: '1.0'
+        default: "1.0"
 
 permissions:
   contents: read
@@ -200,7 +200,7 @@ jobs:
       - name: Attest Windows Installer Build Provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: 'dist-desktop/*.exe'
+          subject-path: "dist-desktop/*.exe"
 
       - name: Publish GitHub Release
         shell: bash

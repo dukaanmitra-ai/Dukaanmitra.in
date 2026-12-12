@@ -21,10 +21,8 @@ vi.mock("firebase/auth", () => ({
   signOut: vi.fn().mockResolvedValue(undefined),
   GoogleAuthProvider: vi.fn(),
   signInWithPopup: vi.fn(),
-  signInWithEmailAndPassword: (...args: unknown[]) =>
-    mockSignInWithEmailAndPassword(...args),
-  sendEmailVerification: (...args: unknown[]) =>
-    mockSendEmailVerification(...args),
+  signInWithEmailAndPassword: (...args: unknown[]) => mockSignInWithEmailAndPassword(...args),
+  sendEmailVerification: (...args: unknown[]) => mockSendEmailVerification(...args),
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -47,10 +45,7 @@ function renderLoginPage() {
         <MemoryRouter initialEntries={["/login"]}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/dashboard"
-              element={<div data-testid="dashboard-page">Dashboard</div>}
-            />
+            <Route path="/dashboard" element={<div data-testid="dashboard-page">Dashboard</div>} />
           </Routes>
         </MemoryRouter>
       </AuthSessionProvider>
@@ -88,9 +83,7 @@ describe("LoginPage email verification flow", () => {
     fireEvent.click(screen.getByRole("button", { name: /Sign In to Store/i }));
 
     expect(
-      await screen.findByText(
-        /Please verify your email address before creating a store/i
-      )
+      await screen.findByText(/Please verify your email address before creating a store/i)
     ).toBeInTheDocument();
     expect(screen.queryByTestId("dashboard-page")).not.toBeInTheDocument();
 
@@ -102,9 +95,7 @@ describe("LoginPage email verification flow", () => {
     await waitFor(() => {
       expect(mockSendEmailVerification).toHaveBeenCalledWith(mockUser);
     });
-    expect(
-      await screen.findByText(/Verification email sent!/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Verification email sent!/i)).toBeInTheDocument();
   });
 
   it("navigates to /dashboard when a verified user logs in", async () => {

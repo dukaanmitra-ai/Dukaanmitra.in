@@ -1,10 +1,10 @@
-import { PrismaClient } from '@prisma/client';
-import { BaseEvent, EventStatus } from './types';
+import { PrismaClient } from "@prisma/client";
+import { BaseEvent, EventStatus } from "./types";
 import {
   ConfigurationError,
   isExplicitMemoryStoreEnabled,
   isValidPostgresUrl,
-} from '../config/runtime-config';
+} from "../config/runtime-config";
 
 export interface SaveEventResult {
   event: BaseEvent;
@@ -23,12 +23,12 @@ export class EventStore {
 
   constructor(prisma?: PrismaClient, options: EventStoreOptions = {}) {
     this.prisma = prisma;
-    const isProd = process.env.NODE_ENV === 'production';
+    const isProd = process.env.NODE_ENV === "production";
     const explicitMemory = Boolean(options.allowMemory) || isExplicitMemoryStoreEnabled();
 
     if (isProd && explicitMemory) {
       throw new ConfigurationError(
-        'EventStore cannot run in memory mode when NODE_ENV=production. Configure PostgreSQL via DATABASE_URL.'
+        "EventStore cannot run in memory mode when NODE_ENV=production. Configure PostgreSQL via DATABASE_URL."
       );
     }
 
@@ -37,12 +37,12 @@ export class EventStore {
     if (!this.useMemory) {
       if (!this.prisma) {
         throw new ConfigurationError(
-          'EventStore requires a PrismaClient instance when not running in explicit non-production memory mode.'
+          "EventStore requires a PrismaClient instance when not running in explicit non-production memory mode."
         );
       }
       if (isProd && !isValidPostgresUrl(process.env.DATABASE_URL)) {
         throw new ConfigurationError(
-          'EventStore requires a valid PostgreSQL DATABASE_URL in production.'
+          "EventStore requires a valid PostgreSQL DATABASE_URL in production."
         );
       }
     }
@@ -61,10 +61,10 @@ export class EventStore {
     return {
       id: record.id,
       idempotencyKey: record.idempotencyKey ?? undefined,
-      type: record.type as BaseEvent['type'],
-      source: record.source as BaseEvent['source'],
-      payload: record.payload as Record<string, any>,
-      metadata: (record.metadata as Record<string, any>) ?? undefined,
+      type: record.type as BaseEvent["type"],
+      source: record.source as BaseEvent["source"],
+      payload: record.payload as Record<string, unknown>,
+      metadata: (record.metadata as Record<string, unknown>) ?? undefined,
       status: record.status as EventStatus,
       createdAt: record.createdAt,
     };
@@ -93,8 +93,9 @@ export class EventStore {
           },
         });
         return { event: this.mapPrismaEvent(saved), duplicate: false };
-      } catch (err: any) {
-        if (err?.code === 'P2002' && event.idempotencyKey) {
+      } catch (err: unknown) {
+        const prismaErr = err as { code?: string };
+        if (prismaErr?.code === "P2002" && event.idempotencyKey) {
           const existing = await this.prisma.event.findUnique({
             where: { idempotencyKey: event.idempotencyKey },
           });
@@ -117,7 +118,7 @@ export class EventStore {
       }
     }
 
-    const id = event.id || 'evt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+    const id = event.id || "evt_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7);
     const memoryEvent: BaseEvent = {
       ...event,
       id,
@@ -180,7 +181,7 @@ export class EventStore {
     if (!this.useMemory && this.prisma) {
       const events = await this.prisma.event.findMany({
         where: { type },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         take: limit,
       });
       return events.map((e) => this.mapPrismaEvent(e));

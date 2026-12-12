@@ -30,7 +30,7 @@ export const SkipLink: React.FC<SkipLinkProps> = ({
         "inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-3 text-xs font-black uppercase tracking-[0.15em] text-white shadow-2xl",
         "border-2 border-white ring-4 ring-indigo-500 transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600",
-        className,
+        className
       )}
       {...props}
     >

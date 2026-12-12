@@ -4,25 +4,25 @@ on:
   workflow_call:
     inputs:
       base_branch:
-        description: 'Base branch to verify merged status against'
+        description: "Base branch to verify merged status against"
         required: false
         type: string
-        default: 'main'
+        default: "main"
       dry_run:
-        description: 'When true, log merged branches that would be deleted without deleting any remote branches'
+        description: "When true, log merged branches that would be deleted without deleting any remote branches"
         required: false
         type: boolean
         default: true
       stale_days:
-        description: 'Inactivity threshold in days for reporting unmerged stale branches'
+        description: "Inactivity threshold in days for reporting unmerged stale branches"
         required: false
         type: number
         default: 14
       protected_patterns:
-        description: 'Comma-separated glob patterns of branches that must never be deleted'
+        description: "Comma-separated glob patterns of branches that must never be deleted"
         required: false
         type: string
-        default: 'main,master,release/*,staging,staging/*,develop,stitch/pr-assets'
+        default: "main,master,release/*,staging,staging/*,develop,stitch/pr-assets"
 
 permissions:
   contents: read

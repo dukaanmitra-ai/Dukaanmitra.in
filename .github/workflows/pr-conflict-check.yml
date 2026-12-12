@@ -2,8 +2,8 @@ name: PR Conflict Check
 
 on:
   pull_request:
-    branches: [ main, master ]
-    types: [ opened, synchronize, reopened, ready_for_review ]
+    branches: [main, master]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read

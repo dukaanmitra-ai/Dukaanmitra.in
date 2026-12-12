@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Query,
   CollectionReference,
@@ -11,10 +11,10 @@ import {
   query,
   limit,
   startAfter,
-} from 'firebase/firestore';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
-import type { WithId, InternalQuery } from './use-collection';
+} from "firebase/firestore";
+import { errorEmitter } from "@/firebase/error-emitter";
+import { FirestorePermissionError } from "@/firebase/errors";
+import type { WithId, InternalQuery } from "./use-collection";
 
 export const DEFAULT_PAGE_SIZE = 50;
 
@@ -42,7 +42,7 @@ type MemoizedTargetRefOrQuery =
  */
 export function usePaginatedCollection<T = any>(
   memoizedTargetRefOrQuery: MemoizedTargetRefOrQuery,
-  pageSize: number = DEFAULT_PAGE_SIZE,
+  pageSize: number = DEFAULT_PAGE_SIZE
 ): UsePaginatedCollectionResult<T> {
   const [data, setData] = useState<WithId<T>[] | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -61,16 +61,12 @@ export function usePaginatedCollection<T = any>(
   const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
 
   if (memoizedTargetRefOrQuery && !memoizedTargetRefOrQuery.__memo) {
-    throw new Error(
-      memoizedTargetRefOrQuery + ' was not properly memoized using useMemoFirebase',
-    );
+    throw new Error(memoizedTargetRefOrQuery + " was not properly memoized using useMemoFirebase");
   }
 
   // Ensure cursor stack is always empty immediately when the base query changes
   const effectiveCursorStack =
-    paginationState.queryRef === memoizedTargetRefOrQuery
-      ? paginationState.cursorStack
-      : [];
+    paginationState.queryRef === memoizedTargetRefOrQuery ? paginationState.cursorStack : [];
 
   useEffect(() => {
     if (paginationState.queryRef !== memoizedTargetRefOrQuery) {
@@ -124,18 +120,20 @@ export function usePaginatedCollection<T = any>(
       .catch((err: FirestoreError) => {
         if (cancelled) return;
 
-        if (err?.code === 'permission-denied') {
+        if (err?.code === "permission-denied") {
           const path: string =
-            memoizedTargetRefOrQuery.type === 'collection'
+            memoizedTargetRefOrQuery.type === "collection"
               ? (memoizedTargetRefOrQuery as CollectionReference).path
-              : (memoizedTargetRefOrQuery as unknown as InternalQuery)._query.path.canonicalString();
+              : (
+                  memoizedTargetRefOrQuery as unknown as InternalQuery
+                )._query.path.canonicalString();
 
           const contextualError = new FirestorePermissionError({
-            operation: 'list',
+            operation: "list",
             path,
           });
           setError(contextualError);
-          errorEmitter.emit('permission-error', contextualError);
+          errorEmitter.emit("permission-error", contextualError);
         } else {
           setError(err);
         }
@@ -156,8 +154,7 @@ export function usePaginatedCollection<T = any>(
     const cursor = lastVisibleDocRef.current;
     if (!hasNextPage || isLoading || !cursor) return;
     setPaginationState((prev) => {
-      const baseStack =
-        prev.queryRef === memoizedTargetRefOrQuery ? prev.cursorStack : [];
+      const baseStack = prev.queryRef === memoizedTargetRefOrQuery ? prev.cursorStack : [];
       return {
         queryRef: memoizedTargetRefOrQuery,
         cursorStack: [...baseStack, cursor],
@@ -168,8 +165,7 @@ export function usePaginatedCollection<T = any>(
   const prevPage = useCallback(() => {
     if (isLoading) return;
     setPaginationState((prev) => {
-      const baseStack =
-        prev.queryRef === memoizedTargetRefOrQuery ? prev.cursorStack : [];
+      const baseStack = prev.queryRef === memoizedTargetRefOrQuery ? prev.cursorStack : [];
       if (baseStack.length === 0) return prev;
       return {
         queryRef: memoizedTargetRefOrQuery,
@@ -189,7 +185,7 @@ export function usePaginatedCollection<T = any>(
       }
       setRefreshToken((token) => token + 1);
     },
-    [memoizedTargetRefOrQuery],
+    [memoizedTargetRefOrQuery]
   );
 
   return {

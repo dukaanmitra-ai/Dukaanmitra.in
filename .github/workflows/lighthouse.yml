@@ -2,8 +2,8 @@ name: Lighthouse Audit
 
 on:
   schedule:
-    - cron: '0 0 * * *'  # Run daily at midnight UTC to monitor site performance
-  workflow_dispatch:      # Enable manual execution
+    - cron: "0 0 * * *" # Run daily at midnight UTC to monitor site performance
+  workflow_dispatch: # Enable manual execution
 
 permissions:
   contents: read

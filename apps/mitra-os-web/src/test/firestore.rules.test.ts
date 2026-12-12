@@ -7,13 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import {
-  deleteDoc,
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-} from "firebase/firestore";
+import { deleteDoc, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
 const PROJECT_ID = "demo-dukaanmitra";
@@ -115,7 +109,7 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           name: "Unverified Store",
           ownerUid: "unverified-user",
           whatsappNumber: "+919876543212",
-        }),
+        })
       );
     });
 
@@ -131,7 +125,7 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           name: "Missing Claim Store",
           ownerUid: "missing-claim-user",
           whatsappNumber: "+919876543213",
-        }),
+        })
       );
     });
 
@@ -148,7 +142,7 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           name: "Verified Store",
           ownerUid: "verified-user",
           whatsappNumber: "+919876543214",
-        }),
+        })
       );
     });
   });
@@ -167,7 +161,7 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
         setDoc(doc(db, "admins", "random-user"), {
           uid: "random-user",
           role: "superadmin",
-        }),
+        })
       );
     });
 
@@ -244,13 +238,13 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           storeId: "store-a",
           entity: "amul milk",
           type: "preference",
-        }),
+        })
       );
       await assertSucceeds(getDoc(doc(db, "memory_nodes", "node-store-a")));
       await assertSucceeds(
         updateDoc(doc(db, "memory_nodes", "node-store-a"), {
           entity: "ramesh kumar",
-        }),
+        })
       );
 
       await assertSucceeds(
@@ -260,13 +254,13 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           targetId: "node-new-a",
           relationship: "prefers",
           strength: 1,
-        }),
+        })
       );
       await assertSucceeds(getDoc(doc(db, "memory_relations", "rel-store-a")));
       await assertSucceeds(
         updateDoc(doc(db, "memory_relations", "rel-store-a"), {
           strength: 2,
-        }),
+        })
       );
     });
 
@@ -283,13 +277,13 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           storeId: "store-a",
           entity: "poisoned-price",
           type: "preference",
-        }),
+        })
       );
       await assertFails(getDoc(doc(db, "memory_nodes", "node-store-a")));
       await assertFails(
         updateDoc(doc(db, "memory_nodes", "node-store-a"), {
           entity: "tampered",
-        }),
+        })
       );
 
       await assertFails(
@@ -299,13 +293,13 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           targetId: "injected-node",
           relationship: "prefers",
           strength: 99,
-        }),
+        })
       );
       await assertFails(getDoc(doc(db, "memory_relations", "rel-store-a")));
       await assertFails(
         updateDoc(doc(db, "memory_relations", "rel-store-a"), {
           strength: 99,
-        }),
+        })
       );
     });
 
@@ -320,12 +314,12 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
       await assertFails(
         updateDoc(doc(db, "memory_nodes", "node-store-a"), {
           storeId: "store-b",
-        }),
+        })
       );
       await assertFails(
         updateDoc(doc(db, "memory_relations", "rel-store-a"), {
           storeId: "store-b",
-        }),
+        })
       );
     });
 
@@ -345,12 +339,12 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           storeId: "demo-mode",
           entity: "injected",
           type: "preference",
-        }),
+        })
       );
       await assertFails(
         updateDoc(doc(db, "memory_nodes", "node-demo"), {
           entity: "tampered",
-        }),
+        })
       );
       await assertFails(
         setDoc(doc(db, "memory_relations", "rel-demo-new"), {
@@ -359,12 +353,12 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           targetId: "node-demo-target",
           relationship: "prefers",
           strength: 1,
-        }),
+        })
       );
       await assertFails(
         updateDoc(doc(db, "memory_relations", "rel-demo"), {
           strength: 5,
-        }),
+        })
       );
     });
 
@@ -382,12 +376,12 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           storeId: "demo-mode",
           entity: "curated-demo-item",
           type: "preference",
-        }),
+        })
       );
       await assertSucceeds(
         updateDoc(doc(db, "memory_nodes", "node-store-a"), {
           entity: "admin-updated",
-        }),
+        })
       );
       await assertSucceeds(
         setDoc(doc(db, "memory_relations", "admin-demo-rel"), {
@@ -396,7 +390,7 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           targetId: "admin-demo-node",
           relationship: "prefers",
           strength: 1,
-        }),
+        })
       );
     });
   });

@@ -3,6 +3,7 @@
 This directory stores version-controlled n8n automation workflows (`v1/`), strict JSON Schema webhook payload contracts (`schemas/`), and deterministic HTTP replay fixtures (`fixtures/`) used by GitHub Actions CI.
 
 ## Security & Guardrails
+
 - Every outbound webhook from `apps/ai-services/sandbox/api.py` includes:
   - `X-DukaanMitra-Signature: sha256=<hmac-sha256-hex>` computed over canonical sorted-key JSON bytes using `N8N_WEBHOOK_SECRET`.
   - `X-DukaanMitra-Tenant-Id: <tenant_id>` for tenant isolation.

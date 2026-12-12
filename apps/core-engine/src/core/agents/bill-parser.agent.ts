@@ -1,15 +1,15 @@
-import { Job } from 'bull';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
-import { WhatsAppMunimService, MunimParsedIntent } from './whatsapp-munim.agent';
+import { Job } from "bull";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../events/event-router";
+import { BaseEvent, EventType, EventSource } from "../events/types";
+import { WhatsAppMunimService, MunimParsedIntent } from "./whatsapp-munim.agent";
 
 export interface ParsedBillResult {
   amount: number;
   mode: string;
   confidence: number;
   customerName?: string;
-  intent?: MunimParsedIntent['intent'];
+  intent?: MunimParsedIntent["intent"];
   requiresConfirmation?: boolean;
 }
 
@@ -17,7 +17,7 @@ export interface PendingProposal {
   proposalId: string;
   amount: number;
   mode: string;
-  intent: 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE';
+  intent: "UDHAAR_ENTRY" | "JAMA_ENTRY" | "INSTANT_SALE";
   customerName?: string;
   confidence: number;
   source: EventSource;
@@ -47,8 +47,8 @@ export class BillParserAgent {
       return;
     }
 
-    const phone: string = event.payload.phone || '';
-    const rawText: string = String(event.payload.message ?? event.payload.transcript ?? '').trim();
+    const phone: string = event.payload.phone || "";
+    const rawText: string = String(event.payload.message ?? event.payload.transcript ?? "").trim();
     const messageId: string | undefined = event.payload.message_id ?? event.payload.assetId;
     const eventSource: EventSource = event.source || EventSource.WHATSAPP;
 
@@ -100,19 +100,21 @@ export class BillParserAgent {
 
     const decision = match[1].toLowerCase();
     const requestedProposalToken = match[2]?.toLowerCase();
-    const isApproved = decision === '1' || decision === 'haan';
+    const isApproved = decision === "1" || decision === "haan";
 
     const customer = await this.prisma.customer.findUnique({ where: { phone } });
     if (!customer) {
       return false;
     }
 
-    const metadata = (customer.metadata && typeof customer.metadata === 'object'
-      ? { ...(customer.metadata as Record<string, any>) }
-      : {}) as Record<string, any>;
+    const metadata = (
+      customer.metadata && typeof customer.metadata === "object"
+        ? { ...(customer.metadata as Record<string, unknown>) }
+        : {}
+    ) as Record<string, unknown>;
 
     const pendingProposals: Record<string, PendingProposal> =
-      metadata.pendingProposals && typeof metadata.pendingProposals === 'object'
+      metadata.pendingProposals && typeof metadata.pendingProposals === "object"
         ? { ...metadata.pendingProposals }
         : {};
 
@@ -124,9 +126,14 @@ export class BillParserAgent {
     let targetKey: string | undefined;
     if (requestedProposalToken) {
       targetKey = proposalKeys.find(
-        (key) => key.toLowerCase() === requestedProposalToken || key.toLowerCase().startsWith(requestedProposalToken)
+        (key) =>
+          key.toLowerCase() === requestedProposalToken ||
+          key.toLowerCase().startsWith(requestedProposalToken)
       );
-    } else if (metadata.latestProposalId && pendingProposals[metadata.latestProposalId]) {
+    } else if (
+      typeof metadata.latestProposalId === "string" &&
+      pendingProposals[metadata.latestProposalId]
+    ) {
       targetKey = metadata.latestProposalId;
     } else {
       targetKey = proposalKeys.sort((a, b) => {
@@ -149,7 +156,7 @@ export class BillParserAgent {
       return tB - tA;
     });
 
-    const nextMetadata: Record<string, any> = {
+    const nextMetadata: Record<string, unknown> = {
       ...metadata,
       pendingProposals,
       latestProposalId: remainingKeys[0] ?? null,
@@ -157,7 +164,7 @@ export class BillParserAgent {
 
     await this.prisma.customer.update({
       where: { id: customer.id },
-      data: { metadata: nextMetadata as any },
+      data: { metadata: nextMetadata as never },
     });
 
     if (isApproved) {
@@ -201,7 +208,7 @@ export class BillParserAgent {
   public parseBillFromText(text: string): ParsedBillResult | null {
     // First, check with comprehensive WhatsApp Munim parser (handles Udhaar, Jama, Cash, UPI, Hindi/Hinglish)
     const munimIntent = this.munimService.parseMunimMessage(text);
-    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== 'UNKNOWN') {
+    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== "UNKNOWN") {
       return {
         amount: munimIntent.amount,
         mode: munimIntent.mode,
@@ -217,24 +224,28 @@ export class BillParserAgent {
     const match = text.match(amountRegex);
 
     if (match) {
-      const amount = parseFloat(match[1].replace(/,/g, ''));
-      
-      let mode = 'UNKNOWN';
+      const amount = parseFloat(match[1].replace(/,/g, ""));
+
+      let mode = "UNKNOWN";
       let confidence = 0.7;
 
       const lowerText = text.toLowerCase();
-      if (lowerText.includes('cash')) {
-        mode = 'CASH';
+      if (lowerText.includes("cash")) {
+        mode = "CASH";
         confidence = 0.85;
-      } else if (lowerText.includes('upi') || lowerText.includes('online')) {
-        mode = 'UPI';
+      } else if (lowerText.includes("upi") || lowerText.includes("online")) {
+        mode = "UPI";
         confidence = 0.85;
-      } else if (lowerText.includes('card')) {
-        mode = 'CARD';
+      } else if (lowerText.includes("card")) {
+        mode = "CARD";
         confidence = 0.85;
       }
 
-      if (lowerText.includes('sale') || lowerText.includes('sold') || lowerText.includes('payment')) {
+      if (
+        lowerText.includes("sale") ||
+        lowerText.includes("sold") ||
+        lowerText.includes("payment")
+      ) {
         confidence += 0.1;
       }
 
@@ -242,7 +253,7 @@ export class BillParserAgent {
         amount,
         mode,
         confidence: Math.min(confidence, 0.95),
-        intent: 'INSTANT_SALE',
+        intent: "INSTANT_SALE",
         requiresConfirmation: false,
       };
     }

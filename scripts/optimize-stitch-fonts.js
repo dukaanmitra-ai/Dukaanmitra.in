@@ -16,16 +16,16 @@
  *   node scripts/optimize-stitch-fonts.js [--write | --check] [--dir <path>] [--index <path>] [--allowlist <path>]
  */
 
-'use strict';
+"use strict";
 
-const fs = require('fs');
-const path = require('path');
+const fs = require("fs");
+const path = require("path");
 
-const ROOT = path.resolve(__dirname, '..');
-const DEFAULT_SITE_DIR = path.join(ROOT, 'apps', 'stitch-site');
-const DEFAULT_SCREENS_DIR = path.join(DEFAULT_SITE_DIR, 'stitch-screens');
-const DEFAULT_INDEX_PATH = path.join(DEFAULT_SITE_DIR, 'index.html');
-const DEFAULT_ALLOWLIST_PATH = path.join(DEFAULT_SITE_DIR, 'dynamic-icons.json');
+const ROOT = path.resolve(__dirname, "..");
+const DEFAULT_SITE_DIR = path.join(ROOT, "apps", "stitch-site");
+const DEFAULT_SCREENS_DIR = path.join(DEFAULT_SITE_DIR, "stitch-screens");
+const DEFAULT_INDEX_PATH = path.join(DEFAULT_SITE_DIR, "index.html");
+const DEFAULT_ALLOWLIST_PATH = path.join(DEFAULT_SITE_DIR, "dynamic-icons.json");
 
 const MS_LINK_REGEX =
   /<link\b[^>]*href\s*=\s*(['"])([^'"]*Material\+Symbols\+Outlined[^'"]*)\1[^>]*\/?>/gi;
@@ -37,8 +37,8 @@ const VALID_ICON_NAME = /^[a-z0-9_]+$/;
 
 function buildSubsetUrl(sortedIcons) {
   return (
-    'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1' +
-    `&icon_names=${sortedIcons.join(',')}&display=swap`
+    "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1" +
+    `&icon_names=${sortedIcons.join(",")}&display=swap`
   );
 }
 
@@ -53,7 +53,7 @@ function extractMaterialSymbolsLinks(html) {
   while ((match = MS_LINK_REGEX.exec(html)) !== null) {
     links.push({
       tag: match[0],
-      href: match[2].replace(/&amp;/g, '&'),
+      href: match[2].replace(/&amp;/g, "&"),
     });
   }
   return links;
@@ -63,10 +63,10 @@ function loadAllowlist(allowlistPath) {
   if (!allowlistPath || !fs.existsSync(allowlistPath)) {
     return { global: [], screens: {} };
   }
-  const parsed = JSON.parse(fs.readFileSync(allowlistPath, 'utf8'));
+  const parsed = JSON.parse(fs.readFileSync(allowlistPath, "utf8"));
   return {
     global: Array.isArray(parsed._global) ? parsed._global : [],
-    screens: parsed.screens && typeof parsed.screens === 'object' ? parsed.screens : {},
+    screens: parsed.screens && typeof parsed.screens === "object" ? parsed.screens : {},
   };
 }
 
@@ -106,7 +106,7 @@ function extractIconNames(html, slug, allowlist) {
 function transformScreenHtml(html, slug, allowlist) {
   const sortedIcons = extractIconNames(html, slug, allowlist);
   // Strip all existing Material+Symbols+Outlined <link> tags
-  let updated = html.replace(MS_LINK_REGEX, '');
+  let updated = html.replace(MS_LINK_REGEX, "");
 
   if (sortedIcons.length > 0) {
     const linkTag = buildSubsetLinkTag(sortedIcons);
@@ -135,19 +135,23 @@ function validateScreenHtml(html, slug, allowlist) {
 
   if (expectedIcons.length === 0) {
     if (links.length > 0) {
-      errors.push(`Screen has 0 Material Symbols icons but still includes ${links.length} Material+Symbols+Outlined link(s)`);
+      errors.push(
+        `Screen has 0 Material Symbols icons but still includes ${links.length} Material+Symbols+Outlined link(s)`
+      );
     }
     return { errors, expectedIcons, links };
   }
 
   if (links.length === 0) {
-    errors.push(`Screen uses ${expectedIcons.length} icons but has no Material+Symbols+Outlined <link> tag`);
+    errors.push(
+      `Screen uses ${expectedIcons.length} icons but has no Material+Symbols+Outlined <link> tag`
+    );
     return { errors, expectedIcons, links };
   }
 
   const href = links[0].href;
-  if (!href.includes('icon_names=')) {
-    errors.push('Material+Symbols+Outlined <link> tag omits icon_names= subsetting parameter');
+  if (!href.includes("icon_names=")) {
+    errors.push("Material+Symbols+Outlined <link> tag omits icon_names= subsetting parameter");
     return { errors, expectedIcons, links };
   }
 
@@ -159,22 +163,26 @@ function validateScreenHtml(html, slug, allowlist) {
     return { errors, expectedIcons, links };
   }
 
-  const iconNamesParam = parsedUrl.searchParams.get('icon_names');
+  const iconNamesParam = parsedUrl.searchParams.get("icon_names");
   if (!iconNamesParam) {
-    errors.push('Material+Symbols+Outlined <link> tag has empty icon_names parameter');
+    errors.push("Material+Symbols+Outlined <link> tag has empty icon_names parameter");
     return { errors, expectedIcons, links };
   }
 
-  const actualIcons = iconNamesParam.split(',').filter(Boolean);
+  const actualIcons = iconNamesParam.split(",").filter(Boolean);
   const sortedActual = [...actualIcons].sort();
-  if (actualIcons.join(',') !== sortedActual.join(',')) {
-    errors.push('icon_names parameter is not sorted alphabetically (required by Google Fonts CSS2)');
+  if (actualIcons.join(",") !== sortedActual.join(",")) {
+    errors.push(
+      "icon_names parameter is not sorted alphabetically (required by Google Fonts CSS2)"
+    );
   }
 
   const actualSet = new Set(actualIcons);
   const missing = expectedIcons.filter((ic) => !actualSet.has(ic));
   if (missing.length > 0) {
-    errors.push(`icon_names is missing ${missing.length} used/allowlisted icon(s): ${missing.join(', ')}`);
+    errors.push(
+      `icon_names is missing ${missing.length} used/allowlisted icon(s): ${missing.join(", ")}`
+    );
   }
 
   const expectedUrl = buildSubsetUrl(expectedIcons);
@@ -189,7 +197,7 @@ function extractIndexedSlugs(indexPath) {
   if (!indexPath || !fs.existsSync(indexPath)) {
     return [];
   }
-  const content = fs.readFileSync(indexPath, 'utf8');
+  const content = fs.readFileSync(indexPath, "utf8");
   const slugs = [];
   const re = /\{\s*slug:\s*'([^']+)'/g;
   let m;
@@ -201,7 +209,7 @@ function extractIndexedSlugs(indexPath) {
 
 function parseArgs(argv) {
   const opts = {
-    mode: 'write',
+    mode: "write",
     dir: DEFAULT_SCREENS_DIR,
     index: DEFAULT_INDEX_PATH,
     allowlist: DEFAULT_ALLOWLIST_PATH,
@@ -209,12 +217,12 @@ function parseArgs(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--check') opts.mode = 'check';
-    else if (arg === '--write') opts.mode = 'write';
-    else if (arg === '--quiet') opts.quiet = true;
-    else if (arg === '--dir' && argv[i + 1]) opts.dir = path.resolve(argv[++i]);
-    else if (arg === '--index' && argv[i + 1]) opts.index = path.resolve(argv[++i]);
-    else if (arg === '--allowlist' && argv[i + 1]) opts.allowlist = path.resolve(argv[++i]);
+    if (arg === "--check") opts.mode = "check";
+    else if (arg === "--write") opts.mode = "write";
+    else if (arg === "--quiet") opts.quiet = true;
+    else if (arg === "--dir" && argv[i + 1]) opts.dir = path.resolve(argv[++i]);
+    else if (arg === "--index" && argv[i + 1]) opts.index = path.resolve(argv[++i]);
+    else if (arg === "--allowlist" && argv[i + 1]) opts.allowlist = path.resolve(argv[++i]);
   }
   return opts;
 }
@@ -227,7 +235,7 @@ function run(opts) {
   const allowlist = loadAllowlist(opts.allowlist);
   const files = fs
     .readdirSync(opts.dir)
-    .filter((f) => f.endsWith('.html'))
+    .filter((f) => f.endsWith(".html"))
     .sort();
 
   const indexedSlugs = extractIndexedSlugs(opts.index);
@@ -247,14 +255,14 @@ function run(opts) {
   let zeroIconCount = 0;
 
   for (const file of files) {
-    const slug = file.replace(/\.html$/, '');
+    const slug = file.replace(/\.html$/, "");
     const filePath = path.join(opts.dir, file);
-    const original = fs.readFileSync(filePath, 'utf8');
+    const original = fs.readFileSync(filePath, "utf8");
 
-    if (opts.mode === 'write') {
+    if (opts.mode === "write") {
       const result = transformScreenHtml(original, slug, allowlist);
       if (result.html !== original) {
-        fs.writeFileSync(filePath, result.html, 'utf8');
+        fs.writeFileSync(filePath, result.html, "utf8");
         updatedCount++;
       }
       if (result.icons.length > 0) subsettedCount++;
@@ -271,13 +279,20 @@ function run(opts) {
     }
   }
 
-  if (opts.mode === 'write') {
+  if (opts.mode === "write") {
     if (!opts.quiet) {
       console.log(
         `[OK] Processed ${files.length} Stitch screens (${subsettedCount} subsetted, ${zeroIconCount} zero-icon, ${updatedCount} modified).`
       );
     }
-    return { ok: failures.length === 0, total: files.length, subsettedCount, zeroIconCount, updatedCount, failures };
+    return {
+      ok: failures.length === 0,
+      total: files.length,
+      subsettedCount,
+      zeroIconCount,
+      updatedCount,
+      failures,
+    };
   }
 
   if (failures.length > 0) {

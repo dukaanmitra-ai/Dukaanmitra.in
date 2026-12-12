@@ -16,15 +16,16 @@ const DialogOverlay = React.forwardRef<
     ref={ref}
     className={cn(
       "fixed inset-0 z-[300] bg-slate-900/80 backdrop-blur-md transition-opacity duration-200",
-      className,
+      className
     )}
     {...props}
   />
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
-interface DialogContentProps
-  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+interface DialogContentProps extends React.ComponentPropsWithoutRef<
+  typeof DialogPrimitive.Content
+> {
   overlayClassName?: string;
   hideCloseButton?: boolean;
   closeLabel?: string;
@@ -45,7 +46,7 @@ const DialogContent = React.forwardRef<
       children,
       ...props
     },
-    ref,
+    ref
   ) => {
     const previouslyFocusedRef = React.useRef<HTMLElement | null>(null);
 
@@ -78,7 +79,7 @@ const DialogContent = React.forwardRef<
           }}
           className={cn(
             "fixed left-1/2 top-1/2 z-[300] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 bg-white rounded-[2.5rem] border-4 border-slate-900 shadow-[16px_16px_0px_0px_rgba(15,23,42,1)] overflow-hidden focus:outline-none",
-            className,
+            className
           )}
           {...props}
         >
@@ -95,33 +96,24 @@ const DialogContent = React.forwardRef<
         </DialogPrimitive.Content>
       </DialogPortal>
     );
-  },
+  }
 );
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
-const DialogHeader = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
       "px-8 pt-8 pb-4 flex justify-between items-start gap-4 border-b border-slate-100",
-      className,
+      className
     )}
     {...props}
   />
 );
 DialogHeader.displayName = "DialogHeader";
 
-const DialogFooter = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
-    className={cn(
-      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
-      className,
-    )}
+    className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className)}
     {...props}
   />
 );
@@ -133,10 +125,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn(
-      "text-2xl font-black text-slate-900 italic uppercase tracking-tight",
-      className,
-    )}
+    className={cn("text-2xl font-black text-slate-900 italic uppercase tracking-tight", className)}
     {...props}
   />
 ));

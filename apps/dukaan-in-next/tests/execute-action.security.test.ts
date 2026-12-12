@@ -1,14 +1,14 @@
-import { describe, it, beforeEach } from 'node:test';
-import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
-import path from 'node:path';
-import fs from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { describe, it, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const appRoot = path.resolve(__dirname, '..');
-const srcRoot = path.join(appRoot, 'src');
+const appRoot = path.resolve(__dirname, "..");
+const srcRoot = path.join(appRoot, "src");
 
 type StoredDoc = Record<string, unknown>;
 
@@ -41,7 +41,7 @@ class InMemoryFirestore {
   }
 
   private createDocRef(docPath: string) {
-    const parts = docPath.split('/');
+    const parts = docPath.split("/");
     const id = parts[parts.length - 1];
     const db = this;
 
@@ -84,20 +84,22 @@ class InMemoryFirestore {
 
   async runTransaction<T>(
     updateFunction: (tx: {
-      get: (ref: ReturnType<InMemoryFirestore['createDocRef']>) => Promise<{ exists: boolean; data: () => StoredDoc | undefined }>;
-      set: (ref: ReturnType<InMemoryFirestore['createDocRef']>, data: StoredDoc) => void;
-      update: (ref: ReturnType<InMemoryFirestore['createDocRef']>, data: StoredDoc) => void;
+      get: (
+        ref: ReturnType<InMemoryFirestore["createDocRef"]>
+      ) => Promise<{ exists: boolean; data: () => StoredDoc | undefined }>;
+      set: (ref: ReturnType<InMemoryFirestore["createDocRef"]>, data: StoredDoc) => void;
+      update: (ref: ReturnType<InMemoryFirestore["createDocRef"]>, data: StoredDoc) => void;
     }) => Promise<T>
   ): Promise<T> {
     const pendingOps: Array<() => void> = [];
     const tx = {
-      get: async (ref: ReturnType<InMemoryFirestore['createDocRef']>) => ref.get(),
-      set: (ref: ReturnType<InMemoryFirestore['createDocRef']>, data: StoredDoc) => {
+      get: async (ref: ReturnType<InMemoryFirestore["createDocRef"]>) => ref.get(),
+      set: (ref: ReturnType<InMemoryFirestore["createDocRef"]>, data: StoredDoc) => {
         pendingOps.push(() => {
           this.docs.set(ref.path, { ...data });
         });
       },
-      update: (ref: ReturnType<InMemoryFirestore['createDocRef']>, data: StoredDoc) => {
+      update: (ref: ReturnType<InMemoryFirestore["createDocRef"]>, data: StoredDoc) => {
         pendingOps.push(() => {
           const existing = this.docs.get(ref.path) || {};
           this.docs.set(ref.path, { ...existing, ...data });
@@ -115,8 +117,11 @@ class InMemoryFirestore {
 
 const fakeDb = new InMemoryFirestore();
 const verifyCalls: VerifyCall[] = [];
-let verifyIdTokenImpl: (token: string, checkRevoked?: boolean) => Promise<{ uid: string }> = async () => {
-  throw new Error('auth/invalid-id-token');
+let verifyIdTokenImpl: (
+  token: string,
+  checkRevoked?: boolean
+) => Promise<{ uid: string }> = async () => {
+  throw new Error("auth/invalid-id-token");
 };
 
 const harness = {
@@ -137,8 +142,8 @@ function resolveTsFile(basePath: string): string | null {
     `${basePath}.ts`,
     `${basePath}.tsx`,
     `${basePath}.js`,
-    path.join(basePath, 'index.ts'),
-    path.join(basePath, 'index.tsx'),
+    path.join(basePath, "index.ts"),
+    path.join(basePath, "index.tsx"),
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
@@ -150,25 +155,25 @@ function resolveTsFile(basePath: string): string | null {
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === 'next/server') {
-      return nextResolve('next/server.js', context);
+    if (specifier === "next/server") {
+      return nextResolve("next/server.js", context);
     }
 
-    if (specifier === '@/lib/firebase-admin') {
+    if (specifier === "@/lib/firebase-admin") {
       return {
         shortCircuit: true,
-        url: 'mock:firebase-admin',
+        url: "mock:firebase-admin",
       };
     }
 
-    if (specifier === '@/docs/backend-types') {
+    if (specifier === "@/docs/backend-types") {
       return {
         shortCircuit: true,
-        url: 'mock:backend-types',
+        url: "mock:backend-types",
       };
     }
 
-    if (specifier.startsWith('@/')) {
+    if (specifier.startsWith("@/")) {
       const target = resolveTsFile(path.join(srcRoot, specifier.slice(2)));
       if (target) {
         return {
@@ -179,8 +184,8 @@ registerHooks({
     }
 
     if (
-      (specifier.startsWith('./') || specifier.startsWith('../')) &&
-      context.parentURL?.startsWith('file://')
+      (specifier.startsWith("./") || specifier.startsWith("../")) &&
+      context.parentURL?.startsWith("file://")
     ) {
       const parentDir = path.dirname(fileURLToPath(context.parentURL));
       const target = resolveTsFile(path.resolve(parentDir, specifier));
@@ -195,10 +200,10 @@ registerHooks({
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (url === 'mock:firebase-admin') {
+    if (url === "mock:firebase-admin") {
       return {
         shortCircuit: true,
-        format: 'module',
+        format: "module",
         source: `
           const harness = globalThis.__EXECUTE_ACTION_TEST_HARNESS__;
           export const adminDb = harness.adminDb;
@@ -206,32 +211,32 @@ registerHooks({
         `,
       };
     }
-    if (url === 'mock:backend-types') {
+    if (url === "mock:backend-types") {
       return {
         shortCircuit: true,
-        format: 'module',
-        source: 'export const LedgerEntry = undefined;',
+        format: "module",
+        source: "export const LedgerEntry = undefined;",
       };
     }
     return nextLoad(url, context);
   },
 });
 
-const { NextRequest } = await import('next/server.js');
-const { POST } = await import('../src/app/api/execute-action/route.ts');
+const { NextRequest } = await import("next/server.js");
+const { POST } = await import("../src/app/api/execute-action/route.ts");
 
 function makeActionBody(shopId: string, extra?: Record<string, unknown>) {
   return {
     action: {
-      type: 'ADD_LEDGER_ENTRY',
+      type: "ADD_LEDGER_ENTRY",
       payload: {
         shopId,
-        customerPhone: '910000000001',
+        customerPhone: "910000000001",
         transaction: {
-          customer_name: 'Canary',
+          customer_name: "Canary",
           amount: 100,
-          items: 'sugar',
-          type: 'credit',
+          items: "sugar",
+          type: "credit",
         },
       },
     },
@@ -241,144 +246,146 @@ function makeActionBody(shopId: string, extra?: Record<string, unknown>) {
 
 function makeRequest(body: unknown, authHeader?: string) {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
   };
   if (authHeader !== undefined) {
-    headers['Authorization'] = authHeader;
+    headers["Authorization"] = authHeader;
   }
-  return new NextRequest('http://127.0.0.1:3000/api/execute-action/', {
-    method: 'POST',
+  return new NextRequest("http://127.0.0.1:3000/api/execute-action/", {
+    method: "POST",
     headers,
     body: JSON.stringify(body),
   });
 }
 
-describe('POST /api/execute-action security', () => {
+describe("POST /api/execute-action security", () => {
   beforeEach(() => {
     fakeDb.reset();
     verifyCalls.length = 0;
     verifyIdTokenImpl = async () => {
-      throw new Error('auth/invalid-id-token');
+      throw new Error("auth/invalid-id-token");
     };
 
-    fakeDb.seed('shops/shop-canary-1', { status: 'active', owner_id: 'uid-owner-1' });
-    fakeDb.seed('shops/shop-other-2', { status: 'active', owner_id: 'uid-owner-2' });
+    fakeDb.seed("shops/shop-canary-1", { status: "active", owner_id: "uid-owner-1" });
+    fakeDb.seed("shops/shop-other-2", { status: "active", owner_id: "uid-owner-2" });
   });
 
-  it('rejects unauthenticated request with self-asserted super_admin actor (HTTP 401, zero writes)', async () => {
+  it("rejects unauthenticated request with self-asserted super_admin actor (HTTP 401, zero writes)", async () => {
     const req = makeRequest(
-      makeActionBody('shop-canary-1', {
-        actor: { id: 'unauth-test', role: 'super_admin', shopId: 'other-shop-999' },
+      makeActionBody("shop-canary-1", {
+        actor: { id: "unauth-test", role: "super_admin", shopId: "other-shop-999" },
       })
     );
 
     const res = await POST(req);
     assert.equal(res.status, 401);
     assert.equal(verifyCalls.length, 0);
-    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-canary-1/ledger/").length, 0);
   });
 
-  it('rejects malformed Authorization headers (HTTP 401)', async () => {
-    for (const header of ['', 'Basic dXNlcjpwYXNz', 'Bearer ', 'Bearer']) {
-      const res = await POST(makeRequest(makeActionBody('shop-canary-1'), header));
+  it("rejects malformed Authorization headers (HTTP 401)", async () => {
+    for (const header of ["", "Basic dXNlcjpwYXNz", "Bearer ", "Bearer"]) {
+      const res = await POST(makeRequest(makeActionBody("shop-canary-1"), header));
       assert.equal(res.status, 401);
     }
     assert.equal(verifyCalls.length, 0);
-    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-canary-1/ledger/").length, 0);
   });
 
-  it('rejects invalid or revoked ID token and checks revocation (HTTP 401)', async () => {
+  it("rejects invalid or revoked ID token and checks revocation (HTTP 401)", async () => {
     verifyIdTokenImpl = async () => {
-      const err = new Error('Firebase ID token has been revoked.');
-      (err as { code?: string }).code = 'auth/id-token-revoked';
+      const err = new Error("Firebase ID token has been revoked.");
+      (err as { code?: string }).code = "auth/id-token-revoked";
       throw err;
     };
 
-    const res = await POST(makeRequest(makeActionBody('shop-canary-1'), 'Bearer revoked-token-123'));
+    const res = await POST(
+      makeRequest(makeActionBody("shop-canary-1"), "Bearer revoked-token-123")
+    );
     assert.equal(res.status, 401);
     assert.equal(verifyCalls.length, 1);
-    assert.equal(verifyCalls[0].token, 'revoked-token-123');
+    assert.equal(verifyCalls[0].token, "revoked-token-123");
     assert.equal(verifyCalls[0].checkRevoked, true);
-    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-canary-1/ledger/").length, 0);
   });
 
-  it('rejects authenticated user with missing Firestore profile (HTTP 403)', async () => {
-    verifyIdTokenImpl = async () => ({ uid: 'uid-missing-profile' });
+  it("rejects authenticated user with missing Firestore profile (HTTP 403)", async () => {
+    verifyIdTokenImpl = async () => ({ uid: "uid-missing-profile" });
 
-    const res = await POST(makeRequest(makeActionBody('shop-canary-1'), 'Bearer valid-token'));
+    const res = await POST(makeRequest(makeActionBody("shop-canary-1"), "Bearer valid-token"));
     assert.equal(res.status, 403);
-    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-canary-1/ledger/").length, 0);
   });
 
-  it('rejects authenticated user with inactive profile (HTTP 403)', async () => {
-    verifyIdTokenImpl = async () => ({ uid: 'uid-suspended' });
-    fakeDb.seed('users/uid-suspended', {
-      uid: 'uid-suspended',
-      role: 'owner',
-      shopId: 'shop-canary-1',
-      status: 'suspended',
+  it("rejects authenticated user with inactive profile (HTTP 403)", async () => {
+    verifyIdTokenImpl = async () => ({ uid: "uid-suspended" });
+    fakeDb.seed("users/uid-suspended", {
+      uid: "uid-suspended",
+      role: "owner",
+      shopId: "shop-canary-1",
+      status: "suspended",
     });
 
-    const res = await POST(makeRequest(makeActionBody('shop-canary-1'), 'Bearer valid-token'));
+    const res = await POST(makeRequest(makeActionBody("shop-canary-1"), "Bearer valid-token"));
     assert.equal(res.status, 403);
-    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-canary-1/ledger/").length, 0);
   });
 
-  it('rejects disallowed roles including system and franchise_admin over HTTP (HTTP 403)', async () => {
-    for (const role of ['system', 'franchise_admin', '', undefined]) {
+  it("rejects disallowed roles including system and franchise_admin over HTTP (HTTP 403)", async () => {
+    for (const role of ["system", "franchise_admin", "", undefined]) {
       const uid = `uid-role-${String(role)}`;
       verifyIdTokenImpl = async () => ({ uid });
       fakeDb.seed(`users/${uid}`, {
         uid,
         role,
-        shopId: 'shop-canary-1',
-        status: 'active',
+        shopId: "shop-canary-1",
+        status: "active",
       });
 
-      const res = await POST(makeRequest(makeActionBody('shop-canary-1'), 'Bearer valid-token'));
+      const res = await POST(makeRequest(makeActionBody("shop-canary-1"), "Bearer valid-token"));
       assert.equal(res.status, 403, `Expected 403 for role=${String(role)}`);
     }
-    assert.equal(fakeDb.getByPrefix('shops/shop-canary-1/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-canary-1/ledger/").length, 0);
   });
 
-  it('rejects active owner targeting another shop even with spoofed actor in body (HTTP 403)', async () => {
-    verifyIdTokenImpl = async () => ({ uid: 'uid-owner-1' });
-    fakeDb.seed('users/uid-owner-1', {
-      uid: 'uid-owner-1',
-      role: 'owner',
-      shopId: 'shop-canary-1',
-      status: 'active',
+  it("rejects active owner targeting another shop even with spoofed actor in body (HTTP 403)", async () => {
+    verifyIdTokenImpl = async () => ({ uid: "uid-owner-1" });
+    fakeDb.seed("users/uid-owner-1", {
+      uid: "uid-owner-1",
+      role: "owner",
+      shopId: "shop-canary-1",
+      status: "active",
     });
 
     const res = await POST(
       makeRequest(
-        makeActionBody('shop-other-2', {
-          actor: { id: 'spoof', role: 'super_admin', shopId: 'shop-other-2' },
+        makeActionBody("shop-other-2", {
+          actor: { id: "spoof", role: "super_admin", shopId: "shop-other-2" },
         }),
-        'Bearer valid-owner-token'
+        "Bearer valid-owner-token"
       )
     );
 
     assert.equal(res.status, 403);
-    assert.equal(fakeDb.getByPrefix('shops/shop-other-2/ledger/').length, 0);
+    assert.equal(fakeDb.getByPrefix("shops/shop-other-2/ledger/").length, 0);
   });
 
-  it('allows active shop owner for their own shop and derives actor server-side (HTTP 200)', async () => {
-    verifyIdTokenImpl = async () => ({ uid: 'uid-owner-1' });
-    fakeDb.seed('users/uid-owner-1', {
-      uid: 'uid-owner-1',
-      role: 'owner',
-      shopId: 'shop-canary-1',
-      status: 'active',
+  it("allows active shop owner for their own shop and derives actor server-side (HTTP 200)", async () => {
+    verifyIdTokenImpl = async () => ({ uid: "uid-owner-1" });
+    fakeDb.seed("users/uid-owner-1", {
+      uid: "uid-owner-1",
+      role: "owner",
+      shopId: "shop-canary-1",
+      status: "active",
     });
 
     // Even if a caller passes a bogus actor object, it must be ignored.
     const res = await POST(
       makeRequest(
-        makeActionBody('shop-canary-1', {
-          actor: { id: 'spoofed-id', role: 'super_admin', shopId: 'other-shop' },
+        makeActionBody("shop-canary-1", {
+          actor: { id: "spoofed-id", role: "super_admin", shopId: "other-shop" },
         }),
-        'Bearer valid-owner-token'
+        "Bearer valid-owner-token"
       )
     );
 
@@ -386,51 +393,53 @@ describe('POST /api/execute-action security', () => {
     const body = await res.json();
     assert.equal(body.success, true);
 
-    const ledgerEntries = fakeDb.getByPrefix('shops/shop-canary-1/ledger/');
+    const ledgerEntries = fakeDb.getByPrefix("shops/shop-canary-1/ledger/");
     assert.equal(ledgerEntries.length, 1);
-    assert.equal(ledgerEntries[0].data.actorId, 'uid-owner-1');
-    assert.equal(ledgerEntries[0].data.shop_id, 'shop-canary-1');
+    assert.equal(ledgerEntries[0].data.actorId, "uid-owner-1");
+    assert.equal(ledgerEntries[0].data.shop_id, "shop-canary-1");
 
-    const auditLogs = fakeDb.getByPrefix('auditLogs/');
+    const auditLogs = fakeDb.getByPrefix("auditLogs/");
     assert.equal(auditLogs.length, 1);
-    assert.equal(auditLogs[0].data.actorId, 'uid-owner-1');
-    assert.equal(auditLogs[0].data.actorRole, 'owner');
+    assert.equal(auditLogs[0].data.actorId, "uid-owner-1");
+    assert.equal(auditLogs[0].data.actorRole, "owner");
   });
 
-  it('allows active shop staff for their own shop (HTTP 200)', async () => {
-    verifyIdTokenImpl = async () => ({ uid: 'uid-staff-1' });
-    fakeDb.seed('users/uid-staff-1', {
-      uid: 'uid-staff-1',
-      role: 'staff',
-      shopId: 'shop-canary-1',
-      status: 'active',
+  it("allows active shop staff for their own shop (HTTP 200)", async () => {
+    verifyIdTokenImpl = async () => ({ uid: "uid-staff-1" });
+    fakeDb.seed("users/uid-staff-1", {
+      uid: "uid-staff-1",
+      role: "staff",
+      shopId: "shop-canary-1",
+      status: "active",
     });
 
-    const res = await POST(makeRequest(makeActionBody('shop-canary-1'), 'Bearer valid-staff-token'));
+    const res = await POST(
+      makeRequest(makeActionBody("shop-canary-1"), "Bearer valid-staff-token")
+    );
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.success, true);
 
-    const ledgerEntries = fakeDb.getByPrefix('shops/shop-canary-1/ledger/');
+    const ledgerEntries = fakeDb.getByPrefix("shops/shop-canary-1/ledger/");
     assert.equal(ledgerEntries.length, 1);
-    assert.equal(ledgerEntries[0].data.actorId, 'uid-staff-1');
+    assert.equal(ledgerEntries[0].data.actorId, "uid-staff-1");
   });
 
-  it('allows active super_admin across shops (HTTP 200)', async () => {
-    verifyIdTokenImpl = async () => ({ uid: 'uid-super-admin' });
-    fakeDb.seed('users/uid-super-admin', {
-      uid: 'uid-super-admin',
-      role: 'super_admin',
-      status: 'active',
+  it("allows active super_admin across shops (HTTP 200)", async () => {
+    verifyIdTokenImpl = async () => ({ uid: "uid-super-admin" });
+    fakeDb.seed("users/uid-super-admin", {
+      uid: "uid-super-admin",
+      role: "super_admin",
+      status: "active",
     });
 
-    const res = await POST(makeRequest(makeActionBody('shop-other-2'), 'Bearer valid-admin-token'));
+    const res = await POST(makeRequest(makeActionBody("shop-other-2"), "Bearer valid-admin-token"));
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.success, true);
 
-    const ledgerEntries = fakeDb.getByPrefix('shops/shop-other-2/ledger/');
+    const ledgerEntries = fakeDb.getByPrefix("shops/shop-other-2/ledger/");
     assert.equal(ledgerEntries.length, 1);
-    assert.equal(ledgerEntries[0].data.actorId, 'uid-super-admin');
+    assert.equal(ledgerEntries[0].data.actorId, "uid-super-admin");
   });
 });

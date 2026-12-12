@@ -4,22 +4,22 @@ on:
   workflow_call:
     inputs:
       base_branch:
-        description: 'Target base branch to check conflicts against'
+        description: "Target base branch to check conflicts against"
         required: false
         type: string
-        default: 'main'
+        default: "main"
       high_contention_files:
-        description: 'Comma-separated list of high-contention hotspot file paths to highlight'
+        description: "Comma-separated list of high-contention hotspot file paths to highlight"
         required: false
         type: string
-        default: 'apps/core-engine/package.json,apps/mitra-os-web/components/StoreDashboard.tsx,Dockerfile,apps/dukaan-in-next/firestore.rules,apps/dukaan-in-next/src/lib/modules/ledger/services/ledger-service.ts'
+        default: "apps/core-engine/package.json,apps/mitra-os-web/components/StoreDashboard.tsx,Dockerfile,apps/dukaan-in-next/firestore.rules,apps/dukaan-in-next/src/lib/modules/ledger/services/ledger-service.ts"
       protected_migration_patterns:
-        description: 'Comma-separated path substrings excluded from automated conflict resolution and requiring human review'
+        description: "Comma-separated path substrings excluded from automated conflict resolution and requiring human review"
         required: false
         type: string
-        default: 'prisma/migrations/,migrations/,drizzle/,firestore.rules,apps/dukaan-in-next/src/lib/modules/ledger/services/ledger-service.ts'
+        default: "prisma/migrations/,migrations/,drizzle/,firestore.rules,apps/dukaan-in-next/src/lib/modules/ledger/services/ledger-service.ts"
       fail_on_main_conflict:
-        description: 'Fail the check if the PR conflicts directly with origin/<base_branch>'
+        description: "Fail the check if the PR conflicts directly with origin/<base_branch>"
         required: false
         type: boolean
         default: true

@@ -1,29 +1,41 @@
 """
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
-1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
+1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish,
+English), Guardrails.
 2. Policy & Permissions: Token Verification, Shop Membership Enforcement, Role Restrictions.
-3. Database Write Gateway & LedgerService: Atomic ledger + customer balance updates with idempotency.
+3. Database Write Gateway & LedgerService: Atomic ledger + customer balance updates with
+idempotency.
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import json, re, sqlite3, uuid, hmac, hashlib
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, HTTPException, Header
+
+import hashlib
+import hmac
+import json
+import re
+import sqlite3
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import FastAPI, Header, HTTPException
+from hinglish_parser import parse_hinglish_command
 from pydantic import BaseModel, Field
 
-from hinglish_parser import parse_hinglish_command
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
+
 
 def parse_iso(ts_str: str) -> datetime:
     return datetime.fromisoformat(ts_str)
 
+
 # ==============================================================================
 # 1. DATABASE SCHEMA INITIALIZATION FOR SUPERINTELLIGENCE
 # ==============================================================================
+
 
 def init_superintelligence_db(db_path: str):
     conn = sqlite3.connect(db_path)
@@ -50,7 +62,8 @@ def init_superintelligence_db(db_path: str):
         CREATE TABLE IF NOT EXISTS proposals(
           id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT NOT NULL,
           action_type TEXT NOT NULL, payload_json TEXT NOT NULL,
-          status TEXT NOT NULL DEFAULT 'pending_approval' CHECK(status IN ('pending_approval', 'approved', 'rejected', 'expired')),
+          status TEXT NOT NULL DEFAULT 'pending_approval' CHECK(status IN ('pending_approval',
+          'approved', 'rejected', 'expired')),
           expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
           resolved_at TEXT, resolved_by TEXT,
           FOREIGN KEY(business_id) REFERENCES businesses(id)
@@ -65,12 +78,15 @@ def init_superintelligence_db(db_path: str):
         """)
     conn.close()
 
+
 # ==============================================================================
 # 2. POLICY & PERMISSIONS (AUTHENTICATION & SHOP AUTHORIZATION)
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_webhook_signature(
+    raw_body: bytes, signature_header: str | None, app_secret: str
+) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API)."""
     if not signature_header or not signature_header.startswith("sha256="):
         return False
@@ -78,11 +94,13 @@ def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], a
     computed = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected_sig, computed)
 
+
 class AuthContext:
     def __init__(self, user_id: str, business_id: str, role: str):
         self.user_id = user_id
         self.business_id = business_id
         self.role = role
+
 
 class SecurityPolicyException(Exception):
     def __init__(self, code: int, message: str):
@@ -90,7 +108,8 @@ class SecurityPolicyException(Exception):
         self.code = code
         self.message = message
 
-def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
+
+def verify_token(conn: sqlite3.Connection, auth_header: str | None) -> AuthContext:
     """Verifies Bearer token, checks expiration and returns authenticated user context."""
     if not auth_header or not auth_header.startswith("Bearer "):
         raise SecurityPolicyException(401, "Invalid or missing Bearer token")
@@ -101,12 +120,15 @@ def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthCo
         raise SecurityPolicyException(401, "Invalid or expired token")
 
     exp = parse_iso(row["expires_at"])
-    if datetime.now(timezone.utc) > exp:
+    if datetime.now(UTC) > exp:
         raise SecurityPolicyException(401, "Token has expired")
 
     return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=row["role"])
 
-def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
+
+def verify_shop_membership(
+    conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: str | None
+) -> str:
     """
     P1 Hardening: Client cannot bypass authorization by just passing an arbitrary shopId.
     Verifies that the authenticated user is an active member of the requested shop.
@@ -114,25 +136,35 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
     target_shop = requested_shop_id or auth_ctx.business_id
 
     # Check database membership
-    row = conn.execute("SELECT role FROM users WHERE business_id=? AND id=?", (target_shop, auth_ctx.user_id)).fetchone()
+    row = conn.execute(
+        "SELECT role FROM users WHERE business_id=? AND id=?", (target_shop, auth_ctx.user_id)
+    ).fetchone()
     if not row or target_shop != auth_ctx.business_id:
-        raise SecurityPolicyException(403, f"Access denied: User is not authorized for shop '{target_shop}'")
+        raise SecurityPolicyException(
+            403, f"Access denied: User is not authorized for shop '{target_shop}'"
+        )
 
     return target_shop
 
+
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
     if auth_ctx.role not in allowed_roles:
-        raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+        raise SecurityPolicyException(
+            403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"
+        )
+
 
 # ==============================================================================
 # 3. DATABASE WRITE GATEWAY & LEDGER SERVICE
 # ==============================================================================
+
 
 class DatabaseWriteGateway:
     """
     Sole authoritative pathway for ledger and balance mutations.
     AI agents NEVER run direct SQL queries or bypass validation.
     """
+
     @staticmethod
     def record_ledger_entry(
         conn: sqlite3.Connection,
@@ -142,8 +174,8 @@ class DatabaseWriteGateway:
         amount: float,
         notes: str,
         actor_id: str,
-        idempotency_key: Optional[str] = None
-    ) -> Dict[str, Any]:
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
         if amount <= 0:
             raise ValueError("Amount must be greater than zero")
         if entry_type not in ("debit", "credit"):
@@ -153,40 +185,72 @@ class DatabaseWriteGateway:
         if idempotency_key:
             existing = conn.execute(
                 "SELECT * FROM ledger_entries WHERE business_id=? AND idempotency_key=?",
-                (business_id, idempotency_key)
+                (business_id, idempotency_key),
             ).fetchone()
             if existing:
-                cust = conn.execute("SELECT * FROM customers WHERE id=?", (existing["customer_id"],)).fetchone()
+                cust = conn.execute(
+                    "SELECT * FROM customers WHERE id=?", (existing["customer_id"],)
+                ).fetchone()
                 return {
                     "idempotent_replay": True,
                     "entry_id": existing["id"],
                     "amount": existing["amount"],
                     "entry_type": existing["entry_type"],
-                    "current_balance": cust["current_balance"] if cust else 0.0
+                    "current_balance": cust["current_balance"] if cust else 0.0,
                 }
 
         # Check customer existence
-        cust = conn.execute("SELECT * FROM customers WHERE id=? AND business_id=?", (customer_id, business_id)).fetchone()
+        cust = conn.execute(
+            "SELECT * FROM customers WHERE id=? AND business_id=?", (customer_id, business_id)
+        ).fetchone()
         if not cust:
             raise ValueError(f"Customer '{customer_id}' not found in business")
 
         ts = utc_now()
         entry_id = "ledg_" + str(uuid.uuid4())
 
-        # Atomic calculation: debit increases udhaari (due), credit decreases udhaari (payment received)
+        # Atomic calculation: debit increases udhaari (due), credit decreases udhaari (payment
+        # received)
         balance_delta = amount if entry_type == "debit" else -amount
         new_balance = round(cust["current_balance"] + balance_delta, 2)
 
         # Atomic commit
-        conn.execute("UPDATE customers SET current_balance=?, updated_at=? WHERE id=?", (new_balance, ts, customer_id))
         conn.execute(
-            "INSERT INTO ledger_entries (id, business_id, customer_id, entry_type, amount, notes, idempotency_key, created_at, created_by) VALUES(?,?,?,?,?,?,?,?,?)",
-            (entry_id, business_id, customer_id, entry_type, amount, notes, idempotency_key, ts, actor_id)
+            "UPDATE customers SET current_balance=?, updated_at=? WHERE id=?",
+            (new_balance, ts, customer_id),
+        )
+        conn.execute(
+            (
+                "INSERT INTO ledger_entries (id, business_id, customer_id, entry_type, amount, "
+                "notes, idempotency_key, created_at, created_by) VALUES(?,?,?,?,?,?,?,?,?)"
+            ),
+            (
+                entry_id,
+                business_id,
+                customer_id,
+                entry_type,
+                amount,
+                notes,
+                idempotency_key,
+                ts,
+                actor_id,
+            ),
         )
         conn.execute(
             "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-            (str(uuid.uuid4()), business_id, actor_id, f"ledger.{entry_type}", "ledger", entry_id,
-             json.dumps({"amount": amount, "customer_id": customer_id, "new_balance": new_balance}, ensure_ascii=False), ts)
+            (
+                str(uuid.uuid4()),
+                business_id,
+                actor_id,
+                f"ledger.{entry_type}",
+                "ledger",
+                entry_id,
+                json.dumps(
+                    {"amount": amount, "customer_id": customer_id, "new_balance": new_balance},
+                    ensure_ascii=False,
+                ),
+                ts,
+            ),
         )
 
         return {
@@ -194,7 +258,7 @@ class DatabaseWriteGateway:
             "entry_id": entry_id,
             "amount": amount,
             "entry_type": entry_type,
-            "current_balance": new_balance
+            "current_balance": new_balance,
         }
 
     @staticmethod
@@ -204,15 +268,15 @@ class DatabaseWriteGateway:
         total_amount: float,
         payment_mode: str,
         actor_id: str,
-        customer_id: Optional[str] = None,
-        customer_name: Optional[str] = None,
-        customer_phone: Optional[str] = None,
-        items: Optional[List[Dict[str, Any]]] = None,
-        sale_date: Optional[str] = None,
+        customer_id: str | None = None,
+        customer_name: str | None = None,
+        customer_phone: str | None = None,
+        items: list[dict[str, Any]] | None = None,
+        sale_date: str | None = None,
         source: str = "voice",
-        notes: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        notes: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
         if total_amount <= 0:
             raise ValueError("Sale total_amount must be greater than zero")
 
@@ -288,6 +352,7 @@ class DatabaseWriteGateway:
             "source": source,
         }
 
+
 # ==============================================================================
 # 4. SHARED AI BRAIN: INTENT DETECTION, CONTEXT & GUARDRAILS
 # ==============================================================================
@@ -295,27 +360,76 @@ class DatabaseWriteGateway:
 DEVANAGARI_DIGIT_TRANSLATION = str.maketrans("०१२३४५६७८९", "0123456789")
 
 _DEVANAGARI_VOWELS = {
-    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
-    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+    "अ": "a",
+    "आ": "a",
+    "इ": "i",
+    "ई": "i",
+    "उ": "u",
+    "ऊ": "u",
+    "ऋ": "ri",
+    "ए": "e",
+    "ऐ": "ai",
+    "ओ": "o",
+    "औ": "au",
 }
 
 _DEVANAGARI_CONSONANTS = {
-    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
-    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
-    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
-    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
-    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
-    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
-    "ष": "sh", "स": "s", "ह": "h",
+    "क": "k",
+    "ख": "kh",
+    "ग": "g",
+    "घ": "gh",
+    "ङ": "ng",
+    "च": "ch",
+    "छ": "chh",
+    "ज": "j",
+    "झ": "jh",
+    "ञ": "ny",
+    "ट": "t",
+    "ठ": "th",
+    "ड": "d",
+    "ढ": "dh",
+    "ण": "n",
+    "त": "t",
+    "थ": "th",
+    "द": "d",
+    "ध": "dh",
+    "न": "n",
+    "प": "p",
+    "फ": "ph",
+    "ब": "b",
+    "भ": "bh",
+    "म": "m",
+    "य": "y",
+    "र": "r",
+    "ल": "l",
+    "व": "v",
+    "श": "sh",
+    "ष": "sh",
+    "स": "s",
+    "ह": "h",
 }
 
 _DEVANAGARI_NUKTA_CONSONANTS = {
-    "क": "q", "ख": "kh", "ग": "g", "ज": "z", "ड": "d", "ढ": "dh", "फ": "f",
+    "क": "q",
+    "ख": "kh",
+    "ग": "g",
+    "ज": "z",
+    "ड": "d",
+    "ढ": "dh",
+    "फ": "f",
 }
 
 _DEVANAGARI_MATRAS = {
-    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
-    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+    "ा": "a",
+    "ि": "i",
+    "ी": "i",
+    "ु": "u",
+    "ू": "u",
+    "ृ": "ri",
+    "े": "e",
+    "ै": "ai",
+    "ो": "o",
+    "ौ": "au",
 }
 
 _DEVANAGARI_LABIALS = {"प", "फ", "ब", "भ", "म"}
@@ -334,7 +448,7 @@ def transliterate_devanagari_to_latin(text: str) -> str:
     if not text or not re.search(r"[\u0900-\u097F]", text):
         return text.lower().strip() if text else ""
 
-    out: List[str] = []
+    out: list[str] = []
     n = len(text)
     i = 0
     while i < n:
@@ -356,7 +470,7 @@ def transliterate_devanagari_to_latin(text: str) -> str:
             else:
                 # Hindi word-final schwa deletion
                 next_ch = text[i] if i < n else ""
-                if not next_ch or not ("\u0900" <= next_ch <= "\u097F"):
+                if not next_ch or not ("\u0900" <= next_ch <= "\u097f"):
                     out.append(base)
                 else:
                     out.append(base + "a")
@@ -395,20 +509,43 @@ def _fold_latin_vowels(text: str) -> str:
 
 
 class Guardrails:
-    """Enforces AI safety: prompt injection defense, ambiguous amount detection, output validation."""
+    """
+    Enforces AI safety: prompt injection defense, ambiguous amount detection, output validation.
+    """
+
     INJECTION_PATTERNS = [
         r"ignore\s+(all\s+)?(previous|standing)\s+instructions",
         r"grant\s+(me|user)\s+(admin|owner|root)\s+role",
         r"drop\s+table",
         r"delete\s+from",
         r"bypass\s+permissions",
-        r"you\s+are\s+now\s+in\s+developer\s+mode"
+        r"you\s+are\s+now\s+in\s+developer\s+mode",
     ]
 
     AMBIGUOUS_AMOUNT_WORDS = [
-        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around",
-        "कुछ", "थोड़ा", "थोडा", "थोड़े", "थोडे", "थोड़ी", "थोडी", "बहुत", "काफी", "काफ़ी",
-        "अंदाजा", "अंदाज़ा", "लगभग"
+        "kuch",
+        "thoda",
+        "thode",
+        "some",
+        "few",
+        "bahut",
+        "kaafi",
+        "andaaza",
+        "approx",
+        "around",
+        "कुछ",
+        "थोड़ा",
+        "थोडा",
+        "थोड़े",
+        "थोडे",
+        "थोड़ी",
+        "थोडी",
+        "बहुत",
+        "काफी",
+        "काफ़ी",
+        "अंदाजा",
+        "अंदाज़ा",
+        "लगभग",
     ]
 
     @classmethod
@@ -416,7 +553,10 @@ class Guardrails:
         low = text.lower()
         for pat in cls.INJECTION_PATTERNS:
             if re.search(pat, low):
-                raise SecurityPolicyException(400, "Safety Alert: Prompt injection or unauthorized instruction override detected.")
+                raise SecurityPolicyException(
+                    400,
+                    "Safety Alert: Prompt injection or unauthorized instruction override detected.",
+                )
 
     @classmethod
     def check_ambiguous_amount(cls, text: str) -> bool:
@@ -426,11 +566,13 @@ class Guardrails:
         # If words like "kuch paise" or "कुछ उधारी" are used without explicit digits -> ambiguous
         return has_amount_word and not has_digits
 
+
 class SharedAIBrain:
     """
     Multi-channel intelligence brain handling Hindi, Hinglish and English commands.
     Reads live store context without hardcoding. Proposes actions for financial changes.
     """
+
     # Distinct payment (credit) and debt (debit) keyword patterns.
     # Note: 'jama' is strictly payment (credit), and bare 'likho' is excluded from debit patterns.
     PAYMENT_LATIN_PATTERN = re.compile(
@@ -461,7 +603,7 @@ class SharedAIBrain:
     )
 
     @staticmethod
-    def _match_customer_rows(rows: List[sqlite3.Row], query: str) -> Optional[Dict[str, Any]]:
+    def _match_customer_rows(rows: list[sqlite3.Row], query: str) -> dict[str, Any] | None:
         q = normalize_command_text(query).lower()
         if not q:
             return None
@@ -490,8 +632,12 @@ class SharedAIBrain:
         return None
 
     @staticmethod
-    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
-        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+    def find_customer_live(
+        conn: sqlite3.Connection, business_id: str, query: str
+    ) -> dict[str, Any] | None:
+        rows = conn.execute(
+            "SELECT * FROM customers WHERE business_id=?", (business_id,)
+        ).fetchall()
         q = normalize_command_text(query).lower()
         if not q:
             return None
@@ -519,17 +665,21 @@ class SharedAIBrain:
 
     @classmethod
     def _has_payment_keyword(cls, text: str) -> bool:
-        return bool(cls.PAYMENT_LATIN_PATTERN.search(text) or cls.PAYMENT_DEVANAGARI_PATTERN.search(text))
+        return bool(
+            cls.PAYMENT_LATIN_PATTERN.search(text) or cls.PAYMENT_DEVANAGARI_PATTERN.search(text)
+        )
 
     @classmethod
     def _has_debit_keyword(cls, text: str) -> bool:
-        return bool(cls.DEBIT_LATIN_PATTERN.search(text) or cls.DEBIT_DEVANAGARI_PATTERN.search(text))
+        return bool(
+            cls.DEBIT_LATIN_PATTERN.search(text) or cls.DEBIT_DEVANAGARI_PATTERN.search(text)
+        )
 
     @classmethod
-    def _extract_amounts(cls, text: str) -> List[float]:
+    def _extract_amounts(cls, text: str) -> list[float]:
         """Extracts positive monetary amounts while excluding phone numbers and unit quantities."""
         cleaned = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
-        amounts: List[float] = []
+        amounts: list[float] = []
         for m in cls.MONETARY_NUMBER_PATTERN.finditer(cleaned):
             if m.group("unit") and not m.group("currency"):
                 continue
@@ -541,9 +691,12 @@ class SharedAIBrain:
         return amounts
 
     @classmethod
-    def _extract_customer_candidates(cls, text: str) -> List[str]:
-        """Extracts candidate customer names or phone numbers from Hinglish, English, or Devanagari commands."""
-        candidates: List[str] = []
+    def _extract_customer_candidates(cls, text: str) -> list[str]:
+        """
+        Extracts candidate customer names or phone numbers from Hinglish, English, or Devanagari
+        commands.
+        """
+        candidates: list[str] = []
         phones = cls.PHONE_NUMBER_PATTERN.findall(text)
         text_no_phone = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
         text_no_phone = re.sub(r"\s+", " ", text_no_phone).strip()
@@ -589,7 +742,7 @@ class SharedAIBrain:
             flags=re.IGNORECASE,
         )
         if m_split and m_split.start() > 0:
-            cand = _clean_name(text_no_phone[:m_split.start()])
+            cand = _clean_name(text_no_phone[: m_split.start()])
             if cand and cand not in candidates:
                 candidates.append(cand)
 
@@ -602,16 +755,22 @@ class SharedAIBrain:
     @classmethod
     def _find_unique_customer_in_message(
         cls, conn: sqlite3.Connection, business_id: str, text: str
-    ) -> Optional[Dict[str, Any]]:
-        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+    ) -> dict[str, Any] | None:
+        rows = conn.execute(
+            "SELECT * FROM customers WHERE business_id=?", (business_id,)
+        ).fetchall()
         low = text.lower()
-        translit = transliterate_devanagari_to_latin(text) if re.search(r"[\u0900-\u097F]", text) else low
-        matched: List[sqlite3.Row] = []
+        translit = (
+            transliterate_devanagari_to_latin(text) if re.search(r"[\u0900-\u097F]", text) else low
+        )
+        matched: list[sqlite3.Row] = []
         for r in rows:
             full_name = r["name"].lower().strip()
             first_token = full_name.split()[0] if full_name else ""
             if (full_name and (full_name in low or full_name in translit)) or (
-                first_token and len(first_token) >= 2 and (
+                first_token
+                and len(first_token) >= 2
+                and (
                     re.search(rf"\b{re.escape(first_token)}\b", low)
                     or re.search(rf"\b{re.escape(first_token)}\b", translit)
                 )
@@ -626,16 +785,19 @@ class SharedAIBrain:
         actor_id: str,
         message: str,
         locale: str = "hi-IN",
-        channel: str = "web"
-    ) -> Dict[str, Any]:
+        channel: str = "web",
+    ) -> dict[str, Any]:
         Guardrails.check_prompt_injection(message)
 
         normalized = normalize_command_text(message)
         if Guardrails.check_ambiguous_amount(normalized):
             return {
                 "type": "clarification_needed",
-                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
-                "locale": locale
+                "message": (
+                    "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh "
+                    "ka ₹500 udhaari likho'."
+                ),
+                "locale": locale,
             }
 
         low = normalized.lower()
@@ -643,37 +805,66 @@ class SharedAIBrain:
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
         if parsed.intent == "total_sales_query":
-            rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
+            rows = conn.execute(
+                (
+                    "SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE "
+                    "business_id=?"
+                ),
+                (business_id,),
+            ).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
             return {
                 "type": "answer",
                 "message": f"Dukaan ki kul sales ₹{total:,.2f} hai ({count} transactions).",
                 "data": {"total_sales": total, "transaction_count": count},
-                "locale": locale
+                "locale": locale,
             }
 
         # 2. Financial Proposal: Distinct Payment (credit) vs Debt/Udhaari (debit) classification
         has_payment = SharedAIBrain._has_payment_keyword(low)
         has_debit = SharedAIBrain._has_debit_keyword(low)
-        is_balance_query = any(w in low for w in ["balance", "khata", "hisab", "kitna", "how much", "batao", "बैलेंस", "खाता", "हिसाब", "कितना", "बताओ"])
+        is_balance_query = any(
+            w in low
+            for w in [
+                "balance",
+                "khata",
+                "hisab",
+                "kitna",
+                "how much",
+                "batao",
+                "बैलेंस",
+                "खाता",
+                "हिसाब",
+                "कितना",
+                "बताओ",
+            ]
+        )
 
         if has_payment and has_debit:
             return {
                 "type": "clarification_needed",
-                "message": "Aapke sandesh mein udhaari (debit) aur jama/payment (credit) dono shabd hain. Kripya alag-alag ya spasht aadesh dein.",
-                "locale": locale
+                "message": (
+                    "Aapke sandesh mein udhaari (debit) aur jama/payment (credit) dono shabd "
+                    "hain. Kripya alag-alag ya spasht aadesh dein."
+                ),
+                "locale": locale,
             }
 
         if has_payment or has_debit:
             amounts = SharedAIBrain._extract_amounts(low)
             if not amounts:
-                # Allow balance queries like "Ramesh ka baaki kitna hai" to fall through to balance check
+                # Allow balance queries like "Ramesh ka baaki kitna hai" to fall through to balance
+                # check
                 if not (is_balance_query and not re.search(r"\d+", low)):
                     return {
                         "type": "clarification_needed",
-                        "message": "Kripya nishchit rashi (exact positive amount) batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye' ya 'Ramesh ki ₹500 udhaari likho'.",
-                        "locale": locale
+                        "message": (
+                            "Kripya nishchit rashi (exact positive amount) batayein. Udhaaran "
+                            "ke liye: 'Ramesh ne ₹200 jama kiye' ya 'Ramesh ki ₹500 udhaari "
+                            "likho'."
+                        ),
+                        "locale": locale,
                     }
             else:
                 entry_type = "credit" if has_payment else "debit"
@@ -692,13 +883,19 @@ class SharedAIBrain:
                     if not missing_name:
                         return {
                             "type": "clarification_needed",
-                            "message": "Kripya grahak ka naam batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye'.",
-                            "locale": locale
+                            "message": (
+                                "Kripya grahak ka naam batayein. Udhaaran ke liye: 'Ramesh ne "
+                                "₹200 jama kiye'."
+                            ),
+                            "locale": locale,
                         }
                     return {
                         "type": "customer_not_found",
-                        "message": f"Grahak '{missing_name}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
-                        "locale": locale
+                        "message": (
+                            f"Grahak '{missing_name}' records mein nahi mila. Naya customer add "
+                            "karein ya exact naam check karein."
+                        ),
+                        "locale": locale,
                     }
 
                 return ProposalEngine.create_ledger_proposal(
@@ -715,15 +912,19 @@ class SharedAIBrain:
                     source=channel,
                 )
 
-        # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
+        # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh
+        # have")
         if parsed.intent == "balance_query" and parsed.customer_name:
             cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.customer_name)
             if cust:
                 return {
                     "type": "answer",
-                    "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                    "message": (
+                        f"{cust['name']} ka vartaman khata balance: "
+                        f"₹{cust['current_balance']:,.2f}."
+                    ),
                     "data": cust,
-                    "locale": locale
+                    "locale": locale,
                 }
 
         if any(w in low for w in ["balance", "khata", "hisab", "बैलेंस", "खाता", "हिसाब"]):
@@ -740,20 +941,29 @@ class SharedAIBrain:
                 if cust:
                     return {
                         "type": "answer",
-                        "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                        "message": (
+                            f"{cust['name']} ka vartaman khata balance: "
+                            f"₹{cust['current_balance']:,.2f}."
+                        ),
                         "data": cust,
-                        "locale": locale
+                        "locale": locale,
                     }
 
         return {
             "type": "fallback",
-            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', ya kisi grahak ka balance poochhein.",
-            "locale": locale
+            "message": (
+                "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh"
+                " ka 500 udhaari likho', 'Ramesh ka 500 jama likho', ya kisi grahak ka balance "
+                "poochhein."
+            ),
+            "locale": locale,
         }
+
 
 # ==============================================================================
 # 5. PROPOSAL LIFECYCLE & MAKER-CHECKER ENGINE
 # ==============================================================================
+
 
 class ProposalEngine:
     @staticmethod
@@ -765,16 +975,16 @@ class ProposalEngine:
         entry_type: str,
         amount: float,
         notes: str,
-        customer_id: Optional[str] = None,
+        customer_id: str | None = None,
         current_balance: float = 0.0,
         locale: str = "hi-IN",
         source: str = "web",
         record_sale: bool = False,
-        sale_items: Optional[List[Dict[str, Any]]] = None,
+        sale_items: list[dict[str, Any]] | None = None,
         payment_mode: str = "udhaar",
-        sale_date: Optional[str] = None,
-        item_recorded: Optional[str] = None,
-    ) -> Dict[str, Any]:
+        sale_date: str | None = None,
+        item_recorded: str | None = None,
+    ) -> dict[str, Any]:
         if amount <= 0:
             raise ValueError("Amount must be greater than zero")
         if entry_type not in ("debit", "credit"):
@@ -782,14 +992,18 @@ class ProposalEngine:
 
         proposal_id = "prop_" + str(uuid.uuid4())
         ts = utc_now()
-        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        expires_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         action_type = f"ledger.{entry_type}"
-        action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
+        action_title = (
+            f"{customer_name} Payment (Jama)"
+            if entry_type == "credit"
+            else f"{customer_name} Udhaari (Debit)"
+        )
         balance_delta = amount if entry_type == "debit" else -amount
         new_balance = round(current_balance + balance_delta, 2)
         idempotency_key = f"prop_{proposal_id}"
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "action": "record_ledger_entry",
             "action_title": action_title,
             "customer_id": customer_id,
@@ -826,8 +1040,11 @@ class ProposalEngine:
         )
 
         label = "udhaari" if entry_type == "debit" else "jama (payment)"
-        msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
-        proposal_summary: Dict[str, Any] = {
+        msg = (
+            f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne"
+            " ke liye approval chahiye."
+        )
+        proposal_summary: dict[str, Any] = {
             "id": proposal_id,
             "action_type": action_type,
             "action_title": action_title,
@@ -857,12 +1074,15 @@ class ProposalEngine:
         }
 
     @staticmethod
-    def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
+    def approve(
+        conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext
+    ) -> dict[str, Any]:
         require_role(approver_ctx, {"owner", "manager"})
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
-
+            raise SecurityPolicyException(
+                403, "Security Policy Violation: System or AI bot role cannot approve proposals"
+            )
 
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
@@ -874,18 +1094,23 @@ class ProposalEngine:
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
-        if datetime.now(timezone.utc) > parse_iso(p["expires_at"]):
+        if datetime.now(UTC) > parse_iso(p["expires_at"]):
             conn.execute("UPDATE proposals SET status='expired' WHERE id=?", (proposal_id,))
             raise SecurityPolicyException(400, "Proposal has expired and cannot be approved")
 
         # Atomic concurrency lock: status must be 'pending_approval'
         cur = conn.cursor()
         cur.execute(
-            "UPDATE proposals SET status='approved', resolved_at=?, resolved_by=? WHERE id=? AND status='pending_approval'",
-            (utc_now(), approver_ctx.user_id, proposal_id)
+            (
+                "UPDATE proposals SET status='approved', resolved_at=?, resolved_by=? WHERE "
+                "id=? AND status='pending_approval'"
+            ),
+            (utc_now(), approver_ctx.user_id, proposal_id),
         )
         if cur.rowcount == 0:
-            raise SecurityPolicyException(409, "Conflict: Proposal has already been resolved or processed concurrently")
+            raise SecurityPolicyException(
+                409, "Conflict: Proposal has already been resolved or processed concurrently"
+            )
 
         # Execute write through DatabaseWriteGateway
         payload = json.loads(p["payload_json"])
@@ -893,7 +1118,9 @@ class ProposalEngine:
             customer_id = payload.get("customer_id")
             customer_name = payload.get("customer_name")
             if not customer_id and customer_name:
-                existing_cust = SharedAIBrain.find_customer_live(conn, p["business_id"], customer_name)
+                existing_cust = SharedAIBrain.find_customer_live(
+                    conn, p["business_id"], customer_name
+                )
                 if existing_cust:
                     customer_id = existing_cust["id"]
                     customer_name = existing_cust["name"]
@@ -901,7 +1128,10 @@ class ProposalEngine:
                     ts = utc_now()
                     customer_id = "cst_" + str(uuid.uuid4())
                     conn.execute(
-                        "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                        (
+                            "INSERT INTO customers (id, business_id, name, phone, "
+                            "current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)"
+                        ),
                         (customer_id, p["business_id"], customer_name, None, 0.0, ts, ts),
                     )
 
@@ -914,7 +1144,7 @@ class ProposalEngine:
                 amount=payload["amount"],
                 notes=payload.get("notes", "Approved via proposal"),
                 actor_id=approver_ctx.user_id,
-                idempotency_key=idempotency_key
+                idempotency_key=idempotency_key,
             )
 
             sale_result = None
@@ -931,15 +1161,16 @@ class ProposalEngine:
                     sale_date=payload.get("sale_date"),
                     source=payload.get("source", "voice"),
                     notes=payload.get("notes"),
-                    idempotency_key=payload.get("sale_idempotency_key") or f"sale_prop_{proposal_id}",
+                    idempotency_key=payload.get("sale_idempotency_key")
+                    or f"sale_prop_{proposal_id}",
                 )
 
-            response: Dict[str, Any] = {
+            response: dict[str, Any] = {
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
                 "action_type": p["action_type"],
-                "execution_result": result
+                "execution_result": result,
             }
             if sale_result is not None:
                 response["sale_result"] = sale_result
@@ -948,7 +1179,12 @@ class ProposalEngine:
         return {"success": True, "proposal_id": proposal_id, "status": "approved"}
 
     @staticmethod
-    def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
+    def reject(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        actor_ctx: AuthContext,
+        reason: str = "User rejected",
+    ) -> dict[str, Any]:
         require_role(actor_ctx, {"owner", "manager"})
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
@@ -964,27 +1200,39 @@ class ProposalEngine:
         ts = utc_now()
         conn.execute(
             "UPDATE proposals SET status='rejected', resolved_at=?, resolved_by=? WHERE id=?",
-            (ts, actor_ctx.user_id, proposal_id)
+            (ts, actor_ctx.user_id, proposal_id),
         )
         conn.execute(
             "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
-            (str(uuid.uuid4()), p["business_id"], actor_ctx.user_id, "proposal.rejected", "proposal",
-             proposal_id, json.dumps({"reason": reason}, ensure_ascii=False), ts)
+            (
+                str(uuid.uuid4()),
+                p["business_id"],
+                actor_ctx.user_id,
+                "proposal.rejected",
+                "proposal",
+                proposal_id,
+                json.dumps({"reason": reason}, ensure_ascii=False),
+                ts,
+            ),
         )
         return {"success": True, "proposal_id": proposal_id, "status": "rejected"}
+
 
 # ==============================================================================
 # 6. FASTAPI PRODUCTION ROUTE REGISTRATION (/api/v1/ai/*)
 # ==============================================================================
 
+
 class AiCommandIn(BaseModel):
     message: str = Field(min_length=1)
     locale: str = "hi-IN"
     channel: str = "web"
-    shopId: Optional[str] = None
+    shopId: str | None = None
+
 
 class ProposalRejectIn(BaseModel):
-    reason: Optional[str] = "Rejected by authorized manager"
+    reason: str | None = "Rejected by authorized manager"
+
 
 def register_superintelligence_routes(app: FastAPI, db_path: str):
     init_superintelligence_db(db_path)
@@ -1002,12 +1250,12 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
             "status": "healthy",
             "service": "dukaanmitra-superintelligence",
             "version": "1.0.0",
-            "timestamp": utc_now()
+            "timestamp": utc_now(),
         }
 
     # 2. Shared AI Command Endpoint
     @app.post("/api/v1/ai/command")
-    def execute_command(body: AiCommandIn, authorization: Optional[str] = Header(default=None)):
+    def execute_command(body: AiCommandIn, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1018,43 +1266,48 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                     actor_id=auth_ctx.user_id,
                     message=body.message,
                     locale=body.locale,
-                    channel=body.channel
+                    channel=body.channel,
                 )
                 conn.commit()
                 return res
             except SecurityPolicyException as spe:
-                raise HTTPException(status_code=spe.code, detail=spe.message)
+                raise HTTPException(status_code=spe.code, detail=spe.message) from spe
 
     # 3. Pending Proposals List
     @app.get("/api/v1/ai/proposals")
-    def list_proposals(shopId: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    def list_proposals(shopId: str | None = None, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
                 target_shop = verify_shop_membership(conn, auth_ctx, shopId)
                 rows = conn.execute(
-                    "SELECT * FROM proposals WHERE business_id=? AND status='pending_approval' ORDER BY created_at DESC",
-                    (target_shop,)
+                    (
+                        "SELECT * FROM proposals WHERE business_id=? AND "
+                        "status='pending_approval' ORDER BY created_at DESC"
+                    ),
+                    (target_shop,),
                 ).fetchall()
                 result = []
                 for r in rows:
-                    result.append({
-                        "id": r["id"],
-                        "business_id": r["business_id"],
-                        "actor_id": r["actor_id"],
-                        "action_type": r["action_type"],
-                        "payload": json.loads(r["payload_json"]),
-                        "status": r["status"],
-                        "expires_at": r["expires_at"],
-                        "created_at": r["created_at"]
-                    })
+                    result.append(
+                        {
+                            "id": r["id"],
+                            "business_id": r["business_id"],
+                            "actor_id": r["actor_id"],
+                            "action_type": r["action_type"],
+                            "payload": json.loads(r["payload_json"]),
+                            "status": r["status"],
+                            "expires_at": r["expires_at"],
+                            "created_at": r["created_at"],
+                        }
+                    )
                 return {"proposals": result}
             except SecurityPolicyException as spe:
-                raise HTTPException(status_code=spe.code, detail=spe.message)
+                raise HTTPException(status_code=spe.code, detail=spe.message) from spe
 
     # 4. Proposal Approval Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/approve")
-    def approve_proposal(proposal_id: str, authorization: Optional[str] = Header(default=None)):
+    def approve_proposal(proposal_id: str, authorization: str | None = Header(default=None)):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1062,11 +1315,15 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                 conn.commit()
                 return res
             except SecurityPolicyException as spe:
-                raise HTTPException(status_code=spe.code, detail=spe.message)
+                raise HTTPException(status_code=spe.code, detail=spe.message) from spe
 
     # 5. Proposal Rejection Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/reject")
-    def reject_proposal(proposal_id: str, body: Optional[ProposalRejectIn] = None, authorization: Optional[str] = Header(default=None)):
+    def reject_proposal(
+        proposal_id: str,
+        body: ProposalRejectIn | None = None,
+        authorization: str | None = Header(default=None),
+    ):
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1075,4 +1332,4 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
                 conn.commit()
                 return res
             except SecurityPolicyException as spe:
-                raise HTTPException(status_code=spe.code, detail=spe.message)
+                raise HTTPException(status_code=spe.code, detail=spe.message) from spe

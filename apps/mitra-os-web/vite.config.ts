@@ -1,93 +1,93 @@
-import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
-import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
-import { validateEnv } from './lib/env';
+import path from "path";
+import { defineConfig, loadEnv } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
+import { validateEnv } from "./lib/env";
 
 export default defineConfig(({ mode }) => {
-    const env = loadEnv(mode, '.', '');
-    
-    // Validate environment variables at build/dev startup
-    try {
-      validateEnv(env);
-    } catch {
-      console.warn('⚠️ Environment validation failed. Some features may not work.');
-    }
+  const env = loadEnv(mode, ".", "");
 
-    return {
-      base: '/',
-      server: {
-        port: 3000,
-        host: '0.0.0.0',
-      },
-      plugins: [react(), tailwindcss()],
-      build: {
-        rollupOptions: {
-          output: {
-            manualChunks(id) {
-              const normalizedId = id.replace(/\\/g, '/');
-              if (!normalizedId.includes('/node_modules/')) return;
-              if (
-                normalizedId.includes('/node_modules/react/') ||
-                normalizedId.includes('/node_modules/react-dom/') ||
-                normalizedId.includes('/node_modules/react-router/') ||
-                normalizedId.includes('/node_modules/react-router-dom/') ||
-                normalizedId.includes('/node_modules/scheduler/') ||
-                normalizedId.includes('/node_modules/clsx/')
-              ) {
-                return 'react-vendor';
-              }
-              if (
-                normalizedId.includes('/node_modules/firebase/') ||
-                normalizedId.includes('/node_modules/@firebase/')
-              ) {
-                return 'firebase-vendor';
-              }
-              if (
-                normalizedId.includes('/node_modules/recharts/') ||
-                normalizedId.includes('/node_modules/d3-') ||
-                normalizedId.includes('/node_modules/victory-vendor/')
-              ) {
-                return 'charts-vendor';
-              }
-              if (
-                normalizedId.includes('/node_modules/motion/') ||
-                normalizedId.includes('/node_modules/motion-dom/') ||
-                normalizedId.includes('/node_modules/motion-utils/') ||
-                normalizedId.includes('/node_modules/framer-motion/')
-              ) {
-                return 'motion-vendor';
-              }
-              if (normalizedId.includes('/node_modules/@google/genai/')) {
-                return 'genai-vendor';
-              }
-            },
+  // Validate environment variables at build/dev startup
+  try {
+    validateEnv(env);
+  } catch {
+    console.warn("⚠️ Environment validation failed. Some features may not work.");
+  }
+
+  return {
+    base: "/",
+    server: {
+      port: 3000,
+      host: "0.0.0.0",
+    },
+    plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalizedId = id.replace(/\\/g, "/");
+            if (!normalizedId.includes("/node_modules/")) return;
+            if (
+              normalizedId.includes("/node_modules/react/") ||
+              normalizedId.includes("/node_modules/react-dom/") ||
+              normalizedId.includes("/node_modules/react-router/") ||
+              normalizedId.includes("/node_modules/react-router-dom/") ||
+              normalizedId.includes("/node_modules/scheduler/") ||
+              normalizedId.includes("/node_modules/clsx/")
+            ) {
+              return "react-vendor";
+            }
+            if (
+              normalizedId.includes("/node_modules/firebase/") ||
+              normalizedId.includes("/node_modules/@firebase/")
+            ) {
+              return "firebase-vendor";
+            }
+            if (
+              normalizedId.includes("/node_modules/recharts/") ||
+              normalizedId.includes("/node_modules/d3-") ||
+              normalizedId.includes("/node_modules/victory-vendor/")
+            ) {
+              return "charts-vendor";
+            }
+            if (
+              normalizedId.includes("/node_modules/motion/") ||
+              normalizedId.includes("/node_modules/motion-dom/") ||
+              normalizedId.includes("/node_modules/motion-utils/") ||
+              normalizedId.includes("/node_modules/framer-motion/")
+            ) {
+              return "motion-vendor";
+            }
+            if (normalizedId.includes("/node_modules/@google/genai/")) {
+              return "genai-vendor";
+            }
           },
         },
       },
-      optimizeDeps: { exclude: ['@dimforge/rapier3d-compat', '@mediapipe/tasks-vision'] },
-      test: {
-        globals: true,
-        environment: 'jsdom',
-        setupFiles: './src/test/setup.ts',
+    },
+    optimizeDeps: { exclude: ["@dimforge/rapier3d-compat", "@mediapipe/tasks-vision"] },
+    test: {
+      globals: true,
+      environment: "jsdom",
+      setupFiles: "./src/test/setup.ts",
+    },
+    define: {
+      "process.env.API_KEY": JSON.stringify(env.GEMINI_API_KEY),
+      "process.env.GEMINI_API_KEY": JSON.stringify(env.GEMINI_API_KEY),
+    },
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "."),
       },
-      define: {
-        'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
-      },
-      resolve: {
-        alias: {
-          '@': path.resolve(__dirname, '.'),
-        },
-        dedupe: [
-          'react',
-          'react-dom',
-          'react-router',
-          'react-router-dom',
-          'three',
-          '@react-three/fiber',
-          '@react-three/drei'
-        ]
-      }
-    };
+      dedupe: [
+        "react",
+        "react-dom",
+        "react-router",
+        "react-router-dom",
+        "three",
+        "@react-three/fiber",
+        "@react-three/drei",
+      ],
+    },
+  };
 });

@@ -3,16 +3,16 @@ name: Branch Hygiene
 on:
   schedule:
     # Weekly on Mondays at 03:00 UTC
-    - cron: '0 3 * * 1'
+    - cron: "0 3 * * 1"
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Run in dry-run mode without deleting merged remote branches'
+        description: "Run in dry-run mode without deleting merged remote branches"
         required: false
         type: boolean
         default: true
       stale_days:
-        description: 'Report unmerged branches inactive for more than this many days'
+        description: "Report unmerged branches inactive for more than this many days"
         required: false
         type: number
         default: 14

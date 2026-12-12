@@ -3,8 +3,5 @@
   "identifier": "default",
   "description": "Default capability for DukaanMitra OS desktop window and updater checks",
   "windows": ["main"],
-  "permissions": [
-    "core:default",
-    "updater:default"
-  ]
+  "permissions": ["core:default", "updater:default"]
 }

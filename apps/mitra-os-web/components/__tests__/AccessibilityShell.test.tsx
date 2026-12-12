@@ -42,7 +42,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
             <h1>Features Heading</h1>
           </Layout>
         </MemoryRouter>
-      </AuthSessionProvider>,
+      </AuthSessionProvider>
     );
 
     const skipLink = screen.getByRole("link", { name: /skip to main content/i });
@@ -73,7 +73,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
             <h1>Pricing</h1>
           </Layout>
         </MemoryRouter>
-      </AuthSessionProvider>,
+      </AuthSessionProvider>
     );
 
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -84,9 +84,9 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     const mobileNav = dialog.querySelector('nav[aria-label="Mobile navigation"]');
     expect(mobileNav).not.toBeNull();
-    expect(
-      mobileNav?.querySelector('a[href="/pricing"]')?.getAttribute("aria-current"),
-    ).toBe("page");
+    expect(mobileNav?.querySelector('a[href="/pricing"]')?.getAttribute("aria-current")).toBe(
+      "page"
+    );
 
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -100,7 +100,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
             <h1>Store Dashboard</h1>
           </Layout>
         </MemoryRouter>
-      </AuthSessionProvider>,
+      </AuthSessionProvider>
     );
 
     const skipLink = screen.getByRole("link", { name: /skip to main content/i });
@@ -109,9 +109,9 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
 
     const primaryNav = container.querySelector('nav[aria-label="Primary"]');
     expect(primaryNav).not.toBeNull();
-    expect(
-      primaryNav?.querySelector('a[href="/dashboard"]')?.getAttribute("aria-current"),
-    ).toBe("page");
+    expect(primaryNav?.querySelector('a[href="/dashboard"]')?.getAttribute("aria-current")).toBe(
+      "page"
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -124,7 +124,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
 
   it("renders StatWidget metric value as paragraph instead of h3", () => {
     const { container } = render(
-      <StatWidget label="Total Sales" value="₹45,200" icon={<span>₹</span>} />,
+      <StatWidget label="Total Sales" value="₹45,200" icon={<span>₹</span>} />
     );
     expect(container.querySelector("h3")).toBeNull();
     expect(screen.getByText("₹45,200").tagName).toBe("P");
@@ -136,7 +136,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
         <MemoryRouter>
           <Pricing />
         </MemoryRouter>
-      </HelmetProvider>,
+      </HelmetProvider>
     );
     expect(pricingContainer.querySelectorAll("h1").length).toBe(1);
     expect(pricingContainer.querySelectorAll("h2").length).toBeGreaterThan(0);
@@ -147,7 +147,7 @@ describe("Accessibility shell, focus indicators, and heading hierarchy", () => {
         <MemoryRouter>
           <Features />
         </MemoryRouter>
-      </HelmetProvider>,
+      </HelmetProvider>
     );
     expect(featuresContainer.querySelectorAll("h1").length).toBe(1);
     expect(featuresContainer.querySelectorAll("h2").length).toBeGreaterThan(0);

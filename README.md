@@ -5,14 +5,14 @@
 >
 > Do not open pull requests or push commits here. All active development, CI/CD gates, and releases (including Android APK builds and `android-v*` tags) now live in `Dukaanmitra-Platform`:
 >
-> | Legacy Path | Canonical Path in `Dukaanmitra-Platform` |
-> |---|---|
-> | `apps/mitra-os-web/` | [`Dukaanmitra-Platform/apps/mitra-os-web`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/mitra-os-web) |
-> | `apps/dukaan-in-next/` | [`Dukaanmitra-Platform/apps/dukaan-in-next`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/dukaan-in-next) |
-> | `apps/core-engine/` | [`Dukaanmitra-Platform/apps/core-engine`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/core-engine) |
-> | `apps/ai-services/` | [`Dukaanmitra-Platform/apps/ai-services`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/ai-services) |
+> | Legacy Path              | Canonical Path in `Dukaanmitra-Platform`                                                                                               |
+> | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+> | `apps/mitra-os-web/`     | [`Dukaanmitra-Platform/apps/mitra-os-web`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/mitra-os-web)         |
+> | `apps/dukaan-in-next/`   | [`Dukaanmitra-Platform/apps/dukaan-in-next`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/dukaan-in-next)     |
+> | `apps/core-engine/`      | [`Dukaanmitra-Platform/apps/core-engine`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/core-engine)           |
+> | `apps/ai-services/`      | [`Dukaanmitra-Platform/apps/ai-services`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/ai-services)           |
 > | `apps/whatsapp-gateway/` | [`Dukaanmitra-Platform/apps/whatsapp-gateway`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/whatsapp-gateway) |
-> | `android/` | [`Dukaanmitra-Platform/android`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/android) |
+> | `android/`               | [`Dukaanmitra-Platform/android`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/android)                             |
 >
 > This repository is retained in read-only archived state to preserve historical commit hashes and audit trails.
 

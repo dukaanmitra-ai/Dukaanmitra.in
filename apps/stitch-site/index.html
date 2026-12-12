@@ -1,544 +1,1819 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DukaanMitra OS — Client &amp; Business Management OS</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --primary: #5A5CE3;
-      --slate: #2D3137;
-      --amber: #C2773B;
-      --bg: #FAFBFD;
-      --border: #DEE1E6;
-      --muted: #6B7280;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--slate); }
-    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
-    .shell { display: flex; min-height: 100vh; }
-    .sidebar { width: 256px; background: #fff; border-right: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; flex-shrink: 0; }
-    .brand { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
-    .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
-    .nav { padding: 12px; display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 180px); overflow-y: auto; }
-    .nav-group { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 10px 12px 4px; }
-    .nav button { border: 0; background: transparent; padding: 7px 12px; border-radius: 8px; text-align: left; font-size: 12px; font-weight: 500; color: var(--slate); cursor: pointer; display: flex; align-items: center; justify-content: space-between; width: 100%; }
-    .nav button.active { background: #EEF0FF; color: var(--primary); font-weight: 600; }
-    .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-    .topbar { height: 56px; background: #fff; border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 10; }
-    .pill { border: 1px solid var(--border); background: var(--bg); padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn { background: var(--primary); color: #fff; border: 0; padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn-outline { background: #fff; color: var(--slate); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn-green { background: #16A34A; color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn-amber { background: var(--amber); color: #fff; border: 0; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .content { padding: 24px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-top: 16px; }
-    .two-col { display: grid; grid-template-columns: 7fr 5fr; gap: 16px; margin-top: 16px; }
-    .kanban { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
-    .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    .val { font-size: 24px; font-weight: 700; margin-top: 8px; }
-    .input { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; color: var(--slate); }
-    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; align-items: flex-start; justify-content: center; padding-top: 96px; z-index: 50; }
-    .modal-bg.open { display: flex; }
-    .drawer { position: fixed; bottom: 16px; right: 16px; width: 320px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.12); display: none; z-index: 50; }
-    .drawer.open { display: block; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-    .chart-bars { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding-top: 12px; border-bottom: 1px solid var(--border); }
-    .chart-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
-    .chart-bar { width: 100%; border-radius: 6px 6px 0 0; }
-    .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-    .diff-before { background: #FEF2F2; border: 1px solid #FECACA; color: #7F1D1D; padding: 10px; border-radius: 8px; font-size: 11px; }
-    .diff-after { background: #F0FDF4; border: 1px solid #BBF7D0; color: #14532D; padding: 10px; border-radius: 8px; font-size: 11px; }
-    @media (max-width: 900px) { .two-col, .diff-grid { grid-template-columns: 1fr; } }
-    @media (max-width: 768px) { .shell { flex-direction: column; } .sidebar { width: 100%; border-right: 0; border-bottom: 1px solid var(--border); } }
-  </style>
-</head>
-<body>
-  <div class="shell">
-    <aside class="sidebar">
-      <div>
-        <div class="brand">
-          <div class="logo">DM</div>
-          <div>
-            <div style="font-size:14px;font-weight:700;">DukaanMitra OS</div>
-            <div style="font-size:11px;color:var(--muted);">BazaarSync Studio</div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DukaanMitra OS — Client &amp; Business Management OS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #5a5ce3;
+        --slate: #2d3137;
+        --amber: #c2773b;
+        --bg: #fafbfd;
+        --border: #dee1e6;
+        --muted: #6b7280;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family:
+          "Inter",
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        background: var(--bg);
+        color: var(--slate);
+      }
+      .mono {
+        font-family: "JetBrains Mono", monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .shell {
+        display: flex;
+        min-height: 100vh;
+      }
+      .sidebar {
+        width: 256px;
+        background: #fff;
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        flex-shrink: 0;
+      }
+      .brand {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .logo {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--primary);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .nav {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        max-height: calc(100vh - 180px);
+        overflow-y: auto;
+      }
+      .nav-group {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        padding: 10px 12px 4px;
+      }
+      .nav button {
+        border: 0;
+        background: transparent;
+        padding: 7px 12px;
+        border-radius: 8px;
+        text-align: left;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--slate);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+      .nav button.active {
+        background: #eef0ff;
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .topbar {
+        height: 56px;
+        background: #fff;
+        border-bottom: 1px solid var(--border);
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .pill {
+        border: 1px solid var(--border);
+        background: var(--bg);
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn {
+        background: var(--primary);
+        color: #fff;
+        border: 0;
+        padding: 7px 14px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-outline {
+        background: #fff;
+        color: var(--slate);
+        border: 1px solid var(--border);
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-green {
+        background: #16a34a;
+        color: #fff;
+        border: 0;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn-amber {
+        background: var(--amber);
+        color: #fff;
+        border: 0;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .content {
+        padding: 24px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .two-col {
+        display: grid;
+        grid-template-columns: 7fr 5fr;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .kanban {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 14px;
+        margin-top: 16px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .val {
+        font-size: 24px;
+        font-weight: 700;
+        margin-top: 8px;
+      }
+      .input {
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 13px;
+        background: #fff;
+        color: var(--slate);
+      }
+      .modal-bg {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.4);
+        display: none;
+        align-items: flex-start;
+        justify-content: center;
+        padding-top: 96px;
+        z-index: 50;
+      }
+      .modal-bg.open {
+        display: flex;
+      }
+      .drawer {
+        position: fixed;
+        bottom: 16px;
+        right: 16px;
+        width: 320px;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+        display: none;
+        z-index: 50;
+      }
+      .drawer.open {
+        display: block;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .chart-bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 12px;
+        height: 150px;
+        padding-top: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .chart-col {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        height: 100%;
+        justify-content: flex-end;
+      }
+      .chart-bar {
+        width: 100%;
+        border-radius: 6px 6px 0 0;
+      }
+      .diff-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .diff-before {
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #7f1d1d;
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 11px;
+      }
+      .diff-after {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        color: #14532d;
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 11px;
+      }
+      @media (max-width: 900px) {
+        .two-col,
+        .diff-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 768px) {
+        .shell {
+          flex-direction: column;
+        }
+        .sidebar {
+          width: 100%;
+          border-right: 0;
+          border-bottom: 1px solid var(--border);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div>
+          <div class="brand">
+            <div class="logo">DM</div>
+            <div>
+              <div style="font-size: 14px; font-weight: 700">DukaanMitra OS</div>
+              <div style="font-size: 11px; color: var(--muted)">BazaarSync Studio</div>
+            </div>
           </div>
+          <div class="nav" id="nav"></div>
         </div>
-        <div class="nav" id="nav"></div>
-      </div>
-      <div style="padding:16px;border-top:1px solid var(--border);font-size:12px;">
-        <div style="font-weight:600;color:var(--muted);margin-bottom:6px;">5-TIER RBAC ROLE</div>
-        <select id="rbac" class="input" onchange="state.role=this.value;addAudit('AUTH','ROLE_SWITCH | active='+this.value);render()">
-          <option value="super_admin">super_admin (Founder)</option>
-          <option value="sales_rep">sales_rep (Growth)</option>
-          <option value="delivery_lead">delivery_lead (Ops)</option>
-          <option value="finance">finance (CA / Recon)</option>
-          <option value="client">client (Merchant)</option>
-        </select>
-      </div>
-    </aside>
-    <div class="main">
-      <header class="topbar">
-        <button class="pill mono" onclick="openCmd()">⌘K Search Modules</button>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button class="pill" onclick="state.stitchSlug=null;state.active='founder';render()">Studio OS</button>
-          <button class="pill" onclick="state.stitchSlug=null;state.active='auth';render()">Logins (4)</button>
-          <button class="pill" onclick="state.stitchSlug=null;state.active='consumer';render()">Consumer App</button>
-          <button class="pill" onclick="state.stitchSlug=null;state.active='desktop';render()">Desktop (.exe)</button>
-          <button class="pill" onclick="state.stitchSlug=null;state.active='n8n';render()">AI → n8n</button>
-          <div class="pill mono">MRR: ₹4,82,500 <span style="color:#16a34a;">+14.2%</span></div>
-          <div class="pill">● Groq Llama-3.3-70b</div>
-          <button class="btn" onclick="toggleCopilot()">AI Copilot</button>
+        <div style="padding: 16px; border-top: 1px solid var(--border); font-size: 12px">
+          <div style="font-weight: 600; color: var(--muted); margin-bottom: 6px">
+            5-TIER RBAC ROLE
+          </div>
+          <select
+            id="rbac"
+            class="input"
+            onchange="
+              state.role = this.value;
+              addAudit('AUTH', 'ROLE_SWITCH | active=' + this.value);
+              render();
+            "
+          >
+            <option value="super_admin">super_admin (Founder)</option>
+            <option value="sales_rep">sales_rep (Growth)</option>
+            <option value="delivery_lead">delivery_lead (Ops)</option>
+            <option value="finance">finance (CA / Recon)</option>
+            <option value="client">client (Merchant)</option>
+          </select>
         </div>
-      </header>
-      <main class="content" id="view"></main>
+      </aside>
+      <div class="main">
+        <header class="topbar">
+          <button class="pill mono" onclick="openCmd()">⌘K Search Modules</button>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <button
+              class="pill"
+              onclick="
+                state.stitchSlug = null;
+                state.active = 'founder';
+                render();
+              "
+            >
+              Studio OS
+            </button>
+            <button
+              class="pill"
+              onclick="
+                state.stitchSlug = null;
+                state.active = 'auth';
+                render();
+              "
+            >
+              Logins (4)
+            </button>
+            <button
+              class="pill"
+              onclick="
+                state.stitchSlug = null;
+                state.active = 'consumer';
+                render();
+              "
+            >
+              Consumer App
+            </button>
+            <button
+              class="pill"
+              onclick="
+                state.stitchSlug = null;
+                state.active = 'desktop';
+                render();
+              "
+            >
+              Desktop (.exe)
+            </button>
+            <button
+              class="pill"
+              onclick="
+                state.stitchSlug = null;
+                state.active = 'n8n';
+                render();
+              "
+            >
+              AI → n8n
+            </button>
+            <div class="pill mono">MRR: ₹4,82,500 <span style="color: #16a34a">+14.2%</span></div>
+            <div class="pill">● Groq Llama-3.3-70b</div>
+            <button class="btn" onclick="toggleCopilot()">AI Copilot</button>
+          </div>
+        </header>
+        <main class="content" id="view"></main>
+      </div>
     </div>
-  </div>
 
-  <!-- ⌘K Modal -->
-  <div class="modal-bg" id="cmdModal" onclick="if(event.target===this)closeCmd()">
-    <div class="card" style="width:100%;max-width:440px;padding:12px;">
-      <input id="cmdInput" class="input" placeholder="Search DukaanMitra OS modules..." oninput="renderCmd()" />
-      <div id="cmdList" style="margin-top:8px;display:flex;flex-direction:column;gap:4px;"></div>
+    <!-- ⌘K Modal -->
+    <div class="modal-bg" id="cmdModal" onclick="if (event.target === this) closeCmd();">
+      <div class="card" style="width: 100%; max-width: 440px; padding: 12px">
+        <input
+          id="cmdInput"
+          class="input"
+          placeholder="Search DukaanMitra OS modules..."
+          oninput="renderCmd()"
+        />
+        <div
+          id="cmdList"
+          style="margin-top: 8px; display: flex; flex-direction: column; gap: 4px"
+        ></div>
+      </div>
     </div>
-  </div>
 
-  <!-- AI Copilot Drawer -->
-  <div class="drawer" id="copilotDrawer">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <strong style="font-size:12px;color:var(--primary);">DukaanMitra AI Copilot</strong>
-      <button class="pill" style="padding:2px 8px;" onclick="toggleCopilot()">Close</button>
+    <!-- AI Copilot Drawer -->
+    <div class="drawer" id="copilotDrawer">
+      <div
+        style="
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 8px;
+        "
+      >
+        <strong style="font-size: 12px; color: var(--primary)">DukaanMitra AI Copilot</strong>
+        <button class="pill" style="padding: 2px 8px" onclick="toggleCopilot()">Close</button>
+      </div>
+      <div
+        id="copilotMsg"
+        style="
+          font-size: 12px;
+          background: var(--bg);
+          border: 1px solid var(--border);
+          border-radius: 8px;
+          padding: 10px;
+          margin-bottom: 8px;
+        "
+      >
+        Groq Llama-3.3-70b ready. Ask for MRR forecast, pending approvals, or Hinglish khata
+        parsing.
+      </div>
+      <div style="display: flex; gap: 6px">
+        <input id="copilotIn" class="input" placeholder="Ask AI Copilot..." />
+        <button class="btn" onclick="askCopilot()">Ask</button>
+      </div>
     </div>
-    <div id="copilotMsg" style="font-size:12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;">
-      Groq Llama-3.3-70b ready. Ask for MRR forecast, pending approvals, or Hinglish khata parsing.
-    </div>
-    <div style="display:flex;gap:6px;">
-      <input id="copilotIn" class="input" placeholder="Ask AI Copilot..." />
-      <button class="btn" onclick="askCopilot()">Ask</button>
-    </div>
-  </div>
 
-  <script>
-    const tabs = [
-      ['founder', 'Founder Dashboard'],
-      ['pipeline', 'Lead Pipeline'],
-      ['projects', 'Project Board'],
-      ['proposal', 'Proposal Editor'],
-      ['approvals', 'Approval Queue'],
-      ['invoices', 'Invoice List'],
-      ['portal', 'Client Portal'],
-      ['audit', 'Audit Log Viewer'],
-      ['intake', 'Lead Intake'],
-      ['pos', 'Merchant POS & RestaurantOS'],
-      ['consumer', 'Consumer App (B2C)'],
-      ['desktop', 'Desktop POS (.exe / Tauri)'],
-      ['n8n', 'WhatsApp → AI → n8n'],
-      ['auth', 'Multi-Surface Logins']
-    ];
-    const stitchCategories = [
-      'Studio & Founder OS',
-      'CRM & Client Portal',
-      'Merchant POS & Khata',
-      'WhatsApp & AI Munim',
-      'GST, Vault & Hardware',
-      'Training Sandbox'
-    ];
-    const stitchScreens = [
-      { slug: 'founder_dashboard', title: 'Founder Dashboard', cat: 'Studio & Founder OS' },
-      { slug: 'ai_approval_queue_diff_viewer', title: 'AI Approval Queue & Diff Viewer', cat: 'Studio & Founder OS' },
-      { slug: 'pricing_calculator_proposals', title: 'Pricing Calculator & Proposals', cat: 'Studio & Founder OS' },
-      { slug: 'projects_task_kanban', title: 'Projects Task Kanban', cat: 'Studio & Founder OS' },
-      { slug: 'invoices_payments', title: 'Invoices & Payments', cat: 'Studio & Founder OS' },
-      { slug: 'pricing_plans_store_upgrade', title: 'Pricing Plans & Store Upgrade', cat: 'Studio & Founder OS' },
-      { slug: '_', title: 'Sovereign Studio Overview', cat: 'Studio & Founder OS' },
-      { slug: 'lead_pipeline_crm', title: 'Lead Pipeline CRM', cat: 'CRM & Client Portal' },
-      { slug: 'client_project_tracker', title: 'Client Project Tracker', cat: 'CRM & Client Portal' },
-      { slug: 'client_invoices_payments', title: 'Client Invoices & Payments', cat: 'CRM & Client Portal' },
-      { slug: 'client_support_requests', title: 'Client Support Requests', cat: 'CRM & Client Portal' },
-      { slug: 'deliverables_review_sign_off', title: 'Deliverables Review & Sign-Off', cat: 'CRM & Client Portal' },
-      { slug: 'merchant_admin_login_portal', title: 'Merchant & Admin Login Portal', cat: 'CRM & Client Portal' },
-      { slug: 'otp_email_verifier_screen', title: 'OTP & Email Verifier', cat: 'CRM & Client Portal' },
-      { slug: 'live_dukaan', title: 'Live Dukaan Home', cat: 'Merchant POS & Khata' },
-      { slug: 'ocr_parchi_scanner_voice_text_pos', title: 'OCR Parchi Scanner & Voice POS', cat: 'Merchant POS & Khata' },
-      { slug: 'udhar_khata_recovery', title: 'Udhar Khata & Recovery', cat: 'Merchant POS & Khata' },
-      { slug: 'customer_lifetime_bahi_khata_passbook', title: 'Customer Bahi Khata Passbook', cat: 'Merchant POS & Khata' },
-      { slug: 'customer_payment_cleared_slip', title: 'Customer Payment Cleared Slip', cat: 'Merchant POS & Khata' },
-      { slug: 'payment_cleared_slip_certified_munim_reward', title: 'Certified Munim Payment Slip', cat: 'Merchant POS & Khata' },
-      { slug: 'offline_billing_cloud_auto_sync_engine', title: 'Offline Billing & Cloud Auto-Sync', cat: 'Merchant POS & Khata' },
-      { slug: 'munim_ai_whatsapp_chat', title: 'Munim AI WhatsApp Chat', cat: 'WhatsApp & AI Munim' },
-      { slug: 'munim_ai_store_builder_gmb_setup', title: 'Munim AI Store Builder & GMB', cat: 'WhatsApp & AI Munim' },
-      { slug: 'meta_whatsapp_catalog_24x7_ai_commerce_hub', title: 'Meta WhatsApp Catalog 24x7 Hub', cat: 'WhatsApp & AI Munim' },
-      { slug: 'customer_whatsapp_digital_receipt', title: 'Customer WhatsApp Digital Receipt', cat: 'WhatsApp & AI Munim' },
-      { slug: 'daily_hisab_9pm_whatsapp_summary', title: 'Daily Hisab 9PM WhatsApp Summary', cat: 'WhatsApp & AI Munim' },
-      { slug: 'whatsapp_onboarding_staff_access_management', title: 'WhatsApp Onboarding & Staff Access', cat: 'WhatsApp & AI Munim' },
-      { slug: 'staff_whatsapp_invite_role_delegation', title: 'Staff WhatsApp Invite & Roles', cat: 'WhatsApp & AI Munim' },
-      { slug: 'wholesaler_whatsapp_purchase_order_b2b_po', title: 'Wholesaler WhatsApp B2B PO', cat: 'WhatsApp & AI Munim' },
-      { slug: 'ai_1', title: 'AI Agent Console 1', cat: 'WhatsApp & AI Munim' },
-      { slug: 'ai_2', title: 'AI Agent Console 2', cat: 'WhatsApp & AI Munim' },
-      { slug: 'on_device_local_ai_engine_offline_intelligence', title: 'On-Device Local AI Engine', cat: 'WhatsApp & AI Munim' },
-      { slug: 'three.js', title: '3D Storefront Visualizer (Three.js)', cat: 'WhatsApp & AI Munim' },
-      { slug: 'gst', title: 'GST & Bank Account Link', cat: 'GST, Vault & Hardware' },
-      { slug: 'stock_gst_invoicing', title: 'Stock & GST Invoicing', cat: 'GST, Vault & Hardware' },
-      { slug: 'pdf_tax_invoice_gst_bill', title: 'PDF Tax Invoice & GST Bill', cat: 'GST, Vault & Hardware' },
-      { slug: 'tally_excel_gstr_1_tax_export', title: 'Tally Excel & GSTR-1 Tax Export', cat: 'GST, Vault & Hardware' },
-      { slug: '24x7_cloud_backup_instant_recovery_vault', title: '24x7 Cloud Backup & Recovery Vault', cat: 'GST, Vault & Hardware' },
-      { slug: 'printer_soundbox_hardware_settings', title: 'Printer & Soundbox Hardware', cat: 'GST, Vault & Hardware' },
-      { slug: 'merchant_welcome_training_hub', title: 'Merchant Welcome & Training Hub', cat: 'Training Sandbox' },
-      { slug: 'demo_billing_practice_mode_training_sandbox', title: 'Demo Billing Practice Sandbox', cat: 'Training Sandbox' },
-      { slug: 'demo_parchi_ocr_scanner_sandbox', title: 'Demo Parchi OCR Scanner Sandbox', cat: 'Training Sandbox' },
-      { slug: 'sandbox_lesson_4_9pm_daily_summary', title: 'Sandbox Lesson 4: 9PM Summary', cat: 'Training Sandbox' },
-      { slug: 'soundbox_voice_audio_tester_sandbox', title: 'Soundbox Voice Audio Tester', cat: 'Training Sandbox' },
-      { slug: 'udhar_whatsapp_auto_reminder_sandbox_lesson', title: 'Udhar Auto-Reminder Lesson', cat: 'Training Sandbox' }
-    ];
-    const stages = ['New Lead', 'Qualified', 'Proposal Sent', 'Won'];
-    const state = {
-      active: 'founder',
-      stitchSlug: null,
-      role: 'super_admin',
-      loginSurface: 'consumer',
-      authPhone: '+91 98290 44120',
-      merchantStoreId: 'SHARMA-KIRANA-01',
-      desktopTerminalId: 'POS-COUNTER-01',
-      otpSent: false,
-      authStatus: 'Session active • JWT verified',
-      consumerLang: 'en',
-      consumerKhataDue: 420,
-      consumerCart: [
-        { name: 'Aashirvaad Atta 5kg', price: 245 },
-        { name: 'Amul Taaza Milk 1L', price: 72 }
-      ],
-      desktopSync: 'SYNCED',
-      desktopBill: [
-        { sku: 'SKU-101', name: 'Tata Salt 1kg', price: 28, qty: 2 },
-        { sku: 'SKU-204', name: 'Fortune Soyabean 1L', price: 145, qty: 1 }
-      ],
-      posSubMode: 'kirana',
-      kotTables: [
-        { table: 'T-01', items: '2x Masala Chai, 1x Bun Maska', total: 140, status: 'KOT Preparing' },
-        { table: 'T-04', items: '1x Paneer Tikka Sandwich, 2x Cold Coffee', total: 380, status: 'Ready to Bill' }
-      ],
-      n8nWebhookUrl: 'https://n8n.bazaarsync.in/webhook/whatsapp-munim-v2',
-      aiParserUrl: 'https://ai.bazaarsync.in/v1/parse-hinglish',
-      waEndpointUrl: 'https://whatsapp.bazaarsync.in/v18.0/messages',
-      n8nTestMsg: 'Ramesh 2kg chini 80 rupaye udhaar',
-      n8nLastRun: {
-        stage: 4,
-        intent: 'UDHAAR_ENTRY',
-        entity: { customer: 'Ramesh', item: 'chini', qty: '2kg', amount: 80 },
-        n8nStatus: '200 OK (142ms) • Workflow #munim-sync-04',
-        dbResult: 'Firestore ledger_entries + PGlite updated'
-      },
-      leadFilter: 'All',
-      leadSearch: '',
-      projectFilter: 'All',
-      approvalFilter: 'ALL',
-      invoiceFilter: 'All',
-      activeRzpId: null,
-      auditCategory: 'ALL',
-      auditSearch: '',
-      proposalClient: 'Agarwal Supermart, Jaipur',
-      proposalTier: 'Standard MSME',
-      proposalRows: [
-        { name: 'MitraOS Core Setup & WhatsApp Bot', cost: 14000, margin: 30 },
-        { name: 'GST + Razorpay / NPCI UPI Webhook', cost: 8500, margin: 35 },
-        { name: 'Staff Hinglish Voice Onboarding', cost: 4500, margin: 25 }
-      ],
-      tasks: [
-        { id: 'TSK-41', project: 'Zepto Storefront 2.0', title: 'Retail & Kirana Inventory Sync', status: 'In Progress', priority: 'Critical', owner: 'Core Engine', progress: 72 },
-        { id: 'TSK-42', project: 'Chai & Co Cafe', title: 'RestaurantOS KOT + Table Billing', status: 'Ready', priority: 'High', owner: 'MitraOS', progress: 100 },
-        { id: 'TSK-43', project: 'Sharma Kirana', title: 'Bharat GST + NPCI UPI Settlement', status: 'Live', priority: 'Medium', owner: 'Compliance', progress: 100 },
-        { id: 'TSK-44', project: 'Zepto Storefront 2.0', title: 'HMAC-SHA256 Razorpay Webhook', status: 'In Review', priority: 'Critical', owner: 'Backend', progress: 90 }
-      ],
-      approvals: [
-        { id: 'APR-104', shop: 'Sharma Kirana', action: 'PO Draft: 50kg Aashirvaad Atta (₹2,150)', risk: 'LOW', sla: '01h 42m left', status: 'PENDING', before: 'stock_atta_10kg: 4 units | reorder_qty: 0', after: 'po_draft: 5 x 10kg @ ₹430 = ₹2,150' },
-        { id: 'APR-105', shop: 'Gupta Medicals', action: 'WhatsApp Udhaar Reminder Batch (42 customers)', risk: 'MEDIUM', sla: '00h 28m left', status: 'PENDING', before: 'pending_nudges: 42 | channel: manual_sms', after: 'channel: whatsapp_9pm_upi | est_recovery: ₹38,400' },
-        { id: 'APR-106', shop: 'Chai & Co Cafe', action: 'GSTR-1 Monthly Export + Razorpay Recon', risk: 'LOW', sla: 'Completed', status: 'APPROVED', before: 'gstr1_status: DRAFT | unreconciled: 3', after: 'gstr1_status: FILED | unreconciled: 0' }
-      ],
-      invoices: [
-        { id: 'INV-2026-081', shop: 'Sharma Kirana', taxable: 2542, gstType: 'CGST+SGST (9%+9%)', rate: 18, status: 'Paid', mode: 'NPCI UPI (Paid)', due: '2026-11-20' },
-        { id: 'INV-2026-082', shop: 'Bombay Sandwich Co', taxable: 4236, gstType: 'IGST (18%)', rate: 18, status: 'Paid', mode: 'Razorpay (Settled)', due: '2026-11-22' },
-        { id: 'INV-2026-083', shop: 'Gupta Medicals', taxable: 1785, gstType: 'CGST+SGST (6%+6%)', rate: 12, status: 'Pending', mode: 'Pending UTR', due: '2026-11-29' },
-        { id: 'INV-2026-084', shop: 'Zepto Storefront 2.0', taxable: 180000, gstType: 'IGST (18%)', rate: 18, status: 'Pending', mode: 'Razorpay Milestone', due: '2026-11-30' }
-      ],
-      leads: [
-        { id: 'LD-01', name: 'Agarwal Supermart', city: 'Jaipur', stage: 'Qualified', mrr: 2999, score: 'Hot', owner: 'Ishaan' },
-        { id: 'LD-02', name: 'Bombay Sandwich Co', city: 'Mumbai', stage: 'Proposal Sent', mrr: 4999, score: 'Hot', owner: 'Ananya' },
-        { id: 'LD-03', name: 'Patel Provision Store', city: 'Ahmedabad', stage: 'New Lead', mrr: 1999, score: 'Warm', owner: 'Rohit' },
-        { id: 'LD-04', name: 'Kashi Sweets & Bakery', city: 'Varanasi', stage: 'Won', mrr: 2999, score: 'Hot', owner: 'Ishaan' }
-      ],
-      portalChecklist: [
-        { title: 'TanStack Table v8 pagination', desc: 'Virtual scroll tested on 1,500 SKUs', done: true },
-        { title: 'HMAC-SHA256 Razorpay webhook', desc: 'Cryptographic signature verification active', done: true },
-        { title: 'Supabase Realtime notifications', desc: 'Live order updates delivered under 85ms', done: true },
-        { title: 'Stitch Design Tokens & RBAC', desc: '5-tier RBAC + #5A5CE3 palette verified', done: true }
-      ],
-      portalNote: '',
-      portalSignedOff: false,
-      auditLogs: [
-        { ts: '2026-11-27T17:20:01Z', hash: 'sha256:9f84c2', cat: 'COMPLIANCE', actor: 'owner', detail: 'COMPLIANCE_CHECK_OK | GSTIN 07AAAAA0000A1Z5' },
-        { ts: '2026-11-27T17:18:44Z', hash: 'sha256:3a11e9', cat: 'LEDGER', actor: 'staff', detail: 'LEDGER_APPEND | TX-902 ₹80.00 SALE | immutable=true' },
-        { ts: '2026-11-27T17:12:10Z', hash: 'sha256:7c02b1', cat: 'APPROVAL', actor: 'super_admin', detail: 'APPROVAL_GRANTED | APR-106 Chai & Co Cafe' },
-        { ts: '2026-11-27T17:05:33Z', hash: 'sha256:5d91a4', cat: 'AUTH', actor: 'super_admin', detail: 'RBAC_SESSION_ISSUED | WhatsApp OTP + 2FA verified' }
-      ],
-      pos: [
-        { text: 'Sharma ji ne 500 jama kiye', mode: 'PAYMENT', amount: 500 },
-        { text: 'Ramesh 2kg chini 80 rupaye', mode: 'SALE', amount: 80 }
-      ]
-    };
+    <script>
+      const tabs = [
+        ["founder", "Founder Dashboard"],
+        ["pipeline", "Lead Pipeline"],
+        ["projects", "Project Board"],
+        ["proposal", "Proposal Editor"],
+        ["approvals", "Approval Queue"],
+        ["invoices", "Invoice List"],
+        ["portal", "Client Portal"],
+        ["audit", "Audit Log Viewer"],
+        ["intake", "Lead Intake"],
+        ["pos", "Merchant POS & RestaurantOS"],
+        ["consumer", "Consumer App (B2C)"],
+        ["desktop", "Desktop POS (.exe / Tauri)"],
+        ["n8n", "WhatsApp → AI → n8n"],
+        ["auth", "Multi-Surface Logins"],
+      ];
+      const stitchCategories = [
+        "Studio & Founder OS",
+        "CRM & Client Portal",
+        "Merchant POS & Khata",
+        "WhatsApp & AI Munim",
+        "GST, Vault & Hardware",
+        "Training Sandbox",
+      ];
+      const stitchScreens = [
+        { slug: "founder_dashboard", title: "Founder Dashboard", cat: "Studio & Founder OS" },
+        {
+          slug: "ai_approval_queue_diff_viewer",
+          title: "AI Approval Queue & Diff Viewer",
+          cat: "Studio & Founder OS",
+        },
+        {
+          slug: "pricing_calculator_proposals",
+          title: "Pricing Calculator & Proposals",
+          cat: "Studio & Founder OS",
+        },
+        { slug: "projects_task_kanban", title: "Projects Task Kanban", cat: "Studio & Founder OS" },
+        { slug: "invoices_payments", title: "Invoices & Payments", cat: "Studio & Founder OS" },
+        {
+          slug: "pricing_plans_store_upgrade",
+          title: "Pricing Plans & Store Upgrade",
+          cat: "Studio & Founder OS",
+        },
+        { slug: "_", title: "Sovereign Studio Overview", cat: "Studio & Founder OS" },
+        { slug: "lead_pipeline_crm", title: "Lead Pipeline CRM", cat: "CRM & Client Portal" },
+        {
+          slug: "client_project_tracker",
+          title: "Client Project Tracker",
+          cat: "CRM & Client Portal",
+        },
+        {
+          slug: "client_invoices_payments",
+          title: "Client Invoices & Payments",
+          cat: "CRM & Client Portal",
+        },
+        {
+          slug: "client_support_requests",
+          title: "Client Support Requests",
+          cat: "CRM & Client Portal",
+        },
+        {
+          slug: "deliverables_review_sign_off",
+          title: "Deliverables Review & Sign-Off",
+          cat: "CRM & Client Portal",
+        },
+        {
+          slug: "merchant_admin_login_portal",
+          title: "Merchant & Admin Login Portal",
+          cat: "CRM & Client Portal",
+        },
+        {
+          slug: "otp_email_verifier_screen",
+          title: "OTP & Email Verifier",
+          cat: "CRM & Client Portal",
+        },
+        { slug: "live_dukaan", title: "Live Dukaan Home", cat: "Merchant POS & Khata" },
+        {
+          slug: "ocr_parchi_scanner_voice_text_pos",
+          title: "OCR Parchi Scanner & Voice POS",
+          cat: "Merchant POS & Khata",
+        },
+        {
+          slug: "udhar_khata_recovery",
+          title: "Udhar Khata & Recovery",
+          cat: "Merchant POS & Khata",
+        },
+        {
+          slug: "customer_lifetime_bahi_khata_passbook",
+          title: "Customer Bahi Khata Passbook",
+          cat: "Merchant POS & Khata",
+        },
+        {
+          slug: "customer_payment_cleared_slip",
+          title: "Customer Payment Cleared Slip",
+          cat: "Merchant POS & Khata",
+        },
+        {
+          slug: "payment_cleared_slip_certified_munim_reward",
+          title: "Certified Munim Payment Slip",
+          cat: "Merchant POS & Khata",
+        },
+        {
+          slug: "offline_billing_cloud_auto_sync_engine",
+          title: "Offline Billing & Cloud Auto-Sync",
+          cat: "Merchant POS & Khata",
+        },
+        {
+          slug: "munim_ai_whatsapp_chat",
+          title: "Munim AI WhatsApp Chat",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "munim_ai_store_builder_gmb_setup",
+          title: "Munim AI Store Builder & GMB",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "meta_whatsapp_catalog_24x7_ai_commerce_hub",
+          title: "Meta WhatsApp Catalog 24x7 Hub",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "customer_whatsapp_digital_receipt",
+          title: "Customer WhatsApp Digital Receipt",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "daily_hisab_9pm_whatsapp_summary",
+          title: "Daily Hisab 9PM WhatsApp Summary",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "whatsapp_onboarding_staff_access_management",
+          title: "WhatsApp Onboarding & Staff Access",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "staff_whatsapp_invite_role_delegation",
+          title: "Staff WhatsApp Invite & Roles",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "wholesaler_whatsapp_purchase_order_b2b_po",
+          title: "Wholesaler WhatsApp B2B PO",
+          cat: "WhatsApp & AI Munim",
+        },
+        { slug: "ai_1", title: "AI Agent Console 1", cat: "WhatsApp & AI Munim" },
+        { slug: "ai_2", title: "AI Agent Console 2", cat: "WhatsApp & AI Munim" },
+        {
+          slug: "on_device_local_ai_engine_offline_intelligence",
+          title: "On-Device Local AI Engine",
+          cat: "WhatsApp & AI Munim",
+        },
+        {
+          slug: "three.js",
+          title: "3D Storefront Visualizer (Three.js)",
+          cat: "WhatsApp & AI Munim",
+        },
+        { slug: "gst", title: "GST & Bank Account Link", cat: "GST, Vault & Hardware" },
+        {
+          slug: "stock_gst_invoicing",
+          title: "Stock & GST Invoicing",
+          cat: "GST, Vault & Hardware",
+        },
+        {
+          slug: "pdf_tax_invoice_gst_bill",
+          title: "PDF Tax Invoice & GST Bill",
+          cat: "GST, Vault & Hardware",
+        },
+        {
+          slug: "tally_excel_gstr_1_tax_export",
+          title: "Tally Excel & GSTR-1 Tax Export",
+          cat: "GST, Vault & Hardware",
+        },
+        {
+          slug: "24x7_cloud_backup_instant_recovery_vault",
+          title: "24x7 Cloud Backup & Recovery Vault",
+          cat: "GST, Vault & Hardware",
+        },
+        {
+          slug: "printer_soundbox_hardware_settings",
+          title: "Printer & Soundbox Hardware",
+          cat: "GST, Vault & Hardware",
+        },
+        {
+          slug: "merchant_welcome_training_hub",
+          title: "Merchant Welcome & Training Hub",
+          cat: "Training Sandbox",
+        },
+        {
+          slug: "demo_billing_practice_mode_training_sandbox",
+          title: "Demo Billing Practice Sandbox",
+          cat: "Training Sandbox",
+        },
+        {
+          slug: "demo_parchi_ocr_scanner_sandbox",
+          title: "Demo Parchi OCR Scanner Sandbox",
+          cat: "Training Sandbox",
+        },
+        {
+          slug: "sandbox_lesson_4_9pm_daily_summary",
+          title: "Sandbox Lesson 4: 9PM Summary",
+          cat: "Training Sandbox",
+        },
+        {
+          slug: "soundbox_voice_audio_tester_sandbox",
+          title: "Soundbox Voice Audio Tester",
+          cat: "Training Sandbox",
+        },
+        {
+          slug: "udhar_whatsapp_auto_reminder_sandbox_lesson",
+          title: "Udhar Auto-Reminder Lesson",
+          cat: "Training Sandbox",
+        },
+      ];
+      const stages = ["New Lead", "Qualified", "Proposal Sent", "Won"];
+      const state = {
+        active: "founder",
+        stitchSlug: null,
+        role: "super_admin",
+        loginSurface: "consumer",
+        authPhone: "+91 98290 44120",
+        merchantStoreId: "SHARMA-KIRANA-01",
+        desktopTerminalId: "POS-COUNTER-01",
+        otpSent: false,
+        authStatus: "Session active • JWT verified",
+        consumerLang: "en",
+        consumerKhataDue: 420,
+        consumerCart: [
+          { name: "Aashirvaad Atta 5kg", price: 245 },
+          { name: "Amul Taaza Milk 1L", price: 72 },
+        ],
+        desktopSync: "SYNCED",
+        desktopBill: [
+          { sku: "SKU-101", name: "Tata Salt 1kg", price: 28, qty: 2 },
+          { sku: "SKU-204", name: "Fortune Soyabean 1L", price: 145, qty: 1 },
+        ],
+        posSubMode: "kirana",
+        kotTables: [
+          {
+            table: "T-01",
+            items: "2x Masala Chai, 1x Bun Maska",
+            total: 140,
+            status: "KOT Preparing",
+          },
+          {
+            table: "T-04",
+            items: "1x Paneer Tikka Sandwich, 2x Cold Coffee",
+            total: 380,
+            status: "Ready to Bill",
+          },
+        ],
+        n8nWebhookUrl: "https://n8n.bazaarsync.in/webhook/whatsapp-munim-v2",
+        aiParserUrl: "https://ai.bazaarsync.in/v1/parse-hinglish",
+        waEndpointUrl: "https://whatsapp.bazaarsync.in/v18.0/messages",
+        n8nTestMsg: "Ramesh 2kg chini 80 rupaye udhaar",
+        n8nLastRun: {
+          stage: 4,
+          intent: "UDHAAR_ENTRY",
+          entity: { customer: "Ramesh", item: "chini", qty: "2kg", amount: 80 },
+          n8nStatus: "200 OK (142ms) • Workflow #munim-sync-04",
+          dbResult: "Firestore ledger_entries + PGlite updated",
+        },
+        leadFilter: "All",
+        leadSearch: "",
+        projectFilter: "All",
+        approvalFilter: "ALL",
+        invoiceFilter: "All",
+        activeRzpId: null,
+        auditCategory: "ALL",
+        auditSearch: "",
+        proposalClient: "Agarwal Supermart, Jaipur",
+        proposalTier: "Standard MSME",
+        proposalRows: [
+          { name: "MitraOS Core Setup & WhatsApp Bot", cost: 14000, margin: 30 },
+          { name: "GST + Razorpay / NPCI UPI Webhook", cost: 8500, margin: 35 },
+          { name: "Staff Hinglish Voice Onboarding", cost: 4500, margin: 25 },
+        ],
+        tasks: [
+          {
+            id: "TSK-41",
+            project: "Zepto Storefront 2.0",
+            title: "Retail & Kirana Inventory Sync",
+            status: "In Progress",
+            priority: "Critical",
+            owner: "Core Engine",
+            progress: 72,
+          },
+          {
+            id: "TSK-42",
+            project: "Chai & Co Cafe",
+            title: "RestaurantOS KOT + Table Billing",
+            status: "Ready",
+            priority: "High",
+            owner: "MitraOS",
+            progress: 100,
+          },
+          {
+            id: "TSK-43",
+            project: "Sharma Kirana",
+            title: "Bharat GST + NPCI UPI Settlement",
+            status: "Live",
+            priority: "Medium",
+            owner: "Compliance",
+            progress: 100,
+          },
+          {
+            id: "TSK-44",
+            project: "Zepto Storefront 2.0",
+            title: "HMAC-SHA256 Razorpay Webhook",
+            status: "In Review",
+            priority: "Critical",
+            owner: "Backend",
+            progress: 90,
+          },
+        ],
+        approvals: [
+          {
+            id: "APR-104",
+            shop: "Sharma Kirana",
+            action: "PO Draft: 50kg Aashirvaad Atta (₹2,150)",
+            risk: "LOW",
+            sla: "01h 42m left",
+            status: "PENDING",
+            before: "stock_atta_10kg: 4 units | reorder_qty: 0",
+            after: "po_draft: 5 x 10kg @ ₹430 = ₹2,150",
+          },
+          {
+            id: "APR-105",
+            shop: "Gupta Medicals",
+            action: "WhatsApp Udhaar Reminder Batch (42 customers)",
+            risk: "MEDIUM",
+            sla: "00h 28m left",
+            status: "PENDING",
+            before: "pending_nudges: 42 | channel: manual_sms",
+            after: "channel: whatsapp_9pm_upi | est_recovery: ₹38,400",
+          },
+          {
+            id: "APR-106",
+            shop: "Chai & Co Cafe",
+            action: "GSTR-1 Monthly Export + Razorpay Recon",
+            risk: "LOW",
+            sla: "Completed",
+            status: "APPROVED",
+            before: "gstr1_status: DRAFT | unreconciled: 3",
+            after: "gstr1_status: FILED | unreconciled: 0",
+          },
+        ],
+        invoices: [
+          {
+            id: "INV-2026-081",
+            shop: "Sharma Kirana",
+            taxable: 2542,
+            gstType: "CGST+SGST (9%+9%)",
+            rate: 18,
+            status: "Paid",
+            mode: "NPCI UPI (Paid)",
+            due: "2026-11-20",
+          },
+          {
+            id: "INV-2026-082",
+            shop: "Bombay Sandwich Co",
+            taxable: 4236,
+            gstType: "IGST (18%)",
+            rate: 18,
+            status: "Paid",
+            mode: "Razorpay (Settled)",
+            due: "2026-11-22",
+          },
+          {
+            id: "INV-2026-083",
+            shop: "Gupta Medicals",
+            taxable: 1785,
+            gstType: "CGST+SGST (6%+6%)",
+            rate: 12,
+            status: "Pending",
+            mode: "Pending UTR",
+            due: "2026-11-29",
+          },
+          {
+            id: "INV-2026-084",
+            shop: "Zepto Storefront 2.0",
+            taxable: 180000,
+            gstType: "IGST (18%)",
+            rate: 18,
+            status: "Pending",
+            mode: "Razorpay Milestone",
+            due: "2026-11-30",
+          },
+        ],
+        leads: [
+          {
+            id: "LD-01",
+            name: "Agarwal Supermart",
+            city: "Jaipur",
+            stage: "Qualified",
+            mrr: 2999,
+            score: "Hot",
+            owner: "Ishaan",
+          },
+          {
+            id: "LD-02",
+            name: "Bombay Sandwich Co",
+            city: "Mumbai",
+            stage: "Proposal Sent",
+            mrr: 4999,
+            score: "Hot",
+            owner: "Ananya",
+          },
+          {
+            id: "LD-03",
+            name: "Patel Provision Store",
+            city: "Ahmedabad",
+            stage: "New Lead",
+            mrr: 1999,
+            score: "Warm",
+            owner: "Rohit",
+          },
+          {
+            id: "LD-04",
+            name: "Kashi Sweets & Bakery",
+            city: "Varanasi",
+            stage: "Won",
+            mrr: 2999,
+            score: "Hot",
+            owner: "Ishaan",
+          },
+        ],
+        portalChecklist: [
+          {
+            title: "TanStack Table v8 pagination",
+            desc: "Virtual scroll tested on 1,500 SKUs",
+            done: true,
+          },
+          {
+            title: "HMAC-SHA256 Razorpay webhook",
+            desc: "Cryptographic signature verification active",
+            done: true,
+          },
+          {
+            title: "Supabase Realtime notifications",
+            desc: "Live order updates delivered under 85ms",
+            done: true,
+          },
+          {
+            title: "Stitch Design Tokens & RBAC",
+            desc: "5-tier RBAC + #5A5CE3 palette verified",
+            done: true,
+          },
+        ],
+        portalNote: "",
+        portalSignedOff: false,
+        auditLogs: [
+          {
+            ts: "2026-11-27T17:20:01Z",
+            hash: "sha256:9f84c2",
+            cat: "COMPLIANCE",
+            actor: "owner",
+            detail: "COMPLIANCE_CHECK_OK | GSTIN 07AAAAA0000A1Z5",
+          },
+          {
+            ts: "2026-11-27T17:18:44Z",
+            hash: "sha256:3a11e9",
+            cat: "LEDGER",
+            actor: "staff",
+            detail: "LEDGER_APPEND | TX-902 ₹80.00 SALE | immutable=true",
+          },
+          {
+            ts: "2026-11-27T17:12:10Z",
+            hash: "sha256:7c02b1",
+            cat: "APPROVAL",
+            actor: "super_admin",
+            detail: "APPROVAL_GRANTED | APR-106 Chai & Co Cafe",
+          },
+          {
+            ts: "2026-11-27T17:05:33Z",
+            hash: "sha256:5d91a4",
+            cat: "AUTH",
+            actor: "super_admin",
+            detail: "RBAC_SESSION_ISSUED | WhatsApp OTP + 2FA verified",
+          },
+        ],
+        pos: [
+          { text: "Sharma ji ne 500 jama kiye", mode: "PAYMENT", amount: 500 },
+          { text: "Ramesh 2kg chini 80 rupaye", mode: "SALE", amount: 80 },
+        ],
+      };
 
-    function addAudit(cat, detail) {
-      const hex = Math.random().toString(16).slice(2, 8);
-      state.auditLogs.unshift({ ts: new Date().toISOString(), hash: 'sha256:' + hex, cat: cat, actor: state.role, detail: detail });
-    }
-    function openCmd() { document.getElementById('cmdModal').classList.add('open'); document.getElementById('cmdInput').focus(); renderCmd(); }
-    function closeCmd() { document.getElementById('cmdModal').classList.remove('open'); }
-    function renderCmd() {
-      const q = (document.getElementById('cmdInput').value || '').toLowerCase();
-      const navHtml = tabs.filter(t => t[1].toLowerCase().includes(q)).map(([id, label]) =>
-        '<button style="border:0;background:transparent;text-align:left;padding:8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;width:100%;" onclick="state.stitchSlug=null;state.active=\'' + id + '\';closeCmd();render()"><span>' + label + '</span><span style="font-size:10px;color:var(--muted);">Interactive OS</span></button>'
-      ).join('');
-      const stitchHtml = stitchScreens.filter(s => s.title.toLowerCase().includes(q) || s.cat.toLowerCase().includes(q) || s.slug.toLowerCase().includes(q)).map(s =>
-        '<button style="border:0;background:transparent;text-align:left;padding:8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;width:100%;" onclick="state.stitchSlug=\'' + s.slug + '\';closeCmd();render()"><span>' + s.title + '</span><span style="font-size:10px;color:var(--muted);">' + s.cat + '</span></button>'
-      ).join('');
-      document.getElementById('cmdList').innerHTML = '<div style="max-height:300px;overflow-y:auto;">' + navHtml + stitchHtml + '</div>';
-    }
-    function toggleCopilot() { document.getElementById('copilotDrawer').classList.toggle('open'); }
-    function askCopilot() {
-      const inp = document.getElementById('copilotIn');
-      if (!inp.value.trim()) return;
-      const pending = state.approvals.filter(a => a.status === 'PENDING').length;
-      document.getElementById('copilotMsg').textContent = 'Analyzed "' + inp.value.trim() + '": ' + pending + ' pending approvals, projected MRR ₹5,10,000.';
-      inp.value = '';
-    }
-    window.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
-      if (e.key === 'Escape') closeCmd();
-    });
-
-    function render() {
-      const pendingCount = state.approvals.filter(a => a.status === 'PENDING').length;
-      const interactiveNav = '<div class="nav-group">Interactive OS Modules</div>' + tabs.map(([id, label]) =>
-        '<button class="' + (!state.stitchSlug && state.active === id ? 'active' : '') + '" onclick="state.stitchSlug=null;state.active=\'' + id + '\';render()"><span>' + label + '</span>' +
-        (id === 'approvals' && pendingCount > 0 ? '<span class="mono" style="background:var(--amber);color:#fff;font-size:10px;padding:1px 6px;border-radius:999px;">' + pendingCount + '</span>' : '') +
-        '</button>'
-      ).join('');
-      const stitchNav = stitchCategories.map(cat =>
-        '<div class="nav-group">' + cat + '</div>' +
-        stitchScreens.filter(s => s.cat === cat).map(s =>
-          '<button class="' + (state.stitchSlug === s.slug ? 'active' : '') + '" onclick="state.stitchSlug=\'' + s.slug + '\';render()"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + s.title + '</span></button>'
-        ).join('')
-      ).join('');
-      document.getElementById('nav').innerHTML = interactiveNav + stitchNav;
-
-      const view = document.getElementById('view');
-      if (state.stitchSlug) {
-        const scr = stitchScreens.find(s => s.slug === state.stitchSlug);
-        const url = '/stitch-screens/' + state.stitchSlug + '.html';
-        view.innerHTML = '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 104px);">' +
-          '<div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">' + (scr ? scr.cat : 'Stitch Screen') + '</span><strong>' + (scr ? scr.title : state.stitchSlug) + '</strong><span class="mono" style="font-size:11px;color:var(--muted);">' + url + '</span></div>' +
-          '<div style="display:flex;gap:8px;"><button class="btn-outline" onclick="state.stitchSlug=null;render()">Back to Interactive OS</button><a class="btn" style="text-decoration:none;" href="' + url + '" target="_blank" rel="noreferrer">Open Fullscreen ↗</a></div>' +
-          '</div>' +
-          '<iframe src="' + url + '" title="' + (scr ? scr.title : state.stitchSlug) + '" style="width:100%;flex:1;border:0;background:var(--bg);"></iframe>' +
-          '</div>';
-        return;
+      function addAudit(cat, detail) {
+        const hex = Math.random().toString(16).slice(2, 8);
+        state.auditLogs.unshift({
+          ts: new Date().toISOString(),
+          hash: "sha256:" + hex,
+          cat: cat,
+          actor: state.role,
+          detail: detail,
+        });
       }
-      const weightedPipeline = state.leads.reduce((s, l) => {
-        const w = l.stage === 'Won' ? 1 : l.stage === 'Proposal Sent' ? 0.7 : l.stage === 'Qualified' ? 0.45 : 0.2;
-        return s + Math.round(l.mrr * 12 * w);
-      }, 0);
-
-      if (state.active === 'auth') {
-        const roles = [
-          ['super_admin', 'Full Studio OS + Approvals + Financial Ledger'],
-          ['sales_rep', 'Lead Pipeline CRM + Proposals + Lead Intake'],
-          ['delivery_lead', 'Project Board + Milestones + Client Deliverables'],
-          ['finance', 'GST Invoices + Razorpay Settlement + Audit Log'],
-          ['client', 'Client Portal + Deliverable Sign-off + UPI Pay']
-        ];
-        const surfs = [
-          ['consumer', '1. Public / Consumer'],
-          ['merchant', '2. Merchant / GST'],
-          ['desktop', '3. Desktop (.exe) Counter'],
-          ['admin', '4. Admin & Client RBAC']
-        ];
-        let surfHtml = '';
-        if (state.loginSurface === 'consumer') {
-          surfHtml = '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Public / Consumer Login (B2C)</span>' +
-            '<h2 style="margin:10px 0 4px;">WhatsApp &amp; Phone OTP Entry</h2>' +
-            '<label style="display:block;font-size:12px;font-weight:600;margin-top:10px;">Mobile Number (WhatsApp)<input class="input mono" style="margin-top:6px;" value="' + state.authPhone + '" oninput="state.authPhone=this.value" /></label>' +
-            '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"><button class="btn" onclick="state.otpSent=true;render()">Send WhatsApp OTP</button>' +
-            (state.otpSent ? '<input class="input mono" style="width:100px;text-align:center;" value="4829" /><button class="btn-green" onclick="state.authStatus=\'Consumer verified (\'+state.authPhone+\')\';addAudit(\'AUTH\',\'CONSUMER_OTP_LOGIN\');state.active=\'consumer\';render()">Verify &amp; Open Consumer App</button>' : '') +
-            '</div>';
-        } else if (state.loginSurface === 'merchant') {
-          surfHtml = '<span class="pill" style="background:#FFFBEB;color:var(--amber);border:0;">Merchant / Shop / Restaurant / GST Login</span>' +
-            '<h2 style="margin:10px 0 4px;">Store Owner &amp; Staff PIN Portal</h2>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><input class="input mono" value="' + state.merchantStoreId + '" oninput="state.merchantStoreId=this.value" /><input class="input mono" type="password" value="1234" /></div>' +
-            '<button class="btn" onclick="state.authStatus=\'Merchant \'+state.merchantStoreId+\' signed in\';addAudit(\'AUTH\',\'MERCHANT_LOGIN\');state.active=\'pos\';render()">Enter Merchant &amp; RestaurantOS Panel</button>';
-        } else if (state.loginSurface === 'desktop') {
-          surfHtml = '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Desktop App (.exe / Tauri) Counter Login</span>' +
-            '<h2 style="margin:10px 0 4px;">Offline-First Counter Terminal</h2>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><input class="input mono" value="' + state.desktopTerminalId + '" oninput="state.desktopTerminalId=this.value" /><input class="input mono" type="password" value="0000" /></div>' +
-            '<button class="btn" style="background:var(--slate);" onclick="state.authStatus=\'Desktop \'+state.desktopTerminalId+\' unlocked (PGlite)\';addAudit(\'AUTH\',\'DESKTOP_UNLOCK\');state.active=\'desktop\';render()">Unlock Desktop Counter (.exe / Tauri)</button>';
-        } else {
-          surfHtml = '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Admin &amp; Client Portal Role Login</span>' +
-            '<h2 style="margin:10px 0 4px;">5-Tier RBAC Studio &amp; Client Access</h2>' +
-            '<p style="font-size:12px;color:var(--muted);">Active role: <strong class="mono">' + state.role + '</strong></p>' +
-            '<button class="btn" onclick="state.active=(state.role===\'client\'?\'portal\':\'founder\');render()">Launch ' + state.role + ' Workspace</button>';
-        }
-        view.innerHTML = '<div class="card" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
-          '<div><h1 style="margin:0;font-size:18px;">Multi-Surface Authentication Hub</h1><div style="font-size:12px;color:var(--muted);">' + state.authStatus + ' &bull; Role: <span class="mono">' + state.role + '</span></div></div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + surfs.map(([id, lbl]) => '<button class="' + (state.loginSurface === id ? 'btn' : 'btn-outline') + '" onclick="state.loginSurface=\'' + id + '\';render()">' + lbl + '</button>').join('') + '</div></div>' +
-          '<div class="two-col"><div class="card">' + surfHtml + '</div>' +
-          '<div class="card"><h3 style="margin-top:0;font-size:14px;">5-Tier RBAC Access Matrix</h3>' +
-          roles.map(([r, desc]) => '<button onclick="state.role=\'' + r + '\';document.getElementById(\'rbac\').value=\'' + r + '\';render()" style="width:100%;text-align:left;padding:10px;margin-bottom:8px;border-radius:8px;border:1px solid ' + (state.role === r ? 'var(--primary)' : 'var(--border)') + ';background:' + (state.role === r ? '#EEF0FF' : 'var(--bg)') + ';cursor:pointer;"><div class="mono" style="font-size:12px;font-weight:700;">' + r + '</div><div style="font-size:11px;color:var(--muted);">' + desc + '</div></button>').join('') +
-          '</div></div>';
-      } else if (state.active === 'founder') {
-        const bars = [['Jun', 265, 55], ['Jul', 310, 64], ['Aug', 348, 72], ['Sep', 392, 81], ['Oct', 422, 88], ['Nov', 482, 100]];
-        view.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">' +
-          '<div><h1 style="margin:0;font-size:20px;">Founder Dashboard</h1><p style="font-size:12px;color:var(--muted);margin:4px 0 0;">Unified DukaanMitra Client &amp; Business Management OS &bull; Role: <span class="mono">' + state.role + '</span></p></div>' +
-          (pendingCount > 0 ? '<button class="btn-amber" onclick="state.active=\'approvals\';render()">' + pendingCount + ' Approvals Pending Decision &rarr;</button>' : '') +
-          '</div>' +
-          '<div class="grid">' +
-          '<div class="card"><div style="font-size:12px;color:var(--muted);">Monthly Recurring Revenue</div><div class="val mono">₹4,82,500</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">162 active Pro stores (+14.2%)</div></div>' +
-          '<div class="card"><div style="font-size:12px;color:var(--muted);">Weighted Pipeline (ARR)</div><div class="val mono">₹' + weightedPipeline.toLocaleString('en-IN') + '</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">' + state.leads.length + ' active deals in CRM</div></div>' +
-          '<div class="card"><div style="font-size:12px;color:var(--muted);">Pending Approvals</div><div class="val mono" style="color:var(--amber);">' + pendingCount + '</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">Human-in-the-loop SLA queue</div></div>' +
-          '<div class="card"><div style="font-size:12px;color:var(--muted);">GST Invoices Filed</div><div class="val mono">1,248</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">GSTR-1 &amp; Razorpay synced</div></div>' +
-          '</div>' +
-          '<div class="two-col">' +
-          '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:14px;">MRR Velocity (6 Months)</strong><span class="mono" style="font-size:12px;color:#16A34A;font-weight:700;">+48.6% QoQ</span></div>' +
-          '<div class="chart-bars">' + bars.map(([m, v, pct]) => '<div class="chart-col"><span class="mono" style="font-size:10px;color:var(--muted);">₹' + v + 'k</span><div class="chart-bar" style="height:' + pct + '%;background:' + (m === 'Nov' ? 'var(--primary)' : '#C7D2FE') + ';"></div><span style="font-size:11px;font-weight:600;">' + m + '</span></div>').join('') + '</div></div>' +
-          '<div class="card"><strong style="font-size:14px;display:block;margin-bottom:10px;">Live Studio Activity</strong>' +
-          state.auditLogs.slice(0, 4).map(l => '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;font-size:11px;"><div class="mono" style="color:var(--muted);font-size:10px;">' + l.cat + ' &bull; ' + l.hash + '</div><div style="font-weight:600;margin-top:2px;">' + l.detail + '</div></div>').join('') +
-          '</div></div>';
-      } else if (state.active === 'pipeline') {
-        view.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
-          '<div><h1 style="margin:0;font-size:20px;">Kanban Lead Pipeline</h1><div class="mono" style="font-size:12px;color:var(--muted);">Weighted Pipeline: ₹' + weightedPipeline.toLocaleString('en-IN') + '/yr</div></div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" style="width:190px;" placeholder="Search client or city..." value="' + state.leadSearch + '" oninput="state.leadSearch=this.value;render()" />' +
-          ['All', 'Hot', 'Warm', 'Cold'].map(sc => '<button class="' + (state.leadFilter === sc ? 'btn' : 'btn-outline') + '" onclick="state.leadFilter=\'' + sc + '\';render()">' + sc + '</button>').join('') + '</div></div>' +
-          '<div class="kanban">' +
-          stages.map(s => {
-            const list = state.leads.filter(l => l.stage === s && (state.leadFilter === 'All' || l.score === state.leadFilter) && (l.name.toLowerCase().includes(state.leadSearch.toLowerCase()) || l.city.toLowerCase().includes(state.leadSearch.toLowerCase())));
-            const mrrSum = list.reduce((a, b) => a + b.mrr, 0);
-            return '<div class="card"><div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:10px;"><span style="font-size:12px;font-weight:700;color:var(--primary);">' + s + ' (' + list.length + ')</span><span class="mono" style="font-size:11px;color:var(--muted);">₹' + mrrSum.toLocaleString('en-IN') + '</span></div>' +
-              list.map(l => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;"><div style="display:flex;justify-content:space-between;gap:6px;"><strong style="font-size:13px;">' + l.name + '</strong><span class="pill" style="padding:1px 6px;font-size:10px;">' + l.score + '</span></div><div class="mono" style="font-size:11px;color:var(--muted);margin:4px 0 8px;">' + l.city + ' &bull; ₹' + l.mrr + '/mo</div><div style="display:flex;gap:6px;">' +
-                (s !== 'Won' ? '<button class="pill" style="background:#EEF0FF;color:var(--primary);border:0;" onclick="const idx=stages.indexOf(\'' + s + '\');state.leads.find(x=>x.id===\'' + l.id + '\').stage=stages[Math.min(3,idx+1)];render()">Advance &rarr;</button>' : '') +
-                '<button class="pill" onclick="state.proposalClient=\'' + l.name + ', ' + l.city + '\';state.active=\'proposal\';render()">Quote</button></div></div>').join('') +
-              '</div>';
-          }).join('') + '</div>';
-      } else if (state.active === 'projects') {
-        const list = state.tasks.filter(t => state.projectFilter === 'All' || t.priority === state.projectFilter);
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;"><div><h2 style="margin:0;">Project Board — Sprint 14 Rollouts</h2><div style="font-size:12px;color:var(--muted);">Active milestones, deliverables &amp; owners</div></div><div style="display:flex;gap:6px;">' +
-          ['All', 'Critical', 'High', 'Medium'].map(pr => '<button class="' + (state.projectFilter === pr ? 'btn' : 'btn-outline') + '" onclick="state.projectFilter=\'' + pr + '\';render()">' + pr + '</button>').join('') +
-          '</div></div><div class="grid">' +
-          list.map((t, idx) => '<div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);" class="mono"><span>' + t.id + ' &bull; ' + t.project + '</span><span class="pill" style="padding:1px 8px;">' + t.status + '</span></div><div style="font-size:14px;font-weight:700;margin:8px 0;">' + t.title + '</div><div style="height:6px;background:#E5E7EB;border-radius:999px;overflow:hidden;margin-bottom:8px;"><div style="height:100%;width:' + t.progress + '%;background:var(--primary);"></div></div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);"><span>' + t.owner + ' &bull; ' + t.priority + '</span><button style="border:0;background:transparent;color:var(--primary);font-weight:700;cursor:pointer;" onclick="const x=state.tasks[' + idx + '];x.status=x.status===\'Live\'?\'In Progress\':\'Live\';x.progress=x.status===\'Live\'?100:75;render()">Toggle Status</button></div></div>').join('') +
-          '</div></div>';
-      } else if (state.active === 'proposal') {
-        let totalCost = 0, totalSell = 0;
-        state.proposalRows.forEach(r => { totalCost += r.cost; totalSell += Math.round(r.cost / (1 - Math.min(0.95, Math.max(0.01, r.margin / 100)))); });
-        const gst = Math.round(totalSell * 0.18);
-        view.innerHTML = '<div class="two-col">' +
-          '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">Dynamic Pricing &amp; Proposal Editor</h2><div class="mono" style="font-size:11px;color:var(--muted);">sellPrice = cost / (1 - margin)</div></div><button class="btn" onclick="state.proposalRows.push({name:\'Custom Integration Module\',cost:6000,margin:30});render()">+ Add Row</button></div>' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"><input class="input" value="' + state.proposalClient + '" oninput="state.proposalClient=this.value" /><select class="input" onchange="state.proposalTier=this.value;render()"><option>Standard MSME</option><option>Enterprise Multi-Store</option><option>48h Fast-Track</option></select></div>' +
-          state.proposalRows.map((r, i) => {
-            const sell = Math.round(r.cost / (1 - Math.min(0.95, Math.max(0.01, r.margin / 100))));
-            return '<div style="display:grid;grid-template-columns:5fr 3fr 2fr 2fr;gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;"><input class="input" value="' + r.name + '" oninput="state.proposalRows[' + i + '].name=this.value" /><input class="input mono" type="number" value="' + r.cost + '" oninput="state.proposalRows[' + i + '].cost=Number(this.value)||0;render()" /><input class="input mono" type="number" min="1" max="95" value="' + r.margin + '" oninput="state.proposalRows[' + i + '].margin=Number(this.value)||1;render()" /><strong class="mono" style="text-align:right;font-size:12px;">₹' + sell.toLocaleString('en-IN') + '</strong></div>';
-          }).join('') +
-          '</div>' +
-          '<div class="card"><div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;">Live Proposal Preview</div><h3 style="margin:4px 0 12px;">' + state.proposalClient + '</h3>' +
-          '<div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px;">' +
-          '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Base Cost:</span><span>₹' + totalCost.toLocaleString('en-IN') + '</span></div>' +
-          '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Subtotal Quote:</span><span>₹' + totalSell.toLocaleString('en-IN') + '</span></div>' +
-          '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">GST (18%):</span><span>₹' + gst.toLocaleString('en-IN') + '</span></div>' +
-          '<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;color:var(--primary);border-top:1px solid var(--border);padding-top:10px;"><span>Grand Total:</span><span>₹' + (totalSell + gst).toLocaleString('en-IN') + '</span></div>' +
-          '</div><button class="btn" style="width:100%;margin-top:14px;" onclick="addAudit(\'COMPLIANCE\',\'PROPOSAL_SENT | \'+state.proposalClient);state.active=\'invoices\';render()">Send Contract &amp; Generate Invoice</button></div></div>';
-      } else if (state.active === 'approvals') {
-        const list = state.approvals.filter(a => state.approvalFilter === 'ALL' || a.status === state.approvalFilter);
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;"><div><h2 style="margin:0;">Human-in-the-Loop Approval Queue</h2><div style="font-size:12px;color:var(--muted);">Before/After diff viewer &amp; SLA countdown</div></div><div style="display:flex;gap:6px;">' +
-          ['ALL', 'PENDING', 'APPROVED', 'REJECTED'].map(f => '<button class="' + (state.approvalFilter === f ? 'btn' : 'btn-outline') + '" onclick="state.approvalFilter=\'' + f + '\';render()">' + f + '</button>').join('') +
-          '</div></div>' +
-          list.map(a => '<div style="padding:14px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><div><strong>' + a.id + ' &bull; ' + a.shop + '</strong> <span class="pill" style="font-size:10px;">' + a.risk + ' RISK</span> <span class="mono" style="font-size:11px;color:var(--muted);">' + a.sla + '</span><div style="font-size:12px;color:var(--muted);margin-top:4px;">' + a.action + '</div></div>' +
-            (a.status === 'PENDING'
-              ? '<div style="display:flex;gap:6px;"><button class="btn-green" onclick="state.approvals.find(x=>x.id===\'' + a.id + '\').status=\'APPROVED\';addAudit(\'APPROVAL\',\'APPROVED | ' + a.id + '\');render()">Approve</button><button class="btn-amber" onclick="state.approvals.find(x=>x.id===\'' + a.id + '\').status=\'REJECTED\';addAudit(\'APPROVAL\',\'REJECTED | ' + a.id + '\');render()">Reject</button></div>'
-              : '<span class="pill mono">' + a.status + '</span>') +
-            '</div><div class="diff-grid mono"><div class="diff-before"><strong>BEFORE:</strong> ' + a.before + '</div><div class="diff-after"><strong>AFTER:</strong> ' + a.after + '</div></div></div>').join('') +
-          '</div>';
-      } else if (state.active === 'invoices') {
-        const list = state.invoices.filter(inv => state.invoiceFilter === 'All' || inv.status === state.invoiceFilter);
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">GST + Razorpay / UPI Invoice Ledger</h2><div style="display:flex;gap:6px;">' +
-          ['All', 'Paid', 'Pending', 'Overdue'].map(st => '<button class="' + (state.invoiceFilter === st ? 'btn' : 'btn-outline') + '" onclick="state.invoiceFilter=\'' + st + '\';render()">' + st + '</button>').join('') +
-          '</div></div><table><thead><tr><th>Invoice</th><th>Merchant</th><th>Taxable</th><th>GST Breakup</th><th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
-          list.map(inv => {
-            const gstAmt = Math.round(inv.taxable * inv.rate / 100);
-            return '<tr><td class="mono">' + inv.id + '</td><td>' + inv.shop + '</td><td class="mono">₹' + inv.taxable.toLocaleString('en-IN') + '</td><td>' + inv.gstType + ' (₹' + gstAmt.toLocaleString('en-IN') + ')</td><td class="mono"><strong>₹' + (inv.taxable + gstAmt).toLocaleString('en-IN') + '</strong></td><td>' + inv.status + ' &bull; ' + inv.mode + '</td><td>' +
-              (inv.status !== 'Paid' ? '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="state.activeRzpId=\'' + inv.id + '\';render()">Razorpay / UPI</button>' : '<span style="color:#16A34A;font-weight:600;">Settled</span>') + '</td></tr>';
-          }).join('') + '</tbody></table>' +
-          (state.activeRzpId ? '<div style="margin-top:14px;padding:12px;border:1px solid var(--primary);border-radius:10px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;"><div><strong style="font-size:12px;color:var(--primary);">Razorpay Checkout &bull; ' + state.activeRzpId + '</strong><div class="mono" style="font-size:11px;color:var(--muted);">UPI VPA: dukaanmitra@icici</div></div><div style="display:flex;gap:8px;"><button class="btn-green" onclick="const inv=state.invoices.find(x=>x.id===state.activeRzpId);inv.status=\'Paid\';inv.mode=\'Razorpay (Settled)\';addAudit(\'LEDGER\',\'SETTLED | \'+inv.id);state.activeRzpId=null;render()">Confirm Settlement</button><button class="btn-outline" onclick="state.activeRzpId=null;render()">Close</button></div></div>' : '') +
-          '</div>';
-      } else if (state.active === 'portal') {
-        view.innerHTML = '<div class="two-col"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">Client Portal — Zepto Storefront 2.0</h2><div style="font-size:12px;color:var(--muted);">Sprint 3 Deliverable Review &amp; Acceptance Checklist</div></div><span class="pill mono" style="background:#EEF0FF;color:var(--primary);border:0;">5d 14h left</span></div>' +
-          state.portalChecklist.map((c, idx) => '<div onclick="state.portalChecklist[' + idx + '].done=!state.portalChecklist[' + idx + '].done;render()" style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;cursor:pointer;"><strong style="font-size:12px;">' + (c.done ? '✓ ' : '○ ') + c.title + '</strong><div style="font-size:11px;color:var(--muted);">' + c.desc + '</div></div>').join('') +
-          '</div><div class="card"><h3 style="margin-top:0;font-size:14px;">Deliverable Sign-Off &amp; Annotation</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
-          ['Looks great! Approved.', 'Verify mobile spacing', 'Minor copy tweak'].map(tag => '<button class="pill" onclick="state.portalNote=\'' + tag + '\';render()">+ ' + tag + '</button>').join('') +
-          '</div><textarea class="input" rows="3" placeholder="Add review notes..." oninput="state.portalNote=this.value">' + state.portalNote + '</textarea>' +
-          '<button class="btn-green" style="width:100%;margin-top:10px;padding:10px;" onclick="state.portalSignedOff=true;addAudit(\'APPROVAL\',\'CLIENT_SIGNOFF | Zepto Sprint 3\');render()">' + (state.portalSignedOff ? 'Signed Off &amp; Approved ✓' : 'Sign-off &amp; Approve Deliverable') + '</button></div></div>';
-      } else if (state.active === 'audit') {
-        const logs = state.auditLogs.filter(l => (state.auditCategory === 'ALL' || l.cat === state.auditCategory) && l.detail.toLowerCase().includes(state.auditSearch.toLowerCase()));
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">Append-Only Audit Log Viewer</h2><div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" style="width:180px;" placeholder="Filter events..." value="' + state.auditSearch + '" oninput="state.auditSearch=this.value;render()" />' +
-          ['ALL', 'COMPLIANCE', 'LEDGER', 'APPROVAL', 'AUTH'].map(cat => '<button class="' + (state.auditCategory === cat ? 'btn' : 'btn-outline') + '" onclick="state.auditCategory=\'' + cat + '\';render()">' + cat + '</button>').join('') +
-          '</div></div><div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">' +
-          logs.map(l => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span>[' + l.ts + '] ' + l.hash + ' | ' + l.cat + ' | ' + l.detail + '</span><span style="color:var(--muted);">actor=' + l.actor + '</span></div>').join('') +
-          '</div></div>';
-      } else if (state.active === 'intake') {
-        view.innerHTML = '<div class="card" style="max-width:480px;"><h2 style="margin-top:0;">Lead Intake</h2>' +
-          '<input id="ln" class="input" placeholder="Shop / Restaurant Name" style="margin-bottom:10px;" />' +
-          '<input id="lc" class="input" placeholder="City (e.g. Jaipur)" style="margin-bottom:10px;" />' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"><input id="lm" class="input mono" type="number" value="2999" /><select id="ls" class="input"><option value="Hot">Hot Lead</option><option value="Warm">Warm Lead</option><option value="Cold">Cold Lead</option></select></div>' +
-          '<button class="btn" onclick="const n=document.getElementById(\'ln\').value.trim();if(n){state.leads.unshift({id:\'LD-0\'+ (state.leads.length+1),name:n,city:document.getElementById(\'lc\').value||\'Delhi\',stage:\'New Lead\',mrr:Number(document.getElementById(\'lm\').value)||2999,score:document.getElementById(\'ls\').value,owner:\'Ishaan\'});state.active=\'pipeline\';render();}">Add to Lead Pipeline</button></div>';
-      } else if (state.active === 'pos') {
-        const subModes = [['kirana', 'Kirana Hinglish POS'], ['restaurant', 'RestaurantOS KOT'], ['gst', 'Bharat GST & UPI']];
-        let body = '';
-        if (state.posSubMode === 'kirana') {
-          body = '<div style="display:flex;gap:8px;margin-bottom:12px;"><input id="posIn" class="input" placeholder="Ramesh 2kg chini 80 rupaye" /><button class="btn" onclick="const v=document.getElementById(\'posIn\').value.trim();if(v){const m=v.match(/(\\d+)\\s*(?:rs|rupaye|₹)?$/i);const mode=/jama|paid|diye/i.test(v)?\'PAYMENT\':(/udha+r/i.test(v)?\'UDHAAR\':\'SALE\');const amt=m?Number(m[1]):100;state.pos.unshift({text:v,mode:mode,amount:amt});addAudit(\'LEDGER\',\'POS_ENTRY | \'+mode+\' ₹\'+amt);render();}">Post to Khata</button></div>' +
-            state.pos.map(p => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:6px;display:flex;justify-content:space-between;"><span>' + p.text + '</span><strong class="mono" style="color:' + (p.mode==='UDHAAR'?'var(--amber)':'#16A34A') + ';">' + p.mode + ' &bull; ₹' + p.amount + '</strong></div>').join('');
-        } else if (state.posSubMode === 'restaurant') {
-          body = '<div class="grid">' + state.kotTables.map((t, i) => '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="display:flex;justify-content:space-between;"><strong>Table ' + t.table + '</strong><span class="pill" style="font-size:10px;">' + t.status + '</span></div><div style="font-size:12px;color:var(--muted);margin:6px 0;">' + t.items + '</div><div style="display:flex;justify-content:space-between;align-items:center;"><strong class="mono">₹' + t.total + '</strong><button class="btn-green" onclick="state.kotTables[' + i + '].status=state.kotTables[' + i + '].status===\'Settled\'?\'KOT Preparing\':\'Settled\';render()">KOT / Settle</button></div></div>').join('') + '</div>';
-        } else {
-          body = '<div class="mono" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:12px;">NPCI Zero-MDR UPI &bull; VPA: dukaanmitra@icici &bull; GSTIN: 07AAAAA0000A1Z5<br/>Today Taxable Sales: ₹18,450 | CGST (9%): ₹1,660.50 | SGST (9%): ₹1,660.50</div>';
-        }
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">Merchant Panel &amp; POS / Khata / GST / RestaurantOS</h2><div style="display:flex;gap:6px;">' +
-          subModes.map(([id, lbl]) => '<button class="' + (state.posSubMode === id ? 'btn' : 'btn-outline') + '" onclick="state.posSubMode=\'' + id + '\';render()">' + lbl + '</button>').join('') +
-          '</div></div>' + body + '</div>';
-      } else if (state.active === 'consumer') {
-        const items = [['Aashirvaad Atta 5kg', 245, 'Sharma Kirana'], ['Amul Taaza Milk 1L', 72, 'Sharma Kirana'], ['Tata Tea Gold 500g', 290, 'Agarwal Supermart'], ['Masala Chai + Bun Maska', 70, 'Chai & Co Cafe']];
-        const total = state.consumerCart.reduce((s, c) => s + c.price, 0);
-        view.innerHTML = '<div class="two-col"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">' + (state.consumerLang === 'hi' ? 'ग्राहक ऐप — नज़दीकी दुकान और खाता' : 'Consumer App — Local Store & Khata') + '</h2><div style="font-size:12px;color:var(--muted);">1-tap order, udhaar passbook &amp; UPI receipts</div></div><button class="btn-outline" onclick="state.consumerLang=state.consumerLang===\'en\'?\'hi\':\'en\';render()">' + (state.consumerLang === 'en' ? 'हिंदी में देखें' : 'English') + '</button></div><div class="grid">' +
-          items.map(([n, p, sh]) => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;"><div><strong style="font-size:12px;">' + n + '</strong><div style="font-size:11px;color:var(--muted);">' + sh + ' &bull; ₹' + p + '</div></div><button class="btn" onclick="state.consumerCart.push({name:\'' + n + '\',price:' + p + '});render()">+ Add</button></div>').join('') +
-          '</div></div><div class="card"><h3 style="margin-top:0;">' + (state.consumerLang === 'hi' ? 'मेरा उधार खाता पासबुक' : 'My Udhaar Khata Passbook') + '</h3><div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;margin-bottom:10px;"><span>Sharma Kirana Due</span><strong class="mono" style="color:var(--amber);">₹' + state.consumerKhataDue + '</strong></div><button class="btn-green" style="width:100%;margin-bottom:12px;" onclick="state.consumerKhataDue=0;addAudit(\'LEDGER\',\'CONSUMER_UPI_CLEAR\');render()">' + (state.consumerKhataDue > 0 ? 'Pay ₹' + state.consumerKhataDue + ' via UPI' : 'Khata Cleared ✓') + '</button><div class="mono" style="font-size:12px;">Quick Order Cart (' + state.consumerCart.length + '): <strong>₹' + total + '</strong></div></div></div>';
-      } else if (state.active === 'desktop') {
-        const total = state.desktopBill.reduce((s, b) => s + b.price * b.qty, 0);
-        view.innerHTML = '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><div><h2 style="margin:0;">Desktop POS (.exe / Tauri) — Offline Counter</h2><div class="mono" style="font-size:11px;color:var(--muted);">Terminal: ' + state.desktopTerminalId + ' &bull; F2 New | F4 Settle | F8 Hold</div></div><button class="pill mono" onclick="state.desktopSync=state.desktopSync===\'SYNCED\'?\'OFFLINE_QUEUED\':\'SYNCED\';render()">PGlite: ' + state.desktopSync + '</button></div><div class="two-col"><div>' +
-          state.desktopBill.map(b => '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:6px;display:flex;justify-content:space-between;font-size:12px;"><span>' + b.sku + ' &bull; ' + b.name + ' (x' + b.qty + ')</span><strong class="mono">₹' + (b.price * b.qty) + '</strong></div>').join('') +
-          '<button class="btn" onclick="state.desktopBill.push({sku:\'SKU-109\',name:\'Parle-G Biscuit\',price:10,qty:1});render()">+ F2 Add Quick SKU (₹10)</button></div><div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="font-size:11px;color:var(--muted);font-weight:700;">COUNTER RECEIPT TOTAL</div><div class="val mono" style="color:var(--primary);margin-bottom:12px;">₹' + total + '</div><button class="btn-green" style="width:100%;" onclick="addAudit(\'LEDGER\',\'DESKTOP_POS_BILL | ₹' + total + '\');render()">F4 Print Thermal &amp; Sync PGlite</button></div></div></div>';
-      } else if (state.active === 'n8n') {
-        const stages4 = [
-          ['01', 'Incoming WhatsApp', state.waEndpointUrl, 'Webhook Ready'],
-          ['02', 'AI Intent/Entity Parser', state.aiParserUrl, state.n8nLastRun.intent],
-          ['03', 'n8n Webhook Dispatch', state.n8nWebhookUrl, state.n8nLastRun.n8nStatus],
-          ['04', 'DB / Panel Update', state.n8nLastRun.dbResult, 'Committed']
-        ];
-        view.innerHTML = '<div class="card"><h2 style="margin:0 0 6px;">WhatsApp → AI Agent → n8n Integration Pipeline</h2><div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Live 4-stage pipeline with configurable endpoints &amp; interactive Test Payload simulator</div>' +
-          '<div class="grid">' + stages4.map(([n, t, d, st]) => '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div class="mono" style="font-size:10px;font-weight:700;color:var(--primary);">STAGE ' + n + '</div><div style="font-size:13px;font-weight:700;margin:4px 0;">' + t + '</div><div class="mono" style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + d + '</div><div style="font-size:11px;font-weight:600;color:#16A34A;margin-top:6px;">' + st + '</div></div>').join('') + '</div>' +
-          '<div class="two-col"><div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:8px;">n8n Webhook URL<input class="input mono" value="' + state.n8nWebhookUrl + '" oninput="state.n8nWebhookUrl=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;margin-bottom:8px;">AI Parser Endpoint<input class="input mono" value="' + state.aiParserUrl + '" oninput="state.aiParserUrl=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;">WhatsApp Endpoint<input class="input mono" value="' + state.waEndpointUrl + '" oninput="state.waEndpointUrl=this.value" /></label></div>' +
-          '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><strong style="font-size:12px;">Interactive Test Payload Simulator</strong><div style="display:flex;gap:6px;margin:8px 0;"><input id="n8nMsg" class="input" value="' + state.n8nTestMsg + '" /><button class="btn" onclick="const v=document.getElementById(\'n8nMsg\').value;state.n8nTestMsg=v;const m=v.match(/(\\d+)/);const amt=m?Number(m[1]):100;state.n8nLastRun={stage:4,intent:/udha+r/i.test(v)?\'UDHAAR_ENTRY\':\'SALE_ENTRY\',entity:{customer:v.split(\' \')[0],amount:amt},n8nStatus:\'200 OK (118ms) • Dispatched\',dbResult:\'Committed ₹\'+amt+\' to Ledger\'};addAudit(\'LEDGER\',\'N8N_TEST | \'+v);render()">Test Payload</button></div><pre class="mono" style="font-size:11px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;overflow-x:auto;margin:0;">' + JSON.stringify(state.n8nLastRun, null, 2) + '</pre></div></div></div>';
+      function openCmd() {
+        document.getElementById("cmdModal").classList.add("open");
+        document.getElementById("cmdInput").focus();
+        renderCmd();
       }
-    }
-    render();
-  </script>
-</body>
+      function closeCmd() {
+        document.getElementById("cmdModal").classList.remove("open");
+      }
+      function renderCmd() {
+        const q = (document.getElementById("cmdInput").value || "").toLowerCase();
+        const navHtml = tabs
+          .filter((t) => t[1].toLowerCase().includes(q))
+          .map(
+            ([id, label]) =>
+              '<button style="border:0;background:transparent;text-align:left;padding:8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;width:100%;" onclick="state.stitchSlug=null;state.active=\'' +
+              id +
+              "';closeCmd();render()\"><span>" +
+              label +
+              '</span><span style="font-size:10px;color:var(--muted);">Interactive OS</span></button>'
+          )
+          .join("");
+        const stitchHtml = stitchScreens
+          .filter(
+            (s) =>
+              s.title.toLowerCase().includes(q) ||
+              s.cat.toLowerCase().includes(q) ||
+              s.slug.toLowerCase().includes(q)
+          )
+          .map(
+            (s) =>
+              '<button style="border:0;background:transparent;text-align:left;padding:8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;width:100%;" onclick="state.stitchSlug=\'' +
+              s.slug +
+              "';closeCmd();render()\"><span>" +
+              s.title +
+              '</span><span style="font-size:10px;color:var(--muted);">' +
+              s.cat +
+              "</span></button>"
+          )
+          .join("");
+        document.getElementById("cmdList").innerHTML =
+          '<div style="max-height:300px;overflow-y:auto;">' + navHtml + stitchHtml + "</div>";
+      }
+      function toggleCopilot() {
+        document.getElementById("copilotDrawer").classList.toggle("open");
+      }
+      function askCopilot() {
+        const inp = document.getElementById("copilotIn");
+        if (!inp.value.trim()) return;
+        const pending = state.approvals.filter((a) => a.status === "PENDING").length;
+        document.getElementById("copilotMsg").textContent =
+          'Analyzed "' +
+          inp.value.trim() +
+          '": ' +
+          pending +
+          " pending approvals, projected MRR ₹5,10,000.";
+        inp.value = "";
+      }
+      window.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          openCmd();
+        }
+        if (e.key === "Escape") closeCmd();
+      });
+
+      function render() {
+        const pendingCount = state.approvals.filter((a) => a.status === "PENDING").length;
+        const interactiveNav =
+          '<div class="nav-group">Interactive OS Modules</div>' +
+          tabs
+            .map(
+              ([id, label]) =>
+                '<button class="' +
+                (!state.stitchSlug && state.active === id ? "active" : "") +
+                '" onclick="state.stitchSlug=null;state.active=\'' +
+                id +
+                "';render()\"><span>" +
+                label +
+                "</span>" +
+                (id === "approvals" && pendingCount > 0
+                  ? '<span class="mono" style="background:var(--amber);color:#fff;font-size:10px;padding:1px 6px;border-radius:999px;">' +
+                    pendingCount +
+                    "</span>"
+                  : "") +
+                "</button>"
+            )
+            .join("");
+        const stitchNav = stitchCategories
+          .map(
+            (cat) =>
+              '<div class="nav-group">' +
+              cat +
+              "</div>" +
+              stitchScreens
+                .filter((s) => s.cat === cat)
+                .map(
+                  (s) =>
+                    '<button class="' +
+                    (state.stitchSlug === s.slug ? "active" : "") +
+                    '" onclick="state.stitchSlug=\'' +
+                    s.slug +
+                    '\';render()"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+                    s.title +
+                    "</span></button>"
+                )
+                .join("")
+          )
+          .join("");
+        document.getElementById("nav").innerHTML = interactiveNav + stitchNav;
+
+        const view = document.getElementById("view");
+        if (state.stitchSlug) {
+          const scr = stitchScreens.find((s) => s.slug === state.stitchSlug);
+          const url = "/stitch-screens/" + state.stitchSlug + ".html";
+          view.innerHTML =
+            '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 104px);">' +
+            '<div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">' +
+            (scr ? scr.cat : "Stitch Screen") +
+            "</span><strong>" +
+            (scr ? scr.title : state.stitchSlug) +
+            '</strong><span class="mono" style="font-size:11px;color:var(--muted);">' +
+            url +
+            "</span></div>" +
+            '<div style="display:flex;gap:8px;"><button class="btn-outline" onclick="state.stitchSlug=null;render()">Back to Interactive OS</button><a class="btn" style="text-decoration:none;" href="' +
+            url +
+            '" target="_blank" rel="noreferrer">Open Fullscreen ↗</a></div>' +
+            "</div>" +
+            '<iframe src="' +
+            url +
+            '" title="' +
+            (scr ? scr.title : state.stitchSlug) +
+            '" style="width:100%;flex:1;border:0;background:var(--bg);"></iframe>' +
+            "</div>";
+          return;
+        }
+        const weightedPipeline = state.leads.reduce((s, l) => {
+          const w =
+            l.stage === "Won"
+              ? 1
+              : l.stage === "Proposal Sent"
+                ? 0.7
+                : l.stage === "Qualified"
+                  ? 0.45
+                  : 0.2;
+          return s + Math.round(l.mrr * 12 * w);
+        }, 0);
+
+        if (state.active === "auth") {
+          const roles = [
+            ["super_admin", "Full Studio OS + Approvals + Financial Ledger"],
+            ["sales_rep", "Lead Pipeline CRM + Proposals + Lead Intake"],
+            ["delivery_lead", "Project Board + Milestones + Client Deliverables"],
+            ["finance", "GST Invoices + Razorpay Settlement + Audit Log"],
+            ["client", "Client Portal + Deliverable Sign-off + UPI Pay"],
+          ];
+          const surfs = [
+            ["consumer", "1. Public / Consumer"],
+            ["merchant", "2. Merchant / GST"],
+            ["desktop", "3. Desktop (.exe) Counter"],
+            ["admin", "4. Admin & Client RBAC"],
+          ];
+          let surfHtml = "";
+          if (state.loginSurface === "consumer") {
+            surfHtml =
+              '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Public / Consumer Login (B2C)</span>' +
+              '<h2 style="margin:10px 0 4px;">WhatsApp &amp; Phone OTP Entry</h2>' +
+              '<label style="display:block;font-size:12px;font-weight:600;margin-top:10px;">Mobile Number (WhatsApp)<input class="input mono" style="margin-top:6px;" value="' +
+              state.authPhone +
+              '" oninput="state.authPhone=this.value" /></label>' +
+              '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;"><button class="btn" onclick="state.otpSent=true;render()">Send WhatsApp OTP</button>' +
+              (state.otpSent
+                ? "<input class=\"input mono\" style=\"width:100px;text-align:center;\" value=\"4829\" /><button class=\"btn-green\" onclick=\"state.authStatus='Consumer verified ('+state.authPhone+')';addAudit('AUTH','CONSUMER_OTP_LOGIN');state.active='consumer';render()\">Verify &amp; Open Consumer App</button>"
+                : "") +
+              "</div>";
+          } else if (state.loginSurface === "merchant") {
+            surfHtml =
+              '<span class="pill" style="background:#FFFBEB;color:var(--amber);border:0;">Merchant / Shop / Restaurant / GST Login</span>' +
+              '<h2 style="margin:10px 0 4px;">Store Owner &amp; Staff PIN Portal</h2>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><input class="input mono" value="' +
+              state.merchantStoreId +
+              '" oninput="state.merchantStoreId=this.value" /><input class="input mono" type="password" value="1234" /></div>' +
+              "<button class=\"btn\" onclick=\"state.authStatus='Merchant '+state.merchantStoreId+' signed in';addAudit('AUTH','MERCHANT_LOGIN');state.active='pos';render()\">Enter Merchant &amp; RestaurantOS Panel</button>";
+          } else if (state.loginSurface === "desktop") {
+            surfHtml =
+              '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Desktop App (.exe / Tauri) Counter Login</span>' +
+              '<h2 style="margin:10px 0 4px;">Offline-First Counter Terminal</h2>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;"><input class="input mono" value="' +
+              state.desktopTerminalId +
+              '" oninput="state.desktopTerminalId=this.value" /><input class="input mono" type="password" value="0000" /></div>' +
+              "<button class=\"btn\" style=\"background:var(--slate);\" onclick=\"state.authStatus='Desktop '+state.desktopTerminalId+' unlocked (PGlite)';addAudit('AUTH','DESKTOP_UNLOCK');state.active='desktop';render()\">Unlock Desktop Counter (.exe / Tauri)</button>";
+          } else {
+            surfHtml =
+              '<span class="pill" style="background:#EEF0FF;color:var(--primary);border:0;">Admin &amp; Client Portal Role Login</span>' +
+              '<h2 style="margin:10px 0 4px;">5-Tier RBAC Studio &amp; Client Access</h2>' +
+              '<p style="font-size:12px;color:var(--muted);">Active role: <strong class="mono">' +
+              state.role +
+              "</strong></p>" +
+              "<button class=\"btn\" onclick=\"state.active=(state.role==='client'?'portal':'founder');render()\">Launch " +
+              state.role +
+              " Workspace</button>";
+          }
+          view.innerHTML =
+            '<div class="card" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
+            '<div><h1 style="margin:0;font-size:18px;">Multi-Surface Authentication Hub</h1><div style="font-size:12px;color:var(--muted);">' +
+            state.authStatus +
+            ' &bull; Role: <span class="mono">' +
+            state.role +
+            "</span></div></div>" +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            surfs
+              .map(
+                ([id, lbl]) =>
+                  '<button class="' +
+                  (state.loginSurface === id ? "btn" : "btn-outline") +
+                  '" onclick="state.loginSurface=\'' +
+                  id +
+                  "';render()\">" +
+                  lbl +
+                  "</button>"
+              )
+              .join("") +
+            "</div></div>" +
+            '<div class="two-col"><div class="card">' +
+            surfHtml +
+            "</div>" +
+            '<div class="card"><h3 style="margin-top:0;font-size:14px;">5-Tier RBAC Access Matrix</h3>' +
+            roles
+              .map(
+                ([r, desc]) =>
+                  "<button onclick=\"state.role='" +
+                  r +
+                  "';document.getElementById('rbac').value='" +
+                  r +
+                  '\';render()" style="width:100%;text-align:left;padding:10px;margin-bottom:8px;border-radius:8px;border:1px solid ' +
+                  (state.role === r ? "var(--primary)" : "var(--border)") +
+                  ";background:" +
+                  (state.role === r ? "#EEF0FF" : "var(--bg)") +
+                  ';cursor:pointer;"><div class="mono" style="font-size:12px;font-weight:700;">' +
+                  r +
+                  '</div><div style="font-size:11px;color:var(--muted);">' +
+                  desc +
+                  "</div></button>"
+              )
+              .join("") +
+            "</div></div>";
+        } else if (state.active === "founder") {
+          const bars = [
+            ["Jun", 265, 55],
+            ["Jul", 310, 64],
+            ["Aug", 348, 72],
+            ["Sep", 392, 81],
+            ["Oct", 422, 88],
+            ["Nov", 482, 100],
+          ];
+          view.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px;">' +
+            '<div><h1 style="margin:0;font-size:20px;">Founder Dashboard</h1><p style="font-size:12px;color:var(--muted);margin:4px 0 0;">Unified DukaanMitra Client &amp; Business Management OS &bull; Role: <span class="mono">' +
+            state.role +
+            "</span></p></div>" +
+            (pendingCount > 0
+              ? '<button class="btn-amber" onclick="state.active=\'approvals\';render()">' +
+                pendingCount +
+                " Approvals Pending Decision &rarr;</button>"
+              : "") +
+            "</div>" +
+            '<div class="grid">' +
+            '<div class="card"><div style="font-size:12px;color:var(--muted);">Monthly Recurring Revenue</div><div class="val mono">₹4,82,500</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">162 active Pro stores (+14.2%)</div></div>' +
+            '<div class="card"><div style="font-size:12px;color:var(--muted);">Weighted Pipeline (ARR)</div><div class="val mono">₹' +
+            weightedPipeline.toLocaleString("en-IN") +
+            '</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">' +
+            state.leads.length +
+            " active deals in CRM</div></div>" +
+            '<div class="card"><div style="font-size:12px;color:var(--muted);">Pending Approvals</div><div class="val mono" style="color:var(--amber);">' +
+            pendingCount +
+            '</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">Human-in-the-loop SLA queue</div></div>' +
+            '<div class="card"><div style="font-size:12px;color:var(--muted);">GST Invoices Filed</div><div class="val mono">1,248</div><div style="font-size:11px;color:var(--muted);margin-top:4px;">GSTR-1 &amp; Razorpay synced</div></div>' +
+            "</div>" +
+            '<div class="two-col">' +
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:14px;">MRR Velocity (6 Months)</strong><span class="mono" style="font-size:12px;color:#16A34A;font-weight:700;">+48.6% QoQ</span></div>' +
+            '<div class="chart-bars">' +
+            bars
+              .map(
+                ([m, v, pct]) =>
+                  '<div class="chart-col"><span class="mono" style="font-size:10px;color:var(--muted);">₹' +
+                  v +
+                  'k</span><div class="chart-bar" style="height:' +
+                  pct +
+                  "%;background:" +
+                  (m === "Nov" ? "var(--primary)" : "#C7D2FE") +
+                  ';"></div><span style="font-size:11px;font-weight:600;">' +
+                  m +
+                  "</span></div>"
+              )
+              .join("") +
+            "</div></div>" +
+            '<div class="card"><strong style="font-size:14px;display:block;margin-bottom:10px;">Live Studio Activity</strong>' +
+            state.auditLogs
+              .slice(0, 4)
+              .map(
+                (l) =>
+                  '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;font-size:11px;"><div class="mono" style="color:var(--muted);font-size:10px;">' +
+                  l.cat +
+                  " &bull; " +
+                  l.hash +
+                  '</div><div style="font-weight:600;margin-top:2px;">' +
+                  l.detail +
+                  "</div></div>"
+              )
+              .join("") +
+            "</div></div>";
+        } else if (state.active === "pipeline") {
+          view.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
+            '<div><h1 style="margin:0;font-size:20px;">Kanban Lead Pipeline</h1><div class="mono" style="font-size:12px;color:var(--muted);">Weighted Pipeline: ₹' +
+            weightedPipeline.toLocaleString("en-IN") +
+            "/yr</div></div>" +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" style="width:190px;" placeholder="Search client or city..." value="' +
+            state.leadSearch +
+            '" oninput="state.leadSearch=this.value;render()" />' +
+            ["All", "Hot", "Warm", "Cold"]
+              .map(
+                (sc) =>
+                  '<button class="' +
+                  (state.leadFilter === sc ? "btn" : "btn-outline") +
+                  '" onclick="state.leadFilter=\'' +
+                  sc +
+                  "';render()\">" +
+                  sc +
+                  "</button>"
+              )
+              .join("") +
+            "</div></div>" +
+            '<div class="kanban">' +
+            stages
+              .map((s) => {
+                const list = state.leads.filter(
+                  (l) =>
+                    l.stage === s &&
+                    (state.leadFilter === "All" || l.score === state.leadFilter) &&
+                    (l.name.toLowerCase().includes(state.leadSearch.toLowerCase()) ||
+                      l.city.toLowerCase().includes(state.leadSearch.toLowerCase()))
+                );
+                const mrrSum = list.reduce((a, b) => a + b.mrr, 0);
+                return (
+                  '<div class="card"><div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:10px;"><span style="font-size:12px;font-weight:700;color:var(--primary);">' +
+                  s +
+                  " (" +
+                  list.length +
+                  ')</span><span class="mono" style="font-size:11px;color:var(--muted);">₹' +
+                  mrrSum.toLocaleString("en-IN") +
+                  "</span></div>" +
+                  list
+                    .map(
+                      (l) =>
+                        '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;"><div style="display:flex;justify-content:space-between;gap:6px;"><strong style="font-size:13px;">' +
+                        l.name +
+                        '</strong><span class="pill" style="padding:1px 6px;font-size:10px;">' +
+                        l.score +
+                        '</span></div><div class="mono" style="font-size:11px;color:var(--muted);margin:4px 0 8px;">' +
+                        l.city +
+                        " &bull; ₹" +
+                        l.mrr +
+                        '/mo</div><div style="display:flex;gap:6px;">' +
+                        (s !== "Won"
+                          ? '<button class="pill" style="background:#EEF0FF;color:var(--primary);border:0;" onclick="const idx=stages.indexOf(\'' +
+                            s +
+                            "');state.leads.find(x=>x.id==='" +
+                            l.id +
+                            "').stage=stages[Math.min(3,idx+1)];render()\">Advance &rarr;</button>"
+                          : "") +
+                        '<button class="pill" onclick="state.proposalClient=\'' +
+                        l.name +
+                        ", " +
+                        l.city +
+                        "';state.active='proposal';render()\">Quote</button></div></div>"
+                    )
+                    .join("") +
+                  "</div>"
+                );
+              })
+              .join("") +
+            "</div>";
+        } else if (state.active === "projects") {
+          const list = state.tasks.filter(
+            (t) => state.projectFilter === "All" || t.priority === state.projectFilter
+          );
+          view.innerHTML =
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;"><div><h2 style="margin:0;">Project Board — Sprint 14 Rollouts</h2><div style="font-size:12px;color:var(--muted);">Active milestones, deliverables &amp; owners</div></div><div style="display:flex;gap:6px;">' +
+            ["All", "Critical", "High", "Medium"]
+              .map(
+                (pr) =>
+                  '<button class="' +
+                  (state.projectFilter === pr ? "btn" : "btn-outline") +
+                  '" onclick="state.projectFilter=\'' +
+                  pr +
+                  "';render()\">" +
+                  pr +
+                  "</button>"
+              )
+              .join("") +
+            '</div></div><div class="grid">' +
+            list
+              .map(
+                (t, idx) =>
+                  '<div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);" class="mono"><span>' +
+                  t.id +
+                  " &bull; " +
+                  t.project +
+                  '</span><span class="pill" style="padding:1px 8px;">' +
+                  t.status +
+                  '</span></div><div style="font-size:14px;font-weight:700;margin:8px 0;">' +
+                  t.title +
+                  '</div><div style="height:6px;background:#E5E7EB;border-radius:999px;overflow:hidden;margin-bottom:8px;"><div style="height:100%;width:' +
+                  t.progress +
+                  '%;background:var(--primary);"></div></div><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);"><span>' +
+                  t.owner +
+                  " &bull; " +
+                  t.priority +
+                  '</span><button style="border:0;background:transparent;color:var(--primary);font-weight:700;cursor:pointer;" onclick="const x=state.tasks[' +
+                  idx +
+                  "];x.status=x.status==='Live'?'In Progress':'Live';x.progress=x.status==='Live'?100:75;render()\">Toggle Status</button></div></div>"
+              )
+              .join("") +
+            "</div></div>";
+        } else if (state.active === "proposal") {
+          let totalCost = 0,
+            totalSell = 0;
+          state.proposalRows.forEach((r) => {
+            totalCost += r.cost;
+            totalSell += Math.round(r.cost / (1 - Math.min(0.95, Math.max(0.01, r.margin / 100))));
+          });
+          const gst = Math.round(totalSell * 0.18);
+          view.innerHTML =
+            '<div class="two-col">' +
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">Dynamic Pricing &amp; Proposal Editor</h2><div class="mono" style="font-size:11px;color:var(--muted);">sellPrice = cost / (1 - margin)</div></div><button class="btn" onclick="state.proposalRows.push({name:\'Custom Integration Module\',cost:6000,margin:30});render()">+ Add Row</button></div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"><input class="input" value="' +
+            state.proposalClient +
+            '" oninput="state.proposalClient=this.value" /><select class="input" onchange="state.proposalTier=this.value;render()"><option>Standard MSME</option><option>Enterprise Multi-Store</option><option>48h Fast-Track</option></select></div>' +
+            state.proposalRows
+              .map((r, i) => {
+                const sell = Math.round(
+                  r.cost / (1 - Math.min(0.95, Math.max(0.01, r.margin / 100)))
+                );
+                return (
+                  '<div style="display:grid;grid-template-columns:5fr 3fr 2fr 2fr;gap:8px;align-items:center;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;"><input class="input" value="' +
+                  r.name +
+                  '" oninput="state.proposalRows[' +
+                  i +
+                  '].name=this.value" /><input class="input mono" type="number" value="' +
+                  r.cost +
+                  '" oninput="state.proposalRows[' +
+                  i +
+                  '].cost=Number(this.value)||0;render()" /><input class="input mono" type="number" min="1" max="95" value="' +
+                  r.margin +
+                  '" oninput="state.proposalRows[' +
+                  i +
+                  '].margin=Number(this.value)||1;render()" /><strong class="mono" style="text-align:right;font-size:12px;">₹' +
+                  sell.toLocaleString("en-IN") +
+                  "</strong></div>"
+                );
+              })
+              .join("") +
+            "</div>" +
+            '<div class="card"><div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;">Live Proposal Preview</div><h3 style="margin:4px 0 12px;">' +
+            state.proposalClient +
+            "</h3>" +
+            '<div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--border);padding-top:12px;">' +
+            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Base Cost:</span><span>₹' +
+            totalCost.toLocaleString("en-IN") +
+            "</span></div>" +
+            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">Subtotal Quote:</span><span>₹' +
+            totalSell.toLocaleString("en-IN") +
+            "</span></div>" +
+            '<div style="display:flex;justify-content:space-between;"><span style="color:var(--muted);">GST (18%):</span><span>₹' +
+            gst.toLocaleString("en-IN") +
+            "</span></div>" +
+            '<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;color:var(--primary);border-top:1px solid var(--border);padding-top:10px;"><span>Grand Total:</span><span>₹' +
+            (totalSell + gst).toLocaleString("en-IN") +
+            "</span></div>" +
+            "</div><button class=\"btn\" style=\"width:100%;margin-top:14px;\" onclick=\"addAudit('COMPLIANCE','PROPOSAL_SENT | '+state.proposalClient);state.active='invoices';render()\">Send Contract &amp; Generate Invoice</button></div></div>";
+        } else if (state.active === "approvals") {
+          const list = state.approvals.filter(
+            (a) => state.approvalFilter === "ALL" || a.status === state.approvalFilter
+          );
+          view.innerHTML =
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;"><div><h2 style="margin:0;">Human-in-the-Loop Approval Queue</h2><div style="font-size:12px;color:var(--muted);">Before/After diff viewer &amp; SLA countdown</div></div><div style="display:flex;gap:6px;">' +
+            ["ALL", "PENDING", "APPROVED", "REJECTED"]
+              .map(
+                (f) =>
+                  '<button class="' +
+                  (state.approvalFilter === f ? "btn" : "btn-outline") +
+                  '" onclick="state.approvalFilter=\'' +
+                  f +
+                  "';render()\">" +
+                  f +
+                  "</button>"
+              )
+              .join("") +
+            "</div></div>" +
+            list
+              .map(
+                (a) =>
+                  '<div style="padding:14px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><div><strong>' +
+                  a.id +
+                  " &bull; " +
+                  a.shop +
+                  '</strong> <span class="pill" style="font-size:10px;">' +
+                  a.risk +
+                  ' RISK</span> <span class="mono" style="font-size:11px;color:var(--muted);">' +
+                  a.sla +
+                  '</span><div style="font-size:12px;color:var(--muted);margin-top:4px;">' +
+                  a.action +
+                  "</div></div>" +
+                  (a.status === "PENDING"
+                    ? '<div style="display:flex;gap:6px;"><button class="btn-green" onclick="state.approvals.find(x=>x.id===\'' +
+                      a.id +
+                      "').status='APPROVED';addAudit('APPROVAL','APPROVED | " +
+                      a.id +
+                      '\');render()">Approve</button><button class="btn-amber" onclick="state.approvals.find(x=>x.id===\'' +
+                      a.id +
+                      "').status='REJECTED';addAudit('APPROVAL','REJECTED | " +
+                      a.id +
+                      "');render()\">Reject</button></div>"
+                    : '<span class="pill mono">' + a.status + "</span>") +
+                  '</div><div class="diff-grid mono"><div class="diff-before"><strong>BEFORE:</strong> ' +
+                  a.before +
+                  '</div><div class="diff-after"><strong>AFTER:</strong> ' +
+                  a.after +
+                  "</div></div></div>"
+              )
+              .join("") +
+            "</div>";
+        } else if (state.active === "invoices") {
+          const list = state.invoices.filter(
+            (inv) => state.invoiceFilter === "All" || inv.status === state.invoiceFilter
+          );
+          view.innerHTML =
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">GST + Razorpay / UPI Invoice Ledger</h2><div style="display:flex;gap:6px;">' +
+            ["All", "Paid", "Pending", "Overdue"]
+              .map(
+                (st) =>
+                  '<button class="' +
+                  (state.invoiceFilter === st ? "btn" : "btn-outline") +
+                  '" onclick="state.invoiceFilter=\'' +
+                  st +
+                  "';render()\">" +
+                  st +
+                  "</button>"
+              )
+              .join("") +
+            "</div></div><table><thead><tr><th>Invoice</th><th>Merchant</th><th>Taxable</th><th>GST Breakup</th><th>Total</th><th>Status</th><th>Action</th></tr></thead><tbody>" +
+            list
+              .map((inv) => {
+                const gstAmt = Math.round((inv.taxable * inv.rate) / 100);
+                return (
+                  '<tr><td class="mono">' +
+                  inv.id +
+                  "</td><td>" +
+                  inv.shop +
+                  '</td><td class="mono">₹' +
+                  inv.taxable.toLocaleString("en-IN") +
+                  "</td><td>" +
+                  inv.gstType +
+                  " (₹" +
+                  gstAmt.toLocaleString("en-IN") +
+                  ')</td><td class="mono"><strong>₹' +
+                  (inv.taxable + gstAmt).toLocaleString("en-IN") +
+                  "</strong></td><td>" +
+                  inv.status +
+                  " &bull; " +
+                  inv.mode +
+                  "</td><td>" +
+                  (inv.status !== "Paid"
+                    ? '<button class="btn" style="padding:4px 10px;font-size:11px;" onclick="state.activeRzpId=\'' +
+                      inv.id +
+                      "';render()\">Razorpay / UPI</button>"
+                    : '<span style="color:#16A34A;font-weight:600;">Settled</span>') +
+                  "</td></tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table>" +
+            (state.activeRzpId
+              ? '<div style="margin-top:14px;padding:12px;border:1px solid var(--primary);border-radius:10px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;"><div><strong style="font-size:12px;color:var(--primary);">Razorpay Checkout &bull; ' +
+                state.activeRzpId +
+                '</strong><div class="mono" style="font-size:11px;color:var(--muted);">UPI VPA: dukaanmitra@icici</div></div><div style="display:flex;gap:8px;"><button class="btn-green" onclick="const inv=state.invoices.find(x=>x.id===state.activeRzpId);inv.status=\'Paid\';inv.mode=\'Razorpay (Settled)\';addAudit(\'LEDGER\',\'SETTLED | \'+inv.id);state.activeRzpId=null;render()">Confirm Settlement</button><button class="btn-outline" onclick="state.activeRzpId=null;render()">Close</button></div></div>'
+              : "") +
+            "</div>";
+        } else if (state.active === "portal") {
+          view.innerHTML =
+            '<div class="two-col"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">Client Portal — Zepto Storefront 2.0</h2><div style="font-size:12px;color:var(--muted);">Sprint 3 Deliverable Review &amp; Acceptance Checklist</div></div><span class="pill mono" style="background:#EEF0FF;color:var(--primary);border:0;">5d 14h left</span></div>' +
+            state.portalChecklist
+              .map(
+                (c, idx) =>
+                  '<div onclick="state.portalChecklist[' +
+                  idx +
+                  "].done=!state.portalChecklist[" +
+                  idx +
+                  '].done;render()" style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:8px;cursor:pointer;"><strong style="font-size:12px;">' +
+                  (c.done ? "✓ " : "○ ") +
+                  c.title +
+                  '</strong><div style="font-size:11px;color:var(--muted);">' +
+                  c.desc +
+                  "</div></div>"
+              )
+              .join("") +
+            '</div><div class="card"><h3 style="margin-top:0;font-size:14px;">Deliverable Sign-Off &amp; Annotation</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
+            ["Looks great! Approved.", "Verify mobile spacing", "Minor copy tweak"]
+              .map(
+                (tag) =>
+                  '<button class="pill" onclick="state.portalNote=\'' +
+                  tag +
+                  "';render()\">+ " +
+                  tag +
+                  "</button>"
+              )
+              .join("") +
+            '</div><textarea class="input" rows="3" placeholder="Add review notes..." oninput="state.portalNote=this.value">' +
+            state.portalNote +
+            "</textarea>" +
+            '<button class="btn-green" style="width:100%;margin-top:10px;padding:10px;" onclick="state.portalSignedOff=true;addAudit(\'APPROVAL\',\'CLIENT_SIGNOFF | Zepto Sprint 3\');render()">' +
+            (state.portalSignedOff
+              ? "Signed Off &amp; Approved ✓"
+              : "Sign-off &amp; Approve Deliverable") +
+            "</button></div></div>";
+        } else if (state.active === "audit") {
+          const logs = state.auditLogs.filter(
+            (l) =>
+              (state.auditCategory === "ALL" || l.cat === state.auditCategory) &&
+              l.detail.toLowerCase().includes(state.auditSearch.toLowerCase())
+          );
+          view.innerHTML =
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">Append-Only Audit Log Viewer</h2><div style="display:flex;gap:6px;flex-wrap:wrap;"><input class="input" style="width:180px;" placeholder="Filter events..." value="' +
+            state.auditSearch +
+            '" oninput="state.auditSearch=this.value;render()" />' +
+            ["ALL", "COMPLIANCE", "LEDGER", "APPROVAL", "AUTH"]
+              .map(
+                (cat) =>
+                  '<button class="' +
+                  (state.auditCategory === cat ? "btn" : "btn-outline") +
+                  '" onclick="state.auditCategory=\'' +
+                  cat +
+                  "';render()\">" +
+                  cat +
+                  "</button>"
+              )
+              .join("") +
+            '</div></div><div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">' +
+            logs
+              .map(
+                (l) =>
+                  '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span>[' +
+                  l.ts +
+                  "] " +
+                  l.hash +
+                  " | " +
+                  l.cat +
+                  " | " +
+                  l.detail +
+                  '</span><span style="color:var(--muted);">actor=' +
+                  l.actor +
+                  "</span></div>"
+              )
+              .join("") +
+            "</div></div>";
+        } else if (state.active === "intake") {
+          view.innerHTML =
+            '<div class="card" style="max-width:480px;"><h2 style="margin-top:0;">Lead Intake</h2>' +
+            '<input id="ln" class="input" placeholder="Shop / Restaurant Name" style="margin-bottom:10px;" />' +
+            '<input id="lc" class="input" placeholder="City (e.g. Jaipur)" style="margin-bottom:10px;" />' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;"><input id="lm" class="input mono" type="number" value="2999" /><select id="ls" class="input"><option value="Hot">Hot Lead</option><option value="Warm">Warm Lead</option><option value="Cold">Cold Lead</option></select></div>' +
+            "<button class=\"btn\" onclick=\"const n=document.getElementById('ln').value.trim();if(n){state.leads.unshift({id:'LD-0'+ (state.leads.length+1),name:n,city:document.getElementById('lc').value||'Delhi',stage:'New Lead',mrr:Number(document.getElementById('lm').value)||2999,score:document.getElementById('ls').value,owner:'Ishaan'});state.active='pipeline';render();}\">Add to Lead Pipeline</button></div>";
+        } else if (state.active === "pos") {
+          const subModes = [
+            ["kirana", "Kirana Hinglish POS"],
+            ["restaurant", "RestaurantOS KOT"],
+            ["gst", "Bharat GST & UPI"],
+          ];
+          let body = "";
+          if (state.posSubMode === "kirana") {
+            body =
+              "<div style=\"display:flex;gap:8px;margin-bottom:12px;\"><input id=\"posIn\" class=\"input\" placeholder=\"Ramesh 2kg chini 80 rupaye\" /><button class=\"btn\" onclick=\"const v=document.getElementById('posIn').value.trim();if(v){const m=v.match(/(\\d+)\\s*(?:rs|rupaye|₹)?$/i);const mode=/jama|paid|diye/i.test(v)?'PAYMENT':(/udha+r/i.test(v)?'UDHAAR':'SALE');const amt=m?Number(m[1]):100;state.pos.unshift({text:v,mode:mode,amount:amt});addAudit('LEDGER','POS_ENTRY | '+mode+' ₹'+amt);render();}\">Post to Khata</button></div>" +
+              state.pos
+                .map(
+                  (p) =>
+                    '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:6px;display:flex;justify-content:space-between;"><span>' +
+                    p.text +
+                    '</span><strong class="mono" style="color:' +
+                    (p.mode === "UDHAAR" ? "var(--amber)" : "#16A34A") +
+                    ';">' +
+                    p.mode +
+                    " &bull; ₹" +
+                    p.amount +
+                    "</strong></div>"
+                )
+                .join("");
+          } else if (state.posSubMode === "restaurant") {
+            body =
+              '<div class="grid">' +
+              state.kotTables
+                .map(
+                  (t, i) =>
+                    '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="display:flex;justify-content:space-between;"><strong>Table ' +
+                    t.table +
+                    '</strong><span class="pill" style="font-size:10px;">' +
+                    t.status +
+                    '</span></div><div style="font-size:12px;color:var(--muted);margin:6px 0;">' +
+                    t.items +
+                    '</div><div style="display:flex;justify-content:space-between;align-items:center;"><strong class="mono">₹' +
+                    t.total +
+                    '</strong><button class="btn-green" onclick="state.kotTables[' +
+                    i +
+                    "].status=state.kotTables[" +
+                    i +
+                    "].status==='Settled'?'KOT Preparing':'Settled';render()\">KOT / Settle</button></div></div>"
+                )
+                .join("") +
+              "</div>";
+          } else {
+            body =
+              '<div class="mono" style="padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:12px;">NPCI Zero-MDR UPI &bull; VPA: dukaanmitra@icici &bull; GSTIN: 07AAAAA0000A1Z5<br/>Today Taxable Sales: ₹18,450 | CGST (9%): ₹1,660.50 | SGST (9%): ₹1,660.50</div>';
+          }
+          view.innerHTML =
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><h2 style="margin:0;">Merchant Panel &amp; POS / Khata / GST / RestaurantOS</h2><div style="display:flex;gap:6px;">' +
+            subModes
+              .map(
+                ([id, lbl]) =>
+                  '<button class="' +
+                  (state.posSubMode === id ? "btn" : "btn-outline") +
+                  '" onclick="state.posSubMode=\'' +
+                  id +
+                  "';render()\">" +
+                  lbl +
+                  "</button>"
+              )
+              .join("") +
+            "</div></div>" +
+            body +
+            "</div>";
+        } else if (state.active === "consumer") {
+          const items = [
+            ["Aashirvaad Atta 5kg", 245, "Sharma Kirana"],
+            ["Amul Taaza Milk 1L", 72, "Sharma Kirana"],
+            ["Tata Tea Gold 500g", 290, "Agarwal Supermart"],
+            ["Masala Chai + Bun Maska", 70, "Chai & Co Cafe"],
+          ];
+          const total = state.consumerCart.reduce((s, c) => s + c.price, 0);
+          view.innerHTML =
+            '<div class="two-col"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><div><h2 style="margin:0;">' +
+            (state.consumerLang === "hi"
+              ? "ग्राहक ऐप — नज़दीकी दुकान और खाता"
+              : "Consumer App — Local Store & Khata") +
+            "</h2><div style=\"font-size:12px;color:var(--muted);\">1-tap order, udhaar passbook &amp; UPI receipts</div></div><button class=\"btn-outline\" onclick=\"state.consumerLang=state.consumerLang==='en'?'hi':'en';render()\">" +
+            (state.consumerLang === "en" ? "हिंदी में देखें" : "English") +
+            '</button></div><div class="grid">' +
+            items
+              .map(
+                ([n, p, sh]) =>
+                  '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;align-items:center;"><div><strong style="font-size:12px;">' +
+                  n +
+                  '</strong><div style="font-size:11px;color:var(--muted);">' +
+                  sh +
+                  " &bull; ₹" +
+                  p +
+                  '</div></div><button class="btn" onclick="state.consumerCart.push({name:\'' +
+                  n +
+                  "',price:" +
+                  p +
+                  '});render()">+ Add</button></div>'
+              )
+              .join("") +
+            '</div></div><div class="card"><h3 style="margin-top:0;">' +
+            (state.consumerLang === "hi" ? "मेरा उधार खाता पासबुक" : "My Udhaar Khata Passbook") +
+            '</h3><div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);display:flex;justify-content:space-between;margin-bottom:10px;"><span>Sharma Kirana Due</span><strong class="mono" style="color:var(--amber);">₹' +
+            state.consumerKhataDue +
+            '</strong></div><button class="btn-green" style="width:100%;margin-bottom:12px;" onclick="state.consumerKhataDue=0;addAudit(\'LEDGER\',\'CONSUMER_UPI_CLEAR\');render()">' +
+            (state.consumerKhataDue > 0
+              ? "Pay ₹" + state.consumerKhataDue + " via UPI"
+              : "Khata Cleared ✓") +
+            '</button><div class="mono" style="font-size:12px;">Quick Order Cart (' +
+            state.consumerCart.length +
+            "): <strong>₹" +
+            total +
+            "</strong></div></div></div>";
+        } else if (state.active === "desktop") {
+          const total = state.desktopBill.reduce((s, b) => s + b.price * b.qty, 0);
+          view.innerHTML =
+            '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;"><div><h2 style="margin:0;">Desktop POS (.exe / Tauri) — Offline Counter</h2><div class="mono" style="font-size:11px;color:var(--muted);">Terminal: ' +
+            state.desktopTerminalId +
+            " &bull; F2 New | F4 Settle | F8 Hold</div></div><button class=\"pill mono\" onclick=\"state.desktopSync=state.desktopSync==='SYNCED'?'OFFLINE_QUEUED':'SYNCED';render()\">PGlite: " +
+            state.desktopSync +
+            '</button></div><div class="two-col"><div>' +
+            state.desktopBill
+              .map(
+                (b) =>
+                  '<div style="padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);margin-bottom:6px;display:flex;justify-content:space-between;font-size:12px;"><span>' +
+                  b.sku +
+                  " &bull; " +
+                  b.name +
+                  " (x" +
+                  b.qty +
+                  ')</span><strong class="mono">₹' +
+                  b.price * b.qty +
+                  "</strong></div>"
+              )
+              .join("") +
+            '<button class="btn" onclick="state.desktopBill.push({sku:\'SKU-109\',name:\'Parle-G Biscuit\',price:10,qty:1});render()">+ F2 Add Quick SKU (₹10)</button></div><div style="padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div style="font-size:11px;color:var(--muted);font-weight:700;">COUNTER RECEIPT TOTAL</div><div class="val mono" style="color:var(--primary);margin-bottom:12px;">₹' +
+            total +
+            '</div><button class="btn-green" style="width:100%;" onclick="addAudit(\'LEDGER\',\'DESKTOP_POS_BILL | ₹' +
+            total +
+            "');render()\">F4 Print Thermal &amp; Sync PGlite</button></div></div></div>";
+        } else if (state.active === "n8n") {
+          const stages4 = [
+            ["01", "Incoming WhatsApp", state.waEndpointUrl, "Webhook Ready"],
+            ["02", "AI Intent/Entity Parser", state.aiParserUrl, state.n8nLastRun.intent],
+            ["03", "n8n Webhook Dispatch", state.n8nWebhookUrl, state.n8nLastRun.n8nStatus],
+            ["04", "DB / Panel Update", state.n8nLastRun.dbResult, "Committed"],
+          ];
+          view.innerHTML =
+            '<div class="card"><h2 style="margin:0 0 6px;">WhatsApp → AI Agent → n8n Integration Pipeline</h2><div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Live 4-stage pipeline with configurable endpoints &amp; interactive Test Payload simulator</div>' +
+            '<div class="grid">' +
+            stages4
+              .map(
+                ([n, t, d, st]) =>
+                  '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><div class="mono" style="font-size:10px;font-weight:700;color:var(--primary);">STAGE ' +
+                  n +
+                  '</div><div style="font-size:13px;font-weight:700;margin:4px 0;">' +
+                  t +
+                  '</div><div class="mono" style="font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+                  d +
+                  '</div><div style="font-size:11px;font-weight:600;color:#16A34A;margin-top:6px;">' +
+                  st +
+                  "</div></div>"
+              )
+              .join("") +
+            "</div>" +
+            '<div class="two-col"><div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:8px;">n8n Webhook URL<input class="input mono" value="' +
+            state.n8nWebhookUrl +
+            '" oninput="state.n8nWebhookUrl=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;margin-bottom:8px;">AI Parser Endpoint<input class="input mono" value="' +
+            state.aiParserUrl +
+            '" oninput="state.aiParserUrl=this.value" /></label><label style="display:block;font-size:11px;font-weight:600;">WhatsApp Endpoint<input class="input mono" value="' +
+            state.waEndpointUrl +
+            '" oninput="state.waEndpointUrl=this.value" /></label></div>' +
+            '<div style="padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);"><strong style="font-size:12px;">Interactive Test Payload Simulator</strong><div style="display:flex;gap:6px;margin:8px 0;"><input id="n8nMsg" class="input" value="' +
+            state.n8nTestMsg +
+            "\" /><button class=\"btn\" onclick=\"const v=document.getElementById('n8nMsg').value;state.n8nTestMsg=v;const m=v.match(/(\\d+)/);const amt=m?Number(m[1]):100;state.n8nLastRun={stage:4,intent:/udha+r/i.test(v)?'UDHAAR_ENTRY':'SALE_ENTRY',entity:{customer:v.split(' ')[0],amount:amt},n8nStatus:'200 OK (118ms) • Dispatched',dbResult:'Committed ₹'+amt+' to Ledger'};addAudit('LEDGER','N8N_TEST | '+v);render()\">Test Payload</button></div><pre class=\"mono\" style=\"font-size:11px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;overflow-x:auto;margin:0;\">" +
+            JSON.stringify(state.n8nLastRun, null, 2) +
+            "</pre></div></div></div>";
+        }
+      }
+      render();
+    </script>
+  </body>
 </html>

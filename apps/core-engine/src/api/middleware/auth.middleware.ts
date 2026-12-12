@@ -1,6 +1,6 @@
-import crypto from 'crypto';
-import { Request, Response, NextFunction } from 'express';
-import { PrismaClient } from '@prisma/client';
+import crypto from "crypto";
+import { Request, Response, NextFunction } from "express";
+import { PrismaClient } from "@prisma/client";
 
 export interface MerchantAuthContext {
   merchantId: string;
@@ -11,12 +11,10 @@ export interface MerchantAuthContext {
   claims: Record<string, unknown>;
 }
 
-declare global {
-  namespace Express {
-    interface Request {
-      rawBody?: Buffer;
-      merchant?: MerchantAuthContext;
-    }
+declare module "express-serve-static-core" {
+  interface Request {
+    rawBody?: Buffer;
+    merchant?: MerchantAuthContext;
   }
 }
 
@@ -25,8 +23,8 @@ declare global {
  * string length is leaked via timing side channels.
  */
 export function timingSafeEqualString(a: string, b: string): boolean {
-  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
-  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  const hashA = crypto.createHash("sha256").update(a, "utf8").digest();
+  const hashB = crypto.createHash("sha256").update(b, "utf8").digest();
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
@@ -37,8 +35,8 @@ export function verifyHmacSha256Hex(rawBody: Buffer, secret: string, providedHex
   if (!secret || !providedHex || !/^[0-9a-fA-F]{64}$/.test(providedHex)) {
     return false;
   }
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest();
-  const provided = Buffer.from(providedHex, 'hex');
+  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest();
+  const provided = Buffer.from(providedHex, "hex");
   if (expected.length !== provided.length) {
     return false;
   }
@@ -46,7 +44,7 @@ export function verifyHmacSha256Hex(rawBody: Buffer, secret: string, providedHex
 }
 
 function getJwtSecret(override?: string): string {
-  const secret = override ?? process.env.JWT_SECRET ?? process.env.CORE_ENGINE_JWT_SECRET ?? '';
+  const secret = override ?? process.env.JWT_SECRET ?? process.env.CORE_ENGINE_JWT_SECRET ?? "";
   return secret.trim();
 }
 
@@ -59,21 +57,21 @@ export function signMerchantToken(
   expiresInSeconds: number = 3600
 ): string {
   if (!secret || !secret.trim()) {
-    throw new Error('JWT signing secret must be non-empty');
+    throw new Error("JWT signing secret must be non-empty");
   }
   const now = Math.floor(Date.now() / 1000);
-  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
   const body = Buffer.from(
     JSON.stringify({
       iat: now,
       exp: now + expiresInSeconds,
       ...payload,
     })
-  ).toString('base64url');
+  ).toString("base64url");
   const signature = crypto
-    .createHmac('sha256', secret)
+    .createHmac("sha256", secret)
     .update(`${header}.${body}`)
-    .digest('base64url');
+    .digest("base64url");
   return `${header}.${body}.${signature}`;
 }
 
@@ -86,7 +84,7 @@ export function verifyMerchantToken(token: string, secret: string): MerchantAuth
     return null;
   }
 
-  const parts = token.split('.');
+  const parts = token.split(".");
   if (parts.length !== 3) {
     return null;
   }
@@ -99,56 +97,59 @@ export function verifyMerchantToken(token: string, secret: string): MerchantAuth
   let header: Record<string, unknown>;
   let claims: Record<string, unknown>;
   try {
-    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
-    claims = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf8"));
+    claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
   } catch {
     return null;
   }
 
-  if (header.alg !== 'HS256') {
+  if (header.alg !== "HS256") {
     return null;
   }
 
   const expectedSig = crypto
-    .createHmac('sha256', secret)
+    .createHmac("sha256", secret)
     .update(`${headerB64}.${payloadB64}`)
     .digest();
 
   let providedSig: Buffer;
   try {
-    providedSig = Buffer.from(signatureB64, 'base64url');
+    providedSig = Buffer.from(signatureB64, "base64url");
   } catch {
     return null;
   }
 
-  if (expectedSig.length !== providedSig.length || !crypto.timingSafeEqual(expectedSig, providedSig)) {
+  if (
+    expectedSig.length !== providedSig.length ||
+    !crypto.timingSafeEqual(expectedSig, providedSig)
+  ) {
     return null;
   }
 
   const now = Math.floor(Date.now() / 1000);
   if (claims.exp !== undefined) {
-    if (typeof claims.exp !== 'number' || claims.exp <= now) {
+    if (typeof claims.exp !== "number" || claims.exp <= now) {
       return null;
     }
   }
   if (claims.nbf !== undefined) {
-    if (typeof claims.nbf !== 'number' || claims.nbf > now) {
+    if (typeof claims.nbf !== "number" || claims.nbf > now) {
       return null;
     }
   }
 
   const merchantId =
-    (typeof claims.sub === 'string' && claims.sub) ||
-    (typeof claims.merchantId === 'string' && claims.merchantId) ||
-    (typeof claims.userId === 'string' && claims.userId) ||
-    '';
+    (typeof claims.sub === "string" && claims.sub) ||
+    (typeof claims.merchantId === "string" && claims.merchantId) ||
+    (typeof claims.userId === "string" && claims.userId) ||
+    "";
 
-  const storeId = typeof claims.storeId === 'string' && claims.storeId ? claims.storeId : undefined;
+  const storeId = typeof claims.storeId === "string" && claims.storeId ? claims.storeId : undefined;
   const storeIds = Array.isArray(claims.storeIds)
-    ? claims.storeIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    ? claims.storeIds.filter((id): id is string => typeof id === "string" && id.length > 0)
     : undefined;
-  const phone = typeof claims.phone === 'string' && claims.phone ? claims.phone : undefined;
-  const role = typeof claims.role === 'string' && claims.role ? claims.role : undefined;
+  const phone = typeof claims.phone === "string" && claims.phone ? claims.phone : undefined;
+  const role = typeof claims.role === "string" && claims.role ? claims.role : undefined;
 
   if (!merchantId && !storeId && (!storeIds || storeIds.length === 0)) {
     return null;
@@ -172,20 +173,20 @@ export function requireMerchantAuth(secretOverride?: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const secret = getJwtSecret(secretOverride);
     if (!secret) {
-      res.status(401).json({ success: false, error: 'Authentication not configured' });
+      res.status(401).json({ success: false, error: "Authentication not configured" });
       return;
     }
 
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      res.status(401).json({ success: false, error: 'Missing or invalid Authorization header' });
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      res.status(401).json({ success: false, error: "Missing or invalid Authorization header" });
       return;
     }
 
-    const token = authHeader.slice('Bearer '.length).trim();
+    const token = authHeader.slice("Bearer ".length).trim();
     const merchant = verifyMerchantToken(token, secret);
     if (!merchant) {
-      res.status(401).json({ success: false, error: 'Invalid or expired bearer token' });
+      res.status(401).json({ success: false, error: "Invalid or expired bearer token" });
       return;
     }
 
@@ -246,10 +247,10 @@ export async function verifyStoreOwnership(
 /**
  * Express middleware that verifies the authenticated caller owns `req.params[paramName]`.
  */
-export function requireStoreOwnership(prisma: PrismaClient, paramName: string = 'storeId') {
+export function requireStoreOwnership(prisma: PrismaClient, paramName: string = "storeId") {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.merchant) {
-      res.status(401).json({ success: false, error: 'Authentication required' });
+      res.status(401).json({ success: false, error: "Authentication required" });
       return;
     }
 
@@ -261,7 +262,9 @@ export function requireStoreOwnership(prisma: PrismaClient, paramName: string = 
 
     const allowed = await verifyStoreOwnership(req.merchant, targetStoreId, prisma);
     if (!allowed) {
-      res.status(403).json({ success: false, error: 'Forbidden: caller does not own target store' });
+      res
+        .status(403)
+        .json({ success: false, error: "Forbidden: caller does not own target store" });
       return;
     }
 
@@ -279,12 +282,12 @@ export function requireBodyStoreOwnership(
 ) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.merchant) {
-      res.status(401).json({ success: false, error: 'Authentication required' });
+      res.status(401).json({ success: false, error: "Authentication required" });
       return;
     }
 
     const rawStoreId = req.body?.storeId;
-    if (rawStoreId === undefined || rawStoreId === null || rawStoreId === '') {
+    if (rawStoreId === undefined || rawStoreId === null || rawStoreId === "") {
       if (options.required) {
         res.status(400).json({ success: false, error: 'Field "storeId" is required' });
         return;
@@ -293,14 +296,16 @@ export function requireBodyStoreOwnership(
       return;
     }
 
-    if (typeof rawStoreId !== 'string') {
+    if (typeof rawStoreId !== "string") {
       res.status(400).json({ success: false, error: 'Field "storeId" must be a string' });
       return;
     }
 
     const allowed = await verifyStoreOwnership(req.merchant, rawStoreId, prisma);
     if (!allowed) {
-      res.status(403).json({ success: false, error: 'Forbidden: caller does not own target store' });
+      res
+        .status(403)
+        .json({ success: false, error: "Forbidden: caller does not own target store" });
       return;
     }
 

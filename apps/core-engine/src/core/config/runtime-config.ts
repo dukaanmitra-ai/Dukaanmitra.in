@@ -11,7 +11,7 @@ export interface RuntimeConfig {
 export class ConfigurationError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'ConfigurationError';
+    this.name = "ConfigurationError";
   }
 }
 
@@ -22,15 +22,15 @@ export function isValidPostgresUrl(url?: string): boolean {
 }
 
 export function isExplicitMemoryStoreEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  const isProd = env.NODE_ENV === 'production';
+  const isProd = env.NODE_ENV === "production";
   if (isProd) return false;
-  return env.ALLOW_IN_MEMORY_DEV === 'true' || env.DB_MODE === 'memory';
+  return env.ALLOW_IN_MEMORY_DEV === "true" || env.DB_MODE === "memory";
 }
 
 export function isExplicitMemoryQueueEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  const isProd = env.NODE_ENV === 'production';
+  const isProd = env.NODE_ENV === "production";
   if (isProd) return false;
-  return env.ALLOW_IN_MEMORY_DEV === 'true' || env.QUEUE_MODE === 'memory';
+  return env.ALLOW_IN_MEMORY_DEV === "true" || env.QUEUE_MODE === "memory";
 }
 
 /**
@@ -39,23 +39,26 @@ export function isExplicitMemoryQueueEnabled(env: NodeJS.ProcessEnv = process.en
  * fallbacks are prohibited.
  */
 export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig {
-  const nodeEnv = env.NODE_ENV || 'development';
-  const isProduction = nodeEnv === 'production';
+  const nodeEnv = env.NODE_ENV || "development";
+  const isProduction = nodeEnv === "production";
   const databaseUrl = env.DATABASE_URL?.trim() || undefined;
-  const redisUrl = env.REDIS_URL?.trim() && env.REDIS_URL.trim() !== 'memory'
-    ? env.REDIS_URL.trim()
-    : undefined;
-  const allowInMemoryDev = !isProduction && env.ALLOW_IN_MEMORY_DEV === 'true';
+  const redisUrl =
+    env.REDIS_URL?.trim() && env.REDIS_URL.trim() !== "memory" ? env.REDIS_URL.trim() : undefined;
+  const allowInMemoryDev = !isProduction && env.ALLOW_IN_MEMORY_DEV === "true";
 
   if (isProduction) {
-    if (env.DB_MODE === 'memory' || env.QUEUE_MODE === 'memory' || env.ALLOW_IN_MEMORY_DEV === 'true') {
+    if (
+      env.DB_MODE === "memory" ||
+      env.QUEUE_MODE === "memory" ||
+      env.ALLOW_IN_MEMORY_DEV === "true"
+    ) {
       throw new ConfigurationError(
-        'In-memory store/queue modes (DB_MODE=memory, QUEUE_MODE=memory, ALLOW_IN_MEMORY_DEV=true) are forbidden when NODE_ENV=production. Configure PostgreSQL via DATABASE_URL.'
+        "In-memory store/queue modes (DB_MODE=memory, QUEUE_MODE=memory, ALLOW_IN_MEMORY_DEV=true) are forbidden when NODE_ENV=production. Configure PostgreSQL via DATABASE_URL."
       );
     }
     if (!isValidPostgresUrl(databaseUrl)) {
       throw new ConfigurationError(
-        'Missing or invalid DATABASE_URL in production. DukaanMitra core-engine requires a valid PostgreSQL connection string (postgresql://...) and will not fall back to in-memory storage or InMemoryQueue.'
+        "Missing or invalid DATABASE_URL in production. DukaanMitra core-engine requires a valid PostgreSQL connection string (postgresql://...) and will not fall back to in-memory storage or InMemoryQueue."
       );
     }
   }
@@ -65,7 +68,7 @@ export function validateRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Run
 
   if (!isProduction && !useMemoryStore && !isValidPostgresUrl(databaseUrl)) {
     throw new ConfigurationError(
-      'Missing or invalid DATABASE_URL. Provide a PostgreSQL DATABASE_URL or explicitly enable non-production memory mode with ALLOW_IN_MEMORY_DEV=true.'
+      "Missing or invalid DATABASE_URL. Provide a PostgreSQL DATABASE_URL or explicitly enable non-production memory mode with ALLOW_IN_MEMORY_DEV=true."
     );
   }
 

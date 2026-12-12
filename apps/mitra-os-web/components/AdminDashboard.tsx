@@ -106,15 +106,11 @@ export const AdminDashboard: React.FC = () => {
     totalSales: 0,
     totalUdhaar: 0,
   });
-  const [cursorStack, setCursorStack] = useState<
-    QueryDocumentSnapshot<DocumentData>[]
-  >([]);
+  const [cursorStack, setCursorStack] = useState<QueryDocumentSnapshot<DocumentData>[]>([]);
   const [hasNextPage, setHasNextPage] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
-  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
-    null,
-  );
+  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
 
   // Fetch server-side platform KPIs without downloading the full stores collection
   useEffect(() => {
@@ -148,26 +144,20 @@ export const AdminDashboard: React.FC = () => {
   // Fetch cursor-paginated stores ordered by createdAt desc
   useEffect(() => {
     let cancelled = false;
-    setIsPageLoading(true);
+    Promise.resolve().then(() => {
+      if (!cancelled) setIsPageLoading(true);
+    });
 
     const storesRef = collection(db, "stores");
-    const activeCursor =
-      cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
+    const activeCursor = cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
     const q = activeCursor
-      ? query(
-          storesRef,
-          orderBy("createdAt", "desc"),
-          startAfter(activeCursor),
-          limit(PAGE_SIZE),
-        )
+      ? query(storesRef, orderBy("createdAt", "desc"), startAfter(activeCursor), limit(PAGE_SIZE))
       : query(storesRef, orderBy("createdAt", "desc"), limit(PAGE_SIZE));
 
     getDocs(q)
       .then((snapshot) => {
         if (cancelled) return;
-        const storesList = snapshot.docs.map(
-          (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-        );
+        const storesList = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as StoreData);
 
         // Add dummy data if completely empty on first page so admin dashboard doesn't look blank
         if (cursorStack.length === 0 && storesList.length === 0) {
@@ -180,9 +170,7 @@ export const AdminDashboard: React.FC = () => {
           setIsUsingDummyData(false);
           setHasNextPage(snapshot.docs.length === PAGE_SIZE);
           lastVisibleDocRef.current =
-            snapshot.docs.length > 0
-              ? snapshot.docs[snapshot.docs.length - 1]
-              : null;
+            snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null;
         }
         setLoading(false);
         setIsPageLoading(false);
@@ -224,7 +212,7 @@ export const AdminDashboard: React.FC = () => {
 
   const displayKpis = useMemo(
     () => (isUsingDummyData ? DUMMY_KPIS : kpis),
-    [isUsingDummyData, kpis],
+    [isUsingDummyData, kpis]
   );
 
   const filteredStores = useMemo(
@@ -232,9 +220,9 @@ export const AdminDashboard: React.FC = () => {
       stores.filter(
         (s) =>
           (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-          (s.whatsappNumber || "").includes(searchTerm),
+          (s.whatsappNumber || "").includes(searchTerm)
       ),
-    [stores, searchTerm],
+    [stores, searchTerm]
   );
 
   const chartData = useMemo(
@@ -244,15 +232,11 @@ export const AdminDashboard: React.FC = () => {
         sales: s.totalSales || 0,
         udhaar: s.totalUdhaar || 0,
       })),
-    [stores],
+    [stores]
   );
 
   if (loading)
-    return (
-      <div className="p-8 text-center text-gray-500">
-        Loading Admin Dashboard...
-      </div>
-    );
+    return <div className="p-8 text-center text-gray-500">Loading Admin Dashboard...</div>;
 
   return (
     <div className="p-8 space-y-10 max-w-7xl mx-auto">
@@ -263,12 +247,8 @@ export const AdminDashboard: React.FC = () => {
             <ShieldCheck size={28} />
           </div>
           <div>
-            <h1 className="text-3xl font-black text-gray-900 tracking-tight">
-              Super Admin
-            </h1>
-            <p className="text-gray-500 font-medium">
-              DukaanMitra Platform Overview
-            </p>
+            <h1 className="text-3xl font-black text-gray-900 tracking-tight">Super Admin</h1>
+            <p className="text-gray-500 font-medium">DukaanMitra Platform Overview</p>
           </div>
         </div>
         <div className="flex items-center gap-3 bg-white p-2 rounded-2xl shadow-sm border border-gray-100">
@@ -348,10 +328,7 @@ export const AdminDashboard: React.FC = () => {
                     </tr>
                   ) : (
                     filteredStores.map((s) => (
-                      <tr
-                        key={s.id}
-                        className="hover:bg-slate-50/50 transition-colors group"
-                      >
+                      <tr key={s.id} className="hover:bg-slate-50/50 transition-colors group">
                         <td className="px-8 py-6">
                           <div className="flex items-center gap-4">
                             <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner italic">
@@ -381,11 +358,7 @@ export const AdminDashboard: React.FC = () => {
                           </span>
                         </td>
                         <td className="px-8 py-6 text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-10 w-10"
-                          >
+                          <Button variant="ghost" size="icon" className="h-10 w-10">
                             <MoreVertical size={20} />
                           </Button>
                         </td>
@@ -403,12 +376,7 @@ export const AdminDashboard: React.FC = () => {
               size="sm"
               onClick={handleRefresh}
               disabled={isPageLoading}
-              leftIcon={
-                <RefreshCw
-                  size={14}
-                  className={isPageLoading ? "animate-spin" : ""}
-                />
-              }
+              leftIcon={<RefreshCw size={14} className={isPageLoading ? "animate-spin" : ""} />}
             >
               Refresh
             </Button>
@@ -469,23 +437,19 @@ export const AdminDashboard: React.FC = () => {
                 <BarChart data={chartData}>
                   <Tooltip cursor={{ fill: "transparent" }} />
                   <Bar dataKey="sales" fill="#4f46e5" radius={[12, 12, 0, 0]} />
-                  <Bar
-                    dataKey="udhaar"
-                    fill="#e11d48"
-                    radius={[12, 12, 0, 0]}
-                  />
+                  <Bar dataKey="udhaar" fill="#e11d48" radius={[12, 12, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
             <Card className="bg-indigo-600 text-white border-none shadow-2xl relative overflow-hidden group p-8 -mx-2 mb-2">
               <div className="relative z-10 space-y-3">
-                <h4 className="font-black text-xl italic tracking-tighter uppercase leading-none">
+                <h2 className="font-black text-xl italic tracking-tighter uppercase leading-none">
                   Munim AI v2.0
-                </h4>
+                </h2>
                 <p className="text-xs text-indigo-50 font-bold italic leading-relaxed opacity-90">
-                  Automatic voice-to-ledger parsing is now live for all stores.
-                  High intent detected across Tier-2 cities.
+                  Automatic voice-to-ledger parsing is now live for all stores. High intent detected
+                  across Tier-2 cities.
                 </p>
               </div>
               <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl group-hover:scale-110 transition-transform duration-500" />

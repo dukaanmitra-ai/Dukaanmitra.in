@@ -1,10 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import {
-  Send,
-  Bot,
-  Check,
-  Sparkles,
-} from "lucide-react";
+import { Send, Bot, Check, Sparkles } from "lucide-react";
 import { generateV2Response, routeMessage } from "../services/geminiService";
 import { ParsedTransaction, AgentRoutingResponse } from "../types";
 import { cn } from "../lib/utils";
@@ -28,11 +23,9 @@ type Message =
       triage?: AgentRoutingResponse;
     };
 
-export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
-  storeId,
-}) => {
+export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({ storeId }) => {
   const { trackEvent } = useAnalyticsEvent();
-  const [messages, setMessages] = useState<Message[]>([
+  const [messages, setMessages] = useState<Message[]>(() => [
     {
       id: "1",
       text: "Namaste! I'm your DukaanMitra v2.0 AI. Send me your transactions or ask about customer preferences. I remember everything!",
@@ -80,7 +73,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
         messages.map((m) => ({
           role: m.sender === "bot" ? "model" : "user",
           parts: [{ text: m.text }],
-        })),
+        }))
       );
 
       const botMessage: Message = {
@@ -117,9 +110,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
             <Bot size={28} />
           </div>
           <div className="flex flex-col -space-y-1">
-            <p className="font-black text-lg italic uppercase tracking-tighter">
-              Munim AI
-            </p>
+            <p className="font-black text-lg italic uppercase tracking-tighter">Munim AI</p>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.5)]"></span>
               <span className="text-[10px] font-black uppercase tracking-widest text-muted-on-dark italic">
@@ -136,10 +127,7 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
       </div>
 
       {/* Messages */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto p-8 space-y-6 bg-[#ece5dd]"
-      >
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-8 space-y-6 bg-[#ece5dd]">
         {messages.map((msg) => (
           <div
             key={msg.id}
@@ -147,12 +135,10 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
               "max-w-[85%] p-5 rounded-[1.5rem] shadow-sm relative border-2 transition-all duration-500 animate-in fade-in slide-in-from-bottom-2",
               msg.sender === "user"
                 ? "bg-indigo-50 border-indigo-100 ml-auto rounded-tr-none hover:shadow-lg translate-x-1"
-                : "bg-white border-slate-100 mr-auto rounded-tl-none hover:shadow-lg -translate-x-1",
+                : "bg-white border-slate-100 mr-auto rounded-tl-none hover:shadow-lg -translate-x-1"
             )}
           >
-            <p className="text-sm font-bold text-slate-800 leading-relaxed italic">
-              {msg.text}
-            </p>
+            <p className="text-sm font-bold text-slate-800 leading-relaxed italic">{msg.text}</p>
             {msg.triage && (
               <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center gap-2">
                 <div className="p-1 px-2 bg-indigo-600 text-white rounded text-[8px] font-black uppercase tracking-widest flex items-center gap-1 shadow-sm italic">
@@ -175,19 +161,11 @@ export const WhatsAppSimulation: React.FC<{ storeId: string }> = ({
                 <div className="flex items-center -space-x-1">
                   <Check
                     size={10}
-                    className={cn(
-                      msg.status === "read"
-                        ? "text-indigo-600"
-                        : "text-slate-400",
-                    )}
+                    className={cn(msg.status === "read" ? "text-indigo-600" : "text-slate-400")}
                   />
                   <Check
                     size={10}
-                    className={cn(
-                      msg.status === "read"
-                        ? "text-indigo-600"
-                        : "text-slate-400",
-                    )}
+                    className={cn(msg.status === "read" ? "text-indigo-600" : "text-slate-400")}
                   />
                 </div>
               )}

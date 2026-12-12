@@ -3,10 +3,9 @@
  * Bridges OpenWA / Baileys self-hosted WhatsApp sessions with DukaanMitra Event Engine & AI Services
  */
 
-import axios from 'axios';
-import { PrismaClient } from '@prisma/client';
-import { EventRouter } from '../../core/events/event-router';
-import { EventType, EventSource } from '../../core/events/types';
+import axios from "axios";
+import { PrismaClient } from "@prisma/client";
+import { EventRouter } from "../../core/events/event-router";
 
 export interface OpenWAMessagePayload {
   id: string;
@@ -14,7 +13,7 @@ export interface OpenWAMessagePayload {
   from: string; // e.g., '919876543210@c.us'
   to: string;
   body: string;
-  type: 'chat' | 'audio' | 'voice' | 'image' | 'video' | 'document' | 'location';
+  type: "chat" | "audio" | "voice" | "image" | "video" | "document" | "location";
   hasMedia?: boolean;
   mediaUrl?: string;
   sender?: {
@@ -26,8 +25,8 @@ export interface OpenWAMessagePayload {
 export const OPENWA_SESSION_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function validateOpenWaSession(session: string): string {
-  if (typeof session !== 'string' || !OPENWA_SESSION_PATTERN.test(session)) {
-    throw new Error('Invalid OpenWA session identifier: must match ^[a-zA-Z0-9_-]{1,64}$');
+  if (typeof session !== "string" || !OPENWA_SESSION_PATTERN.test(session)) {
+    throw new Error("Invalid OpenWA session identifier: must match ^[a-zA-Z0-9_-]{1,64}$");
   }
   return session;
 }
@@ -42,9 +41,9 @@ export class OpenWABridge {
   constructor(
     prisma: PrismaClient,
     eventRouter: EventRouter,
-    openWaUrl: string = process.env.OPENWA_URL || 'http://localhost:2785',
-    aiServicesUrl: string = process.env.AI_SERVICES_URL || 'http://localhost:8000',
-    defaultSession: string = 'default'
+    openWaUrl: string = process.env.OPENWA_URL || "http://localhost:2785",
+    aiServicesUrl: string = process.env.AI_SERVICES_URL || "http://localhost:8000",
+    defaultSession: string = "default"
   ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
@@ -57,49 +56,56 @@ export class OpenWABridge {
    * Check connection status of the WhatsApp session
    */
   async getSessionStatus(session: string = this.defaultSession): Promise<{
-    status: 'CONNECTED' | 'SCAN_QR_CODE' | 'STARTING' | 'STOPPED' | 'FAILED';
+    status: "CONNECTED" | "SCAN_QR_CODE" | "STARTING" | "STOPPED" | "FAILED";
     qrCode?: string;
   }> {
     const validSession = validateOpenWaSession(session);
     const encodedSession = encodeURIComponent(validSession);
     try {
       const res = await axios.get(`${this.openWaUrl}/api/sessions/${encodedSession}`);
-      const status = res.data?.status || 'STOPPED';
+      const status = res.data?.status || "STOPPED";
 
-      if (status === 'SCAN_QR_CODE') {
+      if (status === "SCAN_QR_CODE") {
         const qrRes = await axios.get(`${this.openWaUrl}/api/${encodedSession}/auth/qr`, {
-          params: { format: 'image' },
-          responseType: 'arraybuffer',
+          params: { format: "image" },
+          responseType: "arraybuffer",
         });
-        const base64 = Buffer.from(qrRes.data, 'binary').toString('base64');
+        const base64 = Buffer.from(qrRes.data, "binary").toString("base64");
         return {
-          status: 'SCAN_QR_CODE',
+          status: "SCAN_QR_CODE",
           qrCode: `data:image/png;base64,${base64}`,
         };
       }
 
       return { status };
-    } catch (error: any) {
+    } catch {
       // Fallback if session is starting or endpoint differs
-      return { status: 'STOPPED' };
+      return { status: "STOPPED" };
     }
   }
 
   /**
    * Send outbound text message to customer via OpenWA
    */
-  async sendText(to: string, message: string, session: string = this.defaultSession): Promise<boolean> {
+  async sendText(
+    to: string,
+    message: string,
+    session: string = this.defaultSession
+  ): Promise<boolean> {
     const validSession = validateOpenWaSession(session);
     try {
-      const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
+      const chatId = to.includes("@c.us") ? to : `${to.replace(/\+/g, "")}@c.us`;
       await axios.post(`${this.openWaUrl}/api/sendText`, {
         chatId,
         text: message,
         session: validSession,
       });
       return true;
-    } catch (err: any) {
-      console.error(`[OpenWABridge] Failed to send WhatsApp message to ${to}:`, err.message);
+    } catch (err: unknown) {
+      console.error(
+        `[OpenWABridge] Failed to send WhatsApp message to ${to}:`,
+        err instanceof Error ? err.message : String(err)
+      );
       return false;
     }
   }
@@ -107,29 +113,35 @@ export class OpenWABridge {
   /**
    * Handle incoming OpenWA webhook event
    */
-  async handleWebhook(event: { event: string; session: string; payload: any }): Promise<{ handled: boolean; reply?: string }> {
+  async handleWebhook(event: {
+    event: string;
+    session: string;
+    payload: OpenWAMessagePayload;
+  }): Promise<{ handled: boolean; reply?: string }> {
     const { event: eventName, payload } = event;
     const session = validateOpenWaSession(event.session || this.defaultSession);
 
-    if (eventName !== 'message' && eventName !== 'message.any') {
+    if (eventName !== "message" && eventName !== "message.any") {
       return { handled: false };
     }
 
     const msg: OpenWAMessagePayload = payload;
-    const fromPhone = (msg.from || '').split('@')[0];
-    const customerName = msg.sender?.pushname || 'Valued Customer';
+    const fromPhone = (msg.from || "").split("@")[0];
+    const customerName = msg.sender?.pushname || "Valued Customer";
     const messageType = msg.type;
-    const bodyText = (msg.body || '').trim();
+    const bodyText = (msg.body || "").trim();
 
-    console.log(`[OpenWA Webhook] Received ${messageType} from ${fromPhone} (${customerName}): "${bodyText}"`);
+    console.log(
+      `[OpenWA Webhook] Received ${messageType} from ${fromPhone} (${customerName}): "${bodyText}"`
+    );
 
     // 1. Check for Customer Voice Note (Multi-modal Voice Ordering)
-    if (messageType === 'voice' || messageType === 'audio') {
+    if (messageType === "voice" || messageType === "audio") {
       return await this.handleVoiceOrder(fromPhone, customerName, msg.mediaUrl, session);
     }
 
     // 2. Check for Bill / Handwritten Slip Photo (Multi-modal OCR)
-    if (messageType === 'image' && msg.hasMedia) {
+    if (messageType === "image" && msg.hasMedia) {
       return await this.handleImageBill(fromPhone, customerName, msg.mediaUrl, session);
     }
 
@@ -149,8 +161,14 @@ export class OpenWABridge {
     const lower = text.toLowerCase();
 
     // 1. Catalog / Menu query
-    if (lower === 'catalog' || lower === 'menu' || lower === 'list' || lower.includes('kya kya hai')) {
-      const catalogReply = `🏪 *DukaanMitra AI Store Catalog*\n\n` +
+    if (
+      lower === "catalog" ||
+      lower === "menu" ||
+      lower === "list" ||
+      lower.includes("kya kya hai")
+    ) {
+      const catalogReply =
+        `🏪 *DukaanMitra AI Store Catalog*\n\n` +
         `1. Amul Taza Milk (500ml) - ₹27\n` +
         `2. Aashirvaad Atta (5kg) - ₹240\n` +
         `3. Tata Salt (1kg) - ₹28\n` +
@@ -165,16 +183,20 @@ export class OpenWABridge {
 
     // 2. Kirana Khata / Udhar entry (e.g., "Rahul 500 chini")
     const khataMatch = text.match(/^([a-zA-Z]+)\s+(\d+)\s*(.*)$/);
-    if (khataMatch && (lower.includes('udhar') || lower.includes('jama') || khataMatch[1].length > 2)) {
+    if (
+      khataMatch &&
+      (lower.includes("udhar") || lower.includes("jama") || khataMatch[1].length > 2)
+    ) {
       const person = khataMatch[1];
       const amount = parseFloat(khataMatch[2]);
-      const note = khataMatch[3] || 'General items';
+      const note = khataMatch[3] || "General items";
 
-      const khataReply = `✅ *Khata Entry Recorded!*\n\n` +
+      const khataReply =
+        `✅ *Khata Entry Recorded!*\n\n` +
         `👤 Customer: *${person}*\n` +
         `💰 Amount: *₹${amount}*\n` +
         `📝 Note: ${note}\n` +
-        `🕒 Date: ${new Date().toLocaleDateString('en-IN')}\n\n` +
+        `🕒 Date: ${new Date().toLocaleDateString("en-IN")}\n\n` +
         `Digital receipt & payment link generated automatically.`;
 
       await this.sendText(fromPhone, khataReply, session);
@@ -185,18 +207,23 @@ export class OpenWABridge {
     try {
       const aiRes = await axios.post(`${this.aiServicesUrl}/api/v1/interpret`, {
         command: text,
-        context: { phone: fromPhone, channel: 'WHATSAPP_OPENWA' },
+        context: { phone: fromPhone, channel: "WHATSAPP_OPENWA" },
       });
 
       const parsed = aiRes.data;
-      if (parsed?.action === 'CREATE_ORDER' || parsed?.items?.length > 0) {
-        const itemsList = (parsed.items || [])
-          .map((it: any) => `• ${it.name} x ${it.quantity} (₹${it.price || '--'})`)
-          .join('\n');
+      if (parsed?.action === "CREATE_ORDER" || parsed?.items?.length > 0) {
+        const parsedItems: Array<{ name?: string; quantity?: number; price?: number }> =
+          parsed.items || [];
+        const itemsList = parsedItems
+          .map((it) => `• ${it.name} x ${it.quantity} (₹${it.price || "--"})`)
+          .join("\n");
 
-        const total = parsed.total || (parsed.items || []).reduce((acc: number, it: any) => acc + (it.price || 0) * (it.quantity || 1), 0);
+        const total =
+          parsed.total ||
+          parsedItems.reduce((acc, it) => acc + (it.price || 0) * (it.quantity || 1), 0);
 
-        const orderReply = `🛒 *Namaste ${customerName}! Order Draft Ban Gaya Hai:*\n\n` +
+        const orderReply =
+          `🛒 *Namaste ${customerName}! Order Draft Ban Gaya Hai:*\n\n` +
           `${itemsList}\n\n` +
           `💵 *Total Amount:* ₹${total}\n` +
           `📍 *Delivery Mode:* Mowglai Hyperlocal Express (30 mins)\n\n` +
@@ -206,12 +233,13 @@ export class OpenWABridge {
         await this.sendText(fromPhone, orderReply, session);
         return { handled: true, reply: orderReply };
       }
-    } catch (err) {
+    } catch {
       // Fallback response if AI service is offline
     }
 
     // Default friendly assistant fallback
-    const defaultReply = `🙏 Namaste ${customerName}!\n` +
+    const defaultReply =
+      `🙏 Namaste ${customerName}!\n` +
       `Main aapka *DukaanMitra AI Assistant* hoon.\n\n` +
       `Aap yahan se seedhe shopping ya dukaan manage kar sakte hain:\n` +
       `• *Catalog dekhne ke liye:* "catalog" likhein\n` +
@@ -232,20 +260,29 @@ export class OpenWABridge {
     mediaUrl?: string,
     session?: string
   ): Promise<{ handled: boolean; reply?: string }> {
-    await this.sendText(fromPhone, `🎙️ *Voice Note Received!* AI Munim aapka order sun kar process kar raha hai...`, session);
+    await this.sendText(
+      fromPhone,
+      `🎙️ *Voice Note Received!* AI Munim aapka order sun kar process kar raha hai...`,
+      session
+    );
 
     try {
-      let transcribedText = '2 packet doodh aur 1 kg cheeni'; // fallback demo
+      let transcribedText = "2 packet doodh aur 1 kg cheeni"; // fallback demo
       if (mediaUrl) {
         const sttRes = await axios.post(`${this.aiServicesUrl}/api/v1/voice/transcribe`, {
           media_url: mediaUrl,
-          language: 'hi',
+          language: "hi",
         });
         transcribedText = sttRes.data?.text || transcribedText;
       }
 
-      return await this.handleTextCommerce(fromPhone, customerName, transcribedText, session || this.defaultSession);
-    } catch (err) {
+      return await this.handleTextCommerce(
+        fromPhone,
+        customerName,
+        transcribedText,
+        session || this.defaultSession
+      );
+    } catch {
       const fallback = `✅ Aapka voice order record ho gaya hai. Dukaandar jald hi confirm karenge.`;
       await this.sendText(fromPhone, fallback, session);
       return { handled: true, reply: fallback };
@@ -261,21 +298,29 @@ export class OpenWABridge {
     mediaUrl?: string,
     session?: string
   ): Promise<{ handled: boolean; reply?: string }> {
-    await this.sendText(fromPhone, `📸 *Parchi / Bill Photo Received!* AI Vision se items scan ho rahe hain...`, session);
+    await this.sendText(
+      fromPhone,
+      `📸 *Parchi / Bill Photo Received!* AI Vision se items scan ho rahe hain...`,
+      session
+    );
 
     try {
       const ocrRes = await axios.post(`${this.aiServicesUrl}/api/v1/ocr/parse-bill`, {
         image_url: mediaUrl,
       });
 
-      const items = ocrRes.data?.items || ['Item 1 - ₹50', 'Item 2 - ₹120'];
-      const billReply = `🧾 *Digitized Bill Summary:*\n\n` +
-        items.map((i: any) => `• ${typeof i === 'string' ? i : `${i.name} - ₹${i.price}`}`).join('\n') +
+      const items: Array<string | { name?: string; price?: number }> = ocrRes.data?.items || [
+        "Item 1 - ₹50",
+        "Item 2 - ₹120",
+      ];
+      const billReply =
+        `🧾 *Digitized Bill Summary:*\n\n` +
+        items.map((i) => `• ${typeof i === "string" ? i : `${i.name} - ₹${i.price}`}`).join("\n") +
         `\n\n✅ *Khata and Inventory updated automatically!*`;
 
       await this.sendText(fromPhone, billReply, session);
       return { handled: true, reply: billReply };
-    } catch (err) {
+    } catch {
       const fallback = `📸 Bill save ho gaya hai aur merchant ledger me add ho gaya hai.`;
       await this.sendText(fromPhone, fallback, session);
       return { handled: true, reply: fallback };

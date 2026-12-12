@@ -6,9 +6,9 @@
  * this service applies it deterministically and emits events.
  */
 
-import { PrismaClient } from '@prisma/client';
-import { z } from 'zod';
-import { getTemplate, BusinessTemplateDef } from '../templates/business-templates';
+import { Prisma, PrismaClient } from "@prisma/client";
+import { z } from "zod";
+import { getTemplate } from "../templates/business-templates";
 
 export const LEAN_PRODUCT_SELECT = {
   id: true,
@@ -35,17 +35,17 @@ export interface ActiveCatalog {
 }
 
 function normalizeSku(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 export interface StockOpInput {
   storeId: string;
   productId?: string;
-  sku?: string;               // alternative lookup key
+  sku?: string; // alternative lookup key
   resolvedProduct?: ResolvedProduct; // pre-resolved product to skip redundant lookup
-  quantity: number;           // signed: + in, - out
-  type: 'PURCHASE_IN' | 'SALE_OUT' | 'ADJUSTMENT' | 'RETURN' | 'OPENING';
-  source?: string;            // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
+  quantity: number; // signed: + in, - out
+  type: "PURCHASE_IN" | "SALE_OUT" | "ADJUSTMENT" | "RETURN" | "OPENING";
+  source?: string; // APP | WHATSAPP | VOICE | OCR | PHOTO | SYSTEM
   confidence?: number;
   eventId?: string;
   refType?: string;
@@ -78,7 +78,10 @@ export class InventoryService {
    * Seed a store's catalog from a business template. Idempotent per SKU:
    * re-running will not duplicate or overwrite merchant edits.
    */
-  async seedFromTemplate(storeId: string, templateKey: string): Promise<{ created: number; skipped: number }> {
+  async seedFromTemplate(
+    storeId: string,
+    templateKey: string
+  ): Promise<{ created: number; skipped: number }> {
     const template = getTemplate(templateKey);
     if (!template) throw new Error(`Unknown template: ${templateKey}`);
 
@@ -108,7 +111,7 @@ export class InventoryService {
         currentStock: sku.openingStock,
         lowStockAlert: sku.lowStockAlert,
         isService: sku.isService ?? false,
-        source: 'TEMPLATE',
+        source: "TEMPLATE",
         metadata: { templateKey: template.key, editable: true },
       })),
       skipDuplicates: true,
@@ -120,10 +123,10 @@ export class InventoryService {
       .map((p) => ({
         storeId,
         productId: p.id,
-        type: 'OPENING',
+        type: "OPENING",
         quantity: p.openingStock,
         balance: p.openingStock,
-        source: 'SYSTEM',
+        source: "SYSTEM",
         note: `Opening stock from template "${template.name}"`,
       }));
 
@@ -136,13 +139,20 @@ export class InventoryService {
   }
 
   /** Apply one stock operation atomically and record the movement. */
-  async applyStockOp(input: StockOpInput): Promise<{ productId: string; sku: string; name: string; balance: number; lowStock: boolean }> {
-    if (!input.quantity || input.quantity === 0) throw new Error('quantity must be non-zero');
+  async applyStockOp(
+    input: StockOpInput
+  ): Promise<{ productId: string; sku: string; name: string; balance: number; lowStock: boolean }> {
+    if (!input.quantity || input.quantity === 0) throw new Error("quantity must be non-zero");
 
-    const product = input.resolvedProduct ?? await this.resolveProduct(input.storeId, input.productId, input.sku);
-    if (!product) throw new Error(`Product not found (storeId=${input.storeId}, sku=${input.sku ?? input.productId})`);
+    const product =
+      input.resolvedProduct ??
+      (await this.resolveProduct(input.storeId, input.productId, input.sku));
+    if (!product)
+      throw new Error(
+        `Product not found (storeId=${input.storeId}, sku=${input.sku ?? input.productId})`
+      );
 
-    const delta = input.type === 'SALE_OUT' ? -Math.abs(input.quantity) : input.quantity;
+    const delta = input.type === "SALE_OUT" ? -Math.abs(input.quantity) : input.quantity;
 
     const updated = await this.prisma.product.update({
       where: { id: product.id },
@@ -156,7 +166,7 @@ export class InventoryService {
         type: input.type,
         quantity: delta,
         balance: updated.currentStock,
-        source: input.source ?? 'SYSTEM',
+        source: input.source ?? "SYSTEM",
         confidence: input.confidence,
         eventId: input.eventId,
         refType: input.refType,
@@ -175,12 +185,25 @@ export class InventoryService {
   }
 
   /** Create a product from any channel (merchant form, voice note, OCR line item). */
-  async createProduct(storeId: string, data: {
-    sku: string; name: string; unit?: string; category?: string;
-    costPrice?: number; sellPrice?: number; taxRate?: number;
-    openingStock?: number; lowStockAlert?: number; isService?: boolean;
-    source?: string; confidence?: number; imageUrl?: string; barcode?: string;
-  }) {
+  async createProduct(
+    storeId: string,
+    data: {
+      sku: string;
+      name: string;
+      unit?: string;
+      category?: string;
+      costPrice?: number;
+      sellPrice?: number;
+      taxRate?: number;
+      openingStock?: number;
+      lowStockAlert?: number;
+      isService?: boolean;
+      source?: string;
+      confidence?: number;
+      imageUrl?: string;
+      barcode?: string;
+    }
+  ) {
     const product = await this.prisma.product.upsert({
       where: { storeId_sku: { storeId, sku: data.sku } },
       update: { ...data, storeId: undefined as never },
@@ -188,7 +211,7 @@ export class InventoryService {
         storeId,
         sku: data.sku,
         name: data.name,
-        unit: data.unit ?? 'pcs',
+        unit: data.unit ?? "pcs",
         category: data.category,
         costPrice: data.costPrice ?? 0,
         sellPrice: data.sellPrice ?? 0,
@@ -197,7 +220,7 @@ export class InventoryService {
         currentStock: data.openingStock ?? 0,
         lowStockAlert: data.lowStockAlert ?? 5,
         isService: data.isService ?? false,
-        source: data.source ?? 'MANUAL',
+        source: data.source ?? "MANUAL",
         confidence: data.confidence,
         imageUrl: data.imageUrl,
         barcode: data.barcode,
@@ -222,7 +245,10 @@ export class InventoryService {
     if (parsed.isActive !== undefined) data.isActive = parsed.isActive;
     if (parsed.metadata !== undefined) data.metadata = parsed.metadata;
 
-    return this.prisma.product.update({ where: { id: productId }, data: data as any });
+    return this.prisma.product.update({
+      where: { id: productId },
+      data: data as Prisma.ProductUpdateInput,
+    });
   }
 
   /** Soft-delete (keeps ledger history intact). */
@@ -231,7 +257,11 @@ export class InventoryService {
   }
 
   /** Fuzzy SKU/name match so voice & OCR channels can reference products loosely. */
-  async resolveProduct(storeId: string, productId?: string, sku?: string): Promise<ResolvedProduct | null> {
+  async resolveProduct(
+    storeId: string,
+    productId?: string,
+    sku?: string
+  ): Promise<ResolvedProduct | null> {
     if (productId) {
       return this.prisma.product.findFirst({
         where: { id: productId, storeId },
@@ -338,7 +368,7 @@ export class InventoryService {
   async stockSnapshot(storeId: string) {
     return this.prisma.product.findMany({
       where: { storeId, isActive: true },
-      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      orderBy: [{ category: "asc" }, { name: "asc" }],
     });
   }
 }

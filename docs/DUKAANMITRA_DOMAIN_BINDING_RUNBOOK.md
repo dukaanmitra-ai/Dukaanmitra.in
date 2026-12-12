@@ -13,22 +13,23 @@ Both `dukaanmitra.in` (apex) and `www.dukaanmitra.in` are bound exclusively to t
 
 Add the following DNS records in your domain registrar (GoDaddy / Cloudflare / Namecheap / Hostinger) for `dukaanmitra.in`. Use a low TTL (`300` seconds) during cutover so operators can revert within 15 minutes if edge routing fails:
 
-| Type | Host / Name | Target / Value | TTL | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **A** | `@` | `76.76.21.21` (Vercel Edge) | 300 | Root Web Portal (`dukaanmitra-ai/Dukaanmitra.in` Vercel project) |
-| **CNAME** | `www` | `cname.vercel-dns.com` | 300 | Canonical WWW -> Apex HTTP `301` Redirect on Vercel Edge |
-| **A / CNAME** | `api` | Production Railway / VPS Public Ingress IP | 300 | Multi-Modal AI Brain & Core Engine API (Nginx backend ingress) |
-| **A / CNAME** | `whatsapp` | Production VPS Public Ingress IP | 300 | Dedicated OpenWA WhatsApp Gateway (Nginx backend ingress) |
-| **CNAME** | `ondc` | `api.dukaanmitra.in` | 300 | ONDC Beckn Protocol Ingress Adapter |
-| **TXT** | `@` | `dukaanmitra-site-verification=DM-VERIFY-SHA256-42C6FA6` | 3600 | Domain Ownership Proof |
-| **TXT** | `_dmarc` | `v=DMARC1; p=reject; rua=mailto:dmarc@dukaanmitra.in` | 3600 | DMARC Email & Anti-Spoofing Policy |
-| **TXT** | `@` | `v=spf1 include:_spf.google.com ~all` | 3600 | SPF Record |
+| Type          | Host / Name | Target / Value                                           | TTL  | Purpose                                                          |
+| :------------ | :---------- | :------------------------------------------------------- | :--- | :--------------------------------------------------------------- |
+| **A**         | `@`         | `76.76.21.21` (Vercel Edge)                              | 300  | Root Web Portal (`dukaanmitra-ai/Dukaanmitra.in` Vercel project) |
+| **CNAME**     | `www`       | `cname.vercel-dns.com`                                   | 300  | Canonical WWW -> Apex HTTP `301` Redirect on Vercel Edge         |
+| **A / CNAME** | `api`       | Production Railway / VPS Public Ingress IP               | 300  | Multi-Modal AI Brain & Core Engine API (Nginx backend ingress)   |
+| **A / CNAME** | `whatsapp`  | Production VPS Public Ingress IP                         | 300  | Dedicated OpenWA WhatsApp Gateway (Nginx backend ingress)        |
+| **CNAME**     | `ondc`      | `api.dukaanmitra.in`                                     | 300  | ONDC Beckn Protocol Ingress Adapter                              |
+| **TXT**       | `@`         | `dukaanmitra-site-verification=DM-VERIFY-SHA256-42C6FA6` | 3600 | Domain Ownership Proof                                           |
+| **TXT**       | `_dmarc`    | `v=DMARC1; p=reject; rua=mailto:dmarc@dukaanmitra.in`    | 3600 | DMARC Email & Anti-Spoofing Policy                               |
+| **TXT**       | `@`         | `v=spf1 include:_spf.google.com ~all`                    | 3600 | SPF Record                                                       |
 
 ---
 
 ## 2. Cryptographic Public Verification Gate (`/verify`)
 
 The public verification gate is accessible at `https://dukaanmitra.in/verify` and provides cryptographic proof of statutory legitimacy for:
+
 1. **Corporate Entity Verification**:
    - MCA CIN: `U72900DL2026PTC998877`
    - GSTIN: `07AAAAA0000A1Z5`
@@ -47,10 +48,12 @@ The public verification gate is accessible at `https://dukaanmitra.in/verify` an
 The production Nginx configuration is located at `nginx/dukaanmitra.in.conf`.
 
 ### Upstream Mapping:
+
 - `dukaanmitra_ai_web`: `127.0.0.1:8000` (FastAPI Superintelligence Brain, Admin Dev Console, Verification Gate)
 - `dukaanmitra_core_engine`: `127.0.0.1:3000` (Node.js/TypeScript Multi-Modal Engine, WhatsApp Cloud Webhook Router)
 
 ### Rate Limiting & Security Zones:
+
 - **API Zone**: `rate=30r/s burst=20 nodelay`
 - **Webhook Zone**: `rate=100r/s burst=50 nodelay`
 - **HSTS**: `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`

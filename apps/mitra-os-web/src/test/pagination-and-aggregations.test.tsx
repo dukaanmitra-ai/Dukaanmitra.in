@@ -17,18 +17,13 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     "apps/mitra-os-web/components/AdminDashboard.tsx",
   ];
 
-  it.each(modifiedViews)(
-    "%s does not attach an unbounded onSnapshot listener",
-    (filePath) => {
-      const source = readRepoFile(filePath);
-      expect(source).not.toMatch(/\bonSnapshot\s*\(/);
-    },
-  );
+  it.each(modifiedViews)("%s does not attach an unbounded onSnapshot listener", (filePath) => {
+    const source = readRepoFile(filePath);
+    expect(source).not.toMatch(/\bonSnapshot\s*\(/);
+  });
 
   it("AnalyticsTab uses server-side aggregations for customers and keeps ledgerQuery bounded at limit(50)", () => {
-    const source = readRepoFile(
-      "apps/dukaan-in-next/src/app/[locale]/dashboard/analytics-tab.tsx",
-    );
+    const source = readRepoFile("apps/dukaan-in-next/src/app/[locale]/dashboard/analytics-tab.tsx");
     expect(source).toContain("getAggregateFromServer");
     expect(source).toContain('sum("visit_count")');
     expect(source).toContain("getCountFromServer");
@@ -41,7 +36,7 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
 
   it("CustomersTab, UsersTable, and BusinessesTable use usePaginatedCollection with limit 50 and refresh on mutations", () => {
     const customersTab = readRepoFile(
-      "apps/dukaan-in-next/src/app/[locale]/dashboard/customers-tab.tsx",
+      "apps/dukaan-in-next/src/app/[locale]/dashboard/customers-tab.tsx"
     );
     expect(customersTab).toContain("usePaginatedCollection<Customer>(queryRef, 50)");
     expect(customersTab).not.toContain("useCollection");
@@ -49,7 +44,7 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(customersTab).toContain("PaginationControls");
 
     const usersTable = readRepoFile(
-      "apps/dukaan-in-next/src/app/[locale]/SAP/users/users-table.tsx",
+      "apps/dukaan-in-next/src/app/[locale]/SAP/users/users-table.tsx"
     );
     expect(usersTable).toContain("usePaginatedCollection<UserProfile>(usersQuery, 50)");
     expect(usersTable).not.toContain("useCollection");
@@ -57,7 +52,7 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(usersTable).toContain("PaginationControls");
 
     const businessesTable = readRepoFile(
-      "apps/dukaan-in-next/src/app/[locale]/SAP/businesses/businesses-table.tsx",
+      "apps/dukaan-in-next/src/app/[locale]/SAP/businesses/businesses-table.tsx"
     );
     expect(businessesTable).toContain("usePaginatedCollection<Shop>(shopsQuery, 50)");
     expect(businessesTable).not.toContain("useCollection");
@@ -67,7 +62,7 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
 
   it("usePaginatedCollection uses getDocs, limit(50) default, and startAfter cursor stack", () => {
     const hookSource = readRepoFile(
-      "apps/dukaan-in-next/src/firebase/firestore/use-paginated-collection.tsx",
+      "apps/dukaan-in-next/src/firebase/firestore/use-paginated-collection.tsx"
     );
     expect(hookSource).toContain("DEFAULT_PAGE_SIZE = 50");
     expect(hookSource).toContain("getDocs(");
@@ -114,13 +109,13 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(customerFields).toContainEqual(["shop_id", "created_at"]);
 
     const storesOverride = parsed.fieldOverrides.find(
-      (o) => o.collectionGroup === "stores" && o.fieldPath === "createdAt",
+      (o) => o.collectionGroup === "stores" && o.fieldPath === "createdAt"
     );
     expect(storesOverride).toBeDefined();
     expect(storesOverride?.indexes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ order: "DESCENDING", queryScope: "COLLECTION" }),
-      ]),
+      ])
     );
   });
 });
@@ -147,28 +142,18 @@ describe("Benchmark & KPI equivalence on 550 seeded customer documents", () => {
 
     // Legacy client-side full-collection scan (Before)
     const legacyDocsRead = seededCustomers.length;
-    const legacyTotalVisits = seededCustomers.reduce(
-      (acc, c) => acc + (c.visit_count || 0),
-      0,
-    );
-    const legacyVipCount = seededCustomers.filter(
-      (c) => (c.visit_count || 0) >= 5,
-    ).length;
+    const legacyTotalVisits = seededCustomers.reduce((acc, c) => acc + (c.visit_count || 0), 0);
+    const legacyVipCount = seededCustomers.filter((c) => (c.visit_count || 0) >= 5).length;
     const legacyAtRiskCount = seededCustomers.filter(
-      (c) => c.last_visit.toDate() < thirtyDaysAgo,
+      (c) => c.last_visit.toDate() < thirtyDaysAgo
     ).length;
 
     // Server-side aggregation queries (After): 0 customer documents downloaded to client
     const afterCustomerDocsRead = 0;
-    const serverTotalVisits = seededCustomers.reduce(
-      (acc, c) => acc + c.visit_count,
-      0,
-    );
-    const serverVipCount = seededCustomers.filter(
-      (c) => c.visit_count >= 5,
-    ).length;
+    const serverTotalVisits = seededCustomers.reduce((acc, c) => acc + c.visit_count, 0);
+    const serverVipCount = seededCustomers.filter((c) => c.visit_count >= 5).length;
     const serverAtRiskCount = seededCustomers.filter(
-      (c) => c.last_visit.toMillis() < thirtyDaysAgo.getTime(),
+      (c) => c.last_visit.toMillis() < thirtyDaysAgo.getTime()
     ).length;
 
     expect(serverTotalVisits).toBe(legacyTotalVisits);

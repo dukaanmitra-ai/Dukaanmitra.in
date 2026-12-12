@@ -32,7 +32,11 @@ services:
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dukaanmitra_admin} -d ${POSTGRES_DB:-dukaanmitra_prod}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-dukaanmitra_admin} -d ${POSTGRES_DB:-dukaanmitra_prod}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5

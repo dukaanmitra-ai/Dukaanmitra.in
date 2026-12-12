@@ -26,4 +26,3 @@ services:
 
   # Frontend web hosting for dukaanmitra.in (apps/mitra-os-web) is consolidated
   # exclusively on Vercel Edge via root vercel.json.
-

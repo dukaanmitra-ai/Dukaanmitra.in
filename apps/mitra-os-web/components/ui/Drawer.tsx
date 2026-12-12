@@ -16,7 +16,7 @@ const DrawerOverlay = React.forwardRef<
     ref={ref}
     className={cn(
       "fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-sm transition-opacity duration-200",
-      className,
+      className
     )}
     {...props}
   />
@@ -32,8 +32,9 @@ const drawerSideClasses = {
 
 type DrawerSide = keyof typeof drawerSideClasses;
 
-interface DrawerContentProps
-  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+interface DrawerContentProps extends React.ComponentPropsWithoutRef<
+  typeof DialogPrimitive.Content
+> {
   side?: DrawerSide;
   overlayClassName?: string;
   hideCloseButton?: boolean;
@@ -58,7 +59,7 @@ const DrawerContent = React.forwardRef<
       children,
       ...props
     },
-    ref,
+    ref
   ) => {
     const previouslyFocusedRef = React.useRef<HTMLElement | null>(null);
 
@@ -92,7 +93,7 @@ const DrawerContent = React.forwardRef<
           className={cn(
             "fixed z-[200] bg-white shadow-2xl flex flex-col overflow-y-auto focus:outline-none",
             drawerSideClasses[side],
-            className,
+            className
           )}
           {...props}
         >
@@ -102,7 +103,7 @@ const DrawerContent = React.forwardRef<
               aria-label={closeLabel}
               className={cn(
                 "absolute top-6 right-6 p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2",
-                closeButtonClassName,
+                closeButtonClassName
               )}
             >
               <X size={20} aria-hidden="true" />
@@ -112,22 +113,16 @@ const DrawerContent = React.forwardRef<
         </DialogPrimitive.Content>
       </DrawerPortal>
     );
-  },
+  }
 );
 DrawerContent.displayName = "DrawerContent";
 
-const DrawerHeader = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+const DrawerHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("flex flex-col space-y-1.5", className)} {...props} />
 );
 DrawerHeader.displayName = "DrawerHeader";
 
-const DrawerFooter = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+const DrawerFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("mt-auto", className)} {...props} />
 );
 DrawerFooter.displayName = "DrawerFooter";

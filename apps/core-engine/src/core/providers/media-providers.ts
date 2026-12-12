@@ -1,6 +1,6 @@
-import axios from 'axios';
-import { SttProvider } from '../agents/voice.agent';
-import { OcrProvider } from '../agents/ocr.agent';
+import axios from "axios";
+import { SttProvider } from "../agents/voice.agent";
+import { OcrProvider } from "../agents/ocr.agent";
 
 export interface HttpSttConfig {
   apiUrl: string;
@@ -28,13 +28,16 @@ export class HttpSttProvider implements SttProvider {
     this.timeoutMs = config.timeoutMs ?? 30_000;
   }
 
-  async transcribe(audioUrl: string, languageHint: string = 'hi'): Promise<{
+  async transcribe(
+    audioUrl: string,
+    languageHint: string = "hi"
+  ): Promise<{
     transcript: string;
     language: string;
     confidence: number;
   }> {
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     };
     if (this.apiKey) {
       headers.Authorization = `Bearer ${this.apiKey}`;
@@ -55,9 +58,9 @@ export class HttpSttProvider implements SttProvider {
     );
 
     const data = response.data ?? {};
-    const transcript = String(data.transcript ?? data.text ?? '').trim();
+    const transcript = String(data.transcript ?? data.text ?? "").trim();
     const language = String(data.language ?? languageHint);
-    const confidence = typeof data.confidence === 'number' ? data.confidence : 0.85;
+    const confidence = typeof data.confidence === "number" ? data.confidence : 0.85;
 
     return { transcript, language, confidence };
   }
@@ -76,7 +79,7 @@ export class HttpOcrProvider implements OcrProvider {
 
   async recognize(imageUrl: string): Promise<{ text: string; confidence: number }> {
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
     };
     if (this.apiKey) {
       headers.Authorization = `Bearer ${this.apiKey}`;
@@ -95,8 +98,8 @@ export class HttpOcrProvider implements OcrProvider {
     );
 
     const data = response.data ?? {};
-    const text = String(data.text ?? data.ocrText ?? '').trim();
-    const confidence = typeof data.confidence === 'number' ? data.confidence : 0.85;
+    const text = String(data.text ?? data.ocrText ?? "").trim();
+    const confidence = typeof data.confidence === "number" ? data.confidence : 0.85;
 
     return { text, confidence };
   }

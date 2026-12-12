@@ -3,7 +3,6 @@ DukaanMitra AI Engineering Sandbox - Groq Llama-3.3-70b & n8n HMAC Webhook Contr
 Runs deterministically without live Groq API keys or live n8n servers using HTTP replay fixtures.
 """
 
-import io
 import json
 import os
 import sys
@@ -15,19 +14,25 @@ AI_SERVICES_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = AI_SERVICES_DIR.parent.parent
 sys.path.insert(0, str(AI_SERVICES_DIR))
 
-from sandbox.api import run_agent, sandbox_health
-from sandbox.config import config
-from sandbox.providers.factory import get_model
-from sandbox.providers.groq import GroqModel
-from sandbox.schemas import AgentRecommendation, AgentRunRequest, PolicyEvaluationResult
-from sandbox.webhooks import (
+from sandbox.api import run_agent, sandbox_health  # noqa: E402
+from sandbox.config import config  # noqa: E402
+from sandbox.providers.factory import get_model  # noqa: E402
+from sandbox.providers.groq import GroqModel  # noqa: E402
+from sandbox.schemas import (  # noqa: E402
+    AgentRecommendation,
+    AgentRunRequest,
+    PolicyEvaluationResult,
+)
+from sandbox.webhooks import (  # noqa: E402
     build_n8n_webhook_payload,
     canonical_json_bytes,
     emit_n8n_recommendation_webhook,
     verify_signature,
 )
 
-SCHEMA_PATH = REPO_ROOT / "workflows" / "n8n" / "schemas" / "ai-recommendation-webhook.v1.schema.json"
+SCHEMA_PATH = (
+    REPO_ROOT / "workflows" / "n8n" / "schemas" / "ai-recommendation-webhook.v1.schema.json"
+)
 FIXTURE_PATH = REPO_ROOT / "workflows" / "n8n" / "fixtures" / "groq-recommendation-replay.json"
 
 
@@ -63,7 +68,11 @@ def _validate_against_schema(data, schema, field_path="$"):
             or (expected_type == "string" and isinstance(data, str))
             or (expected_type == "boolean" and isinstance(data, bool))
             or (expected_type == "integer" and isinstance(data, int) and not isinstance(data, bool))
-            or (expected_type == "number" and isinstance(data, (int, float)) and not isinstance(data, bool))
+            or (
+                expected_type == "number"
+                and isinstance(data, (int, float))
+                and not isinstance(data, bool)
+            )
         )
         if not type_ok:
             errors.append(f"{field_path}: expected type {expected_type}, got {type(data).__name__}")
@@ -89,7 +98,9 @@ def _validate_against_schema(data, schema, field_path="$"):
                     errors.append(f"{field_path}: unexpected key '{key}'")
         for key, sub_schema in props.items():
             if key in data:
-                errors.extend(_validate_against_schema(data[key], sub_schema, f"{field_path}.{key}"))
+                errors.extend(
+                    _validate_against_schema(data[key], sub_schema, f"{field_path}.{key}")
+                )
 
     return errors
 
@@ -126,7 +137,10 @@ def test_agent_run_routes_through_groq_and_emits_signed_n8n_webhook():
         "N8N_WEBHOOK_SECRET": fixture["webhook_secret"],
     }
 
-    with patch.dict(os.environ, env, clear=False), patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+    with (
+        patch.dict(os.environ, env, clear=False),
+        patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
         req_body = AgentRunRequest(**fixture["groq_request"])
         response = run_agent(req_body)
 
@@ -179,7 +193,10 @@ def test_max_unapproved_spending_guardrail_blocks_webhook_emission():
     }
 
     # 1. Blocked financial prompt must never emit webhook
-    with patch.dict(os.environ, env, clear=False), patch.object(urllib.request, "urlopen", side_effect=fake_urlopen):
+    with (
+        patch.dict(os.environ, env, clear=False),
+        patch.object(urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
         resp = run_agent(
             AgentRunRequest(
                 agent="procurement",
@@ -191,7 +208,8 @@ def test_max_unapproved_spending_guardrail_blocks_webhook_emission():
     assert resp.webhook_dispatched is False
     assert len(called) == 0
 
-    # 2. Recommendation containing unapproved spending > 0 must be blocked by MAX_UNAPPROVED_SPENDING=0
+    # 2. Recommendation containing unapproved spending > 0 must be blocked by
+    # MAX_UNAPPROVED_SPENDING=0
     rec_with_spend = AgentRecommendation(
         agent="inventory",
         summary="Auto-purchase stock",

@@ -37,14 +37,7 @@
     },
     "agent": {
       "type": "string",
-      "enum": [
-        "inventory",
-        "procurement",
-        "pricing",
-        "marketing",
-        "shopping",
-        "credit_recovery"
-      ]
+      "enum": ["inventory", "procurement", "pricing", "marketing", "shopping", "credit_recovery"]
     },
     "model_provider": {
       "type": "string",

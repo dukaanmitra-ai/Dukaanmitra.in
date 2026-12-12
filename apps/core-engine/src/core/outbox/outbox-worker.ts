@@ -1,9 +1,9 @@
-import axios from 'axios';
-import crypto from 'crypto';
-import { PrismaClient } from '@prisma/client';
-import { EventSource, EventStatus, EventType } from '../events/types';
-import { signHmacSha256 } from './rbac';
-import { resolveWorkflowRoute, WorkflowConfigOptions } from './workflow-config';
+import axios from "axios";
+import crypto from "crypto";
+import { PrismaClient } from "@prisma/client";
+import { EventSource, EventStatus, EventType } from "../events/types";
+import { signHmacSha256 } from "./rbac";
+import { resolveWorkflowRoute, WorkflowConfigOptions } from "./workflow-config";
 
 export interface OutboxRow {
   id: string;
@@ -11,8 +11,8 @@ export interface OutboxRow {
   workflowKey: string;
   targetUrl: string;
   idempotencyKey: string;
-  payload: any;
-  headers?: any;
+  payload: unknown;
+  headers?: Record<string, string> | null;
   status: string;
   attempts: number;
   maxAttempts: number;
@@ -30,7 +30,7 @@ export interface ScheduleRow {
   eventType: string;
   workflowKey: string;
   intervalMinutes: number;
-  payload?: any;
+  payload?: unknown;
   enabled: boolean;
   lastRunAt?: Date | null;
   nextRunAt: Date;
@@ -38,7 +38,7 @@ export interface ScheduleRow {
 
 export interface HttpPostResult {
   status: number;
-  data?: any;
+  data?: unknown;
 }
 
 export type HttpPostFn = (
@@ -82,18 +82,25 @@ export class OutboxWorker {
   private timer: NodeJS.Timeout | null = null;
   private isRunning = false;
 
-  constructor(private prisma: PrismaClient, options: OutboxWorkerOptions = {}) {
-    this.workerId = options.workerId || `worker-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
-    this.pollIntervalMs = options.pollIntervalMs ?? Number(process.env.OUTBOX_POLL_INTERVAL_MS || 2000);
+  constructor(
+    private prisma: PrismaClient,
+    options: OutboxWorkerOptions = {}
+  ) {
+    this.workerId =
+      options.workerId || `worker-${process.pid}-${crypto.randomBytes(4).toString("hex")}`;
+    this.pollIntervalMs =
+      options.pollIntervalMs ?? Number(process.env.OUTBOX_POLL_INTERVAL_MS || 2000);
     this.batchSize = options.batchSize ?? Number(process.env.OUTBOX_BATCH_SIZE || 10);
     this.scheduleBatchSize = options.scheduleBatchSize ?? 10;
-    this.baseBackoffMs = options.baseBackoffMs ?? Number(process.env.OUTBOX_BASE_BACKOFF_MS || 2000);
-    this.httpTimeoutMs = options.httpTimeoutMs ?? Number(process.env.OUTBOX_HTTP_TIMEOUT_MS || 10000);
+    this.baseBackoffMs =
+      options.baseBackoffMs ?? Number(process.env.OUTBOX_BASE_BACKOFF_MS || 2000);
+    this.httpTimeoutMs =
+      options.httpTimeoutMs ?? Number(process.env.OUTBOX_HTTP_TIMEOUT_MS || 10000);
     this.webhookSecret =
       options.webhookSecret ||
       process.env.N8N_WEBHOOK_SECRET ||
       process.env.INTEGRATION_HMAC_SECRET ||
-      'dukaanmitra-dev-webhook-secret';
+      "dukaanmitra-dev-webhook-secret";
     this.workflowConfig = options.workflowConfig || {};
     this.httpPost = options.httpPost || defaultHttpPost;
   }
@@ -102,10 +109,10 @@ export class OutboxWorker {
     if (this.timer) return;
     this.timer = setInterval(() => {
       this.tick().catch((err) => {
-        console.error('[OutboxWorker] Poll tick failed:', err);
+        console.error("[OutboxWorker] Poll tick failed:", err);
       });
     }, this.pollIntervalMs);
-    if (typeof this.timer.unref === 'function') {
+    if (typeof this.timer.unref === "function") {
       this.timer.unref();
     }
   }
@@ -136,7 +143,7 @@ export class OutboxWorker {
    * `FOR UPDATE SKIP LOCKED` so concurrent workers never double-claim a job.
    */
   async claimPendingBatch(): Promise<OutboxRow[]> {
-    const claimed = await (this.prisma as any).$queryRaw<OutboxRow[]>`
+    const claimed = await this.prisma.$queryRaw<OutboxRow[]>`
       WITH claimed AS (
         SELECT id
         FROM "WorkflowOutbox"
@@ -187,22 +194,22 @@ export class OutboxWorker {
 
     const signature = signHmacSha256(rawBody, this.webhookSecret);
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Idempotency-Key': row.idempotencyKey,
-      'X-DukaanMitra-Signature': signature,
-      'X-DukaanMitra-Timestamp': timestamp,
-      'X-DukaanMitra-Workflow': row.workflowKey,
-      ...(row.headers && typeof row.headers === 'object' ? row.headers : {}),
+      "Content-Type": "application/json",
+      "Idempotency-Key": row.idempotencyKey,
+      "X-DukaanMitra-Signature": signature,
+      "X-DukaanMitra-Timestamp": timestamp,
+      "X-DukaanMitra-Workflow": row.workflowKey,
+      ...(row.headers && typeof row.headers === "object" ? row.headers : {}),
     };
 
     try {
       const response = await this.httpPost(row.targetUrl, rawBody, headers, this.httpTimeoutMs);
 
       if (response.status >= 200 && response.status < 300) {
-        await (this.prisma.workflowOutbox as any).update({
+        await this.prisma.workflowOutbox.update({
           where: { id: row.id },
           data: {
-            status: 'DISPATCHED',
+            status: "DISPATCHED",
             dispatchedAt: new Date(),
             lastStatusCode: response.status,
             lastError: null,
@@ -210,10 +217,12 @@ export class OutboxWorker {
             lockedBy: null,
           },
         });
-        await (this.prisma.event as any).update({
-          where: { id: row.eventId },
-          data: { status: EventStatus.COMPLETED },
-        }).catch(() => {});
+        await this.prisma.event
+          .update({
+            where: { id: row.eventId },
+            data: { status: EventStatus.COMPLETED },
+          })
+          .catch(() => {});
         return;
       }
 
@@ -222,10 +231,10 @@ export class OutboxWorker {
         `n8n webhook returned HTTP ${response.status}`,
         response.status
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       await this.handleFailure(
         row,
-        err instanceof Error ? err.message : 'Unknown HTTP dispatch error',
+        err instanceof Error ? err.message : "Unknown HTTP dispatch error",
         undefined
       );
     }
@@ -244,30 +253,32 @@ export class OutboxWorker {
     const exhausted = row.attempts >= row.maxAttempts;
 
     if (exhausted) {
-      await (this.prisma.workflowOutbox as any).update({
+      await this.prisma.workflowOutbox.update({
         where: { id: row.id },
         data: {
-          status: 'DEAD_LETTERED',
+          status: "DEAD_LETTERED",
           lastError: errorMessage,
           lastStatusCode: statusCode ?? null,
           lockedAt: null,
           lockedBy: null,
         },
       });
-      await (this.prisma.event as any).update({
-        where: { id: row.eventId },
-        data: { status: EventStatus.FAILED },
-      }).catch(() => {});
+      await this.prisma.event
+        .update({
+          where: { id: row.eventId },
+          data: { status: EventStatus.FAILED },
+        })
+        .catch(() => {});
       return;
     }
 
     const delayMs = this.calculateBackoffMs(row.attempts);
     const nextAttemptAt = new Date(Date.now() + delayMs);
 
-    await (this.prisma.workflowOutbox as any).update({
+    await this.prisma.workflowOutbox.update({
       where: { id: row.id },
       data: {
-        status: 'PENDING',
+        status: "PENDING",
         nextAttemptAt,
         lastError: errorMessage,
         lastStatusCode: statusCode ?? null,
@@ -283,7 +294,7 @@ export class OutboxWorker {
    * row per schedule window.
    */
   async pollSchedules(now: Date = new Date()): Promise<number> {
-    return await this.prisma.$transaction(async (tx: any) => {
+    return await this.prisma.$transaction(async (tx) => {
       const dueSchedules = await tx.$queryRaw<ScheduleRow[]>`
         SELECT *
         FROM "WorkflowSchedule"
@@ -299,9 +310,7 @@ export class OutboxWorker {
 
       for (const schedule of schedules) {
         const windowDate = new Date(schedule.nextRunAt);
-        const periodEnd = new Date(
-          windowDate.getTime() + schedule.intervalMinutes * 60_000
-        );
+        const periodEnd = new Date(windowDate.getTime() + schedule.intervalMinutes * 60_000);
         const windowIdempotencyKey = `schedule:${schedule.scheduleKey}:${windowDate.toISOString()}`;
 
         const existingEvent = await tx.event.findUnique({
@@ -312,7 +321,7 @@ export class OutboxWorker {
           const eventType = schedule.eventType as EventType;
           const route = resolveWorkflowRoute(eventType, this.workflowConfig);
           const payload = {
-            ...(schedule.payload && typeof schedule.payload === 'object' ? schedule.payload : {}),
+            ...(schedule.payload && typeof schedule.payload === "object" ? schedule.payload : {}),
             scheduleKey: schedule.scheduleKey,
             periodStart: windowDate.toISOString(),
             periodEnd: periodEnd.toISOString(),
@@ -349,7 +358,7 @@ export class OutboxWorker {
                   payload,
                   metadata: createdEvent.metadata,
                 },
-                status: 'PENDING',
+                status: "PENDING",
                 attempts: 0,
                 maxAttempts: route.maxAttempts,
                 nextAttemptAt: now,
