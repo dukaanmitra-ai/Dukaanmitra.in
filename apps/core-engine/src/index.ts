@@ -14,6 +14,7 @@ import { VoiceAgent } from './core/agents/voice.agent';
 import { OcrAgent } from './core/agents/ocr.agent';
 import { VisionAgent } from './core/agents/vision.agent';
 import { KnowledgeAgent } from './core/agents/knowledge.agent';
+import { createMediaProviders } from './core/providers/media-providers';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
@@ -25,7 +26,13 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as express.Request).rawBody = buf;
+    },
+  })
+);
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -44,22 +51,18 @@ const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-// Multi-modal agents (Voice, OCR, Vision) are decoupled until live STT, OCR,
-// and object-detection providers are configured via environment adapters.
-const multimodalProviders = {
-  stt: null as ConstructorParameters<typeof VoiceAgent>[2],
-  ocr: null as ConstructorParameters<typeof OcrAgent>[2],
-  detector: null as ConstructorParameters<typeof VisionAgent>[2],
-};
-
-const voiceAgent = multimodalProviders.stt
-  ? new VoiceAgent(prisma, eventRouter, multimodalProviders.stt)
+// Multi-modal providers are environment-driven adapters; null = "not configured yet".
+// Agents and their queues are only instantiated when a live provider is configured.
+const { sttProvider, ocrProvider } = createMediaProviders();
+const detectorProvider = null as ConstructorParameters<typeof VisionAgent>[2];
+const voiceAgent = sttProvider
+  ? new VoiceAgent(prisma, eventRouter, sttProvider)
   : null;
-const ocrAgent = multimodalProviders.ocr
-  ? new OcrAgent(prisma, eventRouter, multimodalProviders.ocr)
+const ocrAgent = ocrProvider
+  ? new OcrAgent(prisma, eventRouter, ocrProvider)
   : null;
-const visionAgent = multimodalProviders.detector
-  ? new VisionAgent(prisma, eventRouter, multimodalProviders.detector)
+const visionAgent = detectorProvider
+  ? new VisionAgent(prisma, eventRouter, detectorProvider)
   : null;
 
 const whatsappSender = new WhatsAppSender(
@@ -70,10 +73,20 @@ const whatsappSender = new WhatsAppSender(
   process.env.WHATSAPP_PHONE_NUMBER_ID || ''
 );
 
+const whatsappVerifyToken = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+const whatsappAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+if (!whatsappVerifyToken) {
+  console.warn('[Security] WHATSAPP_VERIFY_TOKEN is unset — GET /whatsapp/webhook will fail closed with 403.');
+}
+if (!whatsappAppSecret) {
+  console.warn('[Security] WHATSAPP_APP_SECRET is unset — POST /whatsapp/webhook will fail closed with 401.');
+}
+
 const webhookHandler = new WhatsAppWebhookHandler(
   prisma,
   eventRouter,
-  process.env.WHATSAPP_VERIFY_TOKEN || 'default_verify_token'
+  whatsappVerifyToken,
+  whatsappAppSecret
 );
 
 const billParserQueue = eventRouter.getQueue('bill_parser');

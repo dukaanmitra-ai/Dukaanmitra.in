@@ -7,6 +7,17 @@
   "trailingSlash": false,
   "redirects": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.dukaanmitra.in"
+        }
+      ],
+      "destination": "https://dukaanmitra.in/:path*",
+      "statusCode": 301
+    },
+    {
       "source": "/dashboard",
       "destination": "https://dukaanmitra.in/en/dashboard",
       "permanent": true

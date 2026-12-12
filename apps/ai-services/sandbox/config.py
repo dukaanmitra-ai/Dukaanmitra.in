@@ -6,12 +6,22 @@ import os
 
 class SandboxConfig:
     EXECUTION_MODE = os.getenv("EXECUTION_MODE", "sandbox")
-    MODEL_PROVIDER = os.getenv("MODEL_PROVIDER", "mock").lower()  # mock | ollama | vertex
+    MODEL_PROVIDER = os.getenv("MODEL_PROVIDER", "mock").lower()  # mock | ollama | vertex | groq
     MODEL_NAME = os.getenv("MODEL_NAME", "gemini-3.8-flash")
     
     # Local open-source AI (Ollama)
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
+
+    # Groq Cloud Inference (Llama 3.3 70B)
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+    GROQ_BASE_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
+    GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+    # n8n Automation Webhook Emitter
+    N8N_WEBHOOK_URL = os.getenv("N8N_WEBHOOK_URL", "")
+    N8N_WEBHOOK_SECRET = os.getenv("N8N_WEBHOOK_SECRET", "")
+    N8N_WEBHOOK_TIMEOUT_SECONDS = float(os.getenv("N8N_WEBHOOK_TIMEOUT_SECONDS", "10"))
     
     # Google Cloud Vertex AI
     GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "")
