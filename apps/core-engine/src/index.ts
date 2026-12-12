@@ -19,13 +19,24 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import {
+  authenticateFirebaseToken,
+  verifyHmacWebhook,
+  type AuthenticatedRequest,
+} from './api/middleware/rbac.middleware';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as AuthenticatedRequest).rawBody = buf;
+    },
+  })
+);
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -127,11 +138,28 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
-app.use('/api', createAppRoutes(eventRouter, prisma));
-app.use('/ondc', createOndcRoutes(prisma, eventRouter));
+const whatsappHmacGuard = verifyHmacWebhook({
+  secretEnvVar: 'WHATSAPP_APP_SECRET',
+  headerNames: ['x-hub-signature-256'],
+  prefix: 'sha256=',
+  allowGetVerification: true,
+});
 
-app.get('/api/info', (req, res) => {
+const ondcHmacGuard = verifyHmacWebhook({
+  secretEnvVar: 'ONDC_WEBHOOK_SECRET',
+  headerNames: ['x-ondc-signature', 'x-hub-signature-256'],
+  prefix: 'sha256=',
+});
+
+app.use('/whatsapp', whatsappHmacGuard, createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
+app.use('/api', authenticateFirebaseToken(), createAppRoutes(eventRouter, prisma));
+app.use('/ondc', ondcHmacGuard, createOndcRoutes(prisma, eventRouter));
+
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/info', authenticateFirebaseToken(), (_req, res) => {
   res.json({
     name: 'DukaanMitra',
     version: '1.0.0',

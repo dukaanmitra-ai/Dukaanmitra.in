@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -7,11 +7,19 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import os, sys, json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
+
+_RBAC_PYTHON_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages", "rbac-contract", "python")
+)
+if _RBAC_PYTHON_DIR not in sys.path:
+    sys.path.insert(0, _RBAC_PYTHON_DIR)
+
+import rbac_contract
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -102,24 +110,31 @@ def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthCo
     if datetime.now(timezone.utc) > exp:
         raise SecurityPolicyException(401, "Token has expired")
 
-    return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=row["role"])
+    canonical_role = rbac_contract.normalize_role(row["role"]) or row["role"]
+    return AuthContext(user_id=row["user_id"], business_id=row["business_id"], role=canonical_role)
 
 def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
     """
     P1 Hardening: Client cannot bypass authorization by just passing an arbitrary shopId.
-    Verifies that the authenticated user is an active member of the requested shop.
+    Verifies that the authenticated user is an active member of the requested shop (or super_admin).
     """
     target_shop = requested_shop_id or auth_ctx.business_id
+    canonical_role = rbac_contract.normalize_role(auth_ctx.role)
+
+    if canonical_role == "super_admin":
+        return target_shop
 
     # Check database membership
     row = conn.execute("SELECT role FROM users WHERE business_id=? AND id=?", (target_shop, auth_ctx.user_id)).fetchone()
-    if not row or target_shop != auth_ctx.business_id:
+    if not row or not rbac_contract.can_access_tenant(canonical_role, auth_ctx.business_id, target_shop):
         raise SecurityPolicyException(403, f"Access denied: User is not authorized for shop '{target_shop}'")
 
     return target_shop
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    if auth_ctx.role not in allowed_roles:
+    canonical_role = rbac_contract.normalize_role(auth_ctx.role)
+    normalized_allowed = {rbac_contract.normalize_role(r) or r for r in allowed_roles}
+    if not canonical_role or canonical_role not in normalized_allowed:
         raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
 
 # ==============================================================================
@@ -363,19 +378,18 @@ class SharedAIBrain:
 class ProposalEngine:
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
-
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to approve proposals")
+        require_role(approver_ctx, rbac_contract.roles_with_permission("ai:approve"))
 
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        # Tenant isolation
-        if p["business_id"] != approver_ctx.business_id:
+        # Tenant isolation (super_admin may approve across tenants; all others are tenant-scoped)
+        if not rbac_contract.can_access_tenant(approver_ctx.role, approver_ctx.business_id, p["business_id"]):
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
@@ -416,13 +430,13 @@ class ProposalEngine:
 
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+        require_role(actor_ctx, rbac_contract.roles_with_permission("ai:approve"))
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        if p["business_id"] != actor_ctx.business_id:
+        if not rbac_contract.can_access_tenant(actor_ctx.role, actor_ctx.business_id, p["business_id"]):
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         if p["status"] != "pending_approval":

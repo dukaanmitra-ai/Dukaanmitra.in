@@ -21,9 +21,11 @@ type SectionKey =
   | "docs" 
   | "gates";
 
+import type { RbacRole } from "@dukaanmitra/rbac-contract";
+
 interface EngineeringBibleProps {
   user: any;
-  role?: 'superadmin' | 'merchant' | null;
+  role?: RbacRole | null;
   onLogin?: () => void;
 }
 

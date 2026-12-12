@@ -19,9 +19,10 @@ import { Card } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { auth } from "../firebase";
 import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from "firebase/auth";
+import { extractClaims, type RbacRole } from "@dukaanmitra/rbac-contract";
 
 interface LoginPageProps {
-  onLoginSuccess?: (role: "merchant" | "superadmin", storeId?: string) => void;
+  onLoginSuccess?: (role: RbacRole, storeId?: string) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
@@ -32,24 +33,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleInstantDemoLogin = (roleType: "merchant" | "superadmin") => {
-    localStorage.setItem("dm_demo_auth", JSON.stringify({
-      authenticated: true,
-      role: roleType,
-      storeId: "sharma-kirana-demo",
-      user: {
-        displayName: roleType === "merchant" ? "Sharma Ji (Kirana Store)" : "DukaanMitra Lead Engineer",
-        email: roleType === "merchant" ? "sharma.kirana@dukaanmitra.in" : "admin@dukaanmitra.in",
-        uid: roleType === "merchant" ? "usr_demo_merchant_1" : "usr_demo_admin_1"
-      }
-    }));
-
-    if (onLoginSuccess) {
-      onLoginSuccess(roleType, "sharma-kirana-demo");
+  const routeAfterFirebaseSignIn = async () => {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+      setErrorMsg("Authentication failed. Please sign in with a verified Firebase account.");
+      return;
     }
 
-    if (roleType === "superadmin") {
-      navigate("/bible");
+    const tokenResult = await currentUser.getIdTokenResult(true);
+    const claims = extractClaims(tokenResult.claims as Record<string, unknown>);
+    if (!claims || claims.status !== "active") {
+      setErrorMsg("Your account is pending activation or lacks an assigned RBAC role claim. Contact your administrator.");
+      return;
+    }
+
+    if (onLoginSuccess) {
+      onLoginSuccess(claims.role, claims.shop_id ?? undefined);
+    }
+
+    if (claims.role === "super_admin") {
+      navigate("/admin");
     } else {
       navigate("/dashboard");
     }
@@ -61,13 +64,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      navigate("/dashboard");
+      await routeAfterFirebaseSignIn();
     } catch (err: any) {
       console.warn("Google sign in notice:", err);
       if (err.code === "auth/unauthorized-domain") {
-        setErrorMsg("Domain authentication pending in Firebase console. Please use 1-Click Instant Demo Login below.");
+        setErrorMsg("This domain is not yet authorized in Firebase Authentication.");
       } else {
-        setErrorMsg(err.message || "Sign-in failed. Please use 1-Click Instant Demo Login.");
+        setErrorMsg(err.message || "Google sign-in failed. Please verify your Firebase credentials.");
       }
     } finally {
       setLoading(false);
@@ -84,9 +87,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setErrorMsg(null);
     try {
       await signInWithEmailAndPassword(auth, email, password);
-      navigate("/dashboard");
+      await routeAfterFirebaseSignIn();
     } catch (err: any) {
-      setErrorMsg(err.message || "Invalid credentials. Use 1-Click Demo Login to preview.");
+      setErrorMsg(err.message || "Invalid credentials. Sign in with your provisioned Firebase account.");
     } finally {
       setLoading(false);
     }
@@ -116,36 +119,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </p>
         </div>
 
-        {/* 1-Click Instant Access Banner (Primary Recommended Path) */}
-        <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 border-2 border-indigo-500/50 rounded-2xl p-6 space-y-4 shadow-2xl shadow-indigo-500/10">
+        {/* Security Notice Banner */}
+        <div className="bg-slate-900/90 border border-indigo-500/30 rounded-2xl p-4 space-y-1.5">
           <div className="flex items-center gap-2 text-indigo-400">
-            <Sparkles className="w-5 h-5 animate-pulse" />
-            <h2 className="text-sm font-black uppercase tracking-wider text-white">
-              Instant 1-Click Demo Access
+            <ShieldCheck className="w-4 h-4" />
+            <h2 className="text-xs font-black uppercase tracking-wider text-white">
+              Verified Firebase RBAC Access
             </h2>
           </div>
           <p className="text-xs text-slate-300">
-            No signup or password required! Explore the full production merchant console, inventory insights, and digital Khata instantly:
+            Sign in with your provisioned Firebase Auth account. Role permissions (<code className="text-indigo-300">super_admin</code>, <code className="text-indigo-300">sales_rep</code>, <code className="text-indigo-300">delivery_lead</code>, <code className="text-indigo-300">finance</code>, <code className="text-indigo-300">client</code>) are enforced via verified ID token custom claims.
           </p>
-
-          <div className="space-y-2.5 pt-1">
-            <button
-              onClick={() => handleInstantDemoLogin("merchant")}
-              className="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30 hover:scale-[1.02] transition-all"
-            >
-              <Store className="w-4 h-4" />
-              <span>Launch Demo Merchant Dashboard</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => handleInstantDemoLogin("superadmin")}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 border border-slate-700 transition-all"
-            >
-              <Crown className="w-4 h-4 text-amber-400" />
-              <span>SuperAdmin & Engineering Bible</span>
-            </button>
-          </div>
         </div>
 
         {/* Traditional Auth Form (Email / Google) */}

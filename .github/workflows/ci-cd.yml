@@ -28,10 +28,15 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
+      - name: Setup Java 21 for Firebase Firestore Rules Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
       - name: Install Core Engine & Workspace Dependencies
         run: |
-          npm ci
-          npm --prefix apps/core-engine ci
+          npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Install Python AI Dependencies
         run: |
@@ -40,11 +45,16 @@ jobs:
 
       - name: Build TypeScript Core Engine
         run: |
+          npm --prefix apps/core-engine run prisma:generate
           npm --prefix apps/core-engine run build
 
-      - name: Run Unified Test Matrix (TypeScript & Python)
+      - name: Run Unified Test Matrix (RBAC Contract, Core Engine Express RBAC & Python 5-Tier Audit)
         run: |
           npm test
+
+      - name: Run Firebase Firestore Rules Emulator 5-Tier RBAC Suite
+        run: |
+          npm run test:rules
 
       - name: Validate Deployment Configurations
         run: |

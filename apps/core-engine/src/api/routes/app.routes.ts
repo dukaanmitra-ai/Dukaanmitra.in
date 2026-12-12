@@ -6,12 +6,27 @@ import { listTemplates, getTemplate } from '../../core/templates/business-templa
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
 } from '../../core/events/types';
+import {
+  requirePermission,
+  requireRoles,
+  requireTenantAccess,
+  createAdminClaimsSyncHandler,
+  type ClaimsSyncFn,
+} from '../middleware/rbac.middleware';
 
-export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
+export function createAppRoutes(
+  eventRouter: EventRouter,
+  prisma: PrismaClient,
+  options?: { claimsSyncFn?: ClaimsSyncFn }
+): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
 
-  router.post('/sales', async (req: Request, res: Response) => {
+  router.post(
+    '/sales',
+    requirePermission('orders:write'),
+    requireTenantAccess((req) => req.body?.storeId || req.body?.shopId || req.auth?.shop_id),
+    async (req: Request, res: Response) => {
     try {
       const eventData = SaleAddSchema.parse({
         type: EventType.SALE_ADD,
@@ -64,18 +79,30 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   // ─── Inventory: pre-generated + fully editable via API or any AI channel ──
 
-  router.get('/stores/:storeId/inventory', async (req: Request, res: Response) => {
+  router.get(
+    '/stores/:storeId/inventory',
+    requirePermission('inventory:read'),
+    requireTenantAccess((req) => req.params.storeId),
+    async (req: Request, res: Response) => {
     const snapshot = await inventory.stockSnapshot(req.params.storeId);
     res.json({ success: true, inventory: snapshot });
   });
 
-  router.get('/stores/:storeId/low-stock', async (req: Request, res: Response) => {
+  router.get(
+    '/stores/:storeId/low-stock',
+    requirePermission('inventory:read'),
+    requireTenantAccess((req) => req.params.storeId),
+    async (req: Request, res: Response) => {
     const items = await inventory.lowStockProducts(req.params.storeId);
     res.json({ success: true, items });
   });
 
   /** Emit a structured inventory intent (ADD/EDIT/STOCK_IN/STOCK_OUT/...). */
-  router.post('/inventory/intent', async (req: Request, res: Response) => {
+  router.post(
+    '/inventory/intent',
+    requirePermission('inventory:write'),
+    requireTenantAccess((req) => req.body?.storeId || req.body?.shopId || req.auth?.shop_id),
+    async (req: Request, res: Response) => {
     try {
       const event = InventoryIntentSchema.parse({
         type: EventType.INVENTORY_INTENT,
@@ -90,7 +117,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   });
 
   /** Direct product edit (app UI). */
-  router.patch('/products/:id', async (req: Request, res: Response) => {
+  router.patch('/products/:id', requirePermission('inventory:write'), async (req: Request, res: Response) => {
     try {
       const product = await inventory.editProduct(req.params.id, req.body);
       res.json({ success: true, product });
@@ -99,13 +126,17 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   });
 
-  router.post('/products/:id/archive', async (req: Request, res: Response) => {
+  router.post('/products/:id/archive', requirePermission('inventory:write'), async (req: Request, res: Response) => {
     await inventory.archiveProduct(req.params.id);
     res.json({ success: true });
   });
 
   /** Re-seed / extend catalog from a template (idempotent per SKU). */
-  router.post('/stores/:storeId/seed', async (req: Request, res: Response) => {
+  router.post(
+    '/stores/:storeId/seed',
+    requirePermission('inventory:write'),
+    requireTenantAccess((req) => req.params.storeId),
+    async (req: Request, res: Response) => {
     try {
       const result = await inventory.seedFromTemplate(req.params.storeId, req.body.templateKey);
       res.json({ success: true, ...result });
@@ -146,7 +177,11 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   // ─── Store knowledge base ─────────────────────────────────────────────────
 
-  router.post('/knowledge', async (req: Request, res: Response) => {
+  router.post(
+    '/knowledge',
+    requirePermission('knowledge:write'),
+    requireTenantAccess((req) => req.body?.storeId || req.body?.shopId || req.auth?.shop_id),
+    async (req: Request, res: Response) => {
     try {
       const event = KnowledgeCapturedSchema.parse({
         type: EventType.KNOWLEDGE_CAPTURED,
@@ -160,7 +195,11 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   });
 
-  router.get('/stores/:storeId/knowledge', async (req: Request, res: Response) => {
+  router.get(
+    '/stores/:storeId/knowledge',
+    requirePermission('knowledge:read'),
+    requireTenantAccess((req) => req.params.storeId),
+    async (req: Request, res: Response) => {
     const docs = await prisma.knowledgeDoc.findMany({
       where: { storeId: req.params.storeId },
       orderBy: { createdAt: 'desc' },
@@ -168,7 +207,22 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     res.json({ success: true, docs });
   });
 
-  router.get('/health', (req: Request, res: Response) => {
+  // ─── Admin Provisioning: Synchronize Firebase Custom Claims with users/{uid} ─
+  router.post(
+    '/admin/users/:uid/claims',
+    requireRoles(['super_admin']),
+    createAdminClaimsSyncHandler(options?.claimsSyncFn)
+  );
+
+  router.get('/finance/:storeId/ledger', requirePermission('finance:read'), requireTenantAccess((req) => req.params.storeId), (_req: Request, res: Response) => {
+    res.json({ success: true, scope: 'finance' });
+  });
+
+  router.post('/delivery/:storeId/dispatch', requirePermission('delivery:write'), requireTenantAccess((req) => req.params.storeId), (_req: Request, res: Response) => {
+    res.json({ success: true, scope: 'delivery' });
+  });
+
+  router.get('/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 

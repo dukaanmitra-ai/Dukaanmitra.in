@@ -211,10 +211,14 @@ export type View =
   | 'admin_dashboard'
   | 'whatsapp_sim';
 
+import type { RbacRole, UserStatus } from '@dukaanmitra/rbac-contract';
+
 export interface UserRole {
   uid: string;
-  role: 'merchant' | 'superadmin';
+  role: RbacRole;
   storeId?: string;
+  status: UserStatus;
+  emailVerified?: boolean;
 }
 
 export interface MemoryNode {
