@@ -26,6 +26,7 @@ export interface OpenWAMessagePayload {
 }
 
 export interface OpenWABridgeOptions {
+  openWaApiKey?: string;
   sttConfigured?: boolean;
   ocrConfigured?: boolean;
   ocrViaAiServices?: boolean;
@@ -52,6 +53,7 @@ const CONFIRMATION_REPLY_PATTERN = /^(1|haan|2|nahi)(?:\s+([a-z0-9_-]+))?$/i;
 
 export class OpenWABridge {
   private openWaUrl: string;
+  private openWaApiKey: string;
   private aiServicesUrl: string;
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
@@ -70,13 +72,18 @@ export class OpenWABridge {
     openWaUrl: string = process.env.OPENWA_URL || 'http://localhost:2785',
     aiServicesUrl: string = process.env.AI_SERVICES_URL || 'http://localhost:8000',
     defaultSession: string = 'default',
-    options: OpenWABridgeOptions = {}
+    optionsOrApiKey: OpenWABridgeOptions | string = {}
   ) {
+    const options: OpenWABridgeOptions =
+      typeof optionsOrApiKey === 'string'
+        ? { openWaApiKey: optionsOrApiKey }
+        : optionsOrApiKey;
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.inventoryService = new InventoryService(prisma);
     this.munimService = new WhatsAppMunimService();
     this.openWaUrl = openWaUrl;
+    this.openWaApiKey = options.openWaApiKey ?? (process.env.OPENWA_API_KEY || '');
     this.aiServicesUrl = aiServicesUrl;
     this.defaultSession = validateOpenWaSession(defaultSession);
     this.sttConfigured = options.sttConfigured ?? Boolean(process.env.STT_API_URL?.trim());
@@ -84,6 +91,17 @@ export class OpenWABridge {
     this.ocrViaAiServices = options.ocrViaAiServices ?? (process.env.OCR_USE_AI_SERVICES === 'true');
     this.aiServicesToken = options.aiServicesToken ?? (process.env.AI_SERVICES_TOKEN?.trim() || undefined);
     this.aiTimeoutMs = options.aiTimeoutMs ?? 15_000;
+  }
+
+  private getGatewayHeaders(): Record<string, string> {
+    const apiKey = (this.openWaApiKey || process.env.OPENWA_API_KEY || '').trim();
+    if (!apiKey) {
+      return {};
+    }
+    return {
+      Authorization: `Bearer ${apiKey}`,
+      'X-API-Key': apiKey,
+    };
   }
 
   /**
@@ -96,13 +114,17 @@ export class OpenWABridge {
     const validSession = validateOpenWaSession(session);
     const encodedSession = encodeURIComponent(validSession);
     try {
-      const res = await axios.get(`${this.openWaUrl}/api/sessions/${encodedSession}`);
+      const headers = this.getGatewayHeaders();
+      const res = await axios.get(`${this.openWaUrl}/api/sessions/${encodedSession}`, {
+        headers,
+      });
       const status = res.data?.status || 'STOPPED';
 
       if (status === 'SCAN_QR_CODE') {
         const qrRes = await axios.get(`${this.openWaUrl}/api/${encodedSession}/auth/qr`, {
           params: { format: 'image' },
           responseType: 'arraybuffer',
+          headers,
         });
         const base64 = Buffer.from(qrRes.data, 'binary').toString('base64');
         return {
@@ -125,11 +147,17 @@ export class OpenWABridge {
     const validSession = validateOpenWaSession(session);
     try {
       const chatId = to.includes('@c.us') ? to : `${to.replace(/\+/g, '')}@c.us`;
-      await axios.post(`${this.openWaUrl}/api/sendText`, {
-        chatId,
-        text: message,
-        session: validSession,
-      });
+      await axios.post(
+        `${this.openWaUrl}/api/sendText`,
+        {
+          chatId,
+          text: message,
+          session: validSession,
+        },
+        {
+          headers: this.getGatewayHeaders(),
+        }
+      );
       return true;
     } catch (err: any) {
       console.error(`[OpenWABridge] Failed to send WhatsApp message to ${to}:`, err.message);

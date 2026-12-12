@@ -45,7 +45,7 @@ export function verifyMetaWhatsAppSignature(secretOverride?: string | (() => str
 
 /**
  * Middleware to verify OpenWA gateway webhook HMAC-SHA256 signature over exact raw body bytes.
- * Accepts `X-OpenWA-Signature` or `X-Webhook-Signature` (`sha256=<hex>` or `<hex>`).
+ * Accepts `X-OpenWA-Signature-256`, `X-OpenWA-Signature`, `X-Webhook-Signature`, or `X-Hub-Signature-256` (`sha256=<hex>` or `<hex>`).
  * Fails closed when `OPENWA_WEBHOOK_SECRET` is unset or empty.
  */
 export function verifyOpenWaSignature(secretOverride?: string | (() => string)) {
@@ -67,7 +67,10 @@ export function verifyOpenWaSignature(secretOverride?: string | (() => string)) 
     }
 
     const signatureHeader =
-      req.header('x-openwa-signature') || req.header('x-webhook-signature');
+      req.header('x-openwa-signature-256') ||
+      req.header('x-openwa-signature') ||
+      req.header('x-webhook-signature') ||
+      req.header('x-hub-signature-256');
     if (!signatureHeader) {
       res.status(401).json({ error: 'Missing OpenWA webhook signature header' });
       return;

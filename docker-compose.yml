@@ -18,11 +18,13 @@ services:
       - AI_BRAIN_PORT=8000
       - DUKAANMITRA_DB=/app/data/dukaanmitra.db
       - QUEUE_MODE=memory
-      - OPENWA_URL=http://openwa-gateway:2785
       - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-dukaanmitra_verify_token_default}
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
       - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+      - OPENWA_URL=http://openwa-gateway:2785
+      - OPENWA_API_KEY=${OPENWA_API_KEY:-}
+      - OPENWA_WEBHOOK_SECRET=${OPENWA_WEBHOOK_SECRET:-}
     networks:
       - dukaanmitra-net
     healthcheck:
@@ -88,6 +90,9 @@ services:
       - BIND_HOST=0.0.0.0
       - DATABASE_SYNCHRONIZE=true
       - CORE_WEBHOOK_URL=http://dukaanmitra-enterprise:3000/whatsapp/openwa/webhook
+      - OPENWA_API_KEY=${OPENWA_API_KEY:-}
+      - OPENWA_WEBHOOK_SECRET=${OPENWA_WEBHOOK_SECRET:-}
+      - OPENWA_ALLOWED_ORIGINS=${OPENWA_ALLOWED_ORIGINS:-}
     networks:
       - dukaanmitra-net
     depends_on:

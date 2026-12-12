@@ -33,6 +33,8 @@ const coreProcess = spawn(npmCmd, ['run', 'dev'], {
     QUEUE_MODE: 'memory',
     REDIS_URL: 'memory',
     OPENWA_URL: 'http://localhost:2785',
+    OPENWA_API_KEY: process.env.OPENWA_API_KEY || 'dev-openwa-api-key',
+    OPENWA_WEBHOOK_SECRET: process.env.OPENWA_WEBHOOK_SECRET || 'dev-openwa-webhook-secret',
     AI_SERVICES_URL: 'http://127.0.0.1:8000',
   },
 });
@@ -53,6 +55,8 @@ const whatsappProcess = spawn(npmCmd, ['run', 'dev'], {
     ...process.env,
     OPENWA_PORT: '2785',
     CORE_WEBHOOK_URL: 'http://localhost:3000/whatsapp/openwa/webhook',
+    OPENWA_API_KEY: process.env.OPENWA_API_KEY || 'dev-openwa-api-key',
+    OPENWA_WEBHOOK_SECRET: process.env.OPENWA_WEBHOOK_SECRET || 'dev-openwa-webhook-secret',
   },
 });
 
