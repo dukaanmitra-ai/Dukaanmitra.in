@@ -534,6 +534,25 @@ class TestAuthAndRbacHTTP(unittest.TestCase):
         self.assertEqual(o_signed, 200)
         self.assertEqual(o_data["context"]["action"], "on_search")
 
+    def test_08_mrr_snapshot_routes_enforce_auth_and_tenant_rbac(self):
+        bid = self.biz_a
+        # POST /api/v1/core-brain/snapshots/run -> 401 unauth, 403 owner, 200 platform admin
+        r1, _ = self.req("POST", "/api/v1/core-brain/snapshots/run")
+        self.assertEqual(r1, 401)
+        r2, _ = self.req("POST", "/api/v1/core-brain/snapshots/run", token=self.tok_owner_a)
+        self.assertEqual(r2, 403)
+        r3, _ = self.req("POST", "/api/v1/core-brain/snapshots/run", token=self.tok_platform_admin)
+        self.assertEqual(r3, 200)
+
+        # GET /api/v1/core-brain/snapshots/{business_id} -> 401 unauth, 403 cross-tenant, 200 member
+        g1, _ = self.req("GET", f"/api/v1/core-brain/snapshots/{bid}")
+        self.assertEqual(g1, 401)
+        g2, _ = self.req("GET", f"/api/v1/core-brain/snapshots/{bid}", token=self.tok_owner_b)
+        self.assertEqual(g2, 403)
+        g3, d3 = self.req("GET", f"/api/v1/core-brain/snapshots/{bid}", token=self.tok_viewer_a)
+        self.assertEqual(g3, 200)
+        self.assertEqual(d3["business_id"], bid)
+
 
 if __name__ == "__main__":
     unittest.main()
