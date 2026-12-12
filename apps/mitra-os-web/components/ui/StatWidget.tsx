@@ -42,26 +42,26 @@ export const StatWidget: React.FC<StatWidgetProps> = ({
           {icon}
         </div>
         <div className="space-y-1.5 min-w-0 flex-1">
-          <p className="text-[11px] font-black text-muted-on-light uppercase tracking-[0.14em] leading-tight">
+          <p className="text-xs font-bold text-muted-on-light uppercase tracking-wider leading-snug">
             {label}
           </p>
           <div className="flex flex-col items-start gap-1.5">
-            <p className="text-2xl xl:text-3xl font-black text-slate-900 italic tracking-tight leading-none whitespace-nowrap">
+            <p className="text-2xl xl:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight whitespace-nowrap">
               {value}
             </p>
             {trend && (
               <div
                 className={cn(
-                  "inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border",
+                  "inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full border",
                   trend.isUp
                     ? "bg-success-bg text-success-fg border-emerald-200"
                     : "bg-danger-bg text-danger-fg border-rose-200",
                 )}
               >
                 {trend.isUp ? (
-                  <TrendingUp className="w-3 h-3" />
+                  <TrendingUp className="w-3 h-3" aria-hidden="true" />
                 ) : (
-                  <TrendingDown className="w-3 h-3" />
+                  <TrendingDown className="w-3 h-3" aria-hidden="true" />
                 )}
                 {trend.value}%
               </div>

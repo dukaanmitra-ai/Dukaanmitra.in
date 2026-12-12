@@ -404,7 +404,7 @@ export const GlobalCityPage: React.FC = () => {
 
             <div className="inline-flex items-center gap-3 px-6 py-3 rounded-full bg-slate-800/50 border border-slate-700/50 shadow-2xl backdrop-blur-md">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span className="text-[10px] font-black text-slate-300 uppercase tracking-[0.3em]">
+              <span className="text-xs font-black text-slate-300 uppercase tracking-[0.3em]">
                 {decodedCountry} &gt; {decodedState} &gt; {decodedCity}
               </span>
             </div>
