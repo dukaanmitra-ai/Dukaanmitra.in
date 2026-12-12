@@ -30,6 +30,14 @@ const EVENT_ROLE_PERMISSIONS: Record<EventType, readonly ActorRole[]> = {
   [EventType.MRR_REPORT_SCHEDULED]: ['super_admin', 'finance'],
   [EventType.APPROVAL_REQUIRED]: ['super_admin', 'finance'],
   [EventType.APPROVAL_RESOLVED]: ['super_admin', 'finance'],
+  [EventType.LEDGER_PROPOSAL_APPROVED]: ['super_admin', 'finance'],
+  [EventType.MRR_FORECAST_VARIANCE]: ['super_admin', 'finance'],
+  [EventType.CIRCUIT_BREAKER_TRIPPED]: ['super_admin', 'finance'],
+
+  // n8n Event Bridge dispatches & callbacks
+  [EventType.N8N_WEBHOOK_DISPATCH]: ['super_admin', 'sales_rep', 'delivery_lead', 'finance'],
+  [EventType.N8N_CALLBACK_RECEIVED]: ['super_admin', 'sales_rep', 'delivery_lead', 'finance'],
+  [EventType.WORKFLOW_TRIGGERED]: ['super_admin', 'sales_rep', 'delivery_lead', 'finance'],
 
   // Sales & onboarding handoff workflows
   [EventType.MERCHANT_ONBOARDING_HANDOFF]: ['super_admin', 'sales_rep'],

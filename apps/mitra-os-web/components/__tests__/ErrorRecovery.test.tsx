@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
 import { ErrorFallback } from '../ErrorFallback';
+import { ToastProvider } from '../ui/ToastProvider';
 
 // Mock firebase/firestore before importing StoreDashboard
 const onSnapshotMock = vi.fn();
@@ -42,6 +44,25 @@ vi.mock('recharts', () => ({
 }));
 
 import { StoreDashboard } from '../StoreDashboard';
+import { OverviewModule } from '../dashboard/OverviewModule';
+import { AlertsModule } from '../dashboard/AlertsModule';
+import { MarketingQrModule } from '../dashboard/MarketingQrModule';
+
+function renderDashboardAt(storeId: string, initialRoute: string) {
+  return render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={[initialRoute]}>
+        <Routes>
+          <Route path="/dashboard" element={<StoreDashboard storeId={storeId} />}>
+            <Route index element={<OverviewModule />} />
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
+  );
+}
 
 describe('ErrorFallback & ErrorBoundary recovery', () => {
   it('catches a synthetic render error and recovers with Try Again and Return to Dashboard', () => {
@@ -113,7 +134,7 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
       return vi.fn();
     });
 
-    render(<StoreDashboard storeId="store_1" />);
+    renderDashboardAt('store_1', '/dashboard');
 
     await waitFor(() => {
       expect(screen.queryByText('Loading your Munim...')).toBeNull();
@@ -124,7 +145,7 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
     expect(screen.getByTestId('sync-recovery-banner')).toBeTruthy();
     expect(screen.getByText(/Unable to sync live store data/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Retry Sync/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Retry Sync/i })[0]);
 
     await waitFor(() => {
       expect(screen.queryByTestId('sync-recovery-banner')).toBeNull();
@@ -140,10 +161,8 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     // Succeed immediately on Firestore listeners for a real storeId (so Gemini paths are exercised)
-    let subIndex = 0;
-    onSnapshotMock.mockImplementation((_ref: any, onNext: any) => {
-      subIndex += 1;
-      if (subIndex === 1) {
+    onSnapshotMock.mockImplementation((ref: any, onNext: any) => {
+      if (ref?.type === 'document') {
         onNext({ exists: () => true, id: 'store_live', data: () => ({ name: 'Verma Mart', totalSales: 10000, totalUdhaar: 2000 }) });
       } else {
         onNext({ docs: [] });
@@ -155,14 +174,13 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
     generateMarketingContentMock.mockRejectedValueOnce(new Error('Gemini quota'));
     generateMarketingPosterMock.mockRejectedValueOnce(new Error('Image gen timeout'));
 
-    render(<StoreDashboard storeId="store_live" />);
+    // 1. Test Smart Alerts failure + Retry on /dashboard/alerts
+    const alertsView = renderDashboardAt('store_live', '/dashboard/alerts');
 
     await waitFor(() => {
       expect(screen.getByText('Verma Mart')).toBeTruthy();
     });
 
-    // 1. Test Smart Alerts failure + Retry
-    fireEvent.click(screen.getByRole('button', { name: /Smart Alerts/i }));
     const resolveButtons = screen.getAllByRole('button', { name: /RESOLVE & SEND/i });
     fireEvent.click(resolveButtons[0]);
 
@@ -178,11 +196,15 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
       expect(screen.getByText(/"Namaste, please clear your udhaar\."/)).toBeTruthy();
     });
 
-    // Close modal
-    fireEvent.click(screen.getByRole('button', { name: /Reject & Close/i }));
+    alertsView.unmount();
 
-    // 2. Test Marketing Hub text + poster failure + Retry
-    fireEvent.click(screen.getByRole('button', { name: /Marketing Hub/i }));
+    // 2. Test Marketing Hub text + poster failure + Retry on /dashboard/marketing
+    renderDashboardAt('store_live', '/dashboard/marketing');
+
+    await waitFor(() => {
+      expect(screen.getByText('AI Creative Studio')).toBeTruthy();
+    });
+
     fireEvent.click(screen.getByRole('button', { name: /Write Text/i }));
 
     await waitFor(() => {
