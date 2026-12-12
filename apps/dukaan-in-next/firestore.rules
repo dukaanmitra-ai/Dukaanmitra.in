@@ -61,22 +61,20 @@ service cloud.firestore {
       return isSuperAdmin() || isFranchiseAdmin();
     }
 
-    function isShopMember(shopId) {
-      return userDocExists() &&
-        isActiveUser(getUserProfile()) &&
-        getUserProfile().shopId is string &&
-        getUserProfile().shopId == shopId &&
-        (getUserProfile().role == 'owner' || getUserProfile().role == 'staff');
-    }
-
     function isShopOwner(shopId) {
-      return userDocExists() &&
-        isActiveUser(getUserProfile()) &&
-        getUserProfile().shopId is string &&
-        getUserProfile().shopId == shopId &&
-        getUserProfile().role == 'owner' &&
+      return isAuthenticated() &&
+        (!userDocExists() || isActiveUser(getUserProfile())) &&
         exists(/databases/$(database)/documents/shops/$(shopId)) &&
         get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid;
+    }
+
+    function isShopMember(shopId) {
+      return isShopOwner(shopId) || (
+        isAuthenticated() &&
+        (!userDocExists() || isActiveUser(getUserProfile())) &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.status == 'active'
+      );
     }
 
     function isShopOperational(shopId) {
@@ -243,6 +241,10 @@ service cloud.firestore {
       allow update: if isSuperAdmin() || (isShopOwner(shopId) && isValidShopOwnerUpdate());
       allow delete: if isSuperAdmin();
 
+      match /members/{memberId} {
+        allow read: if isShopOwner(shopId) || isSelf(memberId) || isPlatformAdmin();
+        allow write: if isShopOwner(shopId) || isSuperAdmin();
+      }
       match /customers/{customerId} {
         allow read: if isShopMember(shopId) || isPlatformAdmin();
         allow create: if isShopMember(shopId) && isShopOperational(shopId) && isValidCustomerCreate(shopId);
