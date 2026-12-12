@@ -179,12 +179,19 @@ describe('Contact page two-way support and real form submission', () => {
     });
   });
 
-  it('links to two-way WhatsApp chat and submits to /api/support-tickets', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 201,
-      json: async () => ({ success: true, ticketId: 'mock-ticket-123', notified: true }),
-    } as globalThis.Response);
+  it('links to two-way WhatsApp chat and submits to /api/leads', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          leadId: 'DM-20261211-SUP01',
+          referenceId: 'DM-20261211-SUP01',
+          webhookStatus: 'delivered',
+          message: 'Saved',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
 
     render(
       <HelmetProvider>
@@ -199,27 +206,34 @@ describe('Contact page two-way support and real form submission', () => {
     const waLink = screen.getByRole('link', { name: /Chat with DukaanMitra/i });
     expect(waLink.getAttribute('href')).toContain('https://wa.me/916393741171');
 
-    fireEvent.change(screen.getByPlaceholderText(/Your Name or Shop Name/i), {
+    fireEvent.change(screen.getByLabelText('Your Name'), {
       target: { value: 'Sharma Kirana' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/WhatsApp Number/i), {
+    fireEvent.change(screen.getByLabelText('WhatsApp Number'), {
       target: { value: '+91 98765 43210' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/How can we help you grow/i), {
+    fireEvent.change(screen.getByLabelText('Message'), {
       target: { value: 'Need help with WhatsApp catalog setup' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Send Request/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Ticket Received!/i)).toBeTruthy();
+      expect(screen.getByText(/Request Confirmed!/i)).toBeTruthy();
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/support-tickets',
+      '/api/leads',
       expect.objectContaining({ method: 'POST' })
     );
   });
 
-  it('displays validation error when form fields are invalid', async () => {
+  it('displays error alert when lead submission fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Invalid phone number' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+
     render(
       <HelmetProvider>
         <MemoryRouter initialEntries={['/contact']}>
@@ -230,8 +244,11 @@ describe('Contact page two-way support and real form submission', () => {
       </HelmetProvider>
     );
 
-    fireEvent.change(screen.getByPlaceholderText(/Your Name or Shop Name/i), {
-      target: { value: 'A' },
+    fireEvent.change(screen.getByLabelText('Your Name'), {
+      target: { value: 'Sharma Kirana' },
+    });
+    fireEvent.change(screen.getByLabelText('WhatsApp Number'), {
+      target: { value: '123' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Send Request/i }));
 

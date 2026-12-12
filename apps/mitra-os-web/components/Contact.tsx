@@ -2,24 +2,37 @@ import React, { useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 import { SUPPORT_CONFIG, getWhatsAppSupportUrl } from "../lib/supportConfig";
-import { submitSupportTicket } from "../services/supportService";
-import { useOfflineSync } from "../hooks/useOfflineSync";
+import { submitLead, LeadSubmissionError } from "../lib/leads-client";
 import {
   DEFAULT_OG_IMAGE_URL,
   OFFICIAL_PARTNERSHIPS_EMAIL,
   OFFICIAL_PARTNERSHIPS_MAILTO,
 } from "../lib/brandLinks";
 
+const PLAN_OPTIONS = [
+  "Studio OS Demo",
+  "Khata Basic (Free Forever)",
+  "Merchant Pro (₹299/mo)",
+  "Growth + Supply (₹899/mo)",
+  "Enterprise / B2B Finance",
+];
+
+const INITIAL_FORM = {
+  name: "",
+  phone: "",
+  email: "",
+  businessName: "",
+  planInterest: "Studio OS Demo",
+  message: "",
+  website: "", // Hidden honeypot
+};
+
 const Contact: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
-  const { isOnline, refreshPendingTickets } = useOfflineSync();
-  const [formData, setFormData] = useState({ name: "", phone: "", message: "" });
+  const [formData, setFormData] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submissionResult, setSubmissionResult] = useState<{
-    ticketId: string;
-    status: "received" | "queued_offline";
-  } | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   const localBusinessSchema = {
     "@context": "https://schema.org",
@@ -58,32 +71,36 @@ const Contact: React.FC = () => {
     setError(null);
     setSubmitting(true);
 
-    trackEvent("form_submission", {
-      form_id: "contact_form",
-      has_message: Boolean(formData.message.trim()),
-      source: "contact_page",
-    });
-
     try {
-      const result = await submitSupportTicket({
+      const result = await submitLead({
         name: formData.name,
         phone: formData.phone,
-        message: formData.message,
-        source: "contact_page",
+        email: formData.email.trim() || undefined,
+        businessName: formData.businessName.trim() || undefined,
+        planInterest: formData.planInterest,
+        message: formData.message.trim() || undefined,
+        sourceRoute: "/contact",
+        ctaAction: "contact_form",
+        website: formData.website,
       });
 
-      refreshPendingTickets();
-      setSubmissionResult({
-        ticketId: result.ticketId,
-        status: result.status,
+      trackEvent("form_submission", {
+        form_id: "contact_form",
+        lead_id: result.leadId,
+        plan_interest: formData.planInterest,
+        source_route: "/contact",
+        source: "contact_page",
+        has_message: Boolean(formData.message.trim()),
       });
-      setFormData({ name: "", phone: "", message: "" });
+
+      setSubmittedRef(result.referenceId);
+      setFormData(INITIAL_FORM);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to submit your request right now. Please try again or chat on WhatsApp."
-      );
+      if (err instanceof LeadSubmissionError) {
+        setError(err.message);
+      } else {
+        setError("We could not submit your request. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -224,49 +241,72 @@ const Contact: React.FC = () => {
             <h2 className="text-3xl font-black text-white italic uppercase">
               Drop a Message
             </h2>
-            {submissionResult ? (
+            {submittedRef ? (
               <div
-                className={
-                  submissionResult.status === "queued_offline"
-                    ? "bg-amber-500/10 border border-amber-500/30 text-amber-300 p-6 rounded-2xl text-center space-y-3"
-                    : "bg-green-500/10 border border-green-500/20 text-green-400 p-6 rounded-2xl text-center space-y-3"
-                }
+                role="status"
+                className="bg-green-500/10 border border-green-500/30 text-green-300 p-6 rounded-2xl text-center space-y-3"
               >
-                <p className="font-black uppercase tracking-wider">
-                  {submissionResult.status === "queued_offline"
-                    ? "Queued Offline!"
-                    : "Ticket Received!"}
+                <p className="font-black uppercase tracking-wider text-lg text-green-400">
+                  Request Confirmed!
                 </p>
-                <p className="text-sm font-medium">
-                  {submissionResult.status === "queued_offline"
-                    ? `Your support ticket (${submissionResult.ticketId}) is saved locally and will sync automatically when internet returns.`
-                    : `We received your request (Ticket #${submissionResult.ticketId}) and alerted our team. We'll connect with you on WhatsApp shortly.`}
+                <p className="text-sm font-medium text-slate-200">
+                  Your inquiry has been saved and routed to our growth team. We&apos;ll connect with you on WhatsApp shortly.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setSubmissionResult(null)}
-                  className="text-xs font-bold uppercase tracking-widest underline text-white/80 hover:text-white"
-                >
-                  Send Another Request
-                </button>
+                <p className="text-xs font-mono bg-white/10 inline-block px-4 py-1.5 rounded-full text-white">
+                  Reference ID: {submittedRef}
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSubmittedRef(null)}
+                    className="text-xs font-black uppercase tracking-widest text-indigo-300 hover:text-white underline"
+                  >
+                    Submit Another Request
+                  </button>
+                </div>
               </div>
             ) : (
-              <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+              <form className="space-y-4" onSubmit={handleSubmit}>
+                {/* Hidden honeypot field for bot spam protection */}
+                <div
+                  className="absolute -left-[9999px] opacity-0 pointer-events-none"
+                  aria-hidden="true"
+                >
+                  <label htmlFor="contact-website">Website</label>
+                  <input
+                    id="contact-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={formData.website}
+                    onChange={(e) =>
+                      setFormData({ ...formData, website: e.target.value })
+                    }
+                  />
+                </div>
+
                 {error && (
                   <div
                     role="alert"
-                    className="bg-rose-500/15 border border-rose-500/40 text-rose-200 px-4 py-3 rounded-2xl text-sm font-medium"
+                    className="bg-rose-500/15 border border-rose-500/40 text-rose-200 p-4 rounded-2xl text-sm font-medium"
                   >
-                    {error}
+                    <p>{error}</p>
+                    <p className="text-xs text-rose-300/80 mt-1">
+                      Your details are preserved below — please review and try again.
+                    </p>
                   </div>
                 )}
                 <div>
                   <input
                     type="text"
                     required
+                    aria-label="Your Name"
                     value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="Your Name or Shop Name"
+                    onChange={(e) =>
+                      setFormData({ ...formData, name: e.target.value })
+                    }
+                    placeholder="Your Name *"
                     className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
                   />
                 </div>
@@ -274,34 +314,73 @@ const Contact: React.FC = () => {
                   <input
                     type="tel"
                     required
+                    aria-label="WhatsApp Number"
                     value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="WhatsApp Number"
+                    onChange={(e) =>
+                      setFormData({ ...formData, phone: e.target.value })
+                    }
+                    placeholder="WhatsApp Number (10-digit) *"
                     className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
                   />
                 </div>
                 <div>
+                  <input
+                    type="text"
+                    aria-label="Shop or Company Name"
+                    value={formData.businessName}
+                    onChange={(e) =>
+                      setFormData({ ...formData, businessName: e.target.value })
+                    }
+                    placeholder="Shop / Company Name (Optional)"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
+                  />
+                </div>
+                <div>
+                  <input
+                    type="email"
+                    aria-label="Work Email"
+                    value={formData.email}
+                    onChange={(e) =>
+                      setFormData({ ...formData, email: e.target.value })
+                    }
+                    placeholder="Work Email (Optional)"
+                    className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400"
+                  />
+                </div>
+                <div>
+                  <select
+                    aria-label="Plan Interest"
+                    value={formData.planInterest}
+                    onChange={(e) =>
+                      setFormData({ ...formData, planInterest: e.target.value })
+                    }
+                    className="w-full px-6 py-4 rounded-2xl bg-slate-800 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all"
+                  >
+                    {PLAN_OPTIONS.map((plan) => (
+                      <option key={plan} value={plan} className="bg-slate-900 text-white">
+                        {plan}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <textarea
-                    required
+                    aria-label="Message"
                     value={formData.message}
-                    onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, message: e.target.value })
+                    }
                     placeholder="How can we help you grow?"
-                    rows={4}
+                    rows={3}
                     className="w-full px-6 py-4 rounded-2xl bg-white/10 text-white font-medium border border-white/20 focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-all placeholder:text-slate-400 resize-none"
                   ></textarea>
                 </div>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 disabled:opacity-60 transition-all active:scale-95"
+                  className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-2xl shadow-xl shadow-indigo-500/30 hover:bg-indigo-400 transition-all active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {submitting
-                    ? isOnline
-                      ? "Sending Request..."
-                      : "Queueing Offline..."
-                    : isOnline
-                      ? "Send Request"
-                      : "Queue Request (Offline)"}
+                  {submitting ? "Sending Request..." : "Send Request"}
                 </button>
               </form>
             )}
