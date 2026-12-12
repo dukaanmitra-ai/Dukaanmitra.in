@@ -1,0 +1,14 @@
+{
+  "name": "dukaanmitra-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DukaanMitra OS Tauri v2 Windows desktop shell wrapping apps/mitra-os-web via WebView2",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build --bundles nsis"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}

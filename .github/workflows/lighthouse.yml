@@ -1,0 +1,50 @@
+name: Lighthouse Audit
+
+on:
+  schedule:
+    - cron: '0 0 * * *'  # Run daily at midnight UTC to monitor site performance
+  workflow_dispatch:      # Enable manual execution
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lighthouse-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Run PageSpeed Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Lighthouse CLI
+        run: npm install -g lighthouse
+
+      - name: Run Lighthouse Audit on Production Endpoint
+        run: |
+          mkdir -p reports
+          lighthouse https://dukaanmitra.in/ --output=json --output-path=./reports/report.json --chrome-flags="--headless --no-sandbox"
+
+      - name: Run Performance Notification Alert
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ ! -f "./apps/mitra-os-web/scripts/notify-performance-status.js" ]; then
+            echo "::error::Performance alert notifier script not found at ./apps/mitra-os-web/scripts/notify-performance-status.js"
+            exit 1
+          fi
+          node ./apps/mitra-os-web/scripts/notify-performance-status.js ./reports/report.json
+
+      - name: Upload Audit Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report-json
+          path: ./reports/report.json

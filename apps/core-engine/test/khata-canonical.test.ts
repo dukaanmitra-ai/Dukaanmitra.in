@@ -267,7 +267,8 @@ async function runTests() {
   } as any);
 
   assert.strictEqual(customerRecord.metadata.udhaarBalance, 500);
-  assert.strictEqual(customerRecord.totalSales, 500);
+  assert.strictEqual(customerRecord.metadata.creditBalance, 500);
+  assert.strictEqual(customerRecord.totalSales, 0, 'UDHAAR_ENTRY must not inflate instant totalSales');
 
   // Jama credit of 200 -> lowers udhaarBalance to 300 without increasing totalSales
   await ciAgent.process({
@@ -288,7 +289,8 @@ async function runTests() {
   } as any);
 
   assert.strictEqual(customerRecord.metadata.udhaarBalance, 300);
-  assert.strictEqual(customerRecord.totalSales, 500, 'JAMA_ENTRY must not inflate totalSales as debt');
+  assert.strictEqual(customerRecord.metadata.creditBalance, 300);
+  assert.strictEqual(customerRecord.totalSales, 0, 'JAMA_ENTRY must not inflate totalSales as debt');
   assert.strictEqual(customerEvents[1].metadata.entryIntent, 'JAMA_ENTRY');
   assert.strictEqual(customerEvents[1].metadata.udhaarBalance, 300);
   console.log('   ✓ CustomerIntelligenceAgent handles UDHAAR_ENTRY (+500) and JAMA_ENTRY (-200 -> 300) cleanly');

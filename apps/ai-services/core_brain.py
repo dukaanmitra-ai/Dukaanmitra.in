@@ -13,6 +13,7 @@ Implements:
 - Phase 4: MMP Features: Subscription Tiers (Free, Silver ₹299/mo, Gold ₹599/mo) and Governance.
 """
 
+import asyncio
 import io
 import csv
 import json
@@ -20,9 +21,10 @@ import uuid
 import re
 import urllib.parse
 import sqlite3
+import httpx
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
-from fastapi import APIRouter, FastAPI, HTTPException, UploadFile, File, Depends
+from fastapi import APIRouter, FastAPI, Request, HTTPException, UploadFile, File, Depends
 from pydantic import BaseModel, Field
 from extensions import init_extended_db
 from hinglish_parser import parse_hinglish_command
@@ -787,11 +789,18 @@ class AutopilotRequest(BaseModel):
 class SubscriptionUpgrade(BaseModel):
     target_tier: str = Field(..., pattern="^(free|silver_299|gold_599)$")
 
-def get_db_conn():
+def _open_db_conn() -> sqlite3.Connection:
     from app import DB_PATH
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def get_db_conn():
+    conn = _open_db_conn()
     try:
         yield conn
     finally:
@@ -843,12 +852,12 @@ def get_magic_insights(business_id: str, conn: sqlite3.Connection = Depends(get_
 
 
 @router.post("/upload-csv/{business_id}")
-async def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
+def upload_csv(business_id: str, file: UploadFile = File(...), conn: sqlite3.Connection = Depends(get_db_conn)):
     """
     Phase 2: Ingests CSV from Vyapar, Khatabook, or legacy POS spreadsheets.
     Auto-populates products, customers, and sales logs.
     """
-    content_bytes = await file.read(5 * 1024 * 1024)
+    content_bytes = file.file.read(5 * 1024 * 1024)
     csv_text = content_bytes.decode("utf-8", errors="replace")
     try:
         result = CsvImporter.parse_and_ingest(conn, business_id, csv_text)
@@ -893,59 +902,78 @@ def get_supplier_arbitrage(business_id: str, conn: sqlite3.Connection = Depends(
     return SupplierRateAnalyzer.analyze_margins_and_savings(conn, business_id)
 
 
+def _load_marketing_offers(business_id: str) -> List[Dict[str, Any]]:
+    conn = _open_db_conn()
+    try:
+        frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
+        missed = CoreBrainEngine.detect_missed_customers(frequencies)
+        biz = conn.execute("SELECT name FROM businesses WHERE id=?", (business_id,)).fetchone()
+        shop_name = biz["name"] if biz else "DukaanMitra Kirana Store"
+        return CoreBrainEngine.generate_ready_offers(missed, shop_name=shop_name)
+    finally:
+        conn.close()
+
+
 @router.post("/autopilot-marketing/{business_id}")
 async def autopilot_marketing(
     business_id: str,
     body: AutopilotRequest,
-    conn: sqlite3.Connection = Depends(get_db_conn)
+    request: Request,
 ):
     """
     Phase 3: Auto-Pilot WhatsApp Marketing via OpenWA Gateway (Port 2785).
     Sends or previews automated offers to missed customers.
     """
-    frequencies = CoreBrainEngine.calculate_customer_frequencies(conn, business_id)
-    missed = CoreBrainEngine.detect_missed_customers(frequencies)
-
-    biz = conn.execute("SELECT name FROM businesses WHERE id=?", (business_id,)).fetchone()
-    shop_name = biz["name"] if biz else "DukaanMitra Kirana Store"
-    offers = CoreBrainEngine.generate_ready_offers(missed, shop_name=shop_name)
+    offers = await asyncio.to_thread(_load_marketing_offers, business_id)
 
     if not offers:
         return {"status": "success", "message": "No missed customers requiring offers today."}
 
-    results = []
+    targets = []
     for off in offers:
         phone = re.sub(r"\D", "", off.get("phone") or "")
         if not phone:
             continue
         formatted_phone = f"91{phone}" if len(phone) == 10 else phone
+        targets.append((formatted_phone, off["message_text"]))
 
-        if body.dry_run:
-            results.append({
+    if body.dry_run:
+        results = [
+            {
                 "recipient": formatted_phone,
                 "status": "simulated_queued",
-                "preview": off["message_text"]
-            })
+                "preview": message_text
+            }
+            for formatted_phone, message_text in targets
+        ]
+    else:
+        openwa_endpoint = f"{(body.openwa_url or 'http://localhost:2785').rstrip('/')}/api/sendText"
+        sem = asyncio.Semaphore(10)
+
+        async def _send_one(client: httpx.AsyncClient, formatted_phone: str, message_text: str) -> Dict[str, Any]:
+            async with sem:
+                try:
+                    res = await client.post(
+                        openwa_endpoint,
+                        json={
+                            "chatId": f"{formatted_phone}@c.us",
+                            "text": message_text
+                        },
+                        headers={"Content-Type": "application/json"},
+                        timeout=5.0
+                    )
+                    res.raise_for_status()
+                    res_data = res.json()
+                    return {"recipient": formatted_phone, "status": "sent", "response": res_data}
+                except Exception as e:
+                    return {"recipient": formatted_phone, "status": "gateway_offline_queued", "error": str(e)}
+
+        shared_client = getattr(request.app.state, "http_client", None)
+        if shared_client is not None:
+            results = list(await asyncio.gather(*(_send_one(shared_client, phone, text) for phone, text in targets)))
         else:
-            # Connect to OpenWA on port 2785
-            import urllib.request
-            openwa_endpoint = f"{body.openwa_url.rstrip('/')}/api/sendText"
-            payload = json.dumps({
-                "chatId": f"{formatted_phone}@c.us",
-                "text": off["message_text"]
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                openwa_endpoint,
-                data=payload,
-                headers={"Content-Type": "application/json"},
-                method="POST"
-            )
-            try:
-                with urllib.request.urlopen(req, timeout=5) as res:
-                    res_data = json.loads(res.read().decode())
-                    results.append({"recipient": formatted_phone, "status": "sent", "response": res_data})
-            except Exception as e:
-                results.append({"recipient": formatted_phone, "status": "gateway_offline_queued", "error": str(e)})
+            async with httpx.AsyncClient() as fallback_client:
+                results = list(await asyncio.gather(*(_send_one(fallback_client, phone, text) for phone, text in targets)))
 
     return {
         "status": "success",

@@ -292,6 +292,108 @@ class DatabaseWriteGateway:
 # 4. SHARED AI BRAIN: INTENT DETECTION, CONTEXT & GUARDRAILS
 # ==============================================================================
 
+DEVANAGARI_DIGIT_TRANSLATION = str.maketrans("०१२३४५६७८९", "0123456789")
+
+_DEVANAGARI_VOWELS = {
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
+    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+}
+
+_DEVANAGARI_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+    "ष": "sh", "स": "s", "ह": "h",
+}
+
+_DEVANAGARI_NUKTA_CONSONANTS = {
+    "क": "q", "ख": "kh", "ग": "g", "ज": "z", "ड": "d", "ढ": "dh", "फ": "f",
+}
+
+_DEVANAGARI_MATRAS = {
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+}
+
+_DEVANAGARI_LABIALS = {"प", "फ", "ब", "भ", "म"}
+
+
+def normalize_command_text(text: str) -> str:
+    """Converts Devanagari numerals to ASCII digits and collapses extra whitespace."""
+    if not text:
+        return ""
+    translated = text.translate(DEVANAGARI_DIGIT_TRANSLATION)
+    return re.sub(r"\s+", " ", translated).strip()
+
+
+def transliterate_devanagari_to_latin(text: str) -> str:
+    """Lightweight deterministic Devanagari-to-Latin transliteration for customer name lookup."""
+    if not text or not re.search(r"[\u0900-\u097F]", text):
+        return text.lower().strip() if text else ""
+
+    out: List[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch in _DEVANAGARI_CONSONANTS:
+            if i + 1 < n and text[i + 1] == "़":
+                base = _DEVANAGARI_NUKTA_CONSONANTS.get(ch, _DEVANAGARI_CONSONANTS[ch])
+                i += 2
+            else:
+                base = _DEVANAGARI_CONSONANTS[ch]
+                i += 1
+
+            if i < n and text[i] == "्":
+                out.append(base)
+                i += 1
+            elif i < n and text[i] in _DEVANAGARI_MATRAS:
+                out.append(base + _DEVANAGARI_MATRAS[text[i]])
+                i += 1
+            else:
+                # Hindi word-final schwa deletion
+                next_ch = text[i] if i < n else ""
+                if not next_ch or not ("\u0900" <= next_ch <= "\u097F"):
+                    out.append(base)
+                else:
+                    out.append(base + "a")
+        elif ch in _DEVANAGARI_VOWELS:
+            out.append(_DEVANAGARI_VOWELS[ch])
+            i += 1
+        elif ch in _DEVANAGARI_MATRAS:
+            out.append(_DEVANAGARI_MATRAS[ch])
+            i += 1
+        elif ch == "ं":
+            next_ch = text[i + 1] if i + 1 < n else ""
+            out.append("m" if next_ch in _DEVANAGARI_LABIALS else "n")
+            i += 1
+        elif ch == "ँ":
+            out.append("n")
+            i += 1
+        elif ch == "ः":
+            out.append("h")
+            i += 1
+        elif ch in ("्", "़"):
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+
+    return re.sub(r"\s+", " ", "".join(out)).lower().strip()
+
+
+def _fold_latin_vowels(text: str) -> str:
+    """Folds common Hindi-to-Latin vowel spelling variants (ee->i, oo->u, aa->a)."""
+    folded = text.lower().strip()
+    folded = re.sub(r"aa+", "a", folded)
+    folded = re.sub(r"ee+", "i", folded)
+    folded = re.sub(r"oo+", "u", folded)
+    return folded
+
+
 class Guardrails:
     """Enforces AI safety: prompt injection defense, ambiguous amount detection, output validation."""
     INJECTION_PATTERNS = [
@@ -304,7 +406,9 @@ class Guardrails:
     ]
 
     AMBIGUOUS_AMOUNT_WORDS = [
-        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around"
+        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around",
+        "कुछ", "थोड़ा", "थोडा", "थोड़े", "थोडे", "थोड़ी", "थोडी", "बहुत", "काफी", "काफ़ी",
+        "अंदाजा", "अंदाज़ा", "लगभग"
     ]
 
     @classmethod
@@ -316,10 +420,10 @@ class Guardrails:
 
     @classmethod
     def check_ambiguous_amount(cls, text: str) -> bool:
-        low = text.lower()
-        has_amount_word = any(w in low for w in cls.AMBIGUOUS_AMOUNT_WORDS)
-        has_digits = bool(re.search(r"\d+", low))
-        # If words like "kuch paise" are used without explicit digits -> ambiguous
+        normalized = normalize_command_text(text).lower()
+        has_amount_word = any(w in normalized for w in cls.AMBIGUOUS_AMOUNT_WORDS)
+        has_digits = bool(re.search(r"\d+", normalized))
+        # If words like "kuch paise" or "कुछ उधारी" are used without explicit digits -> ambiguous
         return has_amount_word and not has_digits
 
 class KhataParseResult(BaseModel):
@@ -844,18 +948,193 @@ class SharedAIBrain:
     Multi-channel intelligence brain handling Hindi, Hinglish and English commands.
     Reads live store context without hardcoding. Proposes actions for financial changes.
     """
+    # Distinct payment (credit) and debt (debit) keyword patterns.
+    # Note: 'jama' is strictly payment (credit), and bare 'likho' is excluded from debit patterns.
+    PAYMENT_LATIN_PATTERN = re.compile(
+        r"\b(?:jama|jamaa|diye|diya|de\s+diya|de\s+diye|paid|payment|received|receive|"
+        r"chukaaye|chukaye|chukaya|wapas|vapas|returned|clear|cleared|settled|"
+        r"hisaab-saaf|hisab\s+saaf|vasool|vasuli)\b",
+        re.IGNORECASE,
+    )
+    PAYMENT_DEVANAGARI_PATTERN = re.compile(
+        r"(?<![\u0900-\u097F])(?:जमा|दिए|दिये|दिया|दे\s+दिया|दे\s+दिए|"
+        r"चुकाए|चुकाये|चुकाया|वापस|भुगतान|पेमेंट|वसूल|वसूली)(?![\u0900-\u097F])"
+    )
+    DEBIT_LATIN_PATTERN = re.compile(
+        r"\b(?:udhaari|udhari|udhaar|udhar|debt|baaki|baki|de-baaki|paisa-baaki|"
+        r"credit|due|dues|owe|owes|owed)\b",
+        re.IGNORECASE,
+    )
+    DEBIT_DEVANAGARI_PATTERN = re.compile(
+        r"(?<![\u0900-\u097F])(?:उधारी|उधार|बाकी|बाक़ी|कर्ज|कर्ज़|बकाया)(?![\u0900-\u097F])"
+    )
+    PHONE_NUMBER_PATTERN = re.compile(r"(?:\+?91[\s-]?)?\b(\d{10,})\b")
+    MONETARY_NUMBER_PATTERN = re.compile(
+        r"(?P<sign>-)?(?P<currency>₹|rs\.?\s*|inr\s*)?(?P<num>\d+(?:\.\d+)?)"
+        r"(?:\s*(?P<unit>kg|kilo|g|gm|gram|grams|l|ltr|liter|litre|ml|pkt|packet|packets|"
+        r"pcs|piece|pieces|unit|units|bottle|bottles|bag|bags|box|boxes|dozen|"
+        r"किलो|ग्राम|लीटर|पैकेट)(?![a-z\u0900-\u097F]))?",
+        re.IGNORECASE,
+    )
+
     @staticmethod
-    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
-        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
-        q = re.sub(r"\bji\b", "", query.lower()).strip()
+    def _match_customer_rows(rows: List[sqlite3.Row], query: str) -> Optional[Dict[str, Any]]:
+        q = normalize_command_text(query).lower()
         if not q:
             return None
+
+        # 1. Exact name or phone match
         for r in rows:
             if r["name"].lower() == q or (r["phone"] and r["phone"].strip() == q):
                 return dict(r)
-        # Substring match
+
+        # 2. Single substring match
         matches = [r for r in rows if q in r["name"].lower()]
-        return dict(matches[0]) if len(matches) == 1 else None
+        if len(matches) == 1:
+            return dict(matches[0])
+        if len(matches) > 1:
+            return None
+
+        # 3. Phonetic vowel-folding fallback (e.g. 'dipak' -> 'Deepak', 'puja' -> 'Pooja')
+        q_folded = _fold_latin_vowels(q)
+        if q_folded and q_folded != q:
+            for r in rows:
+                if _fold_latin_vowels(r["name"]) == q_folded:
+                    return dict(r)
+            folded_matches = [r for r in rows if q_folded in _fold_latin_vowels(r["name"])]
+            if len(folded_matches) == 1:
+                return dict(folded_matches[0])
+        return None
+
+    @staticmethod
+    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        q = normalize_command_text(query).lower()
+        if not q:
+            return None
+
+        direct = SharedAIBrain._match_customer_rows(rows, q)
+        if direct:
+            return direct
+
+        # Fallback: Devanagari-to-Latin transliteration
+        if re.search(r"[\u0900-\u097F]", q):
+            latin_q = transliterate_devanagari_to_latin(q)
+            if latin_q:
+                translit_match = SharedAIBrain._match_customer_rows(rows, latin_q)
+                if translit_match:
+                    return translit_match
+                stripped_latin = re.sub(r"\bji\b", "", latin_q).strip()
+                if stripped_latin and stripped_latin != latin_q:
+                    return SharedAIBrain._match_customer_rows(rows, stripped_latin)
+        else:
+            stripped_q = re.sub(r"\bji\b", "", q).strip()
+            if stripped_q and stripped_q != q:
+                return SharedAIBrain._match_customer_rows(rows, stripped_q)
+
+        return None
+
+    @classmethod
+    def _has_payment_keyword(cls, text: str) -> bool:
+        return bool(cls.PAYMENT_LATIN_PATTERN.search(text) or cls.PAYMENT_DEVANAGARI_PATTERN.search(text))
+
+    @classmethod
+    def _has_debit_keyword(cls, text: str) -> bool:
+        return bool(cls.DEBIT_LATIN_PATTERN.search(text) or cls.DEBIT_DEVANAGARI_PATTERN.search(text))
+
+    @classmethod
+    def _extract_amounts(cls, text: str) -> List[float]:
+        """Extracts positive monetary amounts while excluding phone numbers and unit quantities."""
+        cleaned = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
+        amounts: List[float] = []
+        for m in cls.MONETARY_NUMBER_PATTERN.finditer(cleaned):
+            if m.group("unit") and not m.group("currency"):
+                continue
+            val = float(m.group("num"))
+            if m.group("sign") == "-":
+                val = -val
+            if val > 0:
+                amounts.append(val)
+        return amounts
+
+    @classmethod
+    def _extract_customer_candidates(cls, text: str) -> List[str]:
+        """Extracts candidate customer names or phone numbers from Hinglish, English, or Devanagari commands."""
+        candidates: List[str] = []
+        phones = cls.PHONE_NUMBER_PATTERN.findall(text)
+        text_no_phone = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
+        text_no_phone = re.sub(r"\s+", " ", text_no_phone).strip()
+
+        def _clean_name(raw: str) -> str:
+            cleaned = raw.strip(" ,.:;-")
+            cleaned = re.sub(
+                r"^(?:add|record|log|note|enter|mark|please|kripya|कृपया)\s+",
+                "",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            cleaned = re.sub(
+                r"(?:\s+(?:ki|ka|ke|ko|ne|se|for|from|to|by|of|की|का|के|को|ने|से))+$",
+                "",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            return cleaned.strip(" ,.:;-")
+
+        # 1. Suffix pattern: e.g. "Add 500 debt for Ramesh", "Received 200 from Ramesh Kumar"
+        m_suffix = re.search(
+            r"\b(?:for|from|to|by)\s+([a-z\u0900-\u097F][a-z\u0900-\u097F\s.'-]*?)"
+            r"(?:\s+(?:ka|ki|ke|ko|ne|udhaari|udhari|udhaar|udhar|debt|baaki|baki|"
+            r"jama|paid|payment|received|likho|likh|karo|kiye|karen|do|"
+            r"दिया|दिए|जमा|उधारी|उधार|बाकी|लिखो|किए)\b.*)?$",
+            text_no_phone,
+            flags=re.IGNORECASE,
+        )
+        if m_suffix:
+            cand = _clean_name(m_suffix.group(1))
+            if cand:
+                candidates.append(cand)
+
+        # 2. Prefix pattern: text before first amount, currency symbol, or ledger keyword
+        m_split = re.search(
+            r"(?:\b(?:rs\.?|inr|rupees|rupaye|udhaari|udhari|udhaar|udhar|debt|baaki|baki|"
+            r"jama|jamaa|paid|payment|received|receive|diye|diya|chukaaye|chukaye|chukaya|"
+            r"wapas|vapas|clear|cleared|settled|credit|due|dues)\b|"
+            r"₹|\d+|(?<![\u0900-\u097F])(?:रुपये|रुपए|रु|उधारी|उधार|बाकी|बाक़ी|कर्ज|कर्ज़|बकाया|"
+            r"जमा|दिए|दिये|दिया|चुकाए|चुकाये|चुकाया|वापस|भुगतान|पेमेंट)(?![\u0900-\u097F]))",
+            text_no_phone,
+            flags=re.IGNORECASE,
+        )
+        if m_split and m_split.start() > 0:
+            cand = _clean_name(text_no_phone[:m_split.start()])
+            if cand and cand not in candidates:
+                candidates.append(cand)
+
+        for ph in phones:
+            if ph not in candidates:
+                candidates.append(ph)
+
+        return candidates
+
+    @classmethod
+    def _find_unique_customer_in_message(
+        cls, conn: sqlite3.Connection, business_id: str, text: str
+    ) -> Optional[Dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        low = text.lower()
+        translit = transliterate_devanagari_to_latin(text) if re.search(r"[\u0900-\u097F]", text) else low
+        matched: List[sqlite3.Row] = []
+        for r in rows:
+            full_name = r["name"].lower().strip()
+            first_token = full_name.split()[0] if full_name else ""
+            if (full_name and (full_name in low or full_name in translit)) or (
+                first_token and len(first_token) >= 2 and (
+                    re.search(rf"\b{re.escape(first_token)}\b", low)
+                    or re.search(rf"\b{re.escape(first_token)}\b", translit)
+                )
+            ):
+                matched.append(r)
+        return dict(matched[0]) if len(matched) == 1 else None
 
     @staticmethod
     def process_command(
@@ -868,14 +1147,16 @@ class SharedAIBrain:
     ) -> Dict[str, Any]:
         Guardrails.check_prompt_injection(message)
 
-        if Guardrails.check_ambiguous_amount(message):
+        normalized = normalize_command_text(message)
+        if Guardrails.check_ambiguous_amount(normalized):
             return {
                 "type": "clarification_needed",
                 "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
                 "locale": locale
             }
 
-        parsed = parse_hinglish_command(message)
+        low = normalized.lower()
+        parsed = parse_hinglish_command(normalized)
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
         if parsed.intent == "total_sales_query":
@@ -889,13 +1170,94 @@ class SharedAIBrain:
                 "locale": locale
             }
 
-        # 2. Canonical Hinglish Khata Parsing (Udhaar -> debit, Jama -> credit)
+        # 2. Financial Proposal: Distinct Payment (credit) vs Debt/Udhaari (debit) classification
         hinglish_parsed = parsed
-        parsed = CanonicalKhataParser.parse(message)
+        has_payment = SharedAIBrain._has_payment_keyword(low)
+        has_debit = SharedAIBrain._has_debit_keyword(low)
+        is_balance_query = any(w in low for w in ["balance", "khata", "hisab", "kitna", "how much", "batao", "बैलेंस", "खाता", "हिसाब", "कितना", "बताओ"])
 
-        if parsed.intent in ("UDHAAR_ENTRY", "JAMA_ENTRY") and parsed.amount and parsed.amount > 0:
+        if has_payment and has_debit:
+            return {
+                "type": "clarification_needed",
+                "message": "Aapke sandesh mein udhaari (debit) aur jama/payment (credit) dono shabd hain. Kripya alag-alag ya spasht aadesh dein.",
+                "locale": locale
+            }
+
+        parsed = CanonicalKhataParser.parse(normalized)
+
+        if has_payment or has_debit:
+            amounts = SharedAIBrain._extract_amounts(low)
+            if not amounts:
+                # Allow balance queries like "Ramesh ka baaki kitna hai" to fall through to balance check
+                if not (is_balance_query and not re.search(r"\d+", low)):
+                    return {
+                        "type": "clarification_needed",
+                        "message": "Kripya nishchit rashi (exact positive amount) batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye' ya 'Ramesh ki ₹500 udhaari likho'.",
+                        "locale": locale
+                    }
+            else:
+                entry_type = "credit" if has_payment else "debit"
+                if (
+                    parsed.parser_source == "groq"
+                    and parsed.intent in ("UDHAAR_ENTRY", "JAMA_ENTRY")
+                    and parsed.amount
+                    and parsed.amount > 0
+                ):
+                    amount = round(float(parsed.amount), 2)
+                else:
+                    amount = round(sum(amounts), 2)
+
+                candidates = SharedAIBrain._extract_customer_candidates(low)
+                if parsed.customer_name and parsed.customer_name not in candidates:
+                    candidates.insert(0, parsed.customer_name)
+                if parsed.phone and parsed.phone not in candidates:
+                    candidates.append(parsed.phone)
+
+                cust = None
+                for cand in candidates:
+                    cust = SharedAIBrain.find_customer_live(conn, business_id, cand)
+                    if cust:
+                        break
+                if not cust and not candidates:
+                    cust = SharedAIBrain._find_unique_customer_in_message(conn, business_id, low)
+
+                if not cust:
+                    missing_name = candidates[0] if candidates else ""
+                    if not missing_name:
+                        return {
+                            "type": "clarification_needed",
+                            "message": "Kripya grahak ka naam batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye'.",
+                            "locale": locale
+                        }
+                    return {
+                        "type": "customer_not_found",
+                        "message": f"Grahak '{missing_name}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
+                        "locale": locale
+                    }
+
+                proposal_resp = ProposalEngine.create_ledger_proposal(
+                    conn=conn,
+                    business_id=business_id,
+                    actor_id=actor_id,
+                    customer_id=cust["id"],
+                    customer_name=cust["name"],
+                    current_balance=cust["current_balance"],
+                    entry_type=entry_type,
+                    amount=amount,
+                    notes=f"AI command: {message}",
+                    locale=locale,
+                    source=channel,
+                )
+                proposal_resp["parsed"] = parsed.model_dump()
+                return proposal_resp
+        elif (
+            parsed.parser_source == "groq"
+            and parsed.intent in ("UDHAAR_ENTRY", "JAMA_ENTRY")
+            and parsed.amount
+            and parsed.amount > 0
+        ):
             cname = parsed.customer_name or ""
-            amount = float(parsed.amount)
+            amount = round(float(parsed.amount), 2)
             entry_type = "credit" if parsed.intent == "JAMA_ENTRY" else "debit"
             cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
             if not cust and parsed.phone:
@@ -922,8 +1284,6 @@ class SharedAIBrain:
             )
             proposal_resp["parsed"] = parsed.model_dump()
             return proposal_resp
-
-        low = message.lower()
 
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if (
@@ -954,6 +1314,25 @@ class SharedAIBrain:
                 "message": parsed.message or "Kripya nishchit rashi (exact amount) batayein.",
                 "locale": locale
             }
+
+        if any(w in low for w in ["balance", "khata", "hisab", "बैलेंस", "खाता", "हिसाब"]):
+            words = re.sub(
+                r"\b(?:ka|ki|ke|balance|khata|hisab|kitna|hai|batao|how|much|does|have|what|is|the|of)\b|"
+                r"(?<![\u0900-\u097F])(?:का|की|के|बैलेंस|खाता|हिसाब|कितना|है|बताओ)(?![\u0900-\u097F])",
+                " ",
+                low,
+                flags=re.IGNORECASE,
+            )
+            words = re.sub(r"\s+", " ", words).strip(" ?.")
+            if words:
+                cust = SharedAIBrain.find_customer_live(conn, business_id, words)
+                if cust:
+                    return {
+                        "type": "answer",
+                        "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                        "data": cust,
+                        "locale": locale
+                    }
 
         return {
             "type": "fallback",
@@ -995,12 +1374,14 @@ class ProposalEngine:
         ts = utc_now()
         expires_at = (datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)).isoformat()
         action_type = f"ledger.{entry_type}"
+        action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
         balance_delta = amount if entry_type == "debit" else -amount
         new_balance = round(current_balance + balance_delta, 2)
         idempotency_key = f"prop_{proposal_id}"
 
         payload: Dict[str, Any] = {
             "action": "record_ledger_entry",
+            "action_title": action_title,
             "customer_id": customer_id,
             "customer_name": customer_name,
             "entry_type": entry_type,
@@ -1039,6 +1420,7 @@ class ProposalEngine:
         proposal_summary: Dict[str, Any] = {
             "id": proposal_id,
             "action_type": action_type,
+            "action_title": action_title,
             "entry_type": entry_type,
             "customer_id": customer_id,
             "customer_name": customer_name,
@@ -1147,6 +1529,7 @@ class ProposalEngine:
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
+                "action_type": p["action_type"],
                 "execution_result": result
             }
             if sale_result is not None:

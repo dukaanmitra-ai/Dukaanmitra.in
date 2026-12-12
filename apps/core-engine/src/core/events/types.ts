@@ -79,6 +79,8 @@ export const BillParsedSchema = BaseEventSchema.extend({
     items: z.array(z.string()).optional(),
     requiresApproval: z.boolean().optional(),
     originalMessageId: z.string().optional(),
+    intent: z.enum(['UDHAAR_ENTRY', 'JAMA_ENTRY', 'INSTANT_SALE', 'BALANCE_INQUIRY', 'DAILY_SUMMARY', 'UNKNOWN']).optional(),
+    requiresConfirmation: z.boolean().optional(),
   }),
 });
 
@@ -116,12 +118,11 @@ export const SaleAddSchema = BaseEventSchema.extend({
     phone: z.string().optional(),
     confidence: z.number().optional(),
     storeId: z.string().optional(),
-    items: z.array(z.object({
-      sku: z.string(),
-      name: z.string().optional(),
-      quantity: z.number(),
-      unitPrice: z.number().optional(),
-    })).optional(),
+    source: z.string().optional(),
+    orderId: z.string().optional(),
+    transactionId: z.string().optional(),
+    buyerName: z.string().optional(),
+    items: z.array(z.any()).optional(),
   }),
 });
 
