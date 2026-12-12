@@ -5,6 +5,7 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { N8nDispatcher } from './core/events/n8n-dispatcher';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -43,6 +44,7 @@ const PORT = process.env.PORT || 3000;
 
 app.use(
   express.json({
+    limit: '2mb',
     verify: (req, _res, buf) => {
       (req as express.Request).rawBody = buf;
     },
@@ -168,13 +170,27 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nBridgeDispatcher = new N8nDispatcher(eventStore);
 const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
 if (n8nDispatcherQueue) {
-  n8nDispatcherQueue.process(async (job) => { await n8nDispatcher.process(job); });
+  const bridgeEventTypes = new Set([
+    'N8N_WEBHOOK_DISPATCH',
+    'WORKFLOW_TRIGGERED',
+    'LEDGER_PROPOSAL_APPROVED',
+    'MRR_FORECAST_VARIANCE',
+  ]);
+  n8nDispatcherQueue.process(async (job) => {
+    if (bridgeEventTypes.has(job.data.type)) {
+      await n8nBridgeDispatcher.dispatch(job.data);
+    } else {
+      await n8nDispatcher.process(job);
+    }
+  });
 }
 
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 

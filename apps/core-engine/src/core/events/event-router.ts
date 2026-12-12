@@ -1,6 +1,8 @@
 import Queue from 'bull';
-import { BaseEvent, EventType, EventStatus } from './types';
+import crypto from 'crypto';
+import { BaseEvent, EventType, EventSource, EventStatus } from './types';
 import { EventStore } from './event-store';
+import { isWebhookAllowedForRole } from './n8n-dispatcher';
 import {
   ConfigurationError,
   isExplicitMemoryQueueEnabled,
@@ -46,6 +48,17 @@ export class InMemoryQueue implements IQueue {
   }
 }
 
+export class CircuitBreakerError extends Error {
+  constructor(
+    message: string,
+    public readonly eventId: string | undefined,
+    public readonly alertEventId: string | undefined
+  ) {
+    super(message);
+    this.name = 'CircuitBreakerError';
+  }
+}
+
 /**
  * PostgreSQL-backed internal agent dispatcher queue for environments that
  * persist events in PostgreSQL without running a separate Redis cluster.
@@ -85,6 +98,7 @@ export class PostgresEventQueue implements IQueue {
 
 export interface EventRouterOptions {
   allowMemoryQueue?: boolean;
+  maxRecursionDepth?: number;
 }
 
 export class EventRouter {
@@ -92,11 +106,23 @@ export class EventRouter {
   private eventStore: EventStore;
   private redisUrl?: string;
   private allowMemoryQueue: boolean;
+  private maxRecursionDepth: number;
 
-  constructor(eventStore: EventStore, redisUrl?: string, options: EventRouterOptions = {}) {
+  constructor(
+    eventStore: EventStore,
+    redisUrl?: string,
+    optionsOrMaxDepth: EventRouterOptions | number = {}
+  ) {
     this.eventStore = eventStore;
     this.redisUrl = redisUrl?.trim() || undefined;
-    this.allowMemoryQueue = Boolean(options.allowMemoryQueue);
+    if (typeof optionsOrMaxDepth === 'number') {
+      this.allowMemoryQueue = false;
+      this.maxRecursionDepth = optionsOrMaxDepth;
+    } else {
+      this.allowMemoryQueue = Boolean(optionsOrMaxDepth.allowMemoryQueue);
+      this.maxRecursionDepth =
+        optionsOrMaxDepth.maxRecursionDepth ?? Number(process.env.N8N_MAX_RECURSION_DEPTH || 3);
+    }
     this.queues = new Map();
     this.initializeQueues();
   }
@@ -115,7 +141,7 @@ export class EventRouter {
       'inventory_agent',
       'onboarding_agent',
       'knowledge_agent',
-      // Centralized n8n webhook dispatcher
+      // Centralized outbound n8n webhook dispatcher
       'n8n_dispatcher',
     ];
 
@@ -165,11 +191,80 @@ export class EventRouter {
     }
   }
 
+  /**
+   * Validates recursive trace metadata (correlationId, recursionDepth, visitedNodes).
+   * Trips circuit breaker if recursionDepth > cap or if a workflow node repeats in the same trace.
+   */
+  private async checkCircuitBreaker(savedEvent: BaseEvent): Promise<boolean> {
+    const meta = savedEvent.metadata || {};
+    const depth = typeof meta.recursionDepth === 'number' ? meta.recursionDepth : 0;
+    const maxCap = typeof meta.maxDepth === 'number' ? Math.min(meta.maxDepth, this.maxRecursionDepth) : this.maxRecursionDepth;
+    const visited: string[] = Array.isArray(meta.visitedNodes) ? meta.visitedNodes : [];
+    const currentNode = typeof meta.workflowNode === 'string' ? meta.workflowNode : undefined;
+
+    const hasDuplicateVisited = new Set(visited).size !== visited.length;
+    const repeatsNode = Boolean(currentNode && visited.filter((n) => n === currentNode).length > 1)
+      || Boolean(currentNode && visited.includes(currentNode) && savedEvent.type === EventType.N8N_CALLBACK_RECEIVED);
+
+    let tripReason: string | null = null;
+    if (depth > maxCap) {
+      tripReason = `Recursion depth ${depth} exceeds configured cap of ${maxCap}`;
+    } else if (hasDuplicateVisited || repeatsNode) {
+      tripReason = `Cycle detected in workflow trace: repeated node '${currentNode || visited[visited.length - 1]}'`;
+    }
+
+    if (!tripReason) {
+      return false;
+    }
+
+    if (savedEvent.id) {
+      await this.eventStore.updateStatus(savedEvent.id, EventStatus.FAILED);
+    }
+
+    const alertEvent = await this.eventStore.save({
+      type: EventType.CIRCUIT_BREAKER_TRIPPED,
+      source: EventSource.SYSTEM,
+      status: EventStatus.FAILED,
+      payload: {
+        trippedEventId: savedEvent.id,
+        trippedEventType: savedEvent.type,
+        reason: tripReason,
+        recursionDepth: depth,
+        maxDepth: maxCap,
+        visitedNodes: visited,
+        workflowNode: currentNode,
+      },
+      metadata: {
+        correlationId: meta.correlationId || `corr_${crypto.randomBytes(6).toString('hex')}`,
+        recursionDepth: depth,
+        visitedNodes: visited,
+        tenantId: meta.tenantId,
+        role: meta.role,
+      },
+    });
+
+    console.error(`[EventRouter] CIRCUIT BREAKER TRIPPED (${savedEvent.id}): ${tripReason}`);
+    throw new CircuitBreakerError(tripReason, savedEvent.id, alertEvent.id);
+  }
+
   async route(event: BaseEvent): Promise<BaseEvent> {
-    const { event: savedEvent, duplicate } = await this.eventStore.saveWithIdempotency(event);
+    const enrichedEvent: BaseEvent = {
+      ...event,
+      metadata: {
+        correlationId: event.metadata?.correlationId || `corr_${crypto.randomBytes(6).toString('hex')}`,
+        recursionDepth: event.metadata?.recursionDepth ?? 0,
+        visitedNodes: Array.isArray(event.metadata?.visitedNodes) ? [...event.metadata!.visitedNodes] : [],
+        ...event.metadata,
+      },
+    };
+
+    const { event: savedEvent, duplicate } = await this.eventStore.saveWithIdempotency(enrichedEvent);
     if (duplicate) {
       return savedEvent;
     }
+
+    // Circuit breaker guard for self-recursive chains
+    await this.checkCircuitBreaker(savedEvent);
 
     await this.dispatchInternal(savedEvent);
     return savedEvent;
@@ -249,6 +344,46 @@ export class EventRouter {
         await this.enqueue('knowledge_agent', savedEvent);
         break;
 
+      // Outbound n8n automation dispatches (with 5-tier RBAC scope guard)
+      case EventType.N8N_WEBHOOK_DISPATCH:
+      case EventType.WORKFLOW_TRIGGERED:
+      case EventType.LEDGER_PROPOSAL_APPROVED:
+      case EventType.MRR_FORECAST_VARIANCE: {
+        const role = savedEvent.metadata?.role || 'client';
+        const scope =
+          (savedEvent.payload?.scope as string) ||
+          (savedEvent.type === EventType.LEDGER_PROPOSAL_APPROVED || savedEvent.type === EventType.MRR_FORECAST_VARIANCE
+            ? 'finance'
+            : 'general');
+
+        if (!isWebhookAllowedForRole(role, scope)) {
+          if (savedEvent.id) {
+            await this.eventStore.updateStatus(savedEvent.id, EventStatus.FAILED);
+          }
+          throw new Error(`RBAC Denied: role '${role}' cannot dispatch n8n event for scope '${scope}'`);
+        }
+
+        await this.enqueue('n8n_dispatcher', savedEvent);
+        break;
+      }
+
+      case EventType.N8N_CALLBACK_RECEIVED: {
+        // Inbound n8n callback verified & persisted; record visited node for downstream follow-up
+        const nextNode = savedEvent.metadata?.workflowNode || 'n8n_callback';
+        const visited = Array.isArray(savedEvent.metadata?.visitedNodes) ? [...savedEvent.metadata!.visitedNodes] : [];
+        if (!visited.includes(nextNode)) {
+          visited.push(nextNode);
+        }
+        savedEvent.metadata = {
+          ...savedEvent.metadata,
+          visitedNodes: visited,
+        };
+        if (savedEvent.id) {
+          await this.eventStore.updateStatus(savedEvent.id, EventStatus.COMPLETED);
+        }
+        break;
+      }
+
       // Cross-surface n8n automation events (dispatched via WorkflowOutbox or N8nWebhookDispatcher)
       case EventType.KHATA_PARSED:
       case EventType.MERCHANT_ONBOARDING_HANDOFF:
@@ -264,6 +399,10 @@ export class EventRouter {
       default:
         console.warn(`No route defined for event type: ${savedEvent.type}`);
     }
+  }
+
+  getEventStore(): EventStore {
+    return this.eventStore;
   }
 
   async enqueue(queueName: string, event: BaseEvent): Promise<void> {

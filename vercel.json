@@ -47,7 +47,43 @@
       "destination": "https://api.dukaanmitra.in/admin/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/.well-known/dukaanmitra-verification.json",
+      "destination": "https://api.dukaanmitra.in/.well-known/dukaanmitra-verification.json"
+    },
+    {
+      "source": "/verify",
+      "destination": "https://api.dukaanmitra.in/verify"
+    },
+    {
+      "source": "/verify/:path*",
+      "destination": "https://api.dukaanmitra.in/verify/:path*"
+    },
+    {
+      "source": "/onboard",
+      "destination": "https://api.dukaanmitra.in/onboard"
+    },
+    {
+      "source": "/onboard/:path*",
+      "destination": "https://api.dukaanmitra.in/onboard/:path*"
+    },
+    {
+      "source": "/access",
+      "destination": "https://api.dukaanmitra.in/access"
+    },
+    {
+      "source": "/access/:path*",
+      "destination": "https://api.dukaanmitra.in/access/:path*"
+    },
+    {
+      "source": "/dev-console",
+      "destination": "https://api.dukaanmitra.in/dev-console"
+    },
+    {
+      "source": "/dev-console/:path*",
+      "destination": "https://api.dukaanmitra.in/dev-console/:path*"
+    },
+    {
+      "source": "/((?!api/|assets/|downloads/|md/|robots\\.txt|sitemap\\.xml|sitemap\\.html|llms\\.txt|llms-full\\.txt|manifest\\.json|favicon\\.svg|logo\\.svg|city-map\\.json|.*\\.(?:js|css|png|jpg|jpeg|webp|svg|ico|xml|txt|md|pdf|csv|docx|json|html)$).*)",
       "destination": "/index.html"
     }
   ],
@@ -62,19 +98,44 @@
       ]
     },
     {
+      "source": "/.well-known/dukaanmitra-verification.json",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
         {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
         },
         {
           "key": "X-Frame-Options",
-          "value": "DENY"
+          "value": "SAMEORIGIN"
         },
         {
           "key": "X-XSS-Protection",
           "value": "1; mode=block"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(self), geolocation=(self)"
         }
       ]
     }

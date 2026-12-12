@@ -90,10 +90,10 @@ export default function Footer() {
             <ul className="space-y-3 text-muted-foreground text-sm font-medium">
               <li className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-primary" />
-                <span className="font-bold">+91 12345 67890</span>
+                <a href="tel:+916393741171" className="font-bold hover:text-primary transition-colors">+91 63937 41171</a>
               </li>
                <li className="flex items-center gap-2 truncate">
-                <span className="font-bold">support@dukaanmitra.ai</span>
+                <a href="mailto:amitsharma99976@gmail.com" className="font-bold hover:text-primary transition-colors">amitsharma99976@gmail.com</a>
               </li>
             </ul>
           </div>
