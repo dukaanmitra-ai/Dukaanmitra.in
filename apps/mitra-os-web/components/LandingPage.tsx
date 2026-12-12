@@ -1,13 +1,18 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, lazy, Suspense } from "react";
 import { RazorpayCheckoutButton } from "./RazorpayCheckoutButton";
 import { Link, useNavigate } from "react-router-dom";
 import anime from "animejs";
 import { Helmet } from "react-helmet-async";
-import { WhatsAppSimulation } from "./WhatsAppSimulation";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+
+const WhatsAppSimulation = lazy(() =>
+  import("./WhatsAppSimulation").then((module) => ({
+    default: module.WhatsAppSimulation,
+  })),
+);
 
 const LandingPage: React.FC = () => {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -606,7 +611,22 @@ const LandingPage: React.FC = () => {
                   <div className="w-14 h-1 bg-slate-800 rounded-full"></div>
                 </div>
                 <div className="bg-[#efe7de] w-full h-[600px] flex flex-col relative z-10 pointer-events-auto">
-                  <WhatsAppSimulation storeId="demo-mode" />
+                  <Suspense
+                    fallback={
+                      <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] animate-bounce mb-4">
+                          <span className="text-white text-xl font-black italic">
+                            D
+                          </span>
+                        </div>
+                        <p className="text-slate-700 font-bold text-xs uppercase tracking-widest animate-pulse">
+                          Loading WhatsApp Munim...
+                        </p>
+                      </div>
+                    }
+                  >
+                    <WhatsAppSimulation storeId="demo-mode" />
+                  </Suspense>
                 </div>
               </div>
             </div>
@@ -729,7 +749,7 @@ const LandingPage: React.FC = () => {
                       <Card.Title className="text-4xl group-hover:text-white leading-none tracking-tighter">
                         {f.title}
                       </Card.Title>
-                      <Card.Description className="text-lg group-hover:text-indigo-50 font-bold italic opacity-70">
+                      <Card.Description className="text-lg group-hover:text-indigo-50 font-bold italic">
                         "{f.desc}"
                       </Card.Description>
                       <div className="pt-6 border-t border-slate-100 group-hover:border-indigo-400">
@@ -838,29 +858,29 @@ const LandingPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <p className="text-sm font-black uppercase tracking-widest text-slate-400">
+                <p className="text-sm font-black uppercase tracking-widest text-muted-on-light">
                   <span className="text-indigo-600">842 shops</span> joined
                   today
                 </p>
               </div>
             </div>
             <Card className="p-12 space-y-10 border-4 border-slate-900 shadow-[24px_24px_0px_0px_rgba(79,70,229,1)] bg-white relative">
-              <div className="absolute top-[-10px] right-[-10px] bg-emerald-500 text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
+              <div className="absolute top-[-10px] right-[-10px] bg-success-solid text-white px-6 py-2 font-black italic uppercase text-xs rotate-3 shadow-lg">
                 limited spots left
               </div>
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <label className="text-xs font-black uppercase tracking-[0.3em] text-slate-400">
+                  <label className="text-xs font-black uppercase tracking-[0.3em] text-muted-on-light">
                     Full Name
                   </label>
                   <input
                     type="text"
                     placeholder="e.g. Ramesh Kumar"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-black uppercase tracking-[0.3em] text-slate-400">
+                  <label className="text-xs font-black uppercase tracking-[0.3em] text-muted-on-light">
                     WhatsApp Number
                   </label>
                   <div className="flex gap-4">
@@ -870,18 +890,18 @@ const LandingPage: React.FC = () => {
                     <input
                       type="tel"
                       placeholder="98XXXXXX00"
-                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                      className="flex-1 h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                     />
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-black uppercase tracking-[0.3em] text-slate-400">
+                  <label className="text-xs font-black uppercase tracking-[0.3em] text-muted-on-light">
                     Shop Name
                   </label>
                   <input
                     type="text"
                     placeholder="e.g. Krishna Enterprises"
-                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 outline-none transition-all"
+                    className="w-full h-16 px-6 bg-slate-50 border-2 border-slate-100 rounded-3xl font-bold italic focus:border-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 focus-visible:ring-2 focus-visible:ring-white transition-all"
                   />
                 </div>
               </div>
@@ -891,7 +911,7 @@ const LandingPage: React.FC = () => {
               >
                 CLAIM MY SPOT IN LINE ➔
               </Button>
-              <p className="text-center text-xs font-black uppercase tracking-widest text-slate-400">
+              <p className="text-center text-xs font-black uppercase tracking-widest text-muted-on-light">
                 By joining, you agree to receive a WhatsApp invite for Early
                 Access.
               </p>
@@ -990,7 +1010,14 @@ const LandingPage: React.FC = () => {
                       <span className="text-5xl font-black italic tracking-tighter">
                         {p.price}
                       </span>
-                      <span className="text-xs font-black uppercase tracking-[0.3em] opacity-40 mt-1">
+                      <span
+                        className={cn(
+                          "text-xs font-black uppercase tracking-[0.3em] mt-1",
+                          p.name === "Growth + Supply"
+                            ? "text-muted-on-dark"
+                            : "text-muted-on-light",
+                        )}
+                      >
                         per shop / month
                       </span>
                     </div>
@@ -1016,7 +1043,14 @@ const LandingPage: React.FC = () => {
                           : "bg-slate-50 border-slate-100",
                       )}
                     >
-                      <p className="text-xs font-black uppercase tracking-widest opacity-40 mb-2">
+                      <p
+                        className={cn(
+                          "text-xs font-black uppercase tracking-widest mb-2",
+                          p.name === "Growth + Supply"
+                            ? "text-muted-on-dark"
+                            : "text-muted-on-light",
+                        )}
+                      >
                         Mission Fit
                       </p>
                       <p className="text-xs font-black tracking-tight leading-relaxed">
@@ -1056,7 +1090,7 @@ const LandingPage: React.FC = () => {
                 </Card>
               ))}
             </div>
-            <p className="text-center text-slate-400 font-bold italic">
+            <p className="text-center text-muted-on-light font-bold italic">
               Note: All plans include free onboarding and 24/7 WhatsApp support.
             </p>
           </div>
@@ -1076,10 +1110,10 @@ const LandingPage: React.FC = () => {
                     ⏰
                   </div>
                   <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
+                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
                       Zero Interface Friction
-                    </h4>
-                    <p className="text-indigo-100 font-bold opacity-80">
+                    </h3>
+                    <p className="text-indigo-100 font-bold">
                       Navigate complex information spaces without physically
                       interacting with a screen.
                     </p>
@@ -1090,10 +1124,10 @@ const LandingPage: React.FC = () => {
                     🧠
                   </div>
                   <div>
-                    <h4 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
+                    <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
                       AI-Assisted Processing
-                    </h4>
-                    <p className="text-indigo-100 font-bold opacity-80">
+                    </h3>
+                    <p className="text-indigo-100 font-bold">
                       Our internal AI automatically clusters and coordinates
                       your data based on contextual intent.
                     </p>
@@ -1221,13 +1255,13 @@ const LandingPage: React.FC = () => {
                       key={i}
                       className="p-10 border-b-8 border-slate-100 hover:border-indigo-600 hover:scale-105 transition-all duration-500 group bg-white"
                     >
-                      <span className="text-xs font-black text-slate-400 uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors">
+                      <span className="text-xs font-black text-muted-on-light uppercase tracking-[0.3em] group-hover:text-indigo-600 transition-colors">
                         {b.tag}
                       </span>
                       <Card.Title className="text-3xl mt-4 mb-6 leading-none italic">
                         {b.title}
                       </Card.Title>
-                      <Card.Description className="mb-8 opacity-80 italic font-bold">
+                      <Card.Description className="mb-8 italic font-bold">
                         "{b.excerpt}"
                       </Card.Description>
                       <Button
@@ -1439,7 +1473,7 @@ const LandingPage: React.FC = () => {
 
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-12 gap-16 items-center relative z-10">
             <div className="lg:col-span-8 space-y-8">
-              <span className="bg-emerald-500/20 text-emerald-400 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em] border border-emerald-500/30">
+              <span className="bg-emerald-950/60 text-emerald-200 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-[0.2em] border border-emerald-400/40">
                 📱 Native Wrapper Technology
               </span>
               <h2 className="text-4xl md:text-7xl font-black italic tracking-tighter uppercase leading-none">
@@ -1481,13 +1515,13 @@ const LandingPage: React.FC = () => {
                       D
                     </span>
                   </div>
-                  <h4 className="font-black text-xs uppercase tracking-widest text-slate-400">
+                  <h3 className="font-black text-xs uppercase tracking-widest text-slate-400">
                     Sync status
-                  </h4>
+                  </h3>
                   <div className="h-2 bg-slate-800 rounded-full overflow-hidden w-2/3 mx-auto">
                     <div className="h-full bg-emerald-500 w-full animate-pulse" />
                   </div>
-                  <p className="text-xs text-slate-500 font-bold italic">
+                  <p className="text-xs text-muted-on-dark font-bold italic">
                     "Connected with secure WhatsApp ledger engine"
                   </p>
                 </div>
@@ -1516,9 +1550,9 @@ const LandingPage: React.FC = () => {
                   key={i}
                   className="p-8 rounded-[2.5rem] bg-slate-50 border border-slate-100 space-y-4"
                 >
-                  <h4 className="text-2xl font-black italic tracking-tighter text-slate-900 uppercase">
+                  <h3 className="text-2xl font-black italic tracking-tighter text-slate-900 uppercase">
                     Q: {faq.q}
-                  </h4>
+                  </h3>
                   <p className="text-slate-600 font-bold leading-relaxed italic">
                     A: {faq.a}
                   </p>
@@ -1548,9 +1582,9 @@ const LandingPage: React.FC = () => {
                   <p className="text-xs font-black uppercase tracking-widest text-emerald-400">
                     Step 1
                   </p>
-                  <h4 className="text-2xl font-black italic tracking-tighter uppercase">
+                  <h3 className="text-2xl font-black italic tracking-tighter uppercase">
                     Start Free Trial
-                  </h4>
+                  </h3>
                   <p className="text-sm font-bold opacity-60">
                     Join our WhatsApp Channel to activate your Munim.
                   </p>
@@ -1559,9 +1593,9 @@ const LandingPage: React.FC = () => {
                   <p className="text-xs font-black uppercase tracking-widest text-indigo-400">
                     Step 2
                   </p>
-                  <h4 className="text-2xl font-black italic tracking-tighter uppercase">
+                  <h3 className="text-2xl font-black italic tracking-tighter uppercase">
                     Try Live Demo
-                  </h4>
+                  </h3>
                   <p className="text-sm font-bold opacity-60">
                     Experience the Dashboard instantly.
                   </p>

@@ -3,12 +3,21 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
 vi.mock("@/firebase", () => ({
+  useAuth: () => ({}),
   useFirestore: () => ({}),
   useMemoFirebase: (factory: () => unknown) => factory(),
   useDoc: () => ({
     data: { id: "shop-1", name: "Sharma Kirana" },
     isLoading: false,
   }),
+}));
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
+vi.mock("@/lib/razorpay-checkout", () => ({
+  startRazorpayCheckout: vi.fn(),
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -67,12 +76,12 @@ describe("ShopDashboard TabsTrigger accessibility", () => {
     render(<ShopDashboard shopId="shop-1" />);
 
     const expectedLabels = [
-      "Home",
-      "Insights",
-      "Customers",
+      "Overview",
       "Ledger",
+      "Customers",
+      "Smart Alerts",
       "Automation",
-      "Shop",
+      "Plan & Billing",
     ];
 
     const tabs = screen.getAllByRole("tab");

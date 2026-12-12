@@ -3,6 +3,12 @@ import { Helmet } from "react-helmet-async";
 import { useParams, Link, Navigate } from "react-router-dom";
 import geoData from "../lib/geoData.json";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import {
+  resolveCityCoords,
+  buildLocalBusinessSchema,
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+} from "../lib/cityGeoSeo";
 
 const industries = [
   "FMCG",
@@ -247,52 +253,13 @@ export const GlobalCityPage: React.FC = () => {
   const title = `AI-Powered Business & Billing Software in ${decodedCity}, ${decodedState} | DukaanMitra`;
   const description = `Looking for ${localIndustry} retail software or a smart billing app in ${decodedCity}? DukaanMitra brings AI-driven WhatsApp accounting to ${decodedState}, ${decodedCountry}. Replace your manual khata today.`;
 
-  // Dynamic dynamic coordinates logic for high-fidelity LocalBusiness GEO tagging
-  const coords = (() => {
-    const normalized = decodedCity.toLowerCase().trim();
-    const knownCoords: Record<string, { lat: number; lng: number }> = {
-      mumbai: { lat: 19.076, lng: 72.8777 },
-      delhi: { lat: 28.7041, lng: 77.1025 },
-      bangalore: { lat: 12.9716, lng: 77.5946 },
-      bengaluru: { lat: 12.9716, lng: 77.5946 },
-      hyderabad: { lat: 17.385, lng: 78.4867 },
-      ahmedabad: { lat: 23.0225, lng: 72.5714 },
-      chennai: { lat: 13.0827, lng: 80.2707 },
-      kolkata: { lat: 22.5726, lng: 88.3639 },
-      pune: { lat: 18.5204, lng: 73.8567 },
-      surat: { lat: 21.1702, lng: 72.8311 },
-      jaipur: { lat: 26.9124, lng: 75.7873 },
-      lucknow: { lat: 26.8467, lng: 80.9462 },
-      kanpur: { lat: 26.4499, lng: 80.3319 },
-      patna: { lat: 25.5941, lng: 85.1376 },
-      indore: { lat: 22.7196, lng: 75.8577 },
-      bhopal: { lat: 23.2599, lng: 77.4126 },
-      ludhiana: { lat: 30.901, lng: 75.8573 },
-      varanasi: { lat: 25.3176, lng: 82.9739 },
-      agra: { lat: 27.1767, lng: 78.0081 },
-      saharanpur: { lat: 29.964, lng: 77.546 },
-      gurgaon: { lat: 28.4595, lng: 77.0266 },
-      gurugram: { lat: 28.4595, lng: 77.0266 },
-      noida: { lat: 28.5355, lng: 77.391 },
-    };
-    if (knownCoords[normalized]) return knownCoords[normalized];
-    let tempHash = 0;
-    for (let i = 0; i < normalized.length; i++) {
-      tempHash = (tempHash << 5) - tempHash + normalized.charCodeAt(i);
-      tempHash |= 0;
-    }
-    const factorLat = Math.abs(tempHash % 1000) / 1000;
-    const factorLng = Math.abs((tempHash >> 3) % 1000) / 1000;
-    return {
-      lat: Math.round((12 + factorLat * 18) * 10000) / 10000,
-      lng: Math.round((72 + factorLng * 15) * 10000) / 10000,
-    };
-  })();
+  const canonicalUrl = `https://dukaanmitra.in/solutions/${country}/${state}/${city}`;
+  const coords = resolveCityCoords(decodedCity);
 
   const schemaJson = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#software`,
+    "@id": `${canonicalUrl}#software`,
     name: `DukaanMitra AI for ${decodedCity}`,
     applicationCategory: "BusinessApplication",
     operatingSystem: "Any",
@@ -315,50 +282,21 @@ export const GlobalCityPage: React.FC = () => {
           ],
         }
       : {}),
-    url: `https://dukaanmitra.in/solutions/${country}/${state}/${city}`,
+    url: canonicalUrl,
   };
 
-  const localBusinessSchema = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#local-business`,
-    name: `DukaanMitra AI Retail & CRM - ${decodedCity}`,
-    image: "https://dukaanmitra.in/assets/logo.svg",
+  const localBusinessSchema = buildLocalBusinessSchema({
+    canonicalUrl,
+    cityName: decodedCity,
+    addressRegion: decodedState,
     description: `DukaanMitra voice-powered WhatsApp accounting, smart billing & automated ledger management service personalized for merchants from ${decodedCity}, ${decodedState}.`,
-    telephone: "+919876543210",
-    url: `https://dukaanmitra.in/solutions/${country}/${state}/${city}`,
-    priceRange: "₹₹",
-    address: {
-      "@type": "PostalAddress",
-      addressLocality: decodedCity,
-      addressRegion: decodedState,
-      addressCountry: "IN",
-    },
-    geo: {
-      "@type": "GeoCoordinates",
-      latitude: coords.lat,
-      longitude: coords.lng,
-    },
-    openingHoursSpecification: {
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: [
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-        "Sunday",
-      ],
-      opens: "00:00",
-      closes: "23:59",
-    },
-  };
+    coords,
+  });
 
   const serviceSchema = {
     "@context": "https://schema.org",
     "@type": "Service",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#service`,
+    "@id": `${canonicalUrl}#service`,
     name: "DukaanMitra WhatsApp AI Billing & Bookkeeping",
     serviceType: "Retail Automation & Digital Ledger Book Service",
     provider: {
@@ -375,51 +313,20 @@ export const GlobalCityPage: React.FC = () => {
     description: `Voice-powered automated bookkeeping, real-time inventory management, zero-click invoices, and automated polite WhatsApp payment reminders for ${decodedCity} store keepers.`,
   };
 
-  const breadcrumbSchema = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#breadcrumb`,
-    itemListElement: [
-      {
-        "@type": "ListItem",
-        position: 1,
-        name: "Home",
-        item: "https://dukaanmitra.in/",
-      },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Coverage",
-        item: "https://dukaanmitra.in/coverage",
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: decodedState,
-        item: `https://dukaanmitra.in/solutions/${country}/${state}`,
-      },
-      {
-        "@type": "ListItem",
-        position: 4,
-        name: decodedCity,
-        item: `https://dukaanmitra.in/solutions/${country}/${state}/${city}`,
-      },
-    ],
-  };
+  const breadcrumbSchema = buildBreadcrumbSchema(canonicalUrl, [
+    { name: "Home", item: "https://dukaanmitra.in/" },
+    { name: "Coverage", item: "https://dukaanmitra.in/coverage" },
+    {
+      name: decodedState,
+      item: `https://dukaanmitra.in/solutions/${country}/${state}`,
+    },
+    { name: decodedCity, item: canonicalUrl },
+  ]);
 
-  const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "@id": `https://dukaanmitra.in/solutions/${country}/${state}/${city}#faq`,
-    mainEntity: selectedFaqs.map((faq) => ({
-      "@type": "Question",
-      name: faq.q,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: faq.a,
-      },
-    })),
-  };
+  const faqSchema = buildFaqSchema(
+    canonicalUrl,
+    selectedFaqs.map((faq) => ({ question: faq.q, answer: faq.a })),
+  );
 
   return (
     <HybridMovieWrapper>

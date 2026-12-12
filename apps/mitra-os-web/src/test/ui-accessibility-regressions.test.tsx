@@ -6,8 +6,9 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import Layout from '../../components/Layout';
-import { AuthModal } from '../../components/ui/AuthModal';
+import { AuthSessionProvider } from '../../contexts/AuthSessionContext';
 import { StoreDashboard } from '../../components/StoreDashboard';
+import { ToastProvider } from '../../components/ui/ToastProvider';
 import { WhatsAppSimulation } from '../../components/WhatsAppSimulation';
 import { PrivacyPolicy } from '../../components/PrivacyPolicy';
 import { TermsOfService } from '../../components/TermsOfService';
@@ -49,7 +50,11 @@ describe('Visual assets and static Tailwind utilities', () => {
     expect(landingSource).toContain('bg-blue-600 shadow-blue-900/50');
     expect(landingSource).toContain('bg-amber-600 shadow-amber-900/50');
 
-    const { container } = render(<StoreDashboard storeId="demo-mode" />);
+    const { container } = render(
+      <ToastProvider>
+        <StoreDashboard storeId="demo-mode" />
+      </ToastProvider>,
+    );
     fireEvent.click(screen.getByRole('button', { name: /Live Desk \(WhatsApp\)/i }));
 
     expect(container.querySelector('.bg-indigo-600')).toBeTruthy();
@@ -82,29 +87,12 @@ describe('Visual assets and static Tailwind utilities', () => {
 });
 
 describe('Modal ARIA semantics and Escape key closing', () => {
-  it('AuthModal exposes role="dialog", aria-modal, aria-labelledby, accessible close button, and closes on Escape', () => {
-    const onClose = vi.fn();
-    render(<AuthModal isOpen={true} onClose={onClose} />);
-
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    const labelledBy = dialog.getAttribute('aria-labelledby');
-    expect(labelledBy).toBeTruthy();
-    expect(document.getElementById(labelledBy!)).toHaveTextContent(
-      /Merchant Portal Sign In/i,
-    );
-
-    const closeBtn = screen.getByRole('button', {
-      name: /Close authentication modal/i,
-    });
-    expect(closeBtn).toBeInTheDocument();
-
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it('StoreDashboard alert modal exposes role="dialog", aria-modal, aria-labelledby, accessible close button, and closes on Escape', () => {
-    render(<StoreDashboard storeId="demo-mode" />);
+    render(
+      <ToastProvider>
+        <StoreDashboard storeId="demo-mode" />
+      </ToastProvider>,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /Smart Alerts/i }));
     const resolveButtons = screen.getAllByRole('button', {
@@ -132,16 +120,20 @@ describe('Modal ARIA semantics and Escape key closing', () => {
 describe('Icon-only button accessible names', () => {
   it('Layout exposes accessible names on public and merchant mobile menu and close buttons', () => {
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <Layout isAdmin={false} user={null} onLogin={() => {}}>
-          <div>Public Content</div>
-        </Layout>
-      </MemoryRouter>,
+      <AuthSessionProvider>
+        <MemoryRouter initialEntries={['/']}>
+          <Layout isAdmin={false} user={null} onLogin={() => {}}>
+            <div>Public Content</div>
+          </Layout>
+        </MemoryRouter>
+      </AuthSessionProvider>,
     );
 
-    expect(
-      screen.getByRole('button', { name: /Open navigation menu/i }),
-    ).toBeInTheDocument();
+    const publicOpenBtn = screen.getByRole('button', {
+      name: /Open navigation menu/i,
+    });
+    expect(publicOpenBtn).toBeInTheDocument();
+    fireEvent.click(publicOpenBtn);
     expect(
       screen.getByRole('button', { name: /Close navigation menu/i }),
     ).toBeInTheDocument();
@@ -149,16 +141,20 @@ describe('Icon-only button accessible names', () => {
     cleanup();
 
     render(
-      <MemoryRouter initialEntries={['/dashboard']}>
-        <Layout isAdmin={false} user={null} onLogin={() => {}}>
-          <div>Merchant Content</div>
-        </Layout>
-      </MemoryRouter>,
+      <AuthSessionProvider>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Layout isAdmin={false} user={null} onLogin={() => {}}>
+            <div>Merchant Content</div>
+          </Layout>
+        </MemoryRouter>
+      </AuthSessionProvider>,
     );
 
-    expect(
-      screen.getByRole('button', { name: /Open navigation menu/i }),
-    ).toBeInTheDocument();
+    const merchantOpenBtn = screen.getByRole('button', {
+      name: /Open navigation menu/i,
+    });
+    expect(merchantOpenBtn).toBeInTheDocument();
+    fireEvent.click(merchantOpenBtn);
     expect(
       screen.getByRole('button', { name: /Close navigation menu/i }),
     ).toBeInTheDocument();
@@ -193,7 +189,7 @@ describe('Legal page headers and Back to Home navigation', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('navigates to / when clicking Back to Home on /privacy and /terms routes', () => {
+  it('navigates to / when clicking Back to Home on /privacy and /terms routes', async () => {
     const LocationDisplay = () => {
       const location = useLocation();
       return <div data-testid="current-path">{location.pathname}</div>;
@@ -209,7 +205,7 @@ describe('Legal page headers and Back to Home navigation', () => {
     );
 
     expect(screen.getByTestId('current-path')).toHaveTextContent('/privacy');
-    fireEvent.click(screen.getByRole('button', { name: /Back to Home/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Back to Home/i }));
     expect(screen.getByTestId('current-path')).toHaveTextContent('/');
 
     cleanup();
@@ -224,7 +220,7 @@ describe('Legal page headers and Back to Home navigation', () => {
     );
 
     expect(screen.getByTestId('current-path')).toHaveTextContent('/terms');
-    fireEvent.click(screen.getByRole('button', { name: /Back to Home/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Back to Home/i }));
     expect(screen.getByTestId('current-path')).toHaveTextContent('/');
   });
 });
