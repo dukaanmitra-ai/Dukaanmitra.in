@@ -13,13 +13,13 @@ Implements:
 import os, json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Literal
-from fastapi import FastAPI, Request, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field, ConfigDict, ValidationError, model_validator
 
+from hinglish_parser import parse_hinglish_command
 from n8n_bridge import N8nWebhookDispatcher
 from sandbox.providers.factory import get_model
 from sandbox.providers.groq import GroqModel, GroqProviderError
-
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -361,6 +361,96 @@ class DatabaseWriteGateway:
             "current_balance": new_balance
         }
 
+    @staticmethod
+    def record_canonical_sale(
+        conn: sqlite3.Connection,
+        business_id: str,
+        total_amount: float,
+        payment_mode: str,
+        actor_id: str,
+        customer_id: Optional[str] = None,
+        customer_name: Optional[str] = None,
+        customer_phone: Optional[str] = None,
+        items: Optional[List[Dict[str, Any]]] = None,
+        sale_date: Optional[str] = None,
+        source: str = "voice",
+        notes: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if total_amount <= 0:
+            raise ValueError("Sale total_amount must be greater than zero")
+
+        if idempotency_key:
+            existing = conn.execute(
+                "SELECT * FROM sales WHERE business_id=? AND idempotency_key=?",
+                (business_id, idempotency_key),
+            ).fetchone()
+            if existing:
+                return {
+                    "idempotent_replay": True,
+                    "sale_id": existing["id"],
+                    "total_amount": existing["total_amount"],
+                    "payment_mode": existing["payment_mode"],
+                    "source": existing["source"] if "source" in existing.keys() else source,
+                }
+
+        ts = utc_now()
+        sale_id = "sal_" + str(uuid.uuid4())
+        effective_date = (sale_date or ts[:10])[:10]
+        items_json = json.dumps(items or [], ensure_ascii=False)
+
+        conn.execute(
+            """
+            INSERT INTO sales (
+                id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
+                items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                sale_id,
+                business_id,
+                idempotency_key,
+                customer_id,
+                customer_name,
+                customer_phone,
+                items_json,
+                round(total_amount, 2),
+                payment_mode,
+                "completed",
+                effective_date,
+                source,
+                notes,
+                ts,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+            (
+                str(uuid.uuid4()),
+                business_id,
+                actor_id,
+                f"sale.{source}",
+                "sale",
+                sale_id,
+                json.dumps(
+                    {
+                        "total_amount": round(total_amount, 2),
+                        "payment_mode": payment_mode,
+                        "customer_id": customer_id,
+                        "source": source,
+                    },
+                    ensure_ascii=False,
+                ),
+                ts,
+            ),
+        )
+        return {
+            "idempotent_replay": False,
+            "sale_id": sale_id,
+            "total_amount": round(total_amount, 2),
+            "payment_mode": payment_mode,
+            "source": source,
+        }
 
 # ==============================================================================
 # 4. PYDANTIC V2 SCHEMAS, LIVE LEDGER GROUNDING & SHARED AI BRAIN
@@ -581,6 +671,7 @@ class SharedAIBrain:
         locale: str,
         provider: str,
         fallback_used: bool = False,
+        channel: str = "web",
     ) -> Dict[str, Any]:
         cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
         if not cust:
@@ -592,56 +683,22 @@ class SharedAIBrain:
                 "fallback_used": fallback_used,
             }
 
-        proposal_id = "prop_" + str(uuid.uuid4())
-        ts = utc_now()
-        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-        delta = amount if entry_type == "debit" else -amount
-        payload = {
-            "action": "record_ledger_entry",
-            "customer_id": cust["id"],
-            "customer_name": cust["name"],
-            "customer_phone": cust.get("phone"),
-            "entry_type": entry_type,
-            "amount": amount,
-            "notes": f"AI command: {message}",
-            "n8n_event": "khata.payment_reminder" if entry_type == "debit" else "khata.payment_receipt",
-        }
-
-        conn.execute(
-            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (
-                proposal_id,
-                business_id,
-                actor_id,
-                f"ledger.{entry_type}",
-                json.dumps(payload),
-                "pending_approval",
-                expires_at,
-                ts,
-                None,
-                None,
-            ),
+        return ProposalEngine.create_ledger_proposal(
+            conn=conn,
+            business_id=business_id,
+            actor_id=actor_id,
+            customer_id=cust["id"],
+            customer_name=cust["name"],
+            customer_phone=cust.get("phone"),
+            current_balance=cust["current_balance"],
+            entry_type=entry_type,
+            amount=amount,
+            notes=f"AI command: {message}",
+            locale=locale,
+            source=channel,
+            provider=provider,
+            fallback_used=fallback_used,
         )
-
-        label = "udhaari" if entry_type == "debit" else "jama (payment)"
-        return {
-            "type": "proposal_created",
-            "proposal_id": proposal_id,
-            "requires_approval": True,
-            "message": f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye.",
-            "proposal": {
-                "id": proposal_id,
-                "customer_name": cust["name"],
-                "entry_type": entry_type,
-                "amount": amount,
-                "current_balance": cust["current_balance"],
-                "new_balance": round(cust["current_balance"] + delta, 2),
-                "expires_at": expires_at,
-            },
-            "locale": locale,
-            "provider": provider,
-            "fallback_used": fallback_used,
-        }
 
     @staticmethod
     def _list_pending_approvals(
@@ -690,6 +747,7 @@ class SharedAIBrain:
         locale: str,
         provider: str,
         fallback_used: bool = False,
+        channel: str = "web",
     ) -> Dict[str, Any]:
         auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=role)
 
@@ -706,6 +764,7 @@ class SharedAIBrain:
                 locale=locale,
                 provider=provider,
                 fallback_used=fallback_used,
+                channel=channel,
             )
 
         if parsed.intent == "mrr_forecast":
@@ -842,8 +901,9 @@ class SharedAIBrain:
         message: str,
         locale: str = "hi-IN",
         fallback_used: bool = False,
+        channel: str = "web",
     ) -> Dict[str, Any]:
-        """Deterministic regex parser used directly or as an explicit fallback when Groq is unreachable."""
+        """Deterministic parser used directly or as an explicit fallback when Groq is unreachable."""
         low = message.lower().strip()
         auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role=role)
 
@@ -870,8 +930,10 @@ class SharedAIBrain:
                 conn, business_id, locale, provider="regex_fallback", fallback_used=fallback_used
             )
 
-        # 3. Total Sales Query
-        if any(x in low for x in ["sales batao", "total sale", "today's sale", "kitni bikri hui", "aaj ki bikri"]):
+        parsed = parse_hinglish_command(message)
+
+        # 3. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
+        if parsed.intent == "total_sales_query":
             require_permission(auth_ctx, "sales:read")
             total = 0.0
             count = 0
@@ -893,68 +955,52 @@ class SharedAIBrain:
                 "fallback_used": fallback_used,
             }
 
-        # 4. Financial Proposal: Credit / Udhaari
-        m_debit = re.search(
-            r"([\w\s]+?)(?:\s+ki|\s+ka|\s+ko)?\s+(?:rs\.?|inr|\u20b9|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:rs\.?|inr|\u20b9|rupees)?\s*(?:udhaari|udhari|debt|baaki|likho|jama)",
-            low,
-        )
-        if not m_debit:
-            m_debit = re.search(
-                r"(?:udhaari|udhari|debt)\s+(?:of\s+)?(?:rs\.?|inr|\u20b9|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:for|to|ka)?\s*([\w\s]+)",
-                low,
-            )
-            if m_debit:
-                amount_str = m_debit.group(1)
-                cname = m_debit.group(2).strip()
-            else:
-                cname = None
-                amount_str = None
-        else:
-            cname = m_debit.group(1).strip()
-            amount_str = m_debit.group(2)
+        # 4. Financial Proposal: Payment (Credit) or Udhaari (Debit)
+        if parsed.intent in ("ledger_credit", "ledger_debit"):
+            if parsed.needs_clarification or parsed.amount is None:
+                return {
+                    "type": "clarification_needed",
+                    "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho' ya 'Ramesh ka ₹500 jama likho'.",
+                    "locale": locale,
+                    "provider": "regex_fallback",
+                    "fallback_used": fallback_used,
+                }
 
-        if cname and amount_str:
             require_permission(auth_ctx, "khata:propose")
-            entry_type = "credit" if "jama" in low else "debit"
+            cname = parsed.customer_name or ""
+            amount = float(parsed.amount)
+            entry_type = parsed.entry_type or ("credit" if parsed.intent == "ledger_credit" else "debit")
             return SharedAIBrain._create_khata_proposal(
                 conn=conn,
                 business_id=business_id,
                 actor_id=actor_id,
                 cname=cname,
-                amount=float(amount_str),
+                amount=amount,
                 entry_type=entry_type,
                 message=message,
                 locale=locale,
                 provider="regex_fallback",
                 fallback_used=fallback_used,
+                channel=channel,
             )
 
-        # 5. Customer Balance Check
-        if any(w in low for w in ["balance", "khata", "hisab"]):
+        # 5. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
+        if parsed.intent == "balance_query" and parsed.customer_name:
             require_permission(auth_ctx, "balance:read")
-            words = (
-                low.replace("ka", "")
-                .replace("balance", "")
-                .replace("kitna", "")
-                .replace("hai", "")
-                .replace("batao", "")
-                .strip()
-            )
-            if words:
-                cust = SharedAIBrain.find_customer_live(conn, business_id, words)
-                if cust:
-                    return {
-                        "type": "answer",
-                        "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
-                        "data": cust,
-                        "locale": locale,
-                        "provider": "regex_fallback",
-                        "fallback_used": fallback_used,
-                    }
+            cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.customer_name)
+            if cust:
+                return {
+                    "type": "answer",
+                    "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                    "data": cust,
+                    "locale": locale,
+                    "provider": "regex_fallback",
+                    "fallback_used": fallback_used,
+                }
 
         return {
             "type": "fallback",
-            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', ya kisi grahak ka balance poochhein.",
+            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', ya kisi grahak ka balance poochhein.",
             "locale": locale,
             "provider": "regex_fallback",
             "fallback_used": fallback_used,
@@ -1019,6 +1065,7 @@ class SharedAIBrain:
                     message=message,
                     locale=locale,
                     fallback_used=True,
+                    channel=channel,
                 )
 
             try:
@@ -1042,6 +1089,7 @@ class SharedAIBrain:
                 locale=locale,
                 provider=f"groq:{active_model.model_name}",
                 fallback_used=False,
+                channel=channel,
             )
 
         # Default deterministic regex path when MODEL_PROVIDER != groq
@@ -1053,6 +1101,7 @@ class SharedAIBrain:
             message=message,
             locale=locale,
             fallback_used=False,
+            channel=channel,
         )
 
 
@@ -1062,6 +1111,112 @@ class SharedAIBrain:
 
 class ProposalEngine:
     @staticmethod
+    def create_ledger_proposal(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        customer_name: str,
+        entry_type: str,
+        amount: float,
+        notes: str,
+        customer_id: Optional[str] = None,
+        customer_phone: Optional[str] = None,
+        current_balance: float = 0.0,
+        locale: str = "hi-IN",
+        source: str = "web",
+        record_sale: bool = False,
+        sale_items: Optional[List[Dict[str, Any]]] = None,
+        payment_mode: str = "udhaar",
+        sale_date: Optional[str] = None,
+        item_recorded: Optional[str] = None,
+        provider: Optional[str] = None,
+        fallback_used: bool = False,
+    ) -> Dict[str, Any]:
+        if amount <= 0:
+            raise ValueError("Amount must be greater than zero")
+        if entry_type not in ("debit", "credit"):
+            raise ValueError("entry_type must be 'debit' or 'credit'")
+
+        proposal_id = "prop_" + str(uuid.uuid4())
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        action_type = f"ledger.{entry_type}"
+        balance_delta = amount if entry_type == "debit" else -amount
+        new_balance = round(current_balance + balance_delta, 2)
+        idempotency_key = f"prop_{proposal_id}"
+
+        payload: Dict[str, Any] = {
+            "action": "record_ledger_entry",
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "customer_phone": customer_phone,
+            "entry_type": entry_type,
+            "amount": amount,
+            "notes": notes,
+            "source": source,
+            "idempotency_key": idempotency_key,
+            "n8n_event": "khata.payment_reminder" if entry_type == "debit" else "khata.payment_receipt",
+        }
+        if record_sale:
+            payload["record_sale"] = True
+            payload["sale_items"] = sale_items or []
+            payload["payment_mode"] = payment_mode
+            payload["sale_date"] = (sale_date or ts[:10])[:10]
+            payload["sale_idempotency_key"] = f"sale_prop_{proposal_id}"
+            if item_recorded:
+                payload["item_recorded"] = item_recorded
+
+        conn.execute(
+            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                proposal_id,
+                business_id,
+                actor_id,
+                action_type,
+                json.dumps(payload, ensure_ascii=False),
+                "pending_approval",
+                expires_at,
+                ts,
+                None,
+                None,
+            ),
+        )
+
+        label = "udhaari" if entry_type == "debit" else "jama (payment)"
+        msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
+        proposal_summary: Dict[str, Any] = {
+            "id": proposal_id,
+            "action_type": action_type,
+            "entry_type": entry_type,
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "amount": amount,
+            "current_balance": current_balance,
+            "new_balance": new_balance,
+            "idempotency_key": idempotency_key,
+            "expires_at": expires_at,
+        }
+        if item_recorded:
+            proposal_summary["item_recorded"] = item_recorded
+
+        result: Dict[str, Any] = {
+            "type": "proposal_created",
+            "action": "proposal_created",
+            "proposal_id": proposal_id,
+            "action_type": action_type,
+            "entry_type": entry_type,
+            "requires_approval": True,
+            "message": msg,
+            "reply": msg,
+            "proposal": proposal_summary,
+            "locale": locale,
+            "fallback_used": fallback_used,
+        }
+        if provider is not None:
+            result["provider"] = provider
+        return result
+
+    @staticmethod
     def approve(
         conn: sqlite3.Connection,
         proposal_id: str,
@@ -1070,7 +1225,10 @@ class ProposalEngine:
     ) -> Dict[str, Any]:
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in NON_HUMAN_ROLES:
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
+            raise SecurityPolicyException(
+                403,
+                "Security Policy Violation: System or AI bot role is not authorized to approve proposals",
+            )
         require_role(approver_ctx, APPROVER_ROLES)
 
         # Fetch proposal
@@ -1099,20 +1257,53 @@ class ProposalEngine:
         payload = json.loads(p["payload_json"])
         active_dispatcher = dispatcher or N8nWebhookDispatcher()
         execution_result: Optional[Dict[str, Any]] = None
+        sale_result: Optional[Dict[str, Any]] = None
         event_type = payload.get("n8n_event") or p["action_type"]
 
         # Execute write through DatabaseWriteGateway
         if payload.get("action") == "record_ledger_entry":
+            customer_id = payload.get("customer_id")
+            customer_name = payload.get("customer_name")
+            if not customer_id and customer_name:
+                existing_cust = SharedAIBrain.find_customer_live(conn, p["business_id"], customer_name)
+                if existing_cust:
+                    customer_id = existing_cust["id"]
+                    customer_name = existing_cust["name"]
+                else:
+                    ts = utc_now()
+                    customer_id = "cst_" + str(uuid.uuid4())
+                    conn.execute(
+                        "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                        (customer_id, p["business_id"], customer_name, None, 0.0, ts, ts),
+                    )
+
+            idempotency_key = payload.get("idempotency_key") or f"prop_{proposal_id}"
             execution_result = DatabaseWriteGateway.record_ledger_entry(
                 conn=conn,
                 business_id=p["business_id"],
-                customer_id=payload["customer_id"],
+                customer_id=customer_id,
                 entry_type=payload["entry_type"],
                 amount=payload["amount"],
                 notes=payload.get("notes", "Approved via proposal"),
                 actor_id=approver_ctx.user_id,
-                idempotency_key=f"prop_{proposal_id}",
+                idempotency_key=idempotency_key,
             )
+
+            if payload.get("record_sale"):
+                sale_result = DatabaseWriteGateway.record_canonical_sale(
+                    conn=conn,
+                    business_id=p["business_id"],
+                    total_amount=payload["amount"],
+                    payment_mode=payload.get("payment_mode", "udhaar"),
+                    actor_id=approver_ctx.user_id,
+                    customer_id=customer_id,
+                    customer_name=customer_name,
+                    items=payload.get("sale_items") or [],
+                    sale_date=payload.get("sale_date"),
+                    source=payload.get("source", "voice"),
+                    notes=payload.get("notes"),
+                    idempotency_key=payload.get("sale_idempotency_key") or f"sale_prop_{proposal_id}",
+                )
 
         # Dispatch one HMAC-SHA256 signed n8n webhook with idempotency protection
         webhook_delivery = active_dispatcher.dispatch(
@@ -1125,6 +1316,7 @@ class ProposalEngine:
                 "action_type": p["action_type"],
                 "proposal_payload": payload,
                 "execution_result": execution_result,
+                "sale_result": sale_result,
             },
             idempotency_key=f"n8n_prop_{proposal_id}",
         )
@@ -1137,6 +1329,8 @@ class ProposalEngine:
         }
         if execution_result is not None:
             response["execution_result"] = execution_result
+        if sale_result is not None:
+            response["sale_result"] = sale_result
         return response
 
     @staticmethod
