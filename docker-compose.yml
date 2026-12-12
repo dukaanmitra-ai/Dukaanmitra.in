@@ -12,10 +12,10 @@ services:
       - "8000:8000" # AI Brain & WhatsApp Admin Dev Console
     volumes:
       - dukaanmitra-data:/app/data
-      - dukaanmitra-db:/app/apps/ai-services
     environment:
       - NODE_ENV=production
       - QUEUE_MODE=memory
+      - DUKAANMITRA_DB=/app/data/dukaanmitra.db
       - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-dukaanmitra_verify_token_default}
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
@@ -44,7 +44,7 @@ services:
     ports:
       - "5173:5173"
     environment:
-      - VITE_API_URL=http://dukaanmitra-enterprise:8000
+      - VITE_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
     networks:
       - dukaanmitra-net
     depends_on:
@@ -63,7 +63,7 @@ services:
       - "3002:3002"
     environment:
       - PORT=3002
-      - NEXT_PUBLIC_API_URL=http://dukaanmitra-enterprise:8000
+      - NEXT_PUBLIC_API_URL=${PUBLIC_API_URL:-http://localhost:8000}
     networks:
       - dukaanmitra-net
     depends_on:
@@ -100,5 +100,4 @@ networks:
 
 volumes:
   dukaanmitra-data:
-  dukaanmitra-db:
   openwa-data:
