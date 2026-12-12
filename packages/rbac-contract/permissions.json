@@ -1,0 +1,144 @@
+{
+  "version": "1.0.0",
+  "roles": [
+    "super_admin",
+    "sales_rep",
+    "delivery_lead",
+    "finance",
+    "client"
+  ],
+  "statuses": [
+    "active",
+    "pending",
+    "suspended",
+    "revoked"
+  ],
+  "legacyRoleMap": {
+    "superadmin": "super_admin",
+    "super_admin": "super_admin",
+    "franchise_admin": "sales_rep",
+    "staff": "sales_rep",
+    "sales_rep": "sales_rep",
+    "delivery_lead": "delivery_lead",
+    "manager": "finance",
+    "finance": "finance",
+    "owner": "client",
+    "merchant": "client",
+    "client": "client"
+  },
+  "protectedUserFields": [
+    "role",
+    "status",
+    "shopId",
+    "shop_id",
+    "sessionRevokedAt"
+  ],
+  "matrix": {
+    "super_admin": {
+      "crossTenant": true,
+      "permissions": [
+        "admin:dashboard",
+        "users:manage",
+        "claims:sync",
+        "audit:read",
+        "metrics:read",
+        "shop:read",
+        "shop:write",
+        "shop:delete",
+        "khata:read",
+        "khata:write",
+        "ledger:read",
+        "ledger:create",
+        "ledger:approve",
+        "finance:read",
+        "finance:write",
+        "orders:read",
+        "orders:write",
+        "delivery:read",
+        "delivery:write",
+        "inventory:read",
+        "inventory:write",
+        "customers:read",
+        "customers:write",
+        "knowledge:read",
+        "knowledge:write",
+        "memory:read",
+        "memory:write",
+        "ai:command",
+        "ai:approve"
+      ]
+    },
+    "sales_rep": {
+      "crossTenant": false,
+      "permissions": [
+        "shop:read",
+        "khata:read",
+        "ledger:read",
+        "ledger:create",
+        "orders:read",
+        "orders:write",
+        "inventory:read",
+        "inventory:write",
+        "customers:read",
+        "customers:write",
+        "knowledge:read",
+        "knowledge:write",
+        "memory:read",
+        "memory:write",
+        "ai:command"
+      ]
+    },
+    "delivery_lead": {
+      "crossTenant": false,
+      "permissions": [
+        "shop:read",
+        "orders:read",
+        "orders:write",
+        "delivery:read",
+        "delivery:write",
+        "inventory:read",
+        "customers:read",
+        "ai:command"
+      ]
+    },
+    "finance": {
+      "crossTenant": false,
+      "permissions": [
+        "audit:read",
+        "metrics:read",
+        "shop:read",
+        "khata:read",
+        "khata:write",
+        "ledger:read",
+        "ledger:create",
+        "ledger:approve",
+        "finance:read",
+        "finance:write",
+        "orders:read",
+        "customers:read",
+        "memory:read",
+        "ai:command",
+        "ai:approve"
+      ]
+    },
+    "client": {
+      "crossTenant": false,
+      "permissions": [
+        "shop:read",
+        "khata:read",
+        "ledger:read",
+        "orders:read",
+        "orders:write",
+        "inventory:read",
+        "inventory:write",
+        "customers:read",
+        "customers:write",
+        "knowledge:read",
+        "memory:read",
+        "memory:write",
+        "ai:command",
+        "ai:approve"
+      ]
+    }
+  }
+}

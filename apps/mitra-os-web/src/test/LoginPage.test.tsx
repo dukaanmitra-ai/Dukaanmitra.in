@@ -107,11 +107,19 @@ describe("LoginPage email verification flow", () => {
     ).toBeInTheDocument();
   });
 
-  it("navigates to /dashboard when a verified user logs in", async () => {
+  it("navigates to /dashboard when a verified user with active RBAC claims logs in", async () => {
     const mockUser = {
       uid: "verified-1",
       email: "verified@example.com",
       emailVerified: true,
+      getIdTokenResult: vi.fn().mockResolvedValue({
+        claims: {
+          role: "client",
+          shop_id: "store-123",
+          status: "active",
+          email_verified: true,
+        },
+      }),
     };
     mockSignInWithEmailAndPassword.mockResolvedValue({ user: mockUser });
 
@@ -128,7 +136,7 @@ describe("LoginPage email verification flow", () => {
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
   });
 
-  it("reads unified users/{uid} in AuthSessionProvider without writing legacy stores or merchants documents", async () => {
+  it("never performs client-side default store auto-provisioning in AuthSessionProvider", async () => {
     renderLoginPage();
 
     expect(authStateCallback).toBeTypeOf("function");
@@ -138,6 +146,7 @@ describe("LoginPage email verification flow", () => {
         uid: "unverified-user",
         displayName: "Unverified Merchant",
         emailVerified: false,
+        getIdTokenResult: vi.fn().mockResolvedValue({ claims: {} }),
       });
     });
     expect(mockAddDoc).not.toHaveBeenCalled();
@@ -148,10 +157,15 @@ describe("LoginPage email verification flow", () => {
         uid: "verified-user",
         displayName: "Verified Merchant",
         emailVerified: true,
+        getIdTokenResult: vi.fn().mockResolvedValue({
+          claims: {
+            role: "client",
+            shop_id: "store-123",
+            status: "active",
+            email_verified: true,
+          },
+        }),
       });
-    });
-    await waitFor(() => {
-      expect(mockGetDoc).toHaveBeenCalledWith({ path: "users/verified-user" });
     });
     expect(mockAddDoc).not.toHaveBeenCalled();
     expect(mockSetDoc).not.toHaveBeenCalled();

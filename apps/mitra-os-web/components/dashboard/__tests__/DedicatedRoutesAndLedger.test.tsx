@@ -13,34 +13,31 @@ class ResizeObserverMock {
 }
 globalThis.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
 
-// Mock firebase auth so onAuthStateChanged resolves immediately without network
+// Mock firebase auth so onAuthStateChanged resolves immediately with verified 5-tier RBAC claims
 vi.mock("firebase/auth", async () => {
   const actual = await vi.importActual<typeof import("firebase/auth")>("firebase/auth");
+  const mockUser = {
+    uid: "usr_demo_merchant_1",
+    displayName: "Sharma Ji (Kirana Store)",
+    email: "sharma.kirana@dukaanmitra.in",
+    getIdTokenResult: vi.fn().mockResolvedValue({
+      claims: {
+        role: "client",
+        shop_id: "sharma-kirana-demo",
+        status: "active",
+        email_verified: true,
+      },
+    }),
+  };
   return {
     ...actual,
-    onAuthStateChanged: (_auth: unknown, cb: (user: null) => void) => {
-      cb(null);
+    onAuthStateChanged: (_auth: unknown, cb: (user: unknown) => void) => {
+      cb(mockUser);
       return () => {};
     },
     signOut: vi.fn().mockResolvedValue(undefined),
   };
 });
-
-function seedDemoAuth() {
-  localStorage.setItem(
-    "dm_demo_auth",
-    JSON.stringify({
-      authenticated: true,
-      role: "merchant",
-      storeId: "sharma-kirana-demo",
-      user: {
-        displayName: "Sharma Ji (Kirana Store)",
-        email: "sharma.kirana@dukaanmitra.in",
-        uid: "usr_demo_merchant_1",
-      },
-    }),
-  );
-}
 
 function renderAt(initialRoute: string) {
   return render(
@@ -55,7 +52,6 @@ function renderAt(initialRoute: string) {
 describe("Dedicated merchant routes, inline ledger forms, and Udhaar balances", () => {
   beforeEach(() => {
     localStorage.clear();
-    seedDemoAuth();
   });
 
   it("renders dedicated merchant sidebar links with no public marketing routes and Public Website in a new tab", async () => {

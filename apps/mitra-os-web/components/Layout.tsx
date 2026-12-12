@@ -63,17 +63,15 @@ const Layout: React.FC<LayoutProps> = ({
   const navigate = useNavigate();
   const {
     user: sessionUser,
-    demoSession,
     isAdmin: sessionIsAdmin,
     isAuthenticated,
     logout,
   } = useAuthSession();
   const user = userProp ?? sessionUser;
   const isAdmin = isAdminProp ?? sessionIsAdmin;
-  const displayName =
-    user?.displayName || demoSession?.user.displayName || "Merchant";
-  const displayEmail = user?.email || demoSession?.user.email || "";
-  const hasActiveProfile = Boolean(user || demoSession);
+  const displayName = user?.displayName || "Merchant";
+  const displayEmail = user?.email || "";
+  const hasActiveProfile = Boolean(user && isAuthenticated);
   const activePath = location.pathname;
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
   const [supportDrawerOpen, setSupportDrawerOpen] = React.useState(false);

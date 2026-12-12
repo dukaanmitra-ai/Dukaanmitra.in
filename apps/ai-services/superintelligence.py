@@ -7,12 +7,19 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
+import os, sys, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
+_RBAC_PYTHON_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "packages", "rbac-contract", "python")
+)
+if _RBAC_PYTHON_DIR not in sys.path:
+    sys.path.insert(0, _RBAC_PYTHON_DIR)
+
+import rbac_contract
 from sandbox.config import config as sandbox_config
 from sandbox.providers.factory import get_model
 from sandbox.feedback import feedback_store
@@ -221,6 +228,7 @@ class AuthContext:
         self.user_id = user_id
         self.business_id = business_id
         self.role = role
+        self.canonical_role = rbac_contract.normalize_role(role) or role
 
 def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
     """Verifies Bearer token, checks expiration and returns authenticated user context."""
@@ -241,30 +249,47 @@ def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthCo
 def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requested_shop_id: Optional[str]) -> str:
     """
     P1 Hardening: Client cannot bypass authorization by just passing an arbitrary shopId.
-    Verifies that the authenticated user is an active member of the requested shop.
+    Verifies that the authenticated user is an active member of the requested shop (or super_admin).
     """
     target_shop = requested_shop_id or auth_ctx.business_id
+    canonical_role = rbac_contract.normalize_role(auth_ctx.role)
+
+    if canonical_role == "super_admin":
+        return target_shop
 
     # Check database membership
     row = conn.execute("SELECT role FROM users WHERE business_id=? AND id=?", (target_shop, auth_ctx.user_id)).fetchone()
-    if not row or target_shop != auth_ctx.business_id:
+    if not row:
+        raise SecurityPolicyException(403, f"Access denied: User is not authorized for shop '{target_shop}'")
+    tenant_allowed = (
+        rbac_contract.can_access_tenant(canonical_role, auth_ctx.business_id, target_shop)
+        if canonical_role
+        else (auth_ctx.role not in NON_HUMAN_ROLES and auth_ctx.business_id == target_shop)
+    )
+    if not tenant_allowed:
         raise SecurityPolicyException(403, f"Access denied: User is not authorized for shop '{target_shop}'")
 
     return target_shop
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    ensure_role_allowed(auth_ctx.role, allowed_roles, lambda: SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"))
+    canonical_role = rbac_contract.normalize_role(auth_ctx.role)
+    normalized_allowed = {rbac_contract.normalize_role(r) or r for r in allowed_roles}
+    ensure_role_allowed(
+        canonical_role or "",
+        normalized_allowed,
+        lambda: SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"),
+    )
 
 
 # 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces
 # (plus legacy shop roles: owner, manager, staff, viewer)
 COPILOT_RBAC_PERMISSIONS: Dict[str, set] = {
-    "mrr_forecast": {"owner", "manager", "merchant", "finance", "super_admin"},
-    "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin"},
-    "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin"},
-    "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
-    "create_proposal": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
-    "approve_proposal": {"owner", "manager", "merchant", "finance", "super_admin"},
+    "mrr_forecast": {"owner", "manager", "merchant", "finance", "super_admin", "client"},
+    "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin", "client"},
+    "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin", "client", "sales_rep", "delivery_lead"},
+    "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin", "client", "sales_rep", "delivery_lead"},
+    "create_proposal": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin", "client", "sales_rep"},
+    "approve_proposal": {"owner", "manager", "merchant", "finance", "super_admin", "client"},
 }
 
 NON_HUMAN_ROLES = {"bot", "ai", "system"}
@@ -1721,8 +1746,8 @@ class ProposalEngine:
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        # Tenant isolation
-        if p["business_id"] != approver_ctx.business_id:
+        # Tenant isolation (super_admin may approve across tenants; all others are tenant-scoped)
+        if not rbac_contract.can_access_tenant(approver_ctx.role, approver_ctx.business_id, p["business_id"]):
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         # Expiry check
@@ -1878,7 +1903,7 @@ class ProposalEngine:
         if not p:
             raise SecurityPolicyException(404, "Proposal not found")
 
-        if p["business_id"] != actor_ctx.business_id:
+        if not rbac_contract.can_access_tenant(actor_ctx.role, actor_ctx.business_id, p["business_id"]):
             raise SecurityPolicyException(403, "Access denied: Proposal belongs to another shop")
 
         if p["status"] != "pending_approval":

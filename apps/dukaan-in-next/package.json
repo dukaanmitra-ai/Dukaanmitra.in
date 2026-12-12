@@ -14,6 +14,7 @@
     "test:rules": "firebase emulators:exec --project dukaanmitra-rules-test --only firestore \"node --test tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
+    "@dukaanmitra/rbac-contract": "file:../../packages/rbac-contract",
     "@dukaanmitra/workflow-guard": "file:../../packages/workflow-guard",
     "@genkit-ai/google-genai": "^1.33.0",
     "@google-cloud/pubsub": "^4.4.0",

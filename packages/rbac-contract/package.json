@@ -1,0 +1,27 @@
+{
+  "name": "@dukaanmitra/rbac-contract",
+  "version": "1.0.0",
+  "description": "Canonical 5-tier RBAC contract, permission matrix, Firebase custom claim guards, and Python loader for DukaanMitra",
+  "main": "lib/index.js",
+  "module": "lib/index.mjs",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.mjs",
+      "require": "./lib/index.js",
+      "default": "./lib/index.js"
+    },
+    "./permissions.json": "./permissions.json"
+  },
+  "files": [
+    "lib",
+    "src",
+    "python",
+    "permissions.json"
+  ],
+  "scripts": {
+    "test": "node --test test/rbac-contract.test.mjs"
+  },
+  "license": "ISC"
+}

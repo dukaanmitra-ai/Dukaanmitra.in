@@ -1,6 +1,11 @@
 
 import React, { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  hasAnyRole,
+  isActiveStatus,
+  type RbacRole,
+} from '@dukaanmitra/rbac-contract';
 import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
@@ -11,7 +16,6 @@ import { OfflineSyncProvider } from './hooks/useOfflineSync';
 import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
-import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
 import { initAnalytics, trackPageView } from './lib/analytics';
 
@@ -99,14 +103,16 @@ function CityRedirect() {
   return <NotFound />;
 }
 
-function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
-  const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
-
-  useEffect(() => {
-    if (!user) {
-      syncDemoSession();
-    }
-  }, [user, syncDemoSession]);
+function ProtectedRoute({
+  children,
+  adminOnly = false,
+  allowedRoles,
+}: {
+  children: React.ReactNode;
+  adminOnly?: boolean;
+  allowedRoles?: readonly RbacRole[];
+}) {
+  const { user, role, loading, isAdmin } = useAuthSession();
 
   if (loading) {
     return (
@@ -123,16 +129,17 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
     );
   }
 
-  // Re-validate demo storage safely (clears corrupted or tampered entries automatically)
-  const validDemoSession = user ? null : readDemoSession();
-  const isAuthed = Boolean(user || validDemoSession);
-
-  if (!isAuthed) {
+  // Require verified Firebase Auth session with active 5-tier RBAC custom claims
+  if (!user || !role || !isActiveStatus(role.status)) {
     return <Navigate to="/login" replace />;
   }
 
-  // Admin routes strictly require a Firebase-authenticated user verified via unified users/{uid}
+  // Admin routes strictly require a Firebase-authenticated user with verified super_admin claim
   if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  if (allowedRoles && !hasAnyRole(role.role, allowedRoles)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -158,7 +165,7 @@ function AppContent() {
     navigate('/login');
   };
 
-  const effectiveStoreId = role?.storeId || DEMO_STORE_ID;
+  const effectiveStoreId = role?.storeId || '';
 
   return (
     <OfflineSyncProvider>
@@ -252,7 +259,7 @@ function AppContent() {
           <Route
             path="/dashboard"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute allowedRoles={['super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client']}>
                 <StoreDashboard storeId={effectiveStoreId} />
               </ProtectedRoute>
             }

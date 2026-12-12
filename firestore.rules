@@ -1,0 +1,396 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Canonical 5-Tier RBAC Helper Functions (CEL-valid, zero `if` statements)
+    // Roles: super_admin | sales_rep | delivery_lead | finance | client
+    // Required Firebase Auth Custom Claims: role, shop_id, status
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function hasValidRoleClaim() {
+      return isAuthenticated() &&
+             request.auth.token.role in ['super_admin', 'sales_rep', 'delivery_lead', 'finance', 'client'];
+    }
+
+    function isActiveClaim() {
+      return isAuthenticated() && request.auth.token.status == 'active';
+    }
+
+    function userProfileExists() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSessionNotRevoked() {
+      return !userProfileExists() ||
+             !getUserProfile().keys().hasAny(['sessionRevokedAt']) ||
+             getUserProfile().sessionRevokedAt == null ||
+             (request.auth.token.auth_time is int &&
+              request.auth.token.auth_time * 1000 >= getUserProfile().sessionRevokedAt.toMillis());
+    }
+
+    function isActiveUser() {
+      return isAuthenticated() &&
+             hasValidRoleClaim() &&
+             isActiveClaim() &&
+             (!userProfileExists() || getUserProfile().status == 'active') &&
+             isSessionNotRevoked();
+    }
+
+    function hasRole(role) {
+      return isActiveUser() &&
+             request.auth.token.role == role &&
+             (!userProfileExists() || getUserProfile().role == role);
+    }
+
+    function isSuperAdmin() {
+      return hasRole('super_admin');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin();
+    }
+
+    function isFinance() {
+      return hasRole('finance');
+    }
+
+    function isOwner(userId) {
+      return isActiveUser() && request.auth.uid == userId;
+    }
+
+    function hasTenantClaim(shopId) {
+      return isActiveUser() &&
+             request.auth.token.shop_id is string &&
+             request.auth.token.shop_id == shopId &&
+             (!userProfileExists() ||
+              !getUserProfile().keys().hasAny(['shopId']) ||
+              getUserProfile().shopId == shopId);
+    }
+
+    function isShopMember(shopId) {
+      return isSuperAdmin() || hasTenantClaim(shopId);
+    }
+
+    function isShopRole(shopId, roles) {
+      return isSuperAdmin() ||
+             (hasTenantClaim(shopId) && request.auth.token.role in roles);
+    }
+
+    function isShopOwner(shopId) {
+      return isSuperAdmin() ||
+             (hasTenantClaim(shopId) &&
+              request.auth.token.role in ['finance', 'client'] &&
+              exists(/databases/$(database)/documents/shops/$(shopId)) &&
+              get(/databases/$(database)/documents/shops/$(shopId)).data.owner_id == request.auth.uid);
+    }
+
+    function isStoreOwner(storeId) {
+      return isSuperAdmin() ||
+             (hasTenantClaim(storeId) &&
+              exists(/databases/$(database)/documents/stores/$(storeId)) &&
+              get(/databases/$(database)/documents/stores/$(storeId)).data.ownerUid == request.auth.uid);
+    }
+
+    // =========================================================================
+    // Default Deny
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Public & Marketing Collections
+    // =========================================================================
+    match /posts/{postId} {
+      allow read: if true;
+      allow update: if (request.resource.data.likes == resource.data.likes + 1 ||
+                        request.resource.data.views == resource.data.views + 1) &&
+                       request.resource.data.diff(resource.data).affectedKeys().size() == 1;
+      allow create, delete: if isSuperAdmin();
+    }
+
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isActiveUser() && isEmailVerified();
+      allow update, delete: if isSuperAdmin();
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['name', 'phone', 'message', 'status']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+             data.status in ['open', 'queued_offline'] &&
+             (!('userUid' in data) || data.userUid == null || (isAuthenticated() && data.userUid == request.auth.uid));
+    }
+
+    match /contactFormSubmissions/{submissionId} {
+      allow create: if true;
+      allow read, update, delete: if isSuperAdmin();
+    }
+
+    match /support_tickets/{ticketId} {
+      allow create: if isValidSupportTicket(request.resource.data) &&
+                       ticketId is string && ticketId.size() > 0 && ticketId.size() <= 128;
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.userUid == request.auth.uid);
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Leads (written exclusively by server-side /api/leads with service account credentials)
+    match /leads/{leadId} {
+      allow read: if isSuperAdmin() || hasRole('sales_rep');
+      allow write: if false;
+    }
+
+    // =========================================================================
+    // System, Audit & Metrics Collections
+    // =========================================================================
+    match /interactions/{interactionId} {
+      allow write: if false;
+      allow read: if isSuperAdmin();
+    }
+
+    match /logs/{logId} {
+      allow write: if false;
+      allow read: if isSuperAdmin();
+    }
+
+    match /auditLogs/{auditLogId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() ||
+                     (hasRole('finance') &&
+                      resource.data.shopId is string &&
+                      hasTenantClaim(resource.data.shopId));
+    }
+
+    match /notifications/{notificationId} {
+      allow write: if false;
+      allow read: if isSuperAdmin() ||
+                     (resource.data.shopId is string && isShopMember(resource.data.shopId));
+    }
+
+    match /metrics/{docId=**} {
+      allow write: if false;
+      allow read: if isSuperAdmin() ||
+                     (hasRole('finance') &&
+                      resource.data.shopId is string &&
+                      hasTenantClaim(resource.data.shopId));
+    }
+
+    // =========================================================================
+    // User Profiles & Provisioning (Server-managed role, status, shopId)
+    // =========================================================================
+    match /users/{userId} {
+      allow read: if isSuperAdmin() || isOwner(userId);
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin() ||
+                       (isOwner(userId) &&
+                        !request.resource.data.diff(resource.data).affectedKeys()
+                          .hasAny(['role', 'status', 'shopId', 'shop_id', 'sessionRevokedAt']));
+      allow delete: if isSuperAdmin();
+
+      match /ai_history/{historyId} {
+        allow read, write: if isOwner(userId) || isSuperAdmin();
+      }
+    }
+
+    match /admins/{adminUid} {
+      allow read: if isSuperAdmin() || isOwner(adminUid);
+      allow write: if isSuperAdmin();
+    }
+
+    match /merchants/{merchantUid} {
+      allow read: if isSuperAdmin() || isOwner(merchantUid);
+      allow write: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // Orders Collection
+    // =========================================================================
+    match /orders/{orderId} {
+      allow create: if isActiveUser() &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.shopId is string &&
+                       isShopRole(request.resource.data.shopId, ['super_admin', 'sales_rep', 'client']);
+      allow read: if isSuperAdmin() ||
+                     (isActiveUser() &&
+                      (resource.data.userId == request.auth.uid ||
+                       (resource.data.shopId is string && isShopMember(resource.data.shopId))));
+      allow update: if isSuperAdmin() ||
+                       (resource.data.shopId is string &&
+                        isShopRole(resource.data.shopId, ['sales_rep', 'delivery_lead', 'finance']) &&
+                        request.resource.data.shopId == resource.data.shopId);
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Multi-Tenant Shop Collections (dukaan-in-next & core platform)
+    // =========================================================================
+    match /shops/{shopId} {
+      allow create: if isSuperAdmin();
+      allow read: if isShopMember(shopId);
+      allow update: if isSuperAdmin() || isShopRole(shopId, ['finance']);
+      allow delete: if isSuperAdmin();
+
+      match /customers/{customerId} {
+        allow read: if isShopMember(shopId);
+        allow create: if isShopRole(shopId, ['super_admin', 'sales_rep', 'finance', 'client']) &&
+                         request.resource.data.shop_id == shopId;
+        allow update: if isShopRole(shopId, ['super_admin', 'sales_rep', 'finance', 'client']) &&
+                         !request.resource.data.diff(resource.data).affectedKeys()
+                           .hasAny(['shop_id', 'phone', 'totalUdhaar', 'total_spent']);
+        allow delete: if isSuperAdmin();
+      }
+
+      match /ledger/{ledgerId} {
+        allow read: if isShopRole(shopId, ['super_admin', 'finance', 'sales_rep', 'client']);
+        allow create: if isShopRole(shopId, ['super_admin', 'finance', 'sales_rep']) &&
+                         request.resource.data.shop_id == shopId;
+        allow update, delete: if false;
+      }
+
+      match /orders/{orderId} {
+        allow read: if isShopMember(shopId);
+        allow create: if isShopRole(shopId, ['super_admin', 'sales_rep', 'client']) &&
+                         request.resource.data.shop_id == shopId;
+        allow update: if isShopRole(shopId, ['super_admin', 'sales_rep', 'delivery_lead', 'finance']) &&
+                         request.resource.data.shop_id == shopId;
+        allow delete: if isSuperAdmin();
+      }
+
+      match /finance/{docId} {
+        allow read, write: if isShopRole(shopId, ['super_admin', 'finance']);
+      }
+
+      match /insights/{insightId} {
+        allow read: if isShopMember(shopId);
+        allow write: if false;
+      }
+
+      match /khata_corrections/{correctionId} {
+          allow read: if isShopMember(shopId) || isFinance() || isSuperAdmin();
+          allow create: if (isShopMember(shopId) || isFinance() || isSuperAdmin()) &&
+                           request.resource.data.shop_id == shopId;
+          allow update, delete: if isSuperAdmin();
+      }
+
+      match /ai_memory/{memoryId} {
+          allow read: if isShopMember(shopId) || isFinance() || isSuperAdmin();
+          allow create, update: if (isShopMember(shopId) || isFinance() || isSuperAdmin()) &&
+                                   (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId);
+          allow delete: if isShopOwner(shopId) || isSuperAdmin();
+      }
+
+      match /memory_nodes/{nodeId} {
+          allow read: if isShopMember(shopId) || isSuperAdmin();
+          allow create, update: if (isShopMember(shopId) || isSuperAdmin()) &&
+                                   (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId);
+          allow delete: if isShopOwner(shopId) || isSuperAdmin();
+      }
+
+      match /memory_relations/{relationId} {
+          allow read: if isShopMember(shopId) || isSuperAdmin();
+          allow create, update: if (isShopMember(shopId) || isSuperAdmin()) &&
+                                   (!('shop_id' in request.resource.data) || request.resource.data.shop_id == shopId);
+          allow delete: if isShopOwner(shopId) || isSuperAdmin();
+      }
+
+      match /{subcollection}/{docId=**} {
+        allow read, write: if false;
+      }
+    }
+
+    // =========================================================================
+    // Multi-Tenant Store Collections (mitra-os-web)
+    // =========================================================================
+    match /stores/{storeId} {
+      allow read: if isShopMember(storeId);
+      allow create: if isSuperAdmin();
+      allow update: if isSuperAdmin() ||
+                       (isStoreOwner(storeId) &&
+                        request.resource.data.ownerUid == resource.data.ownerUid &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'whatsappNumber']));
+      allow delete: if isSuperAdmin();
+
+      match /transactions/{transactionId} {
+        allow read: if isShopRole(storeId, ['super_admin', 'finance', 'sales_rep', 'client']);
+        allow create: if isShopRole(storeId, ['super_admin', 'finance', 'sales_rep']) &&
+                         request.resource.data.storeId == storeId &&
+                         request.resource.data.type in ['sale', 'udhaar', 'payment'] &&
+                         request.resource.data.amount is number &&
+                         request.resource.data.amount > 0 &&
+                         isValidId(transactionId);
+        allow update, delete: if false;
+      }
+
+      match /customers/{customerId} {
+        allow read: if isShopMember(storeId);
+        allow create: if isShopRole(storeId, ['super_admin', 'sales_rep', 'finance', 'client']) &&
+                         request.resource.data.storeId == storeId &&
+                         request.resource.data.name is string &&
+                         request.resource.data.name.size() > 0 &&
+                         request.resource.data.name.size() < 100 &&
+                         isValidId(customerId);
+        allow update: if isShopRole(storeId, ['super_admin', 'sales_rep', 'finance', 'client']) &&
+                         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['storeId', 'balance']);
+        allow delete: if isSuperAdmin();
+      }
+    }
+
+    // =========================================================================
+    // Graph Memory Collections (Tenant-scoped, Email-verified)
+    // =========================================================================
+    match /memory_nodes/{nodeId} {
+      allow read: if isActiveUser() &&
+                     (isSuperAdmin() ||
+                      (resource.data.storeId is string && isShopMember(resource.data.storeId)));
+      allow create: if isActiveUser() &&
+                       isEmailVerified() &&
+                       request.resource.data.storeId is string &&
+                       isShopRole(request.resource.data.storeId, ['super_admin', 'sales_rep', 'finance', 'client']);
+      allow update: if isActiveUser() &&
+                       isEmailVerified() &&
+                       (isSuperAdmin() ||
+                        (resource.data.storeId is string &&
+                         isShopRole(resource.data.storeId, ['super_admin', 'sales_rep', 'finance', 'client']) &&
+                         request.resource.data.storeId == resource.data.storeId));
+      allow delete: if isSuperAdmin();
+    }
+
+    match /memory_relations/{relId} {
+      allow read: if isActiveUser() &&
+                     (isSuperAdmin() ||
+                      (resource.data.storeId is string && isShopMember(resource.data.storeId)));
+      allow create: if isActiveUser() &&
+                       isEmailVerified() &&
+                       request.resource.data.storeId is string &&
+                       isShopRole(request.resource.data.storeId, ['super_admin', 'sales_rep', 'finance', 'client']);
+      allow update: if isActiveUser() &&
+                       isEmailVerified() &&
+                       (isSuperAdmin() ||
+                        (resource.data.storeId is string &&
+                         isShopRole(resource.data.storeId, ['super_admin', 'sales_rep', 'finance', 'client']) &&
+                         request.resource.data.storeId == resource.data.storeId));
+      allow delete: if isSuperAdmin();
+    }
+  }
+}

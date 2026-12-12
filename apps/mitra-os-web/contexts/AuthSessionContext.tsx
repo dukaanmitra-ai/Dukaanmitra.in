@@ -7,27 +7,16 @@ import React, {
   useState,
 } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import { extractClaims, isActiveStatus } from "@dukaanmitra/rbac-contract";
+import { auth } from "../firebase";
 import { UserRole } from "../types";
-import {
-  clearDemoSession,
-  DemoSession,
-  DEMO_AUTH_STORAGE_KEY,
-  readDemoSession,
-  writeDemoSession,
-} from "../lib/demoSessionStorage";
 
 export interface AuthSessionContextValue {
   user: User | null;
-  demoSession: DemoSession | null;
   role: UserRole | null;
   loading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  isDemo: boolean;
-  startDemoSession: () => DemoSession;
-  syncDemoSession: () => DemoSession | null;
   logout: () => Promise<void>;
 }
 
@@ -39,83 +28,41 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [firebaseRole, setFirebaseRole] = useState<UserRole | null>(null);
-  const [demoSession, setDemoSession] = useState<DemoSession | null>(() =>
-    readDemoSession()
-  );
+  const [role, setRole] = useState<UserRole | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-
-  const syncDemoSession = useCallback((): DemoSession | null => {
-    const validated = readDemoSession();
-    setDemoSession((prev) => {
-      if (!validated && !prev) return prev;
-      if (
-        validated &&
-        prev &&
-        validated.storeId === prev.storeId &&
-        validated.user.uid === prev.user.uid
-      ) {
-        return prev;
-      }
-      return validated;
-    });
-    return validated;
-  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       if (firebaseUser) {
         try {
-          // Read unified `users/{uid}` profile only; legacy `stores`, `merchants`, and `admins` writes are retired.
-          const userDoc = await getDoc(doc(db, "users", firebaseUser.uid));
-          if (userDoc.exists()) {
-            const profile = userDoc.data();
-            if (profile.role === "super_admin" || profile.role === "superadmin") {
-              setFirebaseRole({ uid: firebaseUser.uid, role: "superadmin" });
-            } else {
-              setFirebaseRole({
-                uid: firebaseUser.uid,
-                role: "merchant",
-                storeId: profile.shopId as string | undefined,
-              });
-            }
-          } else {
-            setFirebaseRole({
+          // Resolve 5-tier RBAC role, tenant, and status strictly from verified Firebase ID token claims
+          const tokenResult = await firebaseUser.getIdTokenResult();
+          const claims = extractClaims(
+            tokenResult.claims as Record<string, unknown>
+          );
+          if (claims && isActiveStatus(claims.status)) {
+            setRole({
               uid: firebaseUser.uid,
-              role: "merchant",
+              role: claims.role,
+              storeId: claims.shop_id ?? undefined,
+              status: claims.status,
+              emailVerified: claims.email_verified,
             });
+          } else {
+            setRole(null);
           }
         } catch (error) {
-          console.error("Unified auth init error:", error);
-          setFirebaseRole(null);
+          console.error("Auth init error:", error);
+          setRole(null);
         }
       } else {
-        setFirebaseRole(null);
-        // Re-hydrate validated demo session if present so demo reloads never stall
-        setDemoSession(readDemoSession());
+        setRole(null);
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === DEMO_AUTH_STORAGE_KEY) {
-        syncDemoSession();
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [syncDemoSession]);
-
-  const startDemoSession = useCallback((): DemoSession => {
-    const session = writeDemoSession();
-    setDemoSession(session);
-    return session;
   }, []);
 
   const logout = useCallback(async (): Promise<void> => {
@@ -124,57 +71,24 @@ export const AuthSessionProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch (error) {
       console.error("Firebase signOut failed:", error);
     } finally {
-      clearDemoSession();
-      setDemoSession(null);
-      setFirebaseRole(null);
+      setRole(null);
       setUser(null);
     }
   }, []);
 
-  const role: UserRole | null = useMemo(() => {
-    if (user) {
-      return firebaseRole;
-    }
-    if (demoSession) {
-      return {
-        uid: demoSession.user.uid,
-        role: "merchant",
-        storeId: demoSession.storeId,
-      };
-    }
-    return null;
-  }, [user, firebaseRole, demoSession]);
-
-  // Superadmin access requires an authenticated Firebase user with verified admins/{uid} doc
-  const isAdmin = Boolean(user && firebaseRole?.role === "superadmin");
-  const isDemo = Boolean(!user && demoSession);
-  const isAuthenticated = Boolean(user || demoSession);
+  const isAuthenticated = Boolean(user && role && isActiveStatus(role.status));
+  const isAdmin = Boolean(isAuthenticated && role?.role === "super_admin");
 
   const value = useMemo<AuthSessionContextValue>(
     () => ({
       user,
-      demoSession,
       role,
       loading,
       isAuthenticated,
       isAdmin,
-      isDemo,
-      startDemoSession,
-      syncDemoSession,
       logout,
     }),
-    [
-      user,
-      demoSession,
-      role,
-      loading,
-      isAuthenticated,
-      isAdmin,
-      isDemo,
-      startDemoSession,
-      syncDemoSession,
-      logout,
-    ]
+    [user, role, loading, isAuthenticated, isAdmin, logout]
   );
 
   return (

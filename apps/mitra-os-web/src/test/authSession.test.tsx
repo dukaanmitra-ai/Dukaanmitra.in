@@ -5,11 +5,17 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 
 const mockSignOut = vi.fn().mockResolvedValue(undefined);
+let mockFirebaseUser: {
+  uid: string;
+  displayName?: string;
+  email?: string;
+  getIdTokenResult: () => Promise<{ claims: Record<string, unknown> }>;
+} | null = null;
 
 vi.mock("firebase/auth", () => ({
   getAuth: vi.fn(() => ({})),
   onAuthStateChanged: vi.fn((_auth, cb: (user: unknown) => void) => {
-    cb(null);
+    cb(mockFirebaseUser);
     return vi.fn();
   }),
   signOut: (...args: unknown[]) => mockSignOut(...args),
@@ -59,13 +65,6 @@ vi.mock("../../components/DukaanMitraEngineeringBible", () => ({
   ),
 }));
 
-import {
-  DEMO_AUTH_STORAGE_KEY,
-  DEMO_STORE_ID,
-  clearDemoSession,
-  readDemoSession,
-  writeDemoSession,
-} from "../../lib/demoSessionStorage";
 import { AppErrorBoundary } from "../../components/AppErrorBoundary";
 import App from "../../App";
 
@@ -79,51 +78,11 @@ function renderApp(initialEntries: string[] = ["/"]) {
   );
 }
 
-describe("demoSessionStorage", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
-
-  it("writes and reads a valid merchant-only demo session", () => {
-    const written = writeDemoSession();
-    expect(written.role).toBe("merchant");
-    expect(written.storeId).toBe(DEMO_STORE_ID);
-    expect(written.authenticated).toBe(true);
-
-    const parsed = readDemoSession();
-    expect(parsed).toEqual(written);
-  });
-
-  it("deletes malformed JSON automatically without throwing", () => {
-    localStorage.setItem(DEMO_AUTH_STORAGE_KEY, "{broken");
-    expect(readDemoSession()).toBeNull();
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
-  });
-
-  it("rejects and deletes tampered superadmin demo sessions", () => {
-    localStorage.setItem(
-      DEMO_AUTH_STORAGE_KEY,
-      JSON.stringify({
-        authenticated: true,
-        role: "superadmin",
-        storeId: DEMO_STORE_ID,
-      })
-    );
-    expect(readDemoSession()).toBeNull();
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
-  });
-
-  it("clears demo session storage cleanly", () => {
-    writeDemoSession();
-    clearDemoSession();
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
-  });
-});
-
-describe("Unified Merchant Login & Session Provider", () => {
+describe("Unified Merchant Login & 5-Tier RBAC Session Provider", () => {
   beforeEach(() => {
     localStorage.clear();
     mockSignOut.mockClear();
+    mockFirebaseUser = null;
   });
 
   it("routes desktop navbar Login / Start directly to /login without AuthModal", async () => {
@@ -167,14 +126,11 @@ describe("Unified Merchant Login & Session Provider", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders only merchant sign-in options and one merchant demo button on /login", () => {
+  it("renders verified merchant sign-in options without localStorage demo bypass on /login", () => {
     renderApp(["/login"]);
 
     expect(
       screen.getByRole("heading", { name: /DukaanMitra Merchant Portal/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Sign In to Store/i })
@@ -182,16 +138,12 @@ describe("Unified Merchant Login & Session Provider", () => {
     expect(
       screen.getByRole("button", { name: /Continue with Google/i })
     ).toBeInTheDocument();
-
-    expect(screen.queryByText(/SuperAdmin/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Engineering Bible/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Firebase/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/amit-ahi/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Launch Demo Merchant Dashboard/i })
+    ).not.toBeInTheDocument();
   });
 
-  it("clears corrupted dm_demo_auth and redirects to /login when visiting /dashboard", async () => {
-    localStorage.setItem(DEMO_AUTH_STORAGE_KEY, "{broken");
-
+  it("redirects unauthenticated users away from /dashboard to /login", async () => {
     renderApp(["/dashboard"]);
 
     expect(
@@ -199,33 +151,28 @@ describe("Unified Merchant Login & Session Provider", () => {
         name: /DukaanMitra Merchant Portal/i,
       })
     ).toBeInTheDocument();
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
   });
 
-  it("restores demo merchant session immediately when reloading /whatsapp", async () => {
-    writeDemoSession();
+  it("grants dashboard access to an active Firebase user with verified client claims and logs out cleanly", async () => {
+    mockFirebaseUser = {
+      uid: "usr_client_1",
+      displayName: "Sharma Ji",
+      email: "sharma@dukaanmitra.in",
+      getIdTokenResult: vi.fn().mockResolvedValue({
+        claims: {
+          role: "client",
+          shop_id: "shop-sharma-01",
+          status: "active",
+          email_verified: true,
+        },
+      }),
+    };
 
-    renderApp(["/whatsapp"]);
-
-    expect(await screen.findByTestId("whatsapp-sim")).toHaveTextContent(
-      `WhatsApp Simulator: ${DEMO_STORE_ID}`
-    );
-    expect(
-      screen.queryByText(/Synchronizing Data/i)
-    ).not.toBeInTheDocument();
-  });
-
-  it("launches merchant demo from /login, logs out completely on End Session, and blocks /dashboard afterward", async () => {
-    renderApp(["/login"]);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
-    );
+    renderApp(["/dashboard"]);
 
     expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
-      `Store Dashboard: ${DEMO_STORE_ID}`
+      "Store Dashboard: shop-sharma-01"
     );
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).not.toBeNull();
 
     const endSessionButtons = screen.getAllByRole("button", {
       name: /End Session/i,
@@ -234,38 +181,70 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     await waitFor(() => {
       expect(mockSignOut).toHaveBeenCalledTimes(1);
-      expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
     });
   });
 
-  it("blocks demo sessions from adminOnly routes even with tampered localStorage", async () => {
-    localStorage.setItem(
-      DEMO_AUTH_STORAGE_KEY,
-      JSON.stringify({
-        authenticated: true,
-        role: "superadmin",
-        storeId: DEMO_STORE_ID,
-      })
-    );
+  it("blocks suspended users from protected routes even with a Firebase user", async () => {
+    mockFirebaseUser = {
+      uid: "usr_suspended_1",
+      email: "suspended@dukaanmitra.in",
+      getIdTokenResult: vi.fn().mockResolvedValue({
+        claims: {
+          role: "client",
+          shop_id: "shop-sharma-01",
+          status: "suspended",
+          email_verified: true,
+        },
+      }),
+    };
 
-    renderApp(["/admin"]);
+    renderApp(["/dashboard"]);
 
     expect(
       await screen.findByRole("heading", {
         name: /DukaanMitra Merchant Portal/i,
       })
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("admin-dashboard")).not.toBeInTheDocument();
-    expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).toBeNull();
+    expect(screen.queryByTestId("store-dashboard")).not.toBeInTheDocument();
   });
 
-  it("redirects valid merchant demo sessions away from adminOnly routes to /dashboard", async () => {
-    writeDemoSession();
+  it("blocks non-super_admin users from adminOnly routes and redirects to /dashboard", async () => {
+    mockFirebaseUser = {
+      uid: "usr_client_2",
+      email: "merchant@dukaanmitra.in",
+      getIdTokenResult: vi.fn().mockResolvedValue({
+        claims: {
+          role: "client",
+          shop_id: "shop-sharma-02",
+          status: "active",
+          email_verified: true,
+        },
+      }),
+    };
 
-    renderApp(["/bible"]);
+    renderApp(["/admin"]);
 
     expect(await screen.findByTestId("store-dashboard")).toBeInTheDocument();
-    expect(screen.queryByTestId("engineering-bible")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("admin-dashboard")).not.toBeInTheDocument();
+  });
+
+  it("allows active super_admin users onto adminOnly routes", async () => {
+    mockFirebaseUser = {
+      uid: "usr_admin_1",
+      email: "admin@dukaanmitra.in",
+      getIdTokenResult: vi.fn().mockResolvedValue({
+        claims: {
+          role: "super_admin",
+          shop_id: "shop-hq",
+          status: "active",
+          email_verified: true,
+        },
+      }),
+    };
+
+    renderApp(["/admin"]);
+
+    expect(await screen.findByTestId("admin-dashboard")).toBeInTheDocument();
   });
 });
 

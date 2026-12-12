@@ -70,7 +70,7 @@ jobs:
 
               for file in "${changed_files[@]}"; do
                 case "$file" in
-                  package.json|package-lock.json|Dockerfile|docker-compose.yml|scripts/*|.github/workflows/ci-cd.yml)
+                  package.json|package-lock.json|Dockerfile|docker-compose.yml|firestore.rules|firebase.json|tests/firestore-rules/*|packages/rbac-contract/*|scripts/*|.github/workflows/ci-cd.yml)
                     run_all=true
                     ;;
                   apps/core-engine/*|apps/stitch-site/*)
@@ -157,19 +157,33 @@ jobs:
             apps/ai-services/requirements.txt
             apps/ai-services/requirements-dev.txt
 
+      - name: Setup Java 21 for Firebase Firestore Rules Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
       - name: Install Core Engine & Test Matrix Dependencies
         run: |
-          npm ci --workspace=apps/core-engine --workspace=apps/dukaan-in-next
+          npm ci --include-workspace-root --workspace=packages/rbac-contract --workspace=packages/workflow-guard --workspace=apps/core-engine --workspace=apps/dukaan-in-next
           npm --prefix apps/core-engine run prisma:generate
           python -m pip install --upgrade pip
           pip install -r apps/ai-services/requirements-dev.txt
           pip install -e sdks/agent-development-kit
+
+      - name: Install Python AI Dependencies for RBAC Audit Tests
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r apps/ai-services/requirements.txt httpx
 
       - name: Build Core Engine
         run: npm --prefix apps/core-engine run build
 
       - name: Run Core Engine Tests & Root Validation Scripts
         run: npm test
+
+      - name: Run Firebase Firestore Rules Emulator 5-Tier RBAC Suite
+        run: npm run test:rules
 
   mitra-os-web:
     name: Mitra OS Web (Lint, Build & Vitest)
@@ -188,7 +202,7 @@ jobs:
           cache: 'npm'
 
       - name: Install Mitra OS Web Dependencies
-        run: npm ci --workspace=apps/mitra-os-web
+        run: npm ci --workspace=packages/rbac-contract --workspace=apps/mitra-os-web
 
       - name: Lint Mitra OS Web
         run: npm --prefix apps/mitra-os-web run lint
@@ -217,7 +231,7 @@ jobs:
           cache: 'npm'
 
       - name: Install Dukaan.in Next.js Dependencies
-        run: npm ci --workspace=apps/dukaan-in-next
+        run: npm ci --workspace=packages/rbac-contract --workspace=packages/workflow-guard --workspace=apps/dukaan-in-next
 
       - name: Lint Dukaan.in Next.js
         run: npm --prefix apps/dukaan-in-next run lint

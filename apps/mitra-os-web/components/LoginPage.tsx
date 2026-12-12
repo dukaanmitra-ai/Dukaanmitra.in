@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
-import { Sparkles, ShieldCheck, ArrowRight, AlertCircle, MailCheck } from "lucide-react";
+import { ShieldCheck, AlertCircle, MailCheck } from "lucide-react";
 import {
   GoogleAuthProvider,
   sendEmailVerification,
@@ -9,9 +9,13 @@ import {
   signInWithPopup,
   User,
 } from "firebase/auth";
+import { extractClaims, type RbacRole } from "@dukaanmitra/rbac-contract";
 import { auth } from "../firebase";
-import { useAuthSession } from "../contexts/AuthSessionContext";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+
+interface LoginPageProps {
+  onLoginSuccess?: (role: RbacRole, storeId?: string) => void;
+}
 
 function getFirebaseErrorCode(error: unknown): string {
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -33,7 +37,7 @@ function getMerchantFriendlyAuthError(
       : "";
 
   if (code === "auth/popup-closed-by-user") {
-    return "Google sign-in was cancelled. Please try again or launch the live Kirana demo.";
+    return "Google sign-in was cancelled. Please try again.";
   }
 
   if (
@@ -41,7 +45,7 @@ function getMerchantFriendlyAuthError(
     code === "auth/unauthorized-domain" ||
     code === "auth/operation-not-allowed"
   ) {
-    return "Google sign-in is currently unavailable in this browser. Please sign in with your email and password or launch the live Kirana demo.";
+    return "Google sign-in is currently unavailable in this browser. Please sign in with your email and password.";
   }
 
   if (
@@ -50,11 +54,11 @@ function getMerchantFriendlyAuthError(
     code === "auth/user-not-found" ||
     code === "auth/invalid-email"
   ) {
-    return "We couldn't match that email and password. Please double-check your details or try the live Kirana demo.";
+    return "We couldn't match that email and password. Please double-check your details.";
   }
 
   if (code === "auth/too-many-requests") {
-    return "Too many sign-in attempts. Please wait a few minutes before trying again, or explore the live Kirana demo.";
+    return "Too many sign-in attempts. Please wait a few minutes before trying again.";
   }
 
   if (code === "auth/network-request-failed") {
@@ -62,16 +66,15 @@ function getMerchantFriendlyAuthError(
   }
 
   if (method === "google") {
-    return "We couldn't complete Google sign-in right now. Please try again or launch the live Kirana demo.";
+    return "We couldn't complete Google sign-in right now. Please try again.";
   }
 
-  return "We couldn't sign you in right now. Please check your email and password or try the live Kirana demo.";
+  return "We couldn't sign you in right now. Please check your email and password.";
 }
 
-export const LoginPage: React.FC = () => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const navigate = useNavigate();
   const { trackEvent } = useAnalyticsEvent();
-  const { startDemoSession } = useAuthSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -80,12 +83,38 @@ export const LoginPage: React.FC = () => {
   const [unverifiedUser, setUnverifiedUser] = useState<User | null>(null);
   const [resendingVerification, setResendingVerification] = useState(false);
 
-  const handleLaunchMerchantDemo = () => {
-    setErrorMsg(null);
-    setVerificationNotice(null);
-    trackEvent("demo_login", { role: "merchant", source: "login_page" });
-    startDemoSession();
-    navigate("/dashboard");
+  const routeAfterFirebaseSignIn = async (
+    method: "google_popup" | "email",
+    signedInUser?: User | null
+  ) => {
+    const currentUser = signedInUser ?? auth.currentUser;
+    if (!currentUser) {
+      setErrorMsg(
+        "Authentication failed. Please sign in with a verified account."
+      );
+      return;
+    }
+
+    const tokenResult = await currentUser.getIdTokenResult(true);
+    const claims = extractClaims(tokenResult.claims as Record<string, unknown>);
+    if (!claims || claims.status !== "active") {
+      setErrorMsg(
+        "Your account is pending activation or lacks an assigned RBAC role claim. Contact your administrator."
+      );
+      return;
+    }
+
+    trackEvent("auth_login", { method, source: "login_page" });
+
+    if (onLoginSuccess) {
+      onLoginSuccess(claims.role, claims.shop_id ?? undefined);
+    }
+
+    if (claims.role === "super_admin") {
+      navigate("/admin");
+    } else {
+      navigate("/dashboard");
+    }
   };
 
   const handleGoogleLogin = async () => {
@@ -95,8 +124,7 @@ export const LoginPage: React.FC = () => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      trackEvent("auth_login", { method: "google_popup", source: "login_page" });
-      navigate("/dashboard");
+      await routeAfterFirebaseSignIn("google_popup");
     } catch (err: unknown) {
       trackEvent("auth_error", {
         method: "google_popup",
@@ -132,8 +160,7 @@ export const LoginPage: React.FC = () => {
         );
         return;
       }
-      trackEvent("auth_login", { method: "email", source: "login_page" });
-      navigate("/dashboard");
+      await routeAfterFirebaseSignIn("email", userCredential?.user);
     } catch (err: unknown) {
       trackEvent("auth_error", {
         method: "email",
@@ -169,12 +196,12 @@ export const LoginPage: React.FC = () => {
         <title>DukaanMitra Merchant Portal — Login</title>
         <meta
           name="description"
-          content="Sign in to your DukaanMitra merchant account or try the live Sharma Kirana Store demo with digital Khata and WhatsApp Munim."
+          content="Sign in to your DukaanMitra merchant account with verified role-based access for digital Khata and WhatsApp Munim."
         />
       </Helmet>
 
       <div className="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* Left Column: Portal Intro & Live Kirana Demo */}
+        {/* Left Column: Portal Intro & Verified Access Notice */}
         <section
           className="lg:col-span-6 flex flex-col items-start text-left"
           aria-labelledby="merchant-portal-heading"
@@ -204,29 +231,25 @@ export const LoginPage: React.FC = () => {
             }}
           >
             <div className="flex items-center gap-2.5 mb-2">
-              <Sparkles
+              <ShieldCheck
                 className="w-4 h-4 text-indigo-400 shrink-0"
                 aria-hidden="true"
               />
               <h2 className="text-sm font-extrabold tracking-wide uppercase text-white">
-                Try Live Kirana Demo
+                Verified Role-Based Access
               </h2>
             </div>
 
-            <p className="text-sm text-slate-300 leading-relaxed mb-5">
-              Explore Sharma Kirana Store, digital Khata, and WhatsApp Munim
-              with no signup.
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Sign in with your provisioned merchant account. Store access and
+              permissions (
+              <code className="text-indigo-300">super_admin</code>,{" "}
+              <code className="text-indigo-300">sales_rep</code>,{" "}
+              <code className="text-indigo-300">delivery_lead</code>,{" "}
+              <code className="text-indigo-300">finance</code>,{" "}
+              <code className="text-indigo-300">client</code>) are enforced via
+              verified custom claims.
             </p>
-
-            <button
-              type="button"
-              id="launch-demo-btn"
-              onClick={handleLaunchMerchantDemo}
-              className="w-full bg-[#5235F5] hover:bg-[#4629EB] text-white text-sm font-bold py-3.5 px-5 rounded-xl shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
-            >
-              <span>Launch Demo Merchant Dashboard</span>
-              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </button>
           </div>
         </section>
 

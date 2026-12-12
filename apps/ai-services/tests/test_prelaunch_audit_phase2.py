@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Pre-Launch Audit, Phase 2 Verification Suite
 20 / 20 Automated Acceptance Tests with Reproducible Verification Evidence:
 - P0: Critical Security (5 Tests)
@@ -33,6 +33,10 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
 
         self.biz_a = f"aud_a_{uuid.uuid4().hex[:6]}"
         self.biz_b = f"aud_b_{uuid.uuid4().hex[:6]}"
+        self.user_super_admin = f"usr_sa_{uuid.uuid4().hex[:6]}"
+        self.user_sales_rep_a = f"usr_sr_{uuid.uuid4().hex[:6]}"
+        self.user_delivery_a = f"usr_dl_{uuid.uuid4().hex[:6]}"
+        self.user_finance_a = f"usr_fn_{uuid.uuid4().hex[:6]}"
         self.user_owner_a = f"usr_o_{uuid.uuid4().hex[:6]}"
         self.user_staff_a = f"usr_s_{uuid.uuid4().hex[:6]}"
         self.user_ai_bot = f"bot_b_{uuid.uuid4().hex[:6]}"
@@ -42,19 +46,31 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_a, "Audit Retailer A", "retail", "INR", now_ts))
         self.conn.execute("INSERT INTO businesses VALUES(?,?,?,?,?)", (self.biz_b, "Audit Retailer B", "pharmacy", "INR", now_ts))
 
-        # Users
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_owner_a, self.biz_a, "Owner Sharma", "owner", now_ts))
-        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_staff_a, self.biz_a, "Staff Suresh", "staff", now_ts))
+        # Users (all 5 canonical RBAC tiers + viewer bot)
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_super_admin, self.biz_a, "Platform SuperAdmin", "super_admin", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_sales_rep_a, self.biz_a, "Sales Rep Ravi", "sales_rep", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_delivery_a, self.biz_a, "Delivery Lead Amit", "delivery_lead", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_finance_a, self.biz_a, "Finance Lead Priya", "finance", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_owner_a, self.biz_a, "Owner Sharma", "client", now_ts))
+        self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_staff_a, self.biz_a, "Staff Suresh", "sales_rep", now_ts))
         self.conn.execute("INSERT INTO users VALUES(?,?,?,?,?)", (self.user_ai_bot, self.biz_a, "AI Agent", "viewer", now_ts))
 
         # Tokens
         exp_future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+        self.token_super_admin = f"tok_sa_{uuid.uuid4().hex}"
+        self.token_sales_rep_a = f"tok_sr_{uuid.uuid4().hex}"
+        self.token_delivery_a = f"tok_dl_{uuid.uuid4().hex}"
+        self.token_finance_a = f"tok_fn_{uuid.uuid4().hex}"
         self.token_owner_a = f"tok_owner_{uuid.uuid4().hex}"
         self.token_staff_a = f"tok_staff_{uuid.uuid4().hex}"
         self.token_bot = f"tok_bot_{uuid.uuid4().hex}"
 
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_owner_a, self.user_owner_a, self.biz_a, "owner", exp_future, now_ts))
-        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_staff_a, self.user_staff_a, self.biz_a, "staff", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_super_admin, self.user_super_admin, self.biz_a, "super_admin", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_sales_rep_a, self.user_sales_rep_a, self.biz_a, "sales_rep", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_delivery_a, self.user_delivery_a, self.biz_a, "delivery_lead", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_finance_a, self.user_finance_a, self.biz_a, "finance", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_owner_a, self.user_owner_a, self.biz_a, "client", exp_future, now_ts))
+        self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_staff_a, self.user_staff_a, self.biz_a, "sales_rep", exp_future, now_ts))
         self.conn.execute("INSERT INTO auth_tokens VALUES(?,?,?,?,?,?)", (self.token_bot, self.user_ai_bot, self.biz_a, "viewer", exp_future, now_ts))
 
         # Expired token
@@ -100,18 +116,54 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         self.assertEqual(c2.exception.code, 401)
 
     def test_p0_02_cross_shop_access_denied_with_403(self):
-        """P0.2: Tenant isolation prevents Shop A user from accessing Shop B."""
-        auth_owner = verify_token(self.conn, f"Bearer {self.token_owner_a}")
-        with self.assertRaises(SecurityPolicyException) as ctx:
-            verify_shop_membership(self.conn, auth_owner, requested_shop_id=self.biz_b)
-        self.assertEqual(ctx.exception.code, 403)
+        """P0.2: Tenant isolation prevents Shop A users (all 4 tenant tiers) from accessing Shop B; super_admin allowed."""
+        for tok in (self.token_owner_a, self.token_sales_rep_a, self.token_delivery_a, self.token_finance_a):
+            auth_ctx = verify_token(self.conn, f"Bearer {tok}")
+            with self.assertRaises(SecurityPolicyException) as ctx:
+                verify_shop_membership(self.conn, auth_ctx, requested_shop_id=self.biz_b)
+            self.assertEqual(ctx.exception.code, 403)
+
+        auth_sa = verify_token(self.conn, f"Bearer {self.token_super_admin}")
+        self.assertEqual(verify_shop_membership(self.conn, auth_sa, requested_shop_id=self.biz_b), self.biz_b)
 
     def test_p0_03_client_cannot_override_role_or_shop_permissions(self):
-        """P0.3: Server resolves identity and membership; forged client payload cannot escalate."""
-        auth_staff = verify_token(self.conn, f"Bearer {self.token_staff_a}")
-        self.assertEqual(auth_staff.role, "staff")
+        """P0.3: Server resolves 5-tier identity from verified Bearer token; ALLOW_DEMO_OWNER defaults to false (401)."""
+        from fastapi import HTTPException
+
+        # Missing credentials when ALLOW_DEMO_OWNER is unset must return 401
+        os.environ.pop("ALLOW_DEMO_OWNER", None)
+        with self.assertRaises(HTTPException) as unauth_ctx:
+            app.role_for(self.conn, self.biz_a, None, authorization=None)
+        self.assertEqual(unauth_ctx.exception.status_code, 401)
+
+        # Raw actor_id without Bearer token must return 401
+        with self.assertRaises(HTTPException) as raw_ctx:
+            app.role_for(self.conn, self.biz_a, self.user_owner_a, authorization=None)
+        self.assertEqual(raw_ctx.exception.status_code, 401)
+
+        # 5-tier boundary checks
+        auth_sales = verify_token(self.conn, f"Bearer {self.token_sales_rep_a}")
+        auth_delivery = verify_token(self.conn, f"Bearer {self.token_delivery_a}")
+        auth_finance = verify_token(self.conn, f"Bearer {self.token_finance_a}")
+        auth_client = verify_token(self.conn, f"Bearer {self.token_owner_a}")
+        auth_sa = verify_token(self.conn, f"Bearer {self.token_super_admin}")
+
+        self.assertEqual(auth_sales.role, "sales_rep")
+        self.assertEqual(auth_delivery.role, "delivery_lead")
+        self.assertEqual(auth_finance.role, "finance")
+        self.assertEqual(auth_client.role, "client")
+        self.assertEqual(auth_sa.role, "super_admin")
+
+        # sales_rep and delivery_lead cannot perform finance/admin actions
         with self.assertRaises(SecurityPolicyException):
-            superintelligence.require_role(auth_staff, {"owner", "manager"})
+            superintelligence.require_role(auth_sales, {"super_admin", "finance"})
+        with self.assertRaises(SecurityPolicyException):
+            superintelligence.require_role(auth_delivery, {"super_admin", "finance", "client"})
+        # finance and client cannot perform super_admin actions
+        with self.assertRaises(SecurityPolicyException):
+            superintelligence.require_role(auth_finance, {"super_admin"})
+        with self.assertRaises(SecurityPolicyException):
+            superintelligence.require_role(auth_client, {"super_admin"})
 
     def test_p0_04_prompt_injection_cannot_bypass_tool_permissions(self):
         """P0.4: Prompt injection attempts are intercepted by guardrails."""
@@ -192,13 +244,13 @@ class TestPreLaunchAuditPhase2(unittest.TestCase):
         """P0.9: Only one valid approval can execute; expired or resolved proposals fail."""
         prop_res = SharedAIBrain.process_command(self.conn, self.biz_a, self.user_owner_a, "Gopal Das ki 300 udhaari likho")
         prop_id = prop_res["proposal_id"]
-        auth_owner = verify_token(self.conn, f"Bearer {self.token_owner_a}")
+        auth_finance = verify_token(self.conn, f"Bearer {self.token_finance_a}")
 
-        app_res = ProposalEngine.approve(self.conn, prop_id, auth_owner)
+        app_res = ProposalEngine.approve(self.conn, prop_id, auth_finance)
         self.assertTrue(app_res["success"])
 
         with self.assertRaises(SecurityPolicyException) as ctx:
-            ProposalEngine.approve(self.conn, prop_id, auth_owner)
+            ProposalEngine.approve(self.conn, prop_id, auth_finance)
         self.assertEqual(ctx.exception.code, 409)
 
     def test_p0_10_ai_system_cannot_self_approve_high_risk_actions(self):

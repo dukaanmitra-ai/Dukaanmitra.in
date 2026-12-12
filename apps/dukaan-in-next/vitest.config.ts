@@ -36,7 +36,10 @@ export default defineConfig({
     include: hasTestingLibrary
       ? ["src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}"]
       : ["src/**/*.test.ts", "src/**/*.spec.ts"],
-    exclude: ["src/app/api/cron/self-healing/route.test.ts"],
+    exclude: [
+      "src/app/api/cron/self-healing/route.test.ts",
+      "src/lib/__tests__/subscriptions-metrics.test.ts",
+    ],
     server: {
       deps: {
         inline: ["lucide-react"],

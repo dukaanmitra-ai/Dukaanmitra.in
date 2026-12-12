@@ -22,8 +22,13 @@ import { createMediaProviders } from './core/providers/media-providers';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
-import { createAppRoutes } from './api/routes/app.routes';
+import { createAppRoutes, unifiedHealthHandler } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import {
+  authenticateFirebaseToken,
+  verifyHmacWebhook,
+  type AuthenticatedRequest,
+} from './api/middleware/rbac.middleware';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
@@ -45,7 +50,7 @@ app.use(
   express.json({
     limit: '2mb',
     verify: (req, _res, buf) => {
-      (req as express.Request).rawBody = buf;
+      (req as AuthenticatedRequest).rawBody = buf;
     },
   })
 );
@@ -186,19 +191,38 @@ if (n8nQueue) {
   n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
 }
 
+const whatsappHmacGuard = verifyHmacWebhook({
+  secretEnvVar: 'WHATSAPP_APP_SECRET',
+  headerNames: ['x-hub-signature-256'],
+  prefix: 'sha256=',
+  allowGetVerification: true,
+});
+
+const ondcHmacGuard = verifyHmacWebhook({
+  secretEnvVar: 'ONDC_WEBHOOK_SECRET',
+  headerNames: ['x-ondc-signature', 'x-hub-signature-256'],
+  prefix: 'sha256=',
+});
+
+app.get('/api/v1/health', unifiedHealthHandler);
 app.use(
   '/whatsapp',
+  whatsappHmacGuard,
   createWhatsAppRoutes(webhookHandler, prisma, eventRouter, {
     sttConfigured: Boolean(sttProvider),
     ocrConfigured: Boolean(ocrProvider),
   })
 );
-app.use('/api', createAppRoutes(eventRouter, prisma));
-app.use('/api/integration', createIntegrationRoutes(eventRouter));
-app.use('/ondc', createOndcRoutes(prisma, eventRouter));
+app.use('/api/integration', authenticateFirebaseToken(), createIntegrationRoutes(eventRouter, outboxService));
+app.use('/api', authenticateFirebaseToken(), createAppRoutes(eventRouter, prisma));
+app.use('/ondc', ondcHmacGuard, createOndcRoutes(prisma, eventRouter));
 app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
-app.get('/api/info', (req, res) => {
+app.get('/health', (_req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/info', authenticateFirebaseToken(), (_req, res) => {
   res.json({
     name: 'DukaanMitra',
     version: '1.0.0',
