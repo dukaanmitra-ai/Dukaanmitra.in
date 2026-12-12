@@ -105,27 +105,42 @@ export function Input({
         wrapperClassName,
       )}
     >
-      {label && (
-        <label
-          htmlFor={inputId}
-          className={cn(
-            labelHidden
-              ? "sr-only"
-              : isDark
-                ? "block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
-                : "block text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
-            labelClassName,
-          )}
-        >
-          {label}
-          {requiredIndicator && (
-            <span aria-hidden="true" className="text-indigo-400">
-              {" "}
+      {label &&
+        (requiredIndicator && !labelHidden ? (
+          <div className="flex items-center gap-1">
+            <label
+              htmlFor={inputId}
+              className={cn(
+                isDark
+                  ? "block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
+                  : "block text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
+                labelClassName,
+              )}
+            >
+              {label}
+            </label>
+            <span
+              aria-hidden="true"
+              className="text-[11px] font-bold text-indigo-400"
+            >
               *
             </span>
-          )}
-        </label>
-      )}
+          </div>
+        ) : (
+          <label
+            htmlFor={inputId}
+            className={cn(
+              labelHidden
+                ? "sr-only"
+                : isDark
+                  ? "block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
+                  : "block text-[10px] font-black text-muted-on-light uppercase tracking-[0.2em] ml-4 group-focus-within:text-indigo-600 transition-colors",
+              labelClassName,
+            )}
+          >
+            {label}
+          </label>
+        ))}
       {leftAddon ? (
         <div className="flex items-stretch gap-4">
           {leftAddon}

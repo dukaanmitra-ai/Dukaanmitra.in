@@ -1,20 +1,42 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Info } from "lucide-react";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 import { Input } from "./ui/Input";
 import { Textarea } from "./ui/Textarea";
 import { FormAlert } from "./ui/FormAlert";
+import { submitLead, LeadSubmissionError } from "../lib/leads-client";
 import {
   DEFAULT_OG_IMAGE_URL,
   OFFICIAL_PARTNERSHIPS_EMAIL,
   OFFICIAL_PARTNERSHIPS_MAILTO,
 } from "../lib/brandLinks";
 
+const PLAN_OPTIONS = [
+  "Studio OS Demo",
+  "Khata Basic (Free Forever)",
+  "Merchant Pro (₹299/mo)",
+  "Growth + Supply (₹899/mo)",
+  "Enterprise / B2B Finance",
+];
+
+const INITIAL_FORM = {
+  name: "",
+  phone: "",
+  email: "",
+  businessName: "",
+  planInterest: "Studio OS Demo",
+  message: "",
+  website: "", // Hidden honeypot
+};
+
 const Contact: React.FC = () => {
   const { trackEvent } = useAnalyticsEvent();
-  const [formData, setFormData] = useState({ name: "", phone: "", message: "" });
-  const [submitted, setSubmitted] = useState(false);
+  const planSelectId = useId();
+  const [formData, setFormData] = useState(INITIAL_FORM);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   const localBusinessSchema = {
     "@context": "https://schema.org",
@@ -48,16 +70,44 @@ const Contact: React.FC = () => {
     trackEvent("whatsapp_contact", { source: "contact_page" });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    trackEvent("form_submission", {
-      form_id: "contact_form",
-      has_message: Boolean(formData.message.trim()),
-      source: "contact_page",
-    });
-    setSubmitted(true);
-    setFormData({ name: "", phone: "", message: "" });
-    setTimeout(() => setSubmitted(false), 5000);
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const result = await submitLead({
+        name: formData.name,
+        phone: formData.phone,
+        email: formData.email.trim() || undefined,
+        businessName: formData.businessName.trim() || undefined,
+        planInterest: formData.planInterest,
+        message: formData.message.trim() || undefined,
+        sourceRoute: "/contact",
+        ctaAction: "contact_form",
+        website: formData.website,
+      });
+
+      trackEvent("form_submission", {
+        form_id: "contact_form",
+        lead_id: result.leadId,
+        plan_interest: formData.planInterest,
+        source_route: "/contact",
+        source: "contact_page",
+        has_message: Boolean(formData.message.trim()),
+      });
+
+      setSubmittedRef(result.referenceId);
+      setFormData(INITIAL_FORM);
+    } catch (err) {
+      if (err instanceof LeadSubmissionError) {
+        setError(err.message);
+      } else {
+        setError("We could not submit your request. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -195,7 +245,6 @@ const Contact: React.FC = () => {
             <h2 className="text-2xl sm:text-[26px] font-extrabold text-white italic tracking-tight uppercase">
               Drop a Message
             </h2>
-
             <div
               role="note"
               className="flex items-center gap-2.5 rounded-xl bg-indigo-950/60 border border-indigo-500/25 px-3.5 py-2.5 text-xs text-indigo-200/90"
@@ -210,66 +259,162 @@ const Contact: React.FC = () => {
               </span>
             </div>
 
-            <div>
-              {submitted ? (
-                <FormAlert variant="status" title="Thank You!">
-                  We received your request. We'll connect with you on WhatsApp
-                  shortly.
-                </FormAlert>
-              ) : (
-                <form className="space-y-5" onSubmit={handleSubmit}>
-                  <Input
-                    variant="dark"
-                    label="Your Name or Shop Name"
-                    requiredIndicator
-                    required
-                    type="text"
-                    name="shop_name"
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, name: e.target.value })
-                    }
-                    placeholder="e.g. Sharma Kirana Store"
-                  />
-
-                  <Input
-                    variant="dark"
-                    label="WhatsApp Number"
-                    requiredIndicator
-                    required
-                    type="tel"
-                    name="whatsapp_number"
-                    value={formData.phone}
-                    onChange={(e) =>
-                      setFormData({ ...formData, phone: e.target.value })
-                    }
-                    placeholder="e.g. +91 98290 12345"
-                    helperText="We reply fastest on WhatsApp."
-                  />
-
-                  <Textarea
-                    variant="dark"
-                    label="How can we help you grow?"
-                    name="message"
-                    value={formData.message}
-                    onChange={(e) =>
-                      setFormData({ ...formData, message: e.target.value })
-                    }
-                    placeholder="Tell us about your shop or setup needs..."
-                    rows={4}
-                  />
-
+            {submittedRef ? (
+              <FormAlert variant="status" title="Request Confirmed!">
+                <div className="space-y-3">
+                  <p className="text-sm font-medium text-slate-200">
+                    Your inquiry has been saved and routed to our growth team.
+                    We&apos;ll connect with you on WhatsApp shortly.
+                  </p>
+                  <p className="text-xs font-mono bg-white/10 inline-block px-4 py-1.5 rounded-full text-white">
+                    Reference ID: {submittedRef}
+                  </p>
                   <div className="pt-1">
                     <button
-                      type="submit"
-                      className="w-full rounded-xl bg-[#6366f1] hover:bg-[#5558e6] active:bg-[#4f46e5] py-3.5 px-6 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_rgba(99,102,241,0.45)] transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white"
+                      type="button"
+                      onClick={() => setSubmittedRef(null)}
+                      className="text-xs font-black uppercase tracking-widest text-indigo-300 hover:text-white underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
                     >
-                      Send Request
+                      Submit Another Request
                     </button>
                   </div>
-                </form>
-              )}
-            </div>
+                </div>
+              </FormAlert>
+            ) : (
+              <form className="space-y-4" onSubmit={handleSubmit}>
+                {/* Hidden honeypot field for bot spam protection */}
+                <div
+                  className="absolute -left-[9999px] opacity-0 pointer-events-none"
+                  aria-hidden="true"
+                >
+                  <label htmlFor="contact-website">Website</label>
+                  <input
+                    id="contact-website"
+                    name="website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={formData.website}
+                    onChange={(e) =>
+                      setFormData({ ...formData, website: e.target.value })
+                    }
+                  />
+                </div>
+
+                {error && (
+                  <FormAlert variant="error">
+                    <p>{error}</p>
+                    <p className="text-xs text-rose-300/80 mt-1">
+                      Your details are preserved below — please review and try
+                      again.
+                    </p>
+                  </FormAlert>
+                )}
+
+                <Input
+                  variant="dark"
+                  label="Your Name"
+                  requiredIndicator
+                  required
+                  type="text"
+                  name="name"
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  placeholder="e.g. Ramesh Sharma"
+                />
+
+                <Input
+                  variant="dark"
+                  label="WhatsApp Number"
+                  requiredIndicator
+                  required
+                  type="tel"
+                  name="whatsapp_number"
+                  value={formData.phone}
+                  onChange={(e) =>
+                    setFormData({ ...formData, phone: e.target.value })
+                  }
+                  placeholder="e.g. +91 98290 12345"
+                  helperText="We reply fastest on WhatsApp."
+                />
+
+                <Input
+                  variant="dark"
+                  label="Shop or Company Name"
+                  type="text"
+                  name="business_name"
+                  value={formData.businessName}
+                  onChange={(e) =>
+                    setFormData({ ...formData, businessName: e.target.value })
+                  }
+                  placeholder="Shop / Company Name (Optional)"
+                />
+
+                <Input
+                  variant="dark"
+                  label="Work Email"
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={(e) =>
+                    setFormData({ ...formData, email: e.target.value })
+                  }
+                  placeholder="Work Email (Optional)"
+                />
+
+                <div className="w-full group space-y-2">
+                  <label
+                    htmlFor={planSelectId}
+                    className="block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-300 group-focus-within:text-indigo-300 transition-colors"
+                  >
+                    Plan Interest
+                  </label>
+                  <select
+                    id={planSelectId}
+                    name="plan_interest"
+                    value={formData.planInterest}
+                    onChange={(e) =>
+                      setFormData({ ...formData, planInterest: e.target.value })
+                    }
+                    className="w-full rounded-xl bg-[#131b2e] border border-slate-700/80 px-4 py-3 text-sm text-white focus:border-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
+                  >
+                    {PLAN_OPTIONS.map((plan) => (
+                      <option
+                        key={plan}
+                        value={plan}
+                        className="bg-slate-900 text-white"
+                      >
+                        {plan}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <Textarea
+                  variant="dark"
+                  label="Message"
+                  name="message"
+                  value={formData.message}
+                  onChange={(e) =>
+                    setFormData({ ...formData, message: e.target.value })
+                  }
+                  placeholder="How can we help you grow?"
+                  rows={3}
+                />
+
+                <div className="pt-1">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full rounded-xl bg-[#6366f1] hover:bg-[#5558e6] active:bg-[#4f46e5] py-3.5 px-6 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-[0_10px_28px_rgba(99,102,241,0.45)] transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {submitting ? "Sending Request..." : "Send Request"}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </div>

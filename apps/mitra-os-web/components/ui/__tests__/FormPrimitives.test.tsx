@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import { Input } from "../Input";
@@ -144,7 +144,20 @@ describe("Migrated public forms", () => {
     );
   });
 
-  it("Contact labels all fields and announces submission confirmation with role=status", () => {
+  it("Contact labels all fields and announces submission confirmation with role=status", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          success: true,
+          leadId: "DM-20261211-FORM01",
+          referenceId: "DM-20261211-FORM01",
+          webhookStatus: "delivered",
+          message: "Saved",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
     render(
       <HelmetProvider>
         <MemoryRouter>
@@ -153,12 +166,18 @@ describe("Migrated public forms", () => {
       </HelmetProvider>,
     );
 
-    const nameInput = screen.getByLabelText(/your name or shop name/i);
-    const phoneInput = screen.getByLabelText(/whatsapp number/i);
-    const messageTextarea = screen.getByLabelText(/how can we help you grow/i);
+    const nameInput = screen.getByLabelText("Your Name");
+    const phoneInput = screen.getByLabelText("WhatsApp Number");
+    const businessInput = screen.getByLabelText("Shop or Company Name");
+    const emailInput = screen.getByLabelText("Work Email");
+    const planSelect = screen.getByLabelText("Plan Interest");
+    const messageTextarea = screen.getByLabelText("Message");
 
     expect(nameInput).toBeRequired();
     expect(phoneInput).toBeRequired();
+    expect(businessInput).toBeInTheDocument();
+    expect(emailInput).toBeInTheDocument();
+    expect(planSelect).toBeInTheDocument();
     expect(messageTextarea).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent(
       /fields marked with \* are required/i,
@@ -168,7 +187,10 @@ describe("Migrated public forms", () => {
     fireEvent.change(phoneInput, { target: { value: "9829012345" } });
     fireEvent.click(screen.getByRole("button", { name: /send request/i }));
 
-    expect(screen.getByRole("status")).toHaveTextContent("Thank You!");
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Request Confirmed!");
+    });
+    fetchSpy.mockRestore();
   });
 
   it("WhatsAppSimulation exposes an accessible name for its chat input", () => {
