@@ -68,6 +68,17 @@ export enum EventStatus {
   FAILED = 'FAILED',
 }
 
+export const ExecutionGuardContextSchema = z.object({
+  correlationId: z.string(),
+  causationId: z.string().optional(),
+  depth: z.number().int().min(0).default(0),
+  maxDepth: z.number().int().min(1).max(10).default(5),
+  visitedNodes: z.array(z.string()).default([]),
+  remainingBudgetUsd: z.number().min(0).optional(),
+});
+
+export type EventGuardContext = z.input<typeof ExecutionGuardContextSchema>;
+
 export type RbacRole = 'super_admin' | 'sales_rep' | 'delivery_lead' | 'finance' | 'client';
 
 export const RecursiveTraceMetadataSchema = z.object({
@@ -89,6 +100,7 @@ export const BaseEventSchema = z.object({
   source: z.nativeEnum(EventSource),
   payload: z.record(z.any()),
   metadata: RecursiveTraceMetadataSchema.optional(),
+  guardContext: ExecutionGuardContextSchema.optional(),
   status: z.nativeEnum(EventStatus).default(EventStatus.PENDING),
   actorId: z.string().optional(),
   actorRole: z.string().optional(),

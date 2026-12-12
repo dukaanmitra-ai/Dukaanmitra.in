@@ -4,6 +4,7 @@
   "description": "DukaanMitra 20-Agent Autonomous Retail Superintelligence Swarm",
   "main": "index.ts",
   "dependencies": {
+    "@dukaanmitra/workflow-guard": "file:../workflow-guard",
     "events": "^3.3.0"
   }
 }
