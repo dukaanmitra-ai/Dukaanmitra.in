@@ -6,7 +6,7 @@
 services:
   # 1. Reverse Proxy & SSL Gateway (Nginx)
   ingress:
-    image: nginx:alpine
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
     container_name: dukaanmitra_prod_ingress
     restart: always
     ports:
@@ -22,7 +22,7 @@ services:
 
   # 2. PostgreSQL Primary Database
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     container_name: dukaanmitra_prod_postgres
     restart: always
     environment:
@@ -41,8 +41,8 @@ services:
   # 3. Node.js Core Event Engine
   core-engine:
     build:
-      context: ../../apps/core-engine
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: apps/core-engine/Dockerfile
     container_name: dukaanmitra_prod_core
     restart: always
     environment:
@@ -76,7 +76,7 @@ services:
 
   # 5. OpenWA WhatsApp Gateway (Self-hosted WhatsApp Web session)
   whatsapp-gateway:
-    image: rmyndharis/openwa:latest
+    image: rmyndharis/openwa:0.37.0@sha256:c9a82f3ca2cdea586a077a923a111b58177fdba07406629f5bea9ffa664beb81
     container_name: dukaanmitra_prod_openwa
     restart: always
     environment:

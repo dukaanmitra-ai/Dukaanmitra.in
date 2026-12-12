@@ -68,7 +68,7 @@ jobs:
         id: build_core_engine
         uses: docker/build-push-action@v6
         with:
-          context: ./apps/core-engine
+          context: .
           file: ./apps/core-engine/Dockerfile
           push: true
           tags: ${{ env.AR_REGISTRY }}/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/core-engine:${{ github.sha }}
