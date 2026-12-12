@@ -150,6 +150,7 @@ describe("LoginPage email verification flow", () => {
       });
     });
     expect(mockAddDoc).not.toHaveBeenCalled();
+    expect(mockSetDoc).not.toHaveBeenCalled();
 
     await act(async () => {
       await authStateCallback!({
@@ -167,5 +168,6 @@ describe("LoginPage email verification flow", () => {
       });
     });
     expect(mockAddDoc).not.toHaveBeenCalled();
+    expect(mockSetDoc).not.toHaveBeenCalled();
   });
 });

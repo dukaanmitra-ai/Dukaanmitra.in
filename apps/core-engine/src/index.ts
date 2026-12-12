@@ -5,6 +5,9 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { validateRuntimeConfig } from './core/config/runtime-config';
+import { OutboxService } from './core/outbox/outbox.service';
+import { OutboxWorker } from './core/outbox/outbox-worker';
 import { BillParserAgent } from './core/agents/bill-parser.agent';
 import { CustomerIntelligenceAgent } from './core/agents/customer-intelligence.agent';
 import { ReplyGeneratorAgent } from './core/agents/reply-generator.agent';
@@ -25,8 +28,19 @@ import {
   verifyHmacWebhook,
   type AuthenticatedRequest,
 } from './api/middleware/rbac.middleware';
+import { createIntegrationRoutes } from './api/routes/integration.routes';
 
 dotenv.config();
+
+let runtimeConfig;
+try {
+  runtimeConfig = validateRuntimeConfig(process.env);
+} catch (err) {
+  console.error(
+    `❌ [Startup Configuration Error] ${err instanceof Error ? err.message : String(err)}`
+  );
+  process.exit(1);
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -41,9 +55,14 @@ app.use(
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
-const eventStore = new EventStore(prisma);
-const redisUrl = process.env.REDIS_URL || 'memory';
-const eventRouter = new EventRouter(eventStore, redisUrl);
+const eventStore = new EventStore(prisma, {
+  allowMemory: runtimeConfig.useMemoryStore,
+});
+const eventRouter = new EventRouter(eventStore, runtimeConfig.redisUrl, {
+  allowMemoryQueue: runtimeConfig.useMemoryQueue,
+});
+const outboxService = new OutboxService(prisma);
+const outboxWorker = new OutboxWorker(prisma);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -56,13 +75,19 @@ const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-// Multi-modal providers are environment-driven adapters; null = "not configured yet"
-// and each agent degrades gracefully with a clear log line.
+// Multi-modal providers are environment-driven adapters; null = "not configured yet".
+// Agents and their queues are only instantiated when a live provider is configured.
 const { sttProvider, ocrProvider } = createMediaProviders();
-const detectorProvider = null;   // e.g. new YoloDetectionProvider(...) — shelf detection/annotation
-const voiceAgent = new VoiceAgent(prisma, eventRouter, sttProvider);
-const ocrAgent = new OcrAgent(prisma, eventRouter, ocrProvider);
-const visionAgent = new VisionAgent(prisma, eventRouter, detectorProvider);
+const detectorProvider = null as ConstructorParameters<typeof VisionAgent>[2];
+const voiceAgent = sttProvider
+  ? new VoiceAgent(prisma, eventRouter, sttProvider)
+  : null;
+const ocrAgent = ocrProvider
+  ? new OcrAgent(prisma, eventRouter, ocrProvider)
+  : null;
+const visionAgent = detectorProvider
+  ? new VisionAgent(prisma, eventRouter, detectorProvider)
+  : null;
 
 const whatsappSender = new WhatsAppSender(
   prisma,
@@ -116,20 +141,18 @@ if (whatsappSenderQueue) {
   });
 }
 
-const voiceQueue = eventRouter.getQueue('voice_agent');
-if (voiceQueue) {
+const voiceQueue = voiceAgent ? eventRouter.getQueue('voice_agent') : null;
+if (voiceQueue && voiceAgent) {
   voiceQueue.process(async (job) => { await voiceAgent.process(job); });
 }
 
-const ocrQueue = eventRouter.getQueue('ocr_agent');
-if (ocrQueue) {
-  // MEDIA_RECEIVED fans out to ocr_agent + vision_agent inside EventRouter;
-  // OcrAgent ignores non-image events, VisionAgent likewise.
+const ocrQueue = ocrAgent ? eventRouter.getQueue('ocr_agent') : null;
+if (ocrQueue && ocrAgent) {
   ocrQueue.process(async (job) => { await ocrAgent.process(job); });
 }
 
-const visionQueue = eventRouter.getQueue('vision_agent');
-if (visionQueue) {
+const visionQueue = visionAgent ? eventRouter.getQueue('vision_agent') : null;
+if (visionQueue && visionAgent) {
   visionQueue.process(async (job) => { await visionAgent.process(job); });
 }
 
@@ -165,6 +188,7 @@ app.get('/api/v1/health', unifiedHealthHandler);
 app.use('/whatsapp', whatsappHmacGuard, createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
 app.use('/api', authenticateFirebaseToken(), createAppRoutes(eventRouter, prisma));
 app.use('/ondc', ondcHmacGuard, createOndcRoutes(prisma, eventRouter));
+app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -178,19 +202,26 @@ app.get('/api/info', authenticateFirebaseToken(), (_req, res) => {
   });
 });
 
+if (!runtimeConfig.useMemoryStore) {
+  outboxWorker.start();
+}
+
 const server = app.listen(PORT, () => {
   console.log(`🚀 DukaanMitra server running on port ${PORT}`);
   console.log(`📱 Web UI: http://localhost:${PORT}`);
   console.log(`📱 WhatsApp webhook: http://localhost:${PORT}/whatsapp/webhook`);
   console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
+  console.log(`🔁 Integrations endpoint: http://localhost:${PORT}/integrations`);
 });
 
 process.on('SIGTERM', async () => {
   console.log('Shutting down gracefully...');
+  outboxWorker.stop();
   server.close(async () => {
+    await eventRouter.close();
     await prisma.$disconnect();
     process.exit(0);
   });
 });
 
-export { app, eventRouter, prisma };
+export { app, eventRouter, outboxService, outboxWorker, prisma };

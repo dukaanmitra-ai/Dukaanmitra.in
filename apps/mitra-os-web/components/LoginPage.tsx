@@ -11,9 +11,20 @@ import {
 } from "firebase/auth";
 import { extractClaims, type RbacRole } from "@dukaanmitra/rbac-contract";
 import { auth } from "../firebase";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
 
 interface LoginPageProps {
   onLoginSuccess?: (role: RbacRole, storeId?: string) => void;
+}
+
+function getFirebaseErrorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && code.length > 0) {
+      return code;
+    }
+  }
+  return "unknown";
 }
 
 function getMerchantFriendlyAuthError(
@@ -63,6 +74,7 @@ function getMerchantFriendlyAuthError(
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const navigate = useNavigate();
+  const { trackEvent } = useAnalyticsEvent();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -71,7 +83,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [unverifiedUser, setUnverifiedUser] = useState<User | null>(null);
   const [resendingVerification, setResendingVerification] = useState(false);
 
-  const routeAfterFirebaseSignIn = async (signedInUser?: User | null) => {
+  const routeAfterFirebaseSignIn = async (
+    method: "google_popup" | "email",
+    signedInUser?: User | null
+  ) => {
     const currentUser = signedInUser ?? auth.currentUser;
     if (!currentUser) {
       setErrorMsg(
@@ -88,6 +103,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       );
       return;
     }
+
+    trackEvent("auth_login", { method, source: "login_page" });
 
     if (onLoginSuccess) {
       onLoginSuccess(claims.role, claims.shop_id ?? undefined);
@@ -107,8 +124,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
-      await routeAfterFirebaseSignIn();
+      await routeAfterFirebaseSignIn("google_popup");
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: "google_popup",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getMerchantFriendlyAuthError(err, "google"));
     } finally {
       setLoading(false);
@@ -138,8 +160,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         );
         return;
       }
-      await routeAfterFirebaseSignIn(userCredential?.user);
+      await routeAfterFirebaseSignIn("email", userCredential?.user);
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: "email",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getMerchantFriendlyAuthError(err, "email"));
     } finally {
       setLoading(false);
@@ -313,7 +340,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="merchant@sharmakirana.in"
                   required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
                 />
               </div>
 
@@ -333,7 +360,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:outline-none focus:border-[#5235F5] focus:ring-1 focus:ring-[#5235F5] transition-colors"
+                  className="w-full rounded-xl bg-[#0A0D1E] border border-slate-700/80 text-sm text-white placeholder-slate-500 px-4 py-3 focus:border-[#5235F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 focus-visible:ring-2 focus-visible:ring-white transition-colors"
                 />
               </div>
 
