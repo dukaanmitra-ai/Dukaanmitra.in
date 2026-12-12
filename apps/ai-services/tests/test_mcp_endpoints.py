@@ -99,7 +99,6 @@ def _build_client(asgi_app):
     except RuntimeError:
         return _FallbackASGITestClient(asgi_app)
 
-
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -162,11 +161,14 @@ class TestMcpIntegration(unittest.TestCase):
 
     def tearDown(self):
         biz_ids = (self.biz_a, self.biz_b)
-        for table in ("audit_log", "ledger_entries", "sales_log", "customers", "purchase_orders", "products", "auth_tokens", "users"):
-            self.conn.execute(f"DELETE FROM {table} WHERE business_id IN (?, ?)", biz_ids)
-        self.conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", biz_ids)
-        self.conn.commit()
-        self.conn.close()
+        try:
+            self.conn.execute("DELETE FROM sale_items WHERE sale_id IN (SELECT id FROM sales WHERE business_id IN (?, ?))", biz_ids)
+            for table in ("audit_log", "proposals", "ledger_entries", "sales", "customers", "purchase_orders", "products", "auth_tokens", "users"):
+                self.conn.execute(f"DELETE FROM {table} WHERE business_id IN (?, ?)", biz_ids)
+            self.conn.execute("DELETE FROM businesses WHERE id IN (?, ?)", biz_ids)
+            self.conn.commit()
+        finally:
+            self.conn.close()
 
     def _auth(self, token: str):
         return {"Authorization": f"Bearer {token}"}

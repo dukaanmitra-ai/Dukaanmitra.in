@@ -4,8 +4,8 @@ Implements standard Model Context Protocol (MCP) typed tools with Zero Trust ten
 policy checks, and maker-checker approval controls.
 """
 import json, sqlite3, os, uuid
-from typing import Dict, Any, List, Optional
-from datetime import datetime, timezone, timedelta
+from typing import Dict, Any, Optional
+from datetime import datetime, timezone
 from compliance_rules import validate_gstin, calculate_gst_breakdown, match_gstr2b, get_compliance_calendar
 from superintelligence import (
     AuthContext,
@@ -197,7 +197,11 @@ def _execute_core_brain_tool(
     elif tool_name == "record_voice_transaction":
         require_role(auth_ctx, MUTATING_STAFF_ROLES)
         voice_text = arguments.get("voice_text", "")
-        res = core_brain.VoiceBookkeepingParser.parse_speech_command(conn, tenant_id, voice_text)
+        res = core_brain.VoiceBookkeepingParser.parse_speech_command(
+            conn, tenant_id, voice_text, actor_id=auth_ctx.user_id
+        )
+        if res.get("type") == "business_not_found":
+            return res
         now_iso = datetime.now(timezone.utc).isoformat()
         conn.execute(
             "INSERT INTO audit_log (id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -446,7 +450,18 @@ def call_mcp_tool(body: McpToolCallRequest, authorization: Optional[str] = Heade
 
         res = execute_mcp_tool(body.tool_name, body.arguments, auth_ctx=auth_ctx)
         if body.tool_name == "record_voice_transaction":
-            return {"content": [{"type": "text", "text": res["reply"], "details": res}]}
+            if res.get("type") == "business_not_found":
+                return {
+                    "isError": True,
+                    "content": [{"type": "text", "text": res.get("reply") or res.get("message", "Business not found"), "details": res}],
+                }
+            return {
+                "content": [{
+                    "type": "text",
+                    "text": res.get("reply") or res.get("message", ""),
+                    "details": res,
+                }]
+            }
         return {
             "content": [{
                 "type": "text",
