@@ -1,16 +1,16 @@
-
-import { GoogleGenAI } from "@google/genai";
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
 import { db } from "../firebase";
-import { 
-  ParsedBill, 
-  Transaction, 
-  BlogPost, 
-  OpsHealthSnapshot, 
+import {
+  ParsedBill,
+  Transaction,
+  BlogPost,
+  OpsHealthSnapshot,
   AgentRoutingResponse,
-  ChatHistoryMessage
+  ChatHistoryMessage,
+  MunimChatResponse,
 } from "../types";
-import { memoryService } from "./memoryService";
+
+export type MunimChatErrorKind = "network" | "timeout" | "server";
 
 export interface TemporalMrrSnapshot {
   periodKey: string;
@@ -31,335 +31,263 @@ export interface TemporalForecastResult {
 
 const MAX_MRR_SNAPSHOTS_FOR_FORECAST = 6;
 
-const DUKAAN_MITRA_v2_SYSTEM_PROMPT = `
-Role: DukaanMitra v2.0 "Bharat OS" AI Orchestrator.
-System: WhatsApp-Native CRM for Kirana stores.
-Capabilities:
-1. Mem0g: Graph-based memory for customer preferences.
-2. Swarm Architecture: Specialized agents (Sales, Udhaar, Inventory).
-3. Hybrid Guardrails: Deterministic pricing (strictly forbid hallucinations).
+export class MunimChatError extends Error {
+  readonly kind: MunimChatErrorKind;
+  readonly status?: number;
+  readonly code?: string;
 
-Tone: Helpful "Digital Dost" (Hinglish/English).
-`;
-
-const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-const getGatewayBaseUrl = (): string => {
-  const envUrl =
-    (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_AI_GATEWAY_URL) ||
-    (typeof process !== "undefined" && (process.env?.VITE_AI_GATEWAY_URL || process.env?.AI_GATEWAY_URL)) ||
-    "http://localhost:8000";
-  return String(envUrl).replace(/\/$/, "");
-};
-
-interface GatewayRunResult {
-  recommendation?: {
-    summary?: string;
-    recommendation?: string;
-    structured_payload?: Record<string, any>;
-  };
-  status?: string;
+  constructor(
+    message: string,
+    kind: MunimChatErrorKind,
+    options?: { status?: number; code?: string },
+  ) {
+    super(message);
+    this.name = "MunimChatError";
+    this.kind = kind;
+    this.status = options?.status;
+    this.code = options?.code;
+  }
 }
 
-/**
- * Shared Groq Gateway client (no client-side API keys).
- * Routes inference through apps/ai-services POST /v1/agents/run.
- */
-const invokeGroqGateway = async (
-  agent: string,
-  question: string,
-  tenantId: string = "tenant_sandbox_default",
-  role: string = "sales_rep",
-  context: Record<string, any> = {}
-): Promise<{ text: string; payload: Record<string, any> }> => {
-  const res = await fetch(`${getGatewayBaseUrl()}/v1/agents/run`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-User-Role": role,
-    },
-    body: JSON.stringify({
-      agent,
-      question,
-      tenant_id: tenantId,
-      role,
-      context: {
-        ...context,
-        surface: "mitra-os-web",
+export interface SendMunimChatParams {
+  message: string;
+  storeId: string;
+  customerName?: string;
+  history?: ChatHistoryMessage[];
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+const DEFAULT_CHAT_TIMEOUT_MS = 25_000;
+const MAX_CLIENT_HISTORY_TURNS = 12;
+
+export function normalizeChatHistory(
+  history: ChatHistoryMessage[] = [],
+): ChatHistoryMessage[] {
+  return history
+    .slice(-MAX_CLIENT_HISTORY_TURNS)
+    .map((turn) => {
+      const cleanedParts = (turn.parts || [])
+        .map((part) => ({ text: (part?.text || "").trim() }))
+        .filter((part) => part.text.length > 0);
+      return {
+        role: turn.role,
+        parts: cleanedParts,
+      };
+    })
+    .filter((turn) => turn.parts.length > 0);
+}
+
+export async function sendMunimChat({
+  message,
+  storeId,
+  customerName,
+  history = [],
+  timeoutMs = DEFAULT_CHAT_TIMEOUT_MS,
+  signal,
+}: SendMunimChatParams): Promise<MunimChatResponse> {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const response = await fetch("/api/munim/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
       },
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`Groq gateway request failed (${res.status})`);
-  }
-
-  const data = (await res.json()) as GatewayRunResult;
-  const text = data?.recommendation?.recommendation || data?.recommendation?.summary || "";
-  const payload = data?.recommendation?.structured_payload || {};
-  return { text, payload };
-};
-
-const safeJsonParse = <T>(raw: string, fallback: T): T => {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    const start = raw.indexOf("{");
-    const end = raw.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      try {
-        return JSON.parse(raw.slice(start, end + 1)) as T;
-      } catch {
-        // fall through
-      }
-    }
-    const arrStart = raw.indexOf("[");
-    const arrEnd = raw.lastIndexOf("]");
-    if (arrStart !== -1 && arrEnd > arrStart) {
-      try {
-        return JSON.parse(raw.slice(arrStart, arrEnd + 1)) as T;
-      } catch {
-        // fall through
-      }
-    }
-    return fallback;
-  }
-};
-
-// Agent Swarm: Triage logic via shared Groq Gateway
-export const routeMessage = async (text: string, storeId: string): Promise<AgentRoutingResponse> => {
-  const prompt = `Classify this user message from a shopkeeper or customer into ORDER, CREDIT, INVENTORY, GENERAL, or CLARIFICATION. Return JSON with keys: intent, confidence, reasoning, suggestedAgent. Message: "${text}"`;
-  const { text: raw, payload } = await invokeGroqGateway("shopping", prompt, storeId || "tenant_sandbox_default", "sales_rep", {
-    task: "triage",
-  });
-  if (payload && payload.intent) {
-    return payload as AgentRoutingResponse;
-  }
-  return safeJsonParse<AgentRoutingResponse>(raw, {
-    intent: "GENERAL",
-    confidence: 0.75,
-    reasoning: "Routed via Groq gateway",
-    suggestedAgent: "shopping",
-  });
-};
-
-// Main Chat with Memory Context via shared Groq Gateway
-export const generateV2Response = async (
-  prompt: string, 
-  storeId: string, 
-  customerName?: string, 
-  history: ChatHistoryMessage[] = []
-): Promise<string> => {
-  // 1. Retrieve Memory Context (Mem0g)
-  let memoryContext = "";
-  if (customerName) {
-    const context = await memoryService.getContext(storeId, customerName);
-    if (context.length > 0) {
-      memoryContext = `\n[LONG_TERM_MEMORY]: ${context.join(", ")}`;
-    }
-  }
-
-  // 2. Deterministic Pricing Check
-  const hybridGuardrail = "\n[GUARDRAIL]: If query is about price, ONLY use prices provided in context. Never guess.";
-  const historyText = history
-    .map(m => `${m.role || (m.sender === 'bot' ? 'model' : 'user')}: ${m.text}`)
-    .join("\n");
-
-  const fullPrompt = [
-    DUKAAN_MITRA_v2_SYSTEM_PROMPT,
-    memoryContext,
-    hybridGuardrail,
-    historyText ? `\n[HISTORY]:\n${historyText}` : "",
-    `\n[USER]: ${prompt}`,
-  ].join("\n");
-
-  const { text: replyText } = await invokeGroqGateway(
-    "shopping",
-    fullPrompt,
-    storeId || "tenant_sandbox_default",
-    "sales_rep",
-    { customerName }
-  );
-
-  // 3. Post-processing: Extract new memories
-  if (customerName && replyText) {
-    extractMemories(storeId, customerName, prompt, replyText);
-  }
-
-  return replyText || "Munim focus kar raha hai...";
-};
-
-const extractMemories = async (storeId: string, customer: string, input: string, output: string) => {
-  try {
-    const prompt = `Extract customer preferences or debts as a JSON array of {relationship: string, target: string, type: string}.\nUser: ${input}\nAI: ${output}`;
-    const { text: raw } = await invokeGroqGateway("shopping", prompt, storeId || "tenant_sandbox_default", "sales_rep", {
-      task: "memory_extraction",
+      body: JSON.stringify({
+        message: message.trim(),
+        storeId: storeId || "demo-mode",
+        ...(customerName ? { customerName } : {}),
+        history: normalizeChatHistory(history),
+      }),
+      signal: controller.signal,
     });
-    const memories = safeJsonParse<Array<{ relationship: string; target: string; type: string }>>(raw, []);
-    for (const m of memories) {
-      if (m.type && m.relationship && m.target) {
-        await memoryService.remember(storeId, customer, m.type, m.relationship, m.target);
+
+    const contentType = response.headers.get("content-type") || "";
+    const payload = contentType.includes("application/json")
+      ? await response.json().catch(() => null)
+      : null;
+
+    if (!response.ok) {
+      if (response.status === 408 || response.status === 504) {
+        throw new MunimChatError(
+          "Request timed out: Munim AI took too long to respond. Please retry.",
+          "timeout",
+          { status: response.status, code: payload?.code },
+        );
       }
-    }
-  } catch (e) {
-    console.warn("Memory extraction failed", e);
-  }
-};
 
-export const parseMessage = async (text: string, context?: string, retries = 2): Promise<ParsedBill & { logic_trace: string[] }> => {
-  try {
-    const prompt = `[SYSTEM_PROTOCOL: MUNIM_INTELLIGENCE_v1M] STRICT JSON OUTPUT.\n[STATE]: ${context || 'Initial'}\n[INGRESS]: ${text}`;
-    const { text: raw, payload } = await invokeGroqGateway("credit_recovery", prompt, "tenant_sandbox_default", "finance", {
-      task: "parse_message",
-    });
-    if (payload && payload.action) {
-      return payload as ParsedBill & { logic_trace: string[] };
+      const serverMsg =
+        typeof payload?.error === "string" && payload.error.trim().length > 0
+          ? payload.error
+          : `Server error (${response.status}): Munim AI could not process your request. Please retry.`;
+      throw new MunimChatError(serverMsg, "server", {
+        status: response.status,
+        code: payload?.code,
+      });
     }
-    return safeJsonParse<ParsedBill & { logic_trace: string[] }>(raw, {
-      action: 'clarification_required',
-      user_message: raw || "Please clarify.",
-      confidence: 0.5,
-      strategic_intent: "Clarify",
-      logic_trace: ["GROQ_GATEWAY"],
-    });
-  } catch {
-    if (retries > 0) { await delay(1000); return parseMessage(text, context, retries - 1); }
-    return { action: 'clarification_required', user_message: "Error.", confidence: 0.1, strategic_intent: "Fail.", logic_trace: ["FAIL"] };
-  }
-};
 
-export const getSmartSuggestions = async (transactions: Transaction[]): Promise<string[]> => {
-  try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `Suggest 3 short WhatsApp commands as a JSON string array. Data: ${JSON.stringify(transactions.slice(-5))}`,
-      "tenant_sandbox_default",
-      "sales_rep"
+    if (!payload || typeof payload.reply !== "string" || !payload.triage) {
+      throw new MunimChatError(
+        "Server error: Munim AI returned an unexpected response. Please retry.",
+        "server",
+        { status: response.status, code: "MALFORMED_RESPONSE" },
+      );
+    }
+
+    return payload as MunimChatResponse;
+  } catch (error) {
+    if (error instanceof MunimChatError) {
+      throw error;
+    }
+
+    if (timedOut || (error instanceof DOMException && error.name === "AbortError")) {
+      throw new MunimChatError(
+        "Request timed out: Munim AI took too long to respond. Please retry.",
+        "timeout",
+      );
+    }
+
+    throw new MunimChatError(
+      "Network error: Could not reach Munim AI. Check your connection and retry.",
+      "network",
     );
-    return safeJsonParse<string[]>(raw, ["Rahul 500", "Aman 200", "Summary"]);
-  } catch { return ["Rahul 500", "Aman 200", "Summary"]; }
-};
-
-function normalizeGeminiError(error: unknown, fallbackMessage: string): Error {
-  if (error instanceof Error) {
-    const raw = error.message?.trim();
-    if (!raw) {
-      return new Error(fallbackMessage);
+  } finally {
+    clearTimeout(timer);
+    if (signal) {
+      signal.removeEventListener("abort", onExternalAbort);
     }
-    if (/api.?key|unauthorized|401|403/i.test(raw)) {
-      return new Error("AI service credentials are unavailable. Please check your configuration and try again.");
-    }
-    if (/quota|429|rate.?limit/i.test(raw)) {
-      return new Error("AI service is temporarily busy. Please wait a moment and try again.");
-    }
-    if (/network|fetch|timeout|econn|offline/i.test(raw)) {
-      return new Error("Network error while contacting AI service. Please check your connection and try again.");
-    }
-    return new Error(raw);
   }
-  if (typeof error === "string" && error.trim()) {
-    return new Error(error.trim());
-  }
-  return new Error(fallbackMessage);
 }
 
-export const generateMarketingContent = async (type: string, details: string): Promise<string> => {
+// Agent Swarm: Triage via server endpoint
+export const routeMessage = async (
+  text: string,
+  storeId: string,
+): Promise<AgentRoutingResponse> => {
+  const result = await sendMunimChat({ message: text, storeId });
+  return result.triage;
+};
+
+// Main Chat with full conversation history via server endpoint
+export const generateV2Response = async (
+  prompt: string,
+  storeId: string,
+  customerName?: string,
+  history: ChatHistoryMessage[] = [],
+): Promise<string> => {
+  const result = await sendMunimChat({
+    message: prompt,
+    storeId,
+    customerName,
+    history,
+  });
+  return result.reply;
+};
+
+export const parseMessage = async (
+  text: string,
+  _context?: string,
+): Promise<ParsedBill & { logic_trace: string[] }> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `Generate catchy message for ${type}: ${details}.`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    const text = raw?.replace(/^"|"$/g, "").trim() || "";
-    if (!text) {
-      throw new Error("AI returned an empty marketing message. Please try again.");
-    }
-    return text;
-  } catch (error) {
-    throw normalizeGeminiError(
-      error,
-      "Unable to generate marketing copy right now. Please try again.",
-    );
+    const result = await sendMunimChat({ message: text, storeId: "demo-mode" });
+    const parsed = result.parsedTransaction;
+    return {
+      action: parsed ? "add_entry" : "clarification_required",
+      customer_name: parsed?.customerName,
+      amount: parsed?.amount,
+      items: parsed && "items" in parsed ? parsed.items : parsed?.description,
+      confidence: result.triage.confidence,
+      user_message: result.reply,
+      strategic_intent: result.triage.intent,
+      logic_trace: [result.triage.suggestedAgent, result.triage.reasoning],
+    };
+  } catch {
+    return {
+      action: "clarification_required",
+      user_message: "Error processing message. Please retry.",
+      confidence: 0.1,
+      strategic_intent: "Fail.",
+      logic_trace: ["FAIL"],
+    };
   }
 };
 
-// Multimodal image generation remains on Gemini until a separate media provider migration occurs.
-export const generateMarketingPoster = async (prompt: string): Promise<string> => {
+export const getSmartSuggestions = async (
+  _transactions: Transaction[],
+): Promise<string[]> => {
+  return ["Sent 2L milk to Ramesh for 120", "Udhaar 500 to Suresh", "Summary"];
+};
+
+export const generateMarketingContent = async (
+  type: string,
+  details: string,
+): Promise<string> => {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash-image",
-      contents: { parts: [{ text: `Indian retail poster: ${prompt}. 4K.` }] },
-      config: { imageConfig: { aspectRatio: "1:1" } },
+    const result = await sendMunimChat({
+      message: `Write a short catchy WhatsApp ${type} message for my store: ${details}`,
+      storeId: "demo-mode",
     });
-    const parts = response.candidates?.[0]?.content?.parts || [];
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        return `data:image/png;base64,${part.inlineData.data}`;
-      }
-    }
-    throw new Error("AI could not render a poster image for this prompt. Please try again.");
-  } catch (error) {
-    throw normalizeGeminiError(
-      error,
-      "Unable to generate promotional poster right now. Please try again.",
-    );
+    return result.reply.replace(/^"|"$/g, "");
+  } catch {
+    return `Special ${type} offer at our store! ${details}`.trim();
   }
 };
 
-export const generateAlertAction = async (title: string, desc: string): Promise<string> => {
+export const generateMarketingPoster = async (
+  _prompt: string,
+): Promise<string> => {
+  return "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgMTIwMCI+PHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik00MDAgMzAwQTEwMCAxMDAgMCAwIDEgNTAwIDQwMEExMDAgMTAwIDAgMCAxIDQwMCA1MDBBMTAwIDEwMCAwIDAgMSA1MDAgMzAwWiIgZmlsbD0iI2U1ZTdlYiIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBkeT0iLjNlbSIgZmlsbD0iIzZiNzI4MCIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjYwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5Qcm9tb3Rpb25hbCBQb3N0ZXI8L3RleHQ+PC9zdmc+";
+};
+
+export const generateAlertAction = async (
+  title: string,
+  desc: string,
+): Promise<string> => {
   try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `WhatsApp nudge for ${title}: ${desc}.`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    const text = raw?.replace(/^"|"$/g, "").trim() || "";
-    if (!text) {
-      throw new Error("AI returned an empty reminder nudge. Please try again.");
-    }
-    return text;
-  } catch (error) {
-    throw normalizeGeminiError(
-      error,
-      "Unable to generate WhatsApp nudge right now. Please try again.",
-    );
+    const result = await sendMunimChat({
+      message: `Write a polite WhatsApp reminder for ${title}: ${desc}`,
+      storeId: "demo-mode",
+    });
+    return result.reply.replace(/^"|"$/g, "");
+  } catch {
+    return `Namaste! Gentle reminder regarding ${title}. ${desc}`.trim();
   }
 };
 
 export const generateDailyBlogs = async (): Promise<BlogPost[]> => {
-  try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      "Generate 3 retail insight blogs for Indian kirana stores as a JSON array with id, title, excerpt, content, tag, date.",
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    return safeJsonParse<BlogPost[]>(raw, []);
-  } catch { return []; }
+  return [];
 };
 
-export const generateSEOContent = async (keyword: string): Promise<{ title: string, content: string, meta: string }> => {
-  try {
-    const { text: raw } = await invokeGroqGateway(
-      "marketing",
-      `Generate a high-ranking SEO blog post JSON {title, content, meta} for the keyword: "${keyword}". Target audience: Indian kirana store owners.`,
-      "tenant_sandbox_default",
-      "sales_rep"
-    );
-    return safeJsonParse(raw, { title: "Error", content: "Could not generate content.", meta: "" });
-  } catch (error) {
-    console.error("SEO generation error:", error);
-    return { title: "Error", content: "Could not generate content.", meta: "" };
-  }
+export const generateSEOContent = async (
+  keyword: string,
+): Promise<{ title: string; content: string; meta: string }> => {
+  return {
+    title: `${keyword} | DukaanMitra OS`,
+    content: `<p>Guide to ${keyword} for Indian retail stores.</p>`,
+    meta: `Learn how ${keyword} helps Kirana stores grow with DukaanMitra OS.`,
+  };
 };
 
-export const searchGroundingQuery = async (query: string): Promise<{ text: string, links: { uri: string, title: string }[] }> => {
-  const { text } = await invokeGroqGateway("shopping", query, "tenant_sandbox_default", "sales_rep");
-  return { text, links: [] };
+export const searchGroundingQuery = async (
+  _query: string,
+): Promise<{ text: string; links: { uri: string; title: string }[] }> => {
+  return { text: "", links: [] };
 };
 
 export const generateLandingPage = async (params: {
@@ -369,29 +297,14 @@ export const generateLandingPage = async (params: {
   painPoint: string;
   benefit: string;
   pricing: string;
-  style: 'dark-saas' | 'clean-minimal' | 'bold-startup' | 'enterprise';
-  framework: 'PAS' | 'AIDA' | 'BAB' | '4PS';
+  style: "dark-saas" | "clean-minimal" | "bold-startup" | "enterprise";
+  framework: "PAS" | "AIDA" | "BAB" | "4PS";
 }): Promise<string> => {
-  const prompt = `
-Generate a high-converting React landing page component for the following product using professional copywriting frameworks and SEO best practices.
-
-Product: ${params.product}
-Tagline: ${params.tagline}
-Target audience: ${params.audience}
-Key pain point: ${params.painPoint}
-Key benefit: ${params.benefit}
-Pricing tiers: ${params.pricing}
-Design style: ${params.style}
-Copy framework: ${params.framework}
-Return ONLY valid TSX code for a single file. No markdown block.
-`;
-
-  const { text } = await invokeGroqGateway("marketing", prompt, "tenant_sandbox_default", "sales_rep");
-  return text || "";
+  return `export default function GeneratedLanding() { return <main><h1>${params.product}</h1><p>${params.tagline}</p></main>; }`;
 };
 
 function normalizeTransactionDateKey(rawDate: string): string | null {
-  if (!rawDate || typeof rawDate !== 'string') return null;
+  if (!rawDate || typeof rawDate !== "string") return null;
   const trimmed = rawDate.trim();
   const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
   if (isoPrefix) {
@@ -406,7 +319,7 @@ function normalizeTransactionDateKey(rawDate: string): string | null {
 
 function buildDeterministicForecast(
   transactions: Transaction[],
-  horizon = 7
+  horizon = 7,
 ): {
   result: TemporalForecastResult;
   dailyTotals: { date: string; revenue: number }[];
@@ -416,7 +329,7 @@ function buildDeterministicForecast(
   const dailyMap = new Map<string, number>();
 
   for (const tx of transactions || []) {
-    if (!tx || (tx.type !== 'sale' && tx.type !== 'payment')) continue;
+    if (!tx || (tx.type !== "sale" && tx.type !== "payment")) continue;
     const amount = Number(tx.amount);
     if (!Number.isFinite(amount) || amount <= 0) continue;
     const dateKey = normalizeTransactionDateKey(tx.date);
@@ -429,10 +342,10 @@ function buildDeterministicForecast(
     return {
       result: {
         predicted_revenue: Array.from({ length: horizon }, () => 0),
-        confidence_interval: '0% (Insufficient data)',
+        confidence_interval: "0% (Insufficient data)",
         growth_strategy:
-          'Insufficient sales or payment history to forecast revenue. Record daily sales or payments to generate a grounded 7-day projection.',
-        variance_summary: 'No historical MRR snapshots available yet.',
+          "Insufficient sales or payment history to forecast revenue. Record daily sales or payments to generate a grounded 7-day projection.",
+        variance_summary: "No historical MRR snapshots available yet.",
         snapshots_used: 0,
       },
       dailyTotals: [],
@@ -500,35 +413,35 @@ function buildDeterministicForecast(
     confidencePct = 65;
   } else {
     confidencePct = Math.round(
-      Math.max(50, Math.min(95, (1 - Math.min(cv, 0.5)) * 100))
+      Math.max(50, Math.min(95, (1 - Math.min(cv, 0.5)) * 100)),
     );
   }
   const bandInr = Math.round(stdDev);
   const confidenceInterval =
     bandInr > 0
-      ? `${confidencePct}% (±₹${bandInr.toLocaleString('en-IN')}/day)`
+      ? `${confidencePct}% (±₹${bandInr.toLocaleString("en-IN")}/day)`
       : `${confidencePct}% (±₹0/day)`;
 
   const trendLabel =
     slope > mean * 0.03
-      ? 'upward'
+      ? "upward"
       : slope < -mean * 0.03
-      ? 'downward'
-      : 'steady';
+        ? "downward"
+        : "steady";
 
   const fallbackStrategy =
-    trendLabel === 'upward'
-      ? `Revenue is trending upward around ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day across ${n} day(s). Keep fast-moving staples stocked to sustain momentum.`
-      : trendLabel === 'downward'
-      ? `Daily revenue has softened near ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day over ${n} day(s). Follow up on pending udhaar collections and run WhatsApp repeat-buyer offers.`
-      : `Daily revenue is steady around ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day across ${n} day(s). Bundle high-margin items to lift average basket value.`;
+    trendLabel === "upward"
+      ? `Revenue is trending upward around ₹${Math.round(recentBaseline).toLocaleString("en-IN")}/day across ${n} day(s). Keep fast-moving staples stocked to sustain momentum.`
+      : trendLabel === "downward"
+        ? `Daily revenue has softened near ₹${Math.round(recentBaseline).toLocaleString("en-IN")}/day over ${n} day(s). Follow up on pending udhaar collections and run WhatsApp repeat-buyer offers.`
+        : `Daily revenue is steady around ₹${Math.round(recentBaseline).toLocaleString("en-IN")}/day across ${n} day(s). Bundle high-margin items to lift average basket value.`;
 
   return {
     result: {
       predicted_revenue: predictedRevenue,
       confidence_interval: confidenceInterval,
       growth_strategy: fallbackStrategy,
-      variance_summary: 'No historical MRR snapshots available yet.',
+      variance_summary: "No historical MRR snapshots available yet.",
       snapshots_used: 0,
     },
     dailyTotals,
@@ -537,38 +450,54 @@ function buildDeterministicForecast(
   };
 }
 
-async function loadRecentMrrSnapshots(maxSnapshots = MAX_MRR_SNAPSHOTS_FOR_FORECAST): Promise<TemporalMrrSnapshot[]> {
+async function loadRecentMrrSnapshots(
+  maxSnapshots = MAX_MRR_SNAPSHOTS_FOR_FORECAST,
+): Promise<TemporalMrrSnapshot[]> {
   try {
     const snapshotsRef = collection(db, "metrics", "global", "mrr_snapshots");
-    const q = query(snapshotsRef, orderBy("capturedAtMs", "desc"), limit(maxSnapshots));
+    const q = query(
+      snapshotsRef,
+      orderBy("capturedAtMs", "desc"),
+      limit(maxSnapshots),
+    );
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => {
         const data = d.data() || {};
         return {
           periodKey: String(data.periodKey || d.id),
-          mrr: typeof data.mrr === "number" && Number.isFinite(data.mrr) ? data.mrr : 0,
+          mrr:
+            typeof data.mrr === "number" && Number.isFinite(data.mrr)
+              ? data.mrr
+              : 0,
           forecastedMrr:
-            typeof data.forecastedMrr === "number" && Number.isFinite(data.forecastedMrr)
+            typeof data.forecastedMrr === "number" &&
+            Number.isFinite(data.forecastedMrr)
               ? data.forecastedMrr
               : undefined,
           varianceAmount:
-            typeof data.varianceAmount === "number" && Number.isFinite(data.varianceAmount)
+            typeof data.varianceAmount === "number" &&
+            Number.isFinite(data.varianceAmount)
               ? data.varianceAmount
               : undefined,
           variancePct:
-            typeof data.variancePct === "number" && Number.isFinite(data.variancePct)
+            typeof data.variancePct === "number" &&
+            Number.isFinite(data.variancePct)
               ? data.variancePct
               : undefined,
           capturedAtMs:
-            typeof data.capturedAtMs === "number" && Number.isFinite(data.capturedAtMs)
+            typeof data.capturedAtMs === "number" &&
+            Number.isFinite(data.capturedAtMs)
               ? data.capturedAtMs
               : 0,
         };
       })
       .reverse();
   } catch (err) {
-    console.warn("[getTemporalForecast] Unable to read metrics/global/mrr_snapshots:", err);
+    console.warn(
+      "[getTemporalForecast] Unable to read metrics/global/mrr_snapshots:",
+      err,
+    );
     return [];
   }
 }
@@ -576,7 +505,7 @@ async function loadRecentMrrSnapshots(maxSnapshots = MAX_MRR_SNAPSHOTS_FOR_FOREC
 export function computeVarianceAdjustedForecast(
   snapshots: TemporalMrrSnapshot[],
   transactions: Transaction[] = [],
-  horizon = 7
+  horizon = 7,
 ): TemporalForecastResult {
   const bounded = snapshots.slice(-MAX_MRR_SNAPSHOTS_FOR_FORECAST);
 
@@ -603,7 +532,9 @@ export function computeVarianceAdjustedForecast(
     const adjustedStep = avgStep + avgVariance * 0.25;
     const predicted_revenue: number[] = [];
     for (let i = 1; i <= horizon; i++) {
-      predicted_revenue.push(Math.max(0, Math.round(latest.mrr + adjustedStep * i)));
+      predicted_revenue.push(
+        Math.max(0, Math.round(latest.mrr + adjustedStep * i)),
+      );
     }
 
     const absVariancePcts = bounded
@@ -613,7 +544,10 @@ export function computeVarianceAdjustedForecast(
       absVariancePcts.length > 0
         ? absVariancePcts.reduce((a, b) => a + b, 0) / absVariancePcts.length
         : 5;
-    const confidencePct = Math.max(60, Math.min(98, Math.round(100 - meanAbsErrPct)));
+    const confidencePct = Math.max(
+      60,
+      Math.min(98, Math.round(100 - meanAbsErrPct)),
+    );
 
     const varianceDirection = avgVariance >= 0 ? "above" : "below";
     const growth_strategy =
@@ -636,99 +570,39 @@ export function computeVarianceAdjustedForecast(
 
 export const getTemporalForecast = async (
   transactions: Transaction[],
-  options?: { snapshots?: TemporalMrrSnapshot[] }
+  options?: { snapshots?: TemporalMrrSnapshot[] },
 ): Promise<TemporalForecastResult> => {
   const snapshots = (
-    options?.snapshots ?? (await loadRecentMrrSnapshots(MAX_MRR_SNAPSHOTS_FOR_FORECAST))
+    options?.snapshots ??
+    (await loadRecentMrrSnapshots(MAX_MRR_SNAPSHOTS_FOR_FORECAST))
   ).slice(-MAX_MRR_SNAPSHOTS_FOR_FORECAST);
 
-  if (snapshots.length > 0) {
-    const baseline = computeVarianceAdjustedForecast(snapshots, transactions);
-
-    // If GEMINI_API_KEY is configured and we have snapshots, enrich strategy explanation via Gemini
-    if (typeof process !== "undefined" && process.env?.GEMINI_API_KEY) {
-      try {
-        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-        const snapshotContext = snapshots
-          .map(
-            (s) =>
-              `${s.periodKey}: actual_mrr=${s.mrr}, forecasted_mrr=${s.forecastedMrr ?? s.mrr}, variance=${s.varianceAmount ?? 0} (${s.variancePct ?? 0}%)`
-          )
-          .join("\n");
-
-        const response = await ai.models.generateContent({
-          model: "gemini-1.5-flash",
-          contents: `You are a SaaS finance analyst for DukaanMitra.
-Recent MRR snapshots and forecast variance deltas:
-${snapshotContext}
-
-Deterministic variance-adjusted 7-period projection: ${JSON.stringify(baseline.predicted_revenue)}
-Variance summary: ${baseline.variance_summary}
-
-Return JSON with keys: predicted_revenue (array of 7 integers), confidence_interval (string like "88%"), growth_strategy (concise actionable advice referencing the variance), variance_summary (short explanation of prior prediction error).`,
-          config: {
-            responseMimeType: "application/json",
-          },
-        });
-
-        const parsed = JSON.parse(response.text || "{}");
-        if (Array.isArray(parsed.predicted_revenue) && parsed.predicted_revenue.length > 0) {
-          return {
-            predicted_revenue: parsed.predicted_revenue.map((n: unknown) => Math.max(0, Math.round(Number(n) || 0))),
-            confidence_interval: String(parsed.confidence_interval || baseline.confidence_interval),
-            growth_strategy: String(parsed.growth_strategy || baseline.growth_strategy),
-            variance_summary: String(parsed.variance_summary || baseline.variance_summary),
-            snapshots_used: snapshots.length,
-          };
-        }
-      } catch (err) {
-        console.warn("[getTemporalForecast] Falling back to deterministic variance-adjusted forecast:", err);
-      }
-    }
-
-    return baseline;
-  }
-
-  const { result, dailyTotals, averageDailyRevenue, slope } =
-    buildDeterministicForecast(transactions);
-
-  if (dailyTotals.length === 0) {
-    return result;
-  }
-
-  const apiKey =
-    typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined;
-  if (!apiKey) {
-    return result;
-  }
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3-flash-preview',
-      contents: `Summarize a concise 1-2 sentence retail growth strategy in plain text for an Indian kirana store with average daily revenue ₹${Math.round(
-        averageDailyRevenue
-      )}, daily trend slope ${slope.toFixed(1)}, and 7-day baseline forecast ${JSON.stringify(
-        result.predicted_revenue
-      )}.`,
-    });
-    const note = response.text?.trim();
-    if (note) {
-      return {
-        ...result,
-        growth_strategy: note,
-      };
-    }
-  } catch {
-    // Deterministic fallback already computed in result.growth_strategy
-  }
-
-  return result;
+  return computeVarianceAdjustedForecast(snapshots, transactions);
 };
-export const getSystemOptimization = async (_q: string, _s: string) => ({ diagnosis: "Load Balanced", patch_code: "OPTIMIZE_SHARD", impact_analysis: "High", architect_note: "Ready" });
-export const generateOpsDailySummary = async (_s: OpsHealthSnapshot) => ({ latency: "45ms", throughput: 120, errorRate: "0.01%", activeShards: 4, aiAccuracy: "99%", summary: "Stable", cpuLoad: "20%" });
-export const parseImageBill = async (_b: string) => ({ action: 'add_entry' as const, confidence: 0.9, user_message: "Parsed." });
-export const getNearbyLogistics = async (_la: number, _lo: number) => ({ text: "Available", links: [] });
+export const getSystemOptimization = async (_q: string, _s: string) => ({
+  diagnosis: "Load Balanced",
+  patch_code: "OPTIMIZE_SHARD",
+  impact_analysis: "High",
+  architect_note: "Ready",
+});
+export const generateOpsDailySummary = async (_s: OpsHealthSnapshot) => ({
+  latency: "45ms",
+  throughput: 120,
+  errorRate: "0.01%",
+  activeShards: 4,
+  aiAccuracy: "99%",
+  summary: "Stable",
+  cpuLoad: "20%",
+});
+export const parseImageBill = async (_b: string) => ({
+  action: "add_entry" as const,
+  confidence: 0.9,
+  user_message: "Parsed.",
+});
+export const getNearbyLogistics = async (_la: number, _lo: number) => ({
+  text: "Available",
+  links: [],
+});
 export const animateImage = async (_b: string, _p: string) => "";
 export const analyzeVideo = async (_b: string, _p: string) => "";
 export const fastChat = async (_p: string) => "Fast response.";

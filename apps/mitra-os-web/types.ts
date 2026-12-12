@@ -92,6 +92,12 @@ export type ParsedTransaction =
   | { type: 'udhaar'; amount: number; customerName: string; items?: string; description?: string }
   | { type: 'payment'; amount: number; customerName: string; description?: string };
 
+export interface MunimChatResponse {
+  reply: string;
+  triage: AgentRoutingResponse;
+  parsedTransaction?: ParsedTransaction;
+}
+
 export interface ProjectHealthData {
   totalTasks: number;
   completedTasks: number;

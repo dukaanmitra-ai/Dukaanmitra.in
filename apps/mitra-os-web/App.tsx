@@ -1,7 +1,6 @@
 
 import React, { useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Card } from './components/ui/Card';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
@@ -267,33 +266,24 @@ function AppContent() {
           </Route>
           <Route path="/whatsapp" element={
             <ProtectedRoute>
-              {effectiveStoreId ? (
-                <div className="p-10 flex flex-col items-center justify-center min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent)]">
-                  <div className="text-center mb-12 space-y-6 max-w-2xl">
-                    <div className="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-100 shadow-sm">
-                      Interactive Demo Mode
-                    </div>
-                    <h2 className="text-5xl font-black text-slate-900 tracking-tighter italic uppercase leading-none">WhatsApp Munim AI</h2>
-                    <p className="text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200 decoration-offset-4">Try logging a sale (e.g. "Sent 2L milk to Ramesh for 120") or check your ledger in the dashboard after.</p>
-                  </div>
-                  <Card className="w-full max-w-2xl h-[700px] p-0 overflow-hidden shadow-[32px_32px_0px_0px_rgba(15,23,42,0.05)] border-4 border-slate-900 relative">
-                     <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none " />
-                     <div className="relative z-10 h-full">
-                        <WhatsAppSimulation storeId={effectiveStoreId} />
-                     </div>
-                  </Card>
-                  <div className="mt-12 flex gap-4">
-                     <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                        <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-                        End-to-End Encrypted
-                     </div>
-                     <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-                        <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
-                        Instant Auto-Ledger Sync
-                     </div>
-                  </div>
+              <div className="flex flex-col items-center justify-center min-h-[calc(100vh-2rem)] px-6 py-8 lg:px-12 bg-[#F4F6FA]">
+                <div className="w-full max-w-2xl">
+                  <header className="text-center mb-6">
+                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                      WhatsApp Munim AI
+                    </h1>
+                    <p className="mt-1.5 text-sm text-slate-600">
+                      Log a sale, udhaar, or payment and confirm it straight to your dashboard.
+                    </p>
+                  </header>
+                  <section
+                    aria-label="WhatsApp Munim AI Chat"
+                    className="w-full h-[620px] rounded-2xl border-2 border-slate-800 bg-white shadow-xl overflow-hidden"
+                  >
+                    <WhatsAppSimulation storeId={effectiveStoreId} />
+                  </section>
                 </div>
-              ) : <div className="min-h-screen flex items-center justify-center font-black italic uppercase text-slate-400 text-2xl animate-pulse">Synchronizing Data...</div>}
+              </div>
             </ProtectedRoute>
           } />
 

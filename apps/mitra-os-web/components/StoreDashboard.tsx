@@ -23,6 +23,13 @@ import { cn } from "../lib/utils";
 import { useOfflineSync } from "../hooks/useOfflineSync";
 import { generateAlertAction } from "../services/geminiService";
 import { logTransaction } from "../services/storeService";
+import {
+  clearDemoPendingWrites,
+  getDemoLedgerSnapshot,
+  isDemoStore,
+  logDemoTransaction,
+  subscribeDemoLedger,
+} from "../services/demoLedgerStore";
 import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
 import {
   Transaction,
@@ -40,65 +47,6 @@ import {
   StaffRole,
 } from "./dashboard/StoreDashboardContext";
 import { ReminderModal } from "./dashboard/ReminderModal";
-
-const INITIAL_DEMO_STORE: StoreData = {
-  id: "sharma-kirana-demo",
-  name: "Sharma Kirana & General Store (Live Demo)",
-  totalSales: 45200,
-  totalUdhaar: 12500,
-};
-
-const INITIAL_DEMO_TRANSACTIONS: Transaction[] = [
-  {
-    id: "1",
-    type: "sale",
-    amount: 500,
-    items: "2kg Sugar, Milk",
-    date: "Just now",
-    timestamp: Date.now(),
-    customerName: "",
-    customerPhone: "",
-  },
-  {
-    id: "2",
-    type: "udhaar",
-    amount: 1200,
-    items: "Atta 10kg, Mustard Oil",
-    date: "2 hrs ago",
-    timestamp: Date.now() - 7200000,
-    customerName: "Ramesh Singh",
-    customerPhone: "9876543210",
-  },
-  {
-    id: "3",
-    type: "payment",
-    amount: 800,
-    items: "Paid old udhaar",
-    date: "Yesterday",
-    timestamp: Date.now() - 86400000,
-    customerName: "Suresh Kumar",
-    customerPhone: "9876543211",
-  },
-];
-
-const INITIAL_DEMO_CUSTOMERS: CustomerType[] = [
-  {
-    id: "cust-ramesh",
-    phone: "9876543210",
-    name: "Ramesh Singh",
-    totalLTV: 4500,
-    balance: 2500,
-    lastSeen: "Today",
-  },
-  {
-    id: "cust-suresh",
-    phone: "9876543211",
-    name: "Suresh Kumar",
-    totalLTV: 1500,
-    balance: 1500,
-    lastSeen: "Yesterday",
-  },
-];
 
 const INITIAL_DEMO_INVENTORY: InventoryItem[] = [
   {
@@ -140,7 +88,7 @@ const INITIAL_DEMO_INVENTORY: InventoryItem[] = [
 ];
 
 function getTimestampMillis(ts: Transaction["timestamp"]): number {
-  if (typeof ts === "number") return ts;
+  if (typeof ts === "number" && Number.isFinite(ts)) return ts;
   if (
     ts &&
     typeof ts === "object" &&
@@ -187,17 +135,18 @@ const StoreDashboardShell: React.FC<{
 }> = ({ storeId, staffRole, basePath, inRouter }) => {
   const { isOnline, pendingLedgerWrites, setPendingLedgerWrites } =
     useOfflineSync();
-  const isDemoMode =
-    storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
+  const isDemoMode = isDemoStore(storeId);
   const { toast, dismissToast } = useToast();
+  const [demoSnapshot, setDemoSnapshot] = useState(() =>
+    getDemoLedgerSnapshot(),
+  );
 
-  const [demoStore, setDemoStore] = useState<StoreData>(INITIAL_DEMO_STORE);
-  const [demoTransactions, setDemoTransactions] = useState<Transaction[]>(
-    INITIAL_DEMO_TRANSACTIONS,
-  );
-  const [demoCustomers, setDemoCustomers] = useState<CustomerType[]>(
-    INITIAL_DEMO_CUSTOMERS,
-  );
+  useEffect(() => {
+    if (!isDemoMode) return;
+    setDemoSnapshot(getDemoLedgerSnapshot());
+    return subscribeDemoLedger(setDemoSnapshot);
+  }, [isDemoMode]);
+
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(
     INITIAL_DEMO_INVENTORY,
   );
@@ -266,9 +215,11 @@ const StoreDashboardShell: React.FC<{
     },
   );
 
-  const store = isDemoMode ? demoStore : storeSub.data;
-  const transactions = isDemoMode ? demoTransactions : transactionsSub.data;
-  const customers = isDemoMode ? demoCustomers : customersSub.data;
+  const store = isDemoMode ? demoSnapshot.store : storeSub.data;
+  const transactions = isDemoMode
+    ? demoSnapshot.transactions
+    : transactionsSub.data;
+  const customers = isDemoMode ? demoSnapshot.customers : customersSub.data;
   const storeError = storeSub.error;
   const transactionsError = transactionsSub.error;
   const customersError = customersSub.error;
@@ -346,13 +297,7 @@ const StoreDashboardShell: React.FC<{
   // Clear local demo pending flags when back online
   useEffect(() => {
     if (!isOnline || !isDemoMode) return;
-    setDemoTransactions((prev) => {
-      const hadPending = prev.some((tx) => tx.hasPendingWrites);
-      if (!hadPending) return prev;
-      return prev.map((tx) =>
-        tx.hasPendingWrites ? { ...tx, hasPendingWrites: false } : tx,
-      );
-    });
+    clearDemoPendingWrites();
   }, [isOnline, isDemoMode]);
 
   const recordTransaction = useCallback(
@@ -361,85 +306,7 @@ const StoreDashboardShell: React.FC<{
         await logTransaction(storeId, parsed);
         return;
       }
-
-      const itemText =
-        "items" in parsed && parsed.items
-          ? parsed.items
-          : parsed.description || "";
-      const customerName = parsed.customerName?.trim() || "";
-
-      const newTx: Transaction = {
-        id: `demo-tx-${Date.now()}`,
-        type: parsed.type,
-        amount: parsed.amount,
-        items: itemText,
-        description: parsed.description || itemText,
-        customerName,
-        date: "Just now",
-        timestamp: Date.now(),
-        hasPendingWrites: !isOnline,
-      };
-
-      setDemoTransactions((prev) => [newTx, ...prev]);
-
-      setDemoStore((prev) => ({
-        ...prev,
-        totalSales:
-          prev.totalSales + (parsed.type === "sale" ? parsed.amount : 0),
-        totalUdhaar: Math.max(
-          0,
-          prev.totalUdhaar +
-            (parsed.type === "udhaar"
-              ? parsed.amount
-              : parsed.type === "payment"
-                ? -parsed.amount
-                : 0),
-        ),
-      }));
-
-      if (customerName) {
-        setDemoCustomers((prev) => {
-          const idx = prev.findIndex(
-            (c) => c.name.trim().toLowerCase() === customerName.toLowerCase(),
-          );
-          if (idx >= 0) {
-            const updated = [...prev];
-            const existing = updated[idx];
-            const balanceDelta =
-              parsed.type === "udhaar"
-                ? parsed.amount
-                : parsed.type === "payment"
-                  ? -parsed.amount
-                  : 0;
-            const ltvDelta =
-              parsed.type === "sale" || parsed.type === "udhaar"
-                ? parsed.amount
-                : 0;
-            updated[idx] = {
-              ...existing,
-              balance: Math.max(0, existing.balance + balanceDelta),
-              totalLTV: (existing.totalLTV || 0) + ltvDelta,
-              lastSeen: "Just now",
-            };
-            updated.sort((a, b) => b.balance - a.balance);
-            return updated;
-          }
-
-          if (parsed.type === "udhaar") {
-            const added: CustomerType = {
-              id: `demo-cust-${Date.now()}`,
-              phone: "",
-              name: customerName,
-              balance: parsed.amount,
-              totalLTV: parsed.amount,
-              lastSeen: "Just now",
-            };
-            return [...prev, added].sort((a, b) => b.balance - a.balance);
-          }
-
-          return prev;
-        });
-      }
+      logDemoTransaction(parsed, storeId, { hasPendingWrites: !isOnline });
     },
     [isDemoMode, isOnline, storeId],
   );
