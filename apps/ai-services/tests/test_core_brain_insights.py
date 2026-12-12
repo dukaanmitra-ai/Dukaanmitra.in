@@ -29,6 +29,7 @@ from core_brain import (
     VoiceBookkeepingParser,
     SupplierRateAnalyzer,
     get_or_create_subscription,
+    get_magic_insights,
     TIER_PLANS
 )
 from superintelligence import (
@@ -228,7 +229,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         owner_id = f"owner_{uuid.uuid4().hex[:6]}"
         self.conn.execute(
             "INSERT INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
-            (owner_id, self.biz_id, "Shop Owner", "owner", now_iso()),
+            (owner_id, self.biz_id, "Shop Owner", "client", now_iso()),
         )
         self.conn.commit()
         owner_ctx = AuthContext(user_id=owner_id, business_id=self.biz_id, role="owner")
@@ -436,7 +437,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         now_ts = now_iso()
         self.conn.execute(
             "INSERT INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
-            (owner_id, self.biz_id, "Owner", "owner", now_ts),
+            (owner_id, self.biz_id, "Owner", "client", now_ts),
         )
         self.conn.execute(
             """
@@ -482,6 +483,217 @@ class TestCoreBrainSystem(unittest.TestCase):
         self.assertIn("Kiran ji", names)
         self.assertIn("Meena Devi", names)
         self.assertIn("Arjun Singh", names)
+
+    # ==========================================================================
+    # PERFORMANCE & QUERY REGRESSION TESTS
+    # ==========================================================================
+    def test_10_sales_frequency_query_plan_uses_covering_index_without_temp_btree(self):
+        """
+        Verifies calculate_customer_frequencies uses covering index idx_cb_sales_freq_cover
+        on the canonical sales table and does not invoke USE TEMP B-TREE FOR ORDER BY.
+        """
+        now = datetime.now(timezone.utc)
+        self.conn.execute(
+            """
+            INSERT INTO sales (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, source, created_at)
+            VALUES(?,?,?,?,?,?,?,?,'seed',?)
+            """,
+            (
+                str(uuid.uuid4()),
+                self.biz_id,
+                "Plan Check Customer",
+                "9829000001",
+                json.dumps([{"name": "Tata Namak 1kg", "quantity": 1}]),
+                26.0,
+                "cash",
+                now.strftime("%Y-%m-%d"),
+                now.isoformat(),
+            ),
+        )
+        self.conn.commit()
+
+        executed_sql = []
+        self.conn.set_trace_callback(executed_sql.append)
+        try:
+            CoreBrainEngine.calculate_customer_frequencies(self.conn, self.biz_id)
+        finally:
+            self.conn.set_trace_callback(None)
+
+        sales_queries = [q for q in executed_sql if "FROM sales" in q]
+        self.assertEqual(len(sales_queries), 1)
+
+        plan_details = [
+            row["detail"]
+            for row in self.conn.execute(f"EXPLAIN QUERY PLAN {sales_queries[0]}").fetchall()
+        ]
+        plan_text = " | ".join(plan_details)
+        self.assertIn("COVERING INDEX idx_cb_sales_freq_cover", plan_text)
+        self.assertNotIn("USE TEMP B-TREE FOR ORDER BY", plan_text)
+
+    def test_11_customer_frequencies_lookback_window_and_schema_parity(self):
+        """
+        Verifies default 180-day lookback excludes stale rows older than 180 days,
+        handles rows where sale_date is NULL by falling back to created_at,
+        and includes historical rows when lookback_days is None.
+        """
+        now = datetime.now(timezone.utc)
+        old_date = (now - timedelta(days=250)).strftime("%Y-%m-%d")
+        recent_date_1 = (now - timedelta(days=50)).strftime("%Y-%m-%d")
+        recent_date_2 = (now - timedelta(days=30)).strftime("%Y-%m-%d")
+
+        sales = [
+            (str(uuid.uuid4()), self.biz_id, "Old Grahak", "9829000010", json.dumps([{"name": "Sugar", "quantity": 2}]), 90.0, "cash", old_date, now.isoformat()),
+            (str(uuid.uuid4()), self.biz_id, "Recent Grahak", "9829000011", json.dumps([{"name": "Aata", "quantity": 1}]), 380.0, "cash", recent_date_1, now.isoformat()),
+            (str(uuid.uuid4()), self.biz_id, "Recent Grahak", "9829000012", json.dumps([{"name": "Aata", "quantity": 2}]), 760.0, "cash", recent_date_2, now.isoformat()),
+            (str(uuid.uuid4()), self.biz_id, "Null Date Grahak", "9829000013", json.dumps([{"name": "Tea", "quantity": 1}]), 120.0, "upi", None, now.isoformat()),
+        ]
+        self.conn.executemany(
+            """
+            INSERT INTO sales (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, source, created_at)
+            VALUES(?,?,?,?,?,?,?,?,'seed',?)
+            """,
+            sales,
+        )
+        self.conn.commit()
+
+        default_freqs = CoreBrainEngine.calculate_customer_frequencies(self.conn, self.biz_id)
+        default_map = {f["customer_name"]: f for f in default_freqs}
+        self.assertNotIn("Old Grahak", default_map)
+        self.assertIn("Recent Grahak", default_map)
+        self.assertIn("Null Date Grahak", default_map)
+
+        recent = default_map["Recent Grahak"]
+        self.assertEqual(
+            set(recent.keys()),
+            {"customer_name", "phone", "total_visits", "avg_interval_days", "top_item", "frequency_summary", "last_visit_date"},
+        )
+        self.assertEqual(recent["phone"], "9829000012")
+        self.assertEqual(recent["total_visits"], 2)
+        self.assertEqual(recent["avg_interval_days"], 20.0)
+        self.assertEqual(recent["last_visit_date"], recent_date_2)
+
+        unbounded_freqs = CoreBrainEngine.calculate_customer_frequencies(self.conn, self.biz_id, lookback_days=None)
+        unbounded_names = {f["customer_name"] for f in unbounded_freqs}
+        self.assertIn("Old Grahak", unbounded_names)
+        self.assertIn("Recent Grahak", unbounded_names)
+        self.assertIn("Null Date Grahak", unbounded_names)
+
+    def test_12_supplier_arbitrage_pretokenized_index_parity(self):
+        """
+        Confirms the pre-tokenized benchmark inverted index produces exact parity with the
+        baseline nested-loop algorithm on seeded and synthetic catalogs, including
+        deterministic first-match ordering when multiple benchmarks match.
+        """
+        def baseline_nested_loop(conn, business_id):
+            shop_prods = conn.execute(
+                "SELECT name, category, cost_price, selling_price, quantity, unit FROM products WHERE business_id=?",
+                (business_id,),
+            ).fetchall()
+            benchmarks = conn.execute("SELECT * FROM supplier_benchmarks").fetchall()
+            bm_map = {b["item_name"].lower(): dict(b) for b in benchmarks}
+            opps = []
+            total = 0.0
+            for p in shop_prods:
+                p_name = p["name"].lower()
+                cost = p["cost_price"] or 0.0
+                if cost <= 0:
+                    continue
+                matched_bm = None
+                for bm_name, bm in bm_map.items():
+                    if any(w in p_name for w in bm_name.split() if len(w) > 3):
+                        matched_bm = bm
+                        break
+                if matched_bm and cost > matched_bm["mandi_rate"]:
+                    diff = round(cost - matched_bm["mandi_rate"], 2)
+                    vol = max(p["quantity"] * 2.5, 30.0)
+                    saving = round(diff * vol, 2)
+                    total += saving
+                    opps.append({
+                        "product_name": p["name"],
+                        "your_cost_price": cost,
+                        "mandi_wholesale_rate": matched_bm["mandi_rate"],
+                        "extra_cost_per_unit": diff,
+                        "unit": p["unit"] or matched_bm["unit"],
+                        "estimated_monthly_saving": saving,
+                        "recommendation": f"{p['name']} par aapka supplier ₹{diff}/unit zyada le raha hai. Mandi rate ₹{matched_bm['mandi_rate']} hai. Monthly bachat: ₹{saving:g}!",
+                    })
+            opps.sort(key=lambda x: x["estimated_monthly_saving"], reverse=True)
+            return {
+                "total_monthly_saving_potential": round(total, 2),
+                "arbitrage_count": len(opps),
+                "opportunities": opps,
+            }
+
+        now_ts = now_iso()
+        # Products covering seeded benchmarks, multi-benchmark token collision (Aashirvaad + Basmati),
+        # punctuation, unmatched items, and zero/null cost_price.
+        catalog = [
+            (str(uuid.uuid4()), self.biz_id, "Aashirvaad Aata 10kg", "Groceries", "bag", 18.0, 5.0, 392.0, 420.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Fortune Mustard Oil 1L", "Edible Oil", "pouch", 25.0, 10.0, 148.0, 160.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Basmati Aashirvaad Combo Pack", "Combo", "bag", 10.0, 5.0, 450.0, 499.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Surf Excel Easy Wash, 1kg", "Detergent", "pkt", 12.0, 4.0, 140.0, 155.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Tata Namak 1kg", "Salt", "pkt", 40.0, 10.0, 21.0, 28.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Zero Cost Aata Sample", "Groceries", "bag", 5.0, 2.0, 0.0, 50.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Null Cost Sugar Sample", "Sugar", "kg", 5.0, 2.0, None, 50.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Unmatched Local Namkeen 200g", "Snacks", "pkt", 30.0, 10.0, 45.0, 55.0, now_ts, now_ts),
+        ]
+        self.conn.executemany(
+            """
+            INSERT INTO products (id, business_id, name, category, unit, quantity, reorder_level, cost_price, selling_price, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            catalog,
+        )
+        self.conn.commit()
+
+        expected = baseline_nested_loop(self.conn, self.biz_id)
+        actual = SupplierRateAnalyzer.analyze_margins_and_savings(self.conn, self.biz_id)
+
+        self.assertEqual(actual["arbitrage_count"], expected["arbitrage_count"])
+        self.assertEqual(actual["total_monthly_saving_potential"], expected["total_monthly_saving_potential"])
+        self.assertEqual(actual["opportunities"], expected["opportunities"])
+
+        # Verify multi-benchmark collision picked Aashirvaad (first benchmark, mandi_rate=360.0) over Basmati (420.0)
+        combo_opp = next(o for o in actual["opportunities"] if o["product_name"] == "Basmati Aashirvaad Combo Pack")
+        self.assertEqual(combo_opp["mandi_wholesale_rate"], 360.0)
+
+    def test_13_magic_insights_queries_products_once_per_request(self):
+        """
+        Regression test confirming get_magic_insights queries the products table once per request
+        and produces the same urgent_reorders and supplier_arbitrage results as standalone calls.
+        """
+        now_ts = now_iso()
+        products = [
+            (str(uuid.uuid4()), self.biz_id, "Aashirvaad Aata 10kg", "Groceries", "bag", 2.0, 10.0, 395.0, 430.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Tata Namak 1kg", "Salt", "pkt", 0.0, 5.0, 25.0, 28.0, now_ts, now_ts),
+            (str(uuid.uuid4()), self.biz_id, "Fortune Mustard Oil 1L", "Edible Oil", "pouch", 20.0, 5.0, 145.0, 158.0, now_ts, now_ts),
+        ]
+        self.conn.executemany(
+            """
+            INSERT INTO products (id, business_id, name, category, unit, quantity, reorder_level, cost_price, selling_price, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            products,
+        )
+        self.conn.commit()
+
+        executed_sql = []
+        self.conn.set_trace_callback(executed_sql.append)
+        try:
+            payload = get_magic_insights(self.biz_id, conn=self.conn)
+        finally:
+            self.conn.set_trace_callback(None)
+
+        products_queries = [q for q in executed_sql if "FROM products" in q]
+        self.assertEqual(len(products_queries), 1, f"Expected 1 products query, saw {len(products_queries)}: {products_queries}")
+
+        expected_reorders = CoreBrainEngine.detect_urgent_reorders(self.conn, self.biz_id)
+        expected_arb = SupplierRateAnalyzer.analyze_margins_and_savings(self.conn, self.biz_id)
+
+        self.assertEqual(payload["urgent_reorders"], expected_reorders)
+        self.assertEqual(payload["supplier_arbitrage"], expected_arb)
+        self.assertEqual(payload["summary"]["urgent_reorder_count"], len(expected_reorders))
+        self.assertEqual(payload["summary"]["potential_supplier_savings"], expected_arb["total_monthly_saving_potential"])
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat()

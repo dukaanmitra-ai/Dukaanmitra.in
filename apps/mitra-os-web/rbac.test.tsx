@@ -141,9 +141,9 @@ describe('Mitra OS Web Five-Tier RBAC Enforcement', () => {
     renderAtRoute('/admin');
 
     await waitFor(() => {
-      expect(screen.getByTestId('unified-next-redirect')).toBeTruthy();
+      expect(screen.getByTestId('store-dashboard')).toBeTruthy();
     });
-    expect(screen.getByText(/Continue to \/dashboard/i)).toBeTruthy();
+    expect(screen.getByText(/Store Dashboard: shop-a/i)).toBeTruthy();
     expect(screen.queryByTestId('admin-dashboard')).toBeNull();
   });
 

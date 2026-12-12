@@ -119,9 +119,10 @@ def _seeded_sandbox_auth(tenant_id: str, role: str = "owner"):
             "INSERT INTO businesses VALUES(?,?,?,?,?)",
             (tenant_id, "Kanpur Kirana Test Shop", "retail", "INR", now_ts),
         )
+    db_role = role if role in ("super_admin", "sales_rep", "delivery_lead", "finance", "client") else "client"
     conn.execute(
         "INSERT INTO users VALUES(?,?,?,?,?)",
-        (user_id, tenant_id, "Groq Test Owner", role, now_ts),
+        (user_id, tenant_id, "Groq Test Owner", db_role, now_ts),
     )
     conn.commit()
     conn.close()
