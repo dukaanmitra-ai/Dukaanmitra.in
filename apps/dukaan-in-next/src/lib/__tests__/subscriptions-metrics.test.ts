@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { PLAN_CATALOG, PLAN_IDS, CHECKOUT_PLAN_IDS, getPlanById } from '../plans';
 import {
   computeConversionRate,
