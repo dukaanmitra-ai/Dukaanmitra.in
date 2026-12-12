@@ -1,11 +1,12 @@
 "use client";
 
+import { useMemo, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState, useTransition } from "react";
 import { collection, serverTimestamp, doc, getDoc, setDoc } from "firebase/firestore";
 import { AlertTriangle, Bot, Check, Loader2, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { useAuth, useFirestore } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
@@ -14,11 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const formSchema = z.object({
-  query: z.string().min(3, "Please enter a transaction, e.g., '98... Ravi 500 udhaar'"),
-});
-
-type FormValues = z.infer<typeof formSchema>;
+type FormValues = {
+  query: string;
+};
 
 interface ParsedTransactionResult {
   phone?: string;
@@ -45,11 +44,20 @@ interface QuickAddLedgerProps {
 }
 
 export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerProps) {
+  const t = useTranslations("Dashboard.quickAdd");
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [pendingReview, setPendingReview] = useState<PendingReviewState | null>(null);
   const firestore = useFirestore();
   const auth = useAuth();
+
+  const formSchema = useMemo(
+    () =>
+      z.object({
+        query: z.string().min(3, t("validation.queryMin")),
+      }),
+    [t]
+  );
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -67,7 +75,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         });
 
         if (!parseResponse.ok) {
-          throw new Error("Failed to parse transaction");
+          throw new Error(t("toasts.errorDesc"));
         }
 
         const parsed = (await parseResponse.json()) as ParsedTransactionResult;
@@ -85,15 +93,15 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
         if (parsed.confidence_score < 0.7) {
           toast({
-            title: "Low Confidence — Review & Edit",
-            description: "Please verify or correct the parsed fields below before saving. Your edit will improve future parses.",
+            title: t("toasts.lowConfidenceTitle"),
+            description: t("toasts.lowConfidenceDesc"),
           });
         }
       } catch (error: any) {
         console.error("Error parsing AI ledger entry: ", error);
         toast({
-          title: "Error",
-          description: error.message || "Failed to parse transaction. Please try again.",
+          title: t("toasts.errorTitle"),
+          description: error.message || t("toasts.errorDesc"),
           variant: "destructive",
         });
       }
@@ -122,8 +130,8 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
         if (!cleanPhone && cleanName.toLowerCase() === "customer") {
           toast({
-            title: "Customer Required",
-            description: "Please enter the customer's name or 10-digit phone number.",
+            title: t("toasts.customerNotFoundTitle"),
+            description: t("toasts.customerNotFoundDesc"),
             variant: "destructive",
           });
           return;
@@ -138,8 +146,8 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
           if (!customerDoc.exists() || !customerDoc.data()?.phone) {
             toast({
-              title: "Phone Number Required",
-              description: `To create a new customer '${cleanName}', please include their 10-digit phone number.`,
+              title: t("toasts.phoneRequiredTitle"),
+              description: t("toasts.phoneRequiredDesc", { name: cleanName }),
               variant: "destructive",
             });
             return;
@@ -172,7 +180,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
 
         const responseData = await response.json().catch(() => null);
         if (!response.ok) {
-          throw new Error(responseData?.message || "Failed to add ledger entry with AI. Please try again.");
+          throw new Error(responseData?.message || t("toasts.errorDesc"));
         }
 
         // 4. Persist verified correction to shops/{shopId}/khata_corrections
@@ -208,8 +216,11 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         }
 
         toast({
-          title: wasEdited ? "AI Entry Saved & Correction Learned!" : "AI Entry Added!",
-          description: `Transaction for ${cleanName} for ₹${numericAmount} has been recorded.`,
+          title: wasEdited ? "AI Entry Saved & Correction Learned!" : t("toasts.successTitle"),
+          description: t("toasts.successDesc", {
+            name: cleanName,
+            amount: numericAmount,
+          }),
         });
 
         setPendingReview(null);
@@ -218,8 +229,8 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
       } catch (error: any) {
         console.error("Error with AI ledger add: ", error);
         toast({
-          title: "Error",
-          description: error.message || "Failed to add ledger entry with AI. Please try again.",
+          title: t("toasts.errorTitle"),
+          description: error.message || t("toasts.errorDesc"),
           variant: "destructive",
         });
       }
@@ -233,11 +244,9 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Bot className="text-primary" />
-          Quick Add with AI
+          {t("title")}
         </CardTitle>
-        <CardDescription>
-          Type a transaction in plain English or Hinglish. Try "9876543210 Ravi 150 udhaar" or "Sunita paid 500".
-        </CardDescription>
+        <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <Form {...form}>
@@ -248,14 +257,14 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
               render={({ field }) => (
                 <FormItem className="flex-1">
                   <FormControl>
-                    <Input placeholder="Enter transaction..." {...field} disabled={isPending} />
+                    <Input placeholder={t("placeholder")} {...field} disabled={isPending} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
             <Button type="submit" disabled={isPending}>
-              {isPending ? <Loader2 className="animate-spin" /> : "Parse"}
+              {isPending ? <Loader2 className="animate-spin" /> : t("submit")}
             </Button>
           </form>
         </Form>
@@ -263,7 +272,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         {pendingReview && (
           <div className="rounded-lg border border-border bg-background/80 p-4 space-y-3" data-testid="khata-review-card">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-sm font-medium">Review & Confirm Parsed Entry</div>
+              <div className="text-sm font-medium">Review &amp; Confirm Parsed Entry</div>
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                   isLowConfidence
@@ -351,7 +360,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
                 disabled={isPending}
               >
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Check className="h-4 w-4 mr-1" />}
-                Confirm & Save
+                Confirm &amp; Save
               </Button>
             </div>
           </div>

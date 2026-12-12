@@ -1,0 +1,271 @@
+{
+  "Dashboard": {
+    "layout": {
+      "suspendedTitle": "खाता निलंबित",
+      "suspendedDesc": "आपका खाता निलंबित कर दिया गया है। कृपया सहायता से संपर्क करें।"
+    },
+    "page": {
+      "title": "अपना <span>मुनीम</span>",
+      "greeting": "नमस्ते, {name}! 🙏",
+      "earnFreeMonths": "मुफ्त महीने कमाएं",
+      "aiTips": "AI सुझाव",
+      "signOutAria": "लॉग आउट करें",
+      "referralTitle": "रेफरल लिंक कॉपी हो गया!",
+      "referralDesc": "अपने साथी दुकानदार को भेजें। उनके जुड़ने पर आपको 1 महीना मुफ्त मिलेगा! 🎁",
+      "aiReadyTitle": "मुनीम की सलाह तैयार है!",
+      "aiErrorTitle": "त्रुटि",
+      "aiErrorDesc": "AI सुझाव नहीं मिल सका। कृपया पुनः प्रयास करें।"
+    },
+    "tabs": {
+      "home": "सारांश",
+      "insights": "AI सुझाव",
+      "customers": "ग्राहक",
+      "ledger": "खाता-बही",
+      "automation": "ऑटोमेशन",
+      "details": "दुकान विवरण",
+      "analytics": "विश्लेषण",
+      "shopNotFound": "दुकान नहीं मिली",
+      "shopNotFoundDesc": "आपकी दुकान का विवरण नहीं मिल सका। कृपया पुनः प्रयास करें या सहायता से संपर्क करें।"
+    },
+    "analytics": {
+      "heading": "दुकान का सारांश",
+      "todaySales": "आज की बिक्री",
+      "dailyRevenue": "दैनिक आय",
+      "totalVisits": "कुल विज़िट",
+      "storeFootfall": "दुकान पर आए ग्राहक",
+      "vipCustomers": "VIP ग्राहक",
+      "loyalCustomers": "नियमित ग्राहक",
+      "atRiskCustomers": "रुके हुए ग्राहक",
+      "riskAlerts": "ध्यान देने योग्य",
+      "totalRevenue": "कुल आय",
+      "totalUdhaar": "कुल उधार",
+      "activeCustomers": "कुल ग्राहक",
+      "salesTrend": "बिक्री का रुझान",
+      "last7Days": "पिछले 7 दिनों का प्रदर्शन",
+      "live": "लाइव",
+      "goalsTitle": "दुकान के लक्ष्य",
+      "goal1Title": "10 नए ग्राहक",
+      "goal1Desc": "इस सप्ताह 10 नए ग्राहकों को जोड़ें।",
+      "goal2Title": "लॉयल्टी बढ़ाएं",
+      "goal2Desc": "5 नियमित ग्राहकों को VIP ग्राहक बनाएं।",
+      "noChartData": "पिछले 7 दिनों का बिक्री डेटा अभी उपलब्ध नहीं है।"
+    },
+    "insights": {
+      "heading": "मित्र इंटेलिजेंस",
+      "subtitle": "आपके व्हाट्सएप दुकान रिकॉर्ड के आधार पर उपयोगी सुझाव।",
+      "emptyTitle": "संकेतों की प्रतीक्षा है",
+      "emptyDesc": "बिक्री, उधार और ग्राहकों की सलाह पाने के लिए और व्हाट्सएप एंट्री दर्ज करें।",
+      "untitled": "बिना शीर्षक सुझाव",
+      "noDetails": "इस सुझाव के लिए कोई विवरण उपलब्ध नहीं है।",
+      "approvalNeeded": "दुकान मालिक की अनुमति आवश्यक",
+      "agents": {
+        "vyapar": "व्यापार AI",
+        "munim": "मुनीम AI",
+        "grahak": "ग्राहक AI",
+        "mitraos": "मित्रOS"
+      },
+      "toasts": {
+        "incompleteDesc": "कार्रवाई का विवरण अधूरा है। कृपया पेज रीफ्रेश करके फिर प्रयास करें।",
+        "failedTitle": "विफल",
+        "successTitle": "कार्रवाई सफल",
+        "successDesc": "खाता अपडेट हो गया।",
+        "couldNotProcess": "कार्रवाई पूरी नहीं हो सकी।",
+        "errorTitle": "त्रुटि",
+        "errorDesc": "प्रस्ताव पूरा करने में समस्या हुई।"
+      }
+    },
+    "customers": {
+      "title": "ग्राहक",
+      "description": "अपनी दुकान के ग्राहकों की सूची संभालें।",
+      "addCustomer": "ग्राहक जोड़ें",
+      "exportCsv": "CSV डाउनलोड करें",
+      "dialogTitle": "नया ग्राहक",
+      "dialogDesc": "अपनी दुकान में नया ग्राहक जोड़ें।",
+      "empty": "अभी कोई ग्राहक नहीं है।",
+      "emptyPage": "इस पेज पर और कोई ग्राहक नहीं है।",
+      "columns": {
+        "name": "नाम",
+        "phone": "फ़ोन",
+        "status": "स्थिति",
+        "visits": "विज़िट",
+        "lastVisit": "पिछली विज़िट",
+        "totalSpent": "कुल खर्च",
+        "totalUdhaar": "कुल उधार"
+      },
+      "notAvailable": "उपलब्ध नहीं",
+      "statuses": {
+        "new": "नया",
+        "regular": "नियमित",
+        "vip": "VIP",
+        "at_risk": "जोखिम में"
+      }
+    },
+    "addCustomer": {
+      "validation": {
+        "nameMin": "नाम कम से कम 2 अक्षरों का होना चाहिए।",
+        "phoneInvalid": "कृपया 10 अंकों का सही मोबाइल नंबर दर्ज करें।"
+      },
+      "nameLabel": "ग्राहक का नाम",
+      "namePlaceholder": "उदा., रोहन शर्मा",
+      "phoneLabel": "मोबाइल नंबर",
+      "phonePlaceholder": "10 अंकों का मोबाइल नंबर",
+      "submit": "ग्राहक जोड़ें",
+      "submitting": "ग्राहक जोड़ा जा रहा है...",
+      "successTitle": "ग्राहक जुड़ गया!",
+      "successDesc": "{name} आपकी ग्राहक सूची में जुड़ गए हैं।",
+      "errorTitle": "त्रुटि",
+      "errorDesc": "ग्राहक जोड़ने में समस्या हुई। कृपया पुनः प्रयास करें।"
+    },
+    "ledger": {
+      "title": "हाल के लेन-देन",
+      "description": "आपका डिजिटल हिसाब-किताब रिकॉर्ड।",
+      "manualAdd": "मैनुअल एंट्री",
+      "exportCsv": "CSV डाउनलोड करें",
+      "dialogTitle": "नई एंट्री",
+      "dialogDesc": "उधार या जमा भुगतान दर्ज करें।",
+      "emptyTitle": "अभी कोई एंट्री नहीं है",
+      "emptyDesc": "डिजिटल मुनीम शुरू करने के लिए ऊपर AI त्वरित एंट्री का उपयोग करें।",
+      "types": {
+        "credit": "उधार",
+        "payment": "जमा (भुगतान)"
+      },
+      "sources": {
+        "whatsapp": "व्हाट्सएप",
+        "app": "ऐप",
+        "appAi": "AI"
+      },
+      "columns": {
+        "customer": "ग्राहक",
+        "item": "सामान",
+        "type": "प्रकार",
+        "amount": "राशि",
+        "date": "तारीख",
+        "source": "स्रोत"
+      }
+    },
+    "addLedger": {
+      "validation": {
+        "customerRequired": "कृपया एक ग्राहक चुनें।",
+        "amountPositive": "राशि शून्य से अधिक होनी चाहिए।"
+      },
+      "noCustomers": "लेन-देन दर्ज करने से पहले कृपया एक ग्राहक जोड़ें।",
+      "customerLabel": "ग्राहक",
+      "customerPlaceholder": "ग्राहक चुनें",
+      "amountLabel": "राशि (₹)",
+      "amountPlaceholder": "उदा., 250.50",
+      "typeLabel": "लेन-देन का प्रकार",
+      "typePlaceholder": "प्रकार चुनें",
+      "creditOption": "उधार",
+      "paymentOption": "जमा (भुगतान)",
+      "itemLabel": "सामान / विवरण",
+      "itemPlaceholder": "उदा., चीनी, दूध",
+      "submit": "एंट्री जोड़ें",
+      "submitting": "जोड़ा जा रहा है...",
+      "errorTitle": "त्रुटि",
+      "customerNotFound": "ग्राहक नहीं मिला।",
+      "successTitle": "खाता एंट्री जुड़ गई!",
+      "successDesc": "{name} के लिए नया लेन-देन दर्ज कर लिया गया है।",
+      "saveError": "एंट्री सहेजी नहीं जा सकी।"
+    },
+    "quickAdd": {
+      "validation": {
+        "queryMin": "कृपया लेन-देन लिखें, उदा., '98... रवि 500 उधार'"
+      },
+      "title": "AI से तुरंत एंट्री जोड़ें",
+      "description": "सामान्य भाषा में लेन-देन लिखें। जैसे \"9876543210 रवि 150 उधार\" या \"सुनीता ने 500 दिए\"।",
+      "placeholder": "लेन-देन लिखें...",
+      "submit": "जोड़ें",
+      "toasts": {
+        "lowConfidenceTitle": "स्पष्ट जानकारी नहीं मिली",
+        "lowConfidenceDesc": "AI इसे ठीक से समझ नहीं पाया। कृपया दोबारा लिखें या मैनुअल एंट्री जोड़ें।",
+        "customerNotFoundTitle": "ग्राहक नहीं मिला",
+        "customerNotFoundDesc": "कृपया संदेश में ग्राहक का नाम या 10 अंकों का मोबाइल नंबर लिखें।",
+        "phoneRequiredTitle": "मोबाइल नंबर आवश्यक है",
+        "phoneRequiredDesc": "नया ग्राहक '{name}' बनाने के लिए कृपया उनका 10 अंकों का मोबाइल नंबर भी लिखें।",
+        "successTitle": "AI एंट्री जुड़ गई!",
+        "successDesc": "{name} के लिए ₹{amount} का लेन-देन दर्ज हो गया है।",
+        "errorTitle": "त्रुटि",
+        "errorDesc": "AI से एंट्री जोड़ने में समस्या हुई। कृपया पुनः प्रयास करें।"
+      }
+    },
+    "automation": {
+      "heading": "मुनीम ऑटोमेशन",
+      "tagline": "आप धंधा संभालें, सिस्टम हर ग्राहक को याद रखेगा।",
+      "rulesUpdatedTitle": "नियम अपडेट हुए",
+      "rulesUpdatedDesc": "व्हाट्सएप ऑटोमेशन सेटिंग सहेजी गई।",
+      "errorTitle": "त्रुटि",
+      "errorDesc": "नियम अपडेट करने में समस्या हुई।",
+      "welcomeTitle": "नए ग्राहक का स्वागत",
+      "welcomeDesc": "हर पहली बार आने वाले ग्राहक को विनम्र \"नमस्ते\" संदेश भेजें।",
+      "loyaltyTitle": "लॉयल्टी ऑफर",
+      "loyaltyDesc": "5 बार आने वाले ग्राहक को अपने आप विशेष छूट भेजें।",
+      "winbackTitle": "ग्राहक वापसी अलर्ट",
+      "winbackDesc": "यदि कोई नियमित ग्राहक 30 दिनों से नहीं आया है तो आपको सूचित करें।",
+      "udhaarTitle": "विनम्र उधार रिमाइंडर",
+      "udhaarDesc": "बकाया राशि के लिए विनम्र भुगतान अनुस्मारक भेजें।",
+      "comingSoonTitle": "और नियम जल्द आ रहे हैं",
+      "comingSoonDesc": "आपकी दुकान के लिए क्षेत्रीय भाषा के संदेश टेम्पलेट तैयार किए जा रहे हैं।"
+    },
+    "shopDetails": {
+      "validation": {
+        "nameMin": "दुकान का नाम कम से कम 2 अक्षरों का होना चाहिए।",
+        "phoneMin": "कृपया मान्य मोबाइल नंबर दर्ज करें।"
+      },
+      "subscriptionTitle": "सदस्यता स्थिति",
+      "planLabel": "{plan} प्लान",
+      "whatsappActive": "व्हाट्सएप सक्रिय",
+      "storeInfoTitle": "दुकान की जानकारी",
+      "storeInfoDesc": "अपनी दुकान का नाम और संपर्क जानकारी अपडेट रखें।",
+      "shopNameLabel": "दुकान का नाम",
+      "phoneLabel": "मोबाइल नंबर",
+      "addressLabel": "पता",
+      "addressPlaceholder": "दुकान का पता",
+      "saveChanges": "बदलाव सहेजें",
+      "saving": "सहेजा जा रहा है...",
+      "updatedTitle": "दुकान अपडेट हो गई!",
+      "updatedDesc": "आपकी दुकान का विवरण सहेज लिया गया है।",
+      "upgradePlan": "प्लान अपग्रेड करें",
+      "trialActive": "ट्रायल सक्रिय है",
+      "trialExpired": "ट्रायल समाप्त हो गया"
+    },
+    "createShop": {
+      "validation": {
+        "nameMin": "दुकान का नाम कम से कम 2 अक्षरों का होना चाहिए।",
+        "phoneMin": "कृपया 10 अंकों का मान्य मोबाइल नंबर दर्ज करें।"
+      },
+      "pilotBadge": "पायलट ऑफर: 90 दिन मुफ्त",
+      "title": "अपनी दुकान शुरू करें",
+      "description": "सिर्फ 2 जानकारी भरें और अपना व्हाट्सएप मुनीम पाएं।",
+      "nameLabel": "दुकान का नाम",
+      "namePlaceholder": "उदा., गुप्ता किराना स्टोर",
+      "phoneLabel": "आपका व्हाट्सएप नंबर",
+      "phonePlaceholder": "10 अंकों का मोबाइल नंबर",
+      "submit": "मेरी दुकान बनाएं",
+      "submitting": "सेटअप हो रहा है...",
+      "successTitle": "दुकान तैयार है!",
+      "successDesc": "आपका व्हाट्सएप मुनीम सेटअप हो गया है।",
+      "errorTitle": "त्रुटि",
+      "errorDesc": "दुकान नहीं बन सकी। कृपया पुनः प्रयास करें।"
+    },
+    "whatsappOnboarding": {
+      "validation": {
+        "phoneInvalid": "कृपया 10 अंकों का सही भारतीय मोबाइल नंबर दर्ज करें।"
+      },
+      "successToastTitle": "सक्रियण शुरू हुआ!",
+      "successToastDesc": "आपका व्हाट्सएप नंबर सत्यापित हो रहा है।",
+      "errorToastTitle": "त्रुटि",
+      "errorToastDesc": "कृपया अपना नंबर दोबारा दर्ज करके प्रयास करें।",
+      "sentTitle": "सत्यापन संदेश भेजा गया!",
+      "sentDesc": "हमने आपके व्हाट्सएप पर एक संदेश भेजा है।",
+      "nextStepTitle": "अगला कदम: सक्रियण",
+      "nextStepDesc": "सेटअप पूरा करने के लिए व्हाट्सएप पर हमारे संदेश का उत्तर दें। सत्यापन के बाद आपका डिजिटल मुनीम अपने आप बिल दर्ज करने लगेगा!",
+      "title": "व्हाट्सएप मुनीम चालू करें",
+      "description": "आसान व्हाट्सएप संदेशों से लेन-देन दर्ज करने के लिए अपना बिजनेस नंबर जोड़ें।",
+      "phoneLabel": "आपका 10 अंकों का बिजनेस व्हाट्सएप नंबर",
+      "phonePlaceholder": "9876543210",
+      "submit": "अभी चालू करें",
+      "submitting": "कनेक्ट हो रहा है...",
+      "trustNote": "सुरक्षित • निजी • कोई स्पैम नहीं"
+    }
+  }
+}

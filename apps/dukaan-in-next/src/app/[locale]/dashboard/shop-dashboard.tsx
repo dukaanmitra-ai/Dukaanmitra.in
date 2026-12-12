@@ -1,16 +1,16 @@
-
 "use client";
 
 import { useState } from "react";
 import { useAuth, useDoc, useFirestore, useMemoFirebase } from "@/firebase";
 import { doc } from "firebase/firestore";
-import { Loader2, Clock, Store, Users, Receipt, Zap, Home, BrainCircuit, CreditCard } from "lucide-react";
+import { Loader2, Clock, Users, Receipt, Zap, Home, BrainCircuit, CreditCard } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ShopDetails from "./shop-details";
 import CustomersTab from "./customers-tab";
 import LedgerTab from "./ledger-tab";
-import type { Shop } from '@/docs/backend-types';
+import type { Shop } from "@/docs/backend-types";
 import AnalyticsTab from "./analytics-tab";
 import AutomationTab from "./automation-tab";
 import InsightsTab from "./insights-tab";
@@ -22,6 +22,7 @@ interface ShopDashboardProps {
 }
 
 export default function ShopDashboard({ shopId }: ShopDashboardProps) {
+  const t = useTranslations("Dashboard.tabs");
   const firestore = useFirestore();
   const auth = useAuth();
   const { toast } = useToast();
@@ -35,8 +36,26 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
 
   const { data: shop, isLoading } = useDoc<Shop>(shopRef);
 
-  if (isLoading) return <div className="flex justify-center py-12"><Loader2 className="animate-spin text-primary" /></div>;
-  if (!shop) return <Card><CardHeader><CardTitle>Shop Not Found</CardTitle></CardHeader></Card>;
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!shop) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("shopNotFound")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground">{t("shopNotFoundDesc")}</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const handleQuickActivateMitra = async () => {
     setIsActivating(true);
@@ -104,32 +123,44 @@ export default function ShopDashboard({ shopId }: ShopDashboardProps) {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList className="flex w-full justify-start gap-2 overflow-x-auto h-auto bg-white border border-slate-200/80 p-1.5 rounded-2xl mb-6">
-          <TabsTrigger value="home" aria-label="Overview" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">
-            <Home className="h-3.5 w-3.5" aria-hidden="true" /> Overview
+          <TabsTrigger value="home" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("home")}>
+            <Home className="h-3.5 w-3.5" aria-hidden="true" /> {t("home")}
           </TabsTrigger>
-          <TabsTrigger value="ledger" aria-label="Ledger" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">
-            <Receipt className="h-3.5 w-3.5" aria-hidden="true" /> Ledger
+          <TabsTrigger value="ledger" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("ledger")}>
+            <Receipt className="h-3.5 w-3.5" aria-hidden="true" /> {t("ledger")}
           </TabsTrigger>
-          <TabsTrigger value="customers" aria-label="Customers" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">
-            <Users className="h-3.5 w-3.5" aria-hidden="true" /> Customers
+          <TabsTrigger value="customers" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("customers")}>
+            <Users className="h-3.5 w-3.5" aria-hidden="true" /> {t("customers")}
           </TabsTrigger>
-          <TabsTrigger value="insights" aria-label="Smart Alerts" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">
-            <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" /> Smart Alerts
+          <TabsTrigger value="insights" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("insights")}>
+            <BrainCircuit className="h-3.5 w-3.5" aria-hidden="true" /> {t("insights")}
           </TabsTrigger>
-          <TabsTrigger value="automation" aria-label="Automation" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">
-            <Zap className="h-3.5 w-3.5" aria-hidden="true" /> Automation
+          <TabsTrigger value="automation" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("automation")}>
+            <Zap className="h-3.5 w-3.5" aria-hidden="true" /> {t("automation")}
           </TabsTrigger>
-          <TabsTrigger value="details" aria-label="Plan & Billing" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap">
-            <CreditCard className="h-3.5 w-3.5" aria-hidden="true" /> Plan &amp; Billing
+          <TabsTrigger value="details" className="rounded-xl gap-1.5 text-xs font-bold uppercase tracking-wider px-4 py-2.5 whitespace-nowrap" aria-label={t("details")}>
+            <CreditCard className="h-3.5 w-3.5" aria-hidden="true" /> {t("details")}
           </TabsTrigger>
         </TabsList>
-        
-        <TabsContent value="home"><AnalyticsTab shopId={shopId} /></TabsContent>
-        <TabsContent value="insights"><InsightsTab shopId={shopId} /></TabsContent>
-        <TabsContent value="customers"><CustomersTab shopId={shopId} /></TabsContent>
-        <TabsContent value="ledger"><LedgerTab shopId={shopId} /></TabsContent>
-        <TabsContent value="automation"><AutomationTab shopId={shopId} /></TabsContent>
-        <TabsContent value="details"><ShopDetails shop={shop} /></TabsContent>
+
+        <TabsContent value="home">
+          <AnalyticsTab shopId={shopId} />
+        </TabsContent>
+        <TabsContent value="insights">
+          <InsightsTab shopId={shopId} />
+        </TabsContent>
+        <TabsContent value="customers">
+          <CustomersTab shopId={shopId} />
+        </TabsContent>
+        <TabsContent value="ledger">
+          <LedgerTab shopId={shopId} />
+        </TabsContent>
+        <TabsContent value="automation">
+          <AutomationTab shopId={shopId} />
+        </TabsContent>
+        <TabsContent value="details">
+          <ShopDetails shop={shop} />
+        </TabsContent>
       </Tabs>
     </div>
   );

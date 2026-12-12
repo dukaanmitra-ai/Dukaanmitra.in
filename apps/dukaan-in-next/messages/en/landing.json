@@ -1,0 +1,226 @@
+{
+  "LandingPage": {
+    "hero": {
+      "badge": "Digital Khata Book",
+      "headline": "Ditch the Billbook, <span>Run on WhatsApp</span>",
+      "description": "AI-powered WhatsApp Munim for Kirana stores.",
+      "descriptionSub": "No app downloads. No learning curve. Manage udhaar and daily sales right from WhatsApp.",
+      "cta": {
+        "trial": "Start Free Trial",
+        "demo": "View Live Ledger"
+      },
+      "trustBar": {
+        "activeShops": "10,000+ Active Shops · 3 Languages (English, हिंदी, मराठी)",
+        "cities": {
+          "up": "UP",
+          "delhi": "Delhi",
+          "mumbai": "Mumbai",
+          "gujarat": "Gujarat"
+        }
+      },
+      "floating": {
+        "entryConfirmed": "Entry Confirmed",
+        "verifiedMerchant": "Verified Merchant"
+      }
+    },
+    "simulation": {
+      "headerName": "Munim AI",
+      "status": "online",
+      "inputPlaceholder": "Type a message",
+      "messages": {
+        "m1": "Rahul 500 Sugar",
+        "m2": "Noted! Logged ₹500 for Rahul under 'Sugar'.",
+        "m3": "Total udhaar for Rahul: ₹1,200.",
+        "m4": "Daily Sale: ₹4,500",
+        "m5": "Sales updated! Your end-of-day report is ready. 📊"
+      }
+    },
+    "features": {
+      "eyebrow": "Built for Indian Shopkeepers",
+      "title": "Core <span>Modules</span>",
+      "subtitle": "Simple, reliable WhatsApp tools that keep your shop's accounts clean and accurate.",
+      "explore": "Explore Feature",
+      "items": {
+        "whatsapp": {
+          "title": "WhatsApp Entry",
+          "desc": "Record credit and cash sales on WhatsApp by typing or speaking. Customers automatically get a receipt for every entry."
+        },
+        "aimunim": {
+          "title": "AI Munim",
+          "desc": "Daily accounts, gentle payment reminders, and monthly reports — your smart AI Munim handles it all automatically."
+        },
+        "ledger": {
+          "title": "Digital Ledger",
+          "desc": "Instant balance updates for every customer with zero calculation mistakes or lost paper slips."
+        },
+        "reports": {
+          "title": "Smart Reports",
+          "desc": "Automatic end-of-day sales and pending credit summaries delivered straight to your WhatsApp."
+        }
+      },
+      "securityCard": {
+        "title": "Your Data Stays Yours",
+        "line1": "Private shop vault",
+        "line2": "End-to-end encrypted",
+        "line3": "Safely stored in India"
+      }
+    },
+    "problemSolver": {
+      "eyebrow": "Everyday Shop Solutions",
+      "title": "What problem can we <span>solve</span> for you today?",
+      "items": {
+        "udhaar": {
+          "problem": "How to track customer udhaar without errors?",
+          "cta": "Manage Khata"
+        },
+        "sales": {
+          "problem": "Daily sales are not getting recorded on time?",
+          "cta": "Track Daily Sales"
+        },
+        "orders": {
+          "problem": "How to take customer orders on WhatsApp?",
+          "cta": "Start WhatsApp Shop"
+        }
+      }
+    },
+    "munimFlow": {
+      "title": "The Munim Flow",
+      "subtitle": "Four Simple Steps from Message to Khata",
+      "steps": {
+        "ingress": {
+          "title": "Send a Message",
+          "desc": "Type 'Rahul 500 Sugar' in WhatsApp like you normally chat.",
+          "detail": "Works in English, Hindi, Marathi & Hinglish.",
+          "tech": "WhatsApp Ready"
+        },
+        "reasoning": {
+          "title": "Munim Understands",
+          "desc": "AI Munim reads the customer name, amount, and item automatically.",
+          "detail": "Understands local shop terms and shorthand.",
+          "tech": "Smart AI Munim"
+        },
+        "ledger": {
+          "title": "Khata Updates",
+          "desc": "The entry is saved in your digital khata in less than a second.",
+          "detail": "Real-time cloud backup.",
+          "tech": "Instant Sync"
+        },
+        "statement": {
+          "title": "Auto Receipts",
+          "desc": "Customer gets a clear receipt. You get your end-of-day report.",
+          "detail": "Saves hours of evening bookkeeping.",
+          "tech": "Auto Reports"
+        }
+      }
+    },
+    "stats": {
+      "activeShops": {
+        "val": "10,000+",
+        "label": "Active Shops",
+        "sub": "Verified Merchants"
+      },
+      "ledgerVolume": {
+        "val": "₹500Cr+",
+        "label": "Ledger Entries",
+        "sub": "Total Volume"
+      },
+      "languages": {
+        "val": "3",
+        "label": "App Languages",
+        "sub": "English, हिंदी, मराठी"
+      },
+      "precision": {
+        "val": "99.9%",
+        "label": "Accuracy",
+        "sub": "WhatsApp Entry Parsing"
+      }
+    },
+    "pricing": {
+      "title": "Simple Pricing",
+      "subtitle": "Transparent & Affordable Plans for Every Shop",
+      "popular": "Most Popular",
+      "perMonth": "/month",
+      "bestForLabel": "Best For",
+      "choosePlan": "Choose Plan",
+      "note": "Note: All plans include free onboarding and 24/7 WhatsApp support.",
+      "plans": {
+        "basic": {
+          "name": "Khata Basic",
+          "price": "Free",
+          "f1": "100 transactions/month",
+          "f2": "Basic udhaar tracking",
+          "f3": "WhatsApp daily reports",
+          "bestFor": "New shops getting started with digital khata."
+        },
+        "pro": {
+          "name": "Merchant Pro",
+          "price": "₹299",
+          "f1": "Unlimited transactions",
+          "f2": "Low stock & udhaar alerts",
+          "f3": "Google Business setup",
+          "f4": "GST-ready billing",
+          "bestFor": "Growing Kirana stores aiming for faster collections."
+        },
+        "growth": {
+          "name": "Growth + Supply",
+          "price": "₹899",
+          "f1": "Detailed shop sales insights",
+          "f2": "Wholesale supply leads",
+          "f3": "Automatic cloud backup",
+          "f4": "Distributor referrals",
+          "bestFor": "Established stores optimizing daily procurement."
+        }
+      }
+    },
+    "trust": {
+      "title": "Shopkeeper Stories",
+      "subtitle": "Trusted by 10,000+ Kirana Stores Across India",
+      "items": {
+        "t1": {
+          "name": "Rajesh",
+          "shop": "Kirana Store Owner, Kanpur",
+          "quote": "DukaanMitra turned 4 hours of evening accounting into 10 minutes. Everything happens right on WhatsApp!"
+        },
+        "t2": {
+          "name": "Suresh",
+          "shop": "General Store, Lucknow",
+          "quote": "I used to feel awkward asking for pending udhaar. Now Munim AI sends polite reminders and payments come on time."
+        },
+        "t3": {
+          "name": "Meena",
+          "shop": "Dairy Booth, Delhi",
+          "quote": "Tracking daily sales and regulars is so easy now. I know exactly what is running low right on WhatsApp."
+        }
+      }
+    },
+    "founder": {
+      "cardTitle": "A Message from the Founder",
+      "name": "Amit Sharma",
+      "role": "Founder, DukaanMitra",
+      "badge": "Meet the Founder",
+      "headline": "Empowering Bharat's Retailers",
+      "quote": "\"My mission is to bring the power of AI to every Kirana store in India. No complex apps—just the simplicity of WhatsApp to run your shop with confidence.\"",
+      "whatsappLabel": "WhatsApp Business",
+      "emailLabel": "Email"
+    },
+    "seo": {
+      "title": "DukaanMitra — Smart Shop Management for Indian Retailers",
+      "p1": "Managing a neighborhood Kirana store takes more than a paper register. DukaanMitra is built for Indian shopkeepers in metro cities and Tier-2 towns alike, helping you record udhaar, track daily sales, and save hours every week.",
+      "p2": "Why do shopkeepers prefer DukaanMitra? Because it works where you already spend your day—on WhatsApp. Send a quick message and your digital khata updates automatically without learning complicated software.",
+      "subtitle": "How to Manage Your Shop Digitally on WhatsApp",
+      "p3": "Whenever you message something like \"Rahul 500 Sugar\", DukaanMitra automatically identifies the customer, amount, and item, keeping every customer's balance accurate and ready to share.",
+      "p4": "With zero training required, every shopkeeper gets daily sales summaries, pending udhaar reminders, and clear monthly insights to grow their business."
+    },
+    "cta": {
+      "title": "Ready to <span>Upgrade?</span>",
+      "button": "Start Free Trial 🚀",
+      "security": "Secured on Indian Cloud Infrastructure",
+      "pills": {
+        "ai": "Smart Local AI",
+        "ledger": "Cloud Khata",
+        "whatsapp": "WhatsApp Native",
+        "offline": "Reliable Backup"
+      }
+    }
+  }
+}

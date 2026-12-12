@@ -15,7 +15,10 @@ import {notFound} from 'next/navigation';
 import { MarketingWidgets } from '@/components/layout/marketing-widgets';
 
 export async function generateMetadata({params: {locale}}: {params: {locale: string}}): Promise<Metadata> {
-  const t = await getTranslations({locale, namespace: 'Metadata'});
+  const resolvedLocale = routing.locales.includes(locale as (typeof routing.locales)[number])
+    ? (locale as (typeof routing.locales)[number])
+    : routing.defaultLocale;
+  const t = await getTranslations({locale: resolvedLocale, namespace: 'Metadata'});
  
   return {
     title: t('title'),
@@ -58,16 +61,18 @@ export default async function RootLayout({
   params: {locale: string};
 }) {
   // Ensure that the incoming `locale` is valid
-  if (!routing.locales.includes(locale as any)) {
+  if (!routing.locales.includes(locale as (typeof routing.locales)[number])) {
     notFound();
   }
+  const resolvedLocale = locale as (typeof routing.locales)[number];
 
-  setRequestLocale(locale);
+  setRequestLocale(resolvedLocale);
 
-  // Providing all messages to the client
-  // side is the easiest way to get started
-  const messages = await getMessages();
-  const tA11y = await getTranslations({locale, namespace: 'Accessibility'});
+  // Provide only public/shared namespaces to the root client bundle so
+  // dashboard strings do not inflate the public landing payload.
+  const allMessages = await getMessages();
+  const { Dashboard: _dashboardMessages, ...publicMessages } = allMessages;
+  const tA11y = await getTranslations({locale: resolvedLocale, namespace: 'Accessibility'});
 
   // JSON-LD Structured Data for SEO
   const jsonLd = [
@@ -146,14 +151,14 @@ export default async function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Inter:wght@400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Inter:wght@400;500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
       <body className={cn("font-sans antialiased", "min-h-screen")}>
-        <NextIntlClientProvider locale={locale} messages={messages}>
+        <NextIntlClientProvider locale={resolvedLocale} messages={publicMessages}>
           <ThemeProvider
               attribute="class"
               defaultTheme="system"

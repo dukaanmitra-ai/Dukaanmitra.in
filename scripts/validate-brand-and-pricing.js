@@ -160,14 +160,16 @@ check(
 );
 
 const nextLandingPricingSrc = readRel('apps/dukaan-in-next/src/components/landing/pricing.tsx');
+const nextLandingEnMessagesSrc = readRel('apps/dukaan-in-next/messages/en/landing.json');
+const nextLandingPricingCombined = `${nextLandingPricingSrc}\n${nextLandingEnMessagesSrc}`;
 check(
-  nextLandingPricingSrc.includes('Khata Basic') &&
-    nextLandingPricingSrc.includes('Free') &&
-    nextLandingPricingSrc.includes('Merchant Pro') &&
-    nextLandingPricingSrc.includes('₹299') &&
-    nextLandingPricingSrc.includes('Growth + Supply') &&
-    nextLandingPricingSrc.includes('₹899'),
-  'dukaan-in-next landing/pricing.tsx reflects ₹0/Free, ₹299, and ₹899 tiers'
+  nextLandingPricingCombined.includes('Khata Basic') &&
+    nextLandingPricingCombined.includes('Free') &&
+    nextLandingPricingCombined.includes('Merchant Pro') &&
+    nextLandingPricingCombined.includes('₹299') &&
+    nextLandingPricingCombined.includes('Growth + Supply') &&
+    nextLandingPricingCombined.includes('₹899'),
+  'dukaan-in-next landing/pricing.tsx (and en/landing.json catalog) reflects ₹0/Free, ₹299, and ₹899 tiers'
 );
 
 const nextPricingPageSrc = readRel('apps/dukaan-in-next/src/app/[locale]/pricing/page.tsx');

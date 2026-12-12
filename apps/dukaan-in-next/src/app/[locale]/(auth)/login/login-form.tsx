@@ -1,8 +1,8 @@
-
 "use client";
 
-import { useTransition, useState } from "react";
+import { useMemo, useTransition, useState } from "react";
 import { useRouter } from "@/i18n/routing";
+import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -13,7 +13,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   UserCredential,
-  getAdditionalUserInfo
+  getAdditionalUserInfo,
 } from "firebase/auth";
 import { doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 
@@ -30,17 +30,14 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth, useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
 
-const loginFormSchema = z.object({
-  email: z.string().email("Please enter a valid email address."),
-  password: z.string().min(6, "Password must be at least 6 characters."),
-});
+type LoginFormValues = {
+  email: string;
+  password: string;
+};
 
-const resetFormSchema = z.object({
-  email: z.string().email("Please enter a valid email address."),
-});
-
-type LoginFormValues = z.infer<typeof loginFormSchema>;
-type ResetFormValues = z.infer<typeof resetFormSchema>;
+type ResetFormValues = {
+  email: string;
+};
 
 const GoogleIcon = () => (
   <svg className="w-4 h-4" viewBox="0 0 48 48">
@@ -51,8 +48,8 @@ const GoogleIcon = () => (
   </svg>
 );
 
-
 export default function LoginForm() {
+  const t = useTranslations("Auth");
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [authAction, setAuthAction] = useState<"login" | "signup" | "reset">("login");
@@ -60,11 +57,28 @@ export default function LoginForm() {
   const auth = useAuth();
   const firestore = useFirestore();
 
+  const loginFormSchema = useMemo(
+    () =>
+      z.object({
+        email: z.string().email(t("validation.email")),
+        password: z.string().min(6, t("validation.passwordMin")),
+      }),
+    [t]
+  );
+
+  const resetFormSchema = useMemo(
+    () =>
+      z.object({
+        email: z.string().email(t("validation.email")),
+      }),
+    [t]
+  );
+
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginFormSchema),
     defaultValues: { email: "", password: "" },
   });
-  
+
   const resetForm = useForm<ResetFormValues>({
     resolver: zodResolver(resetFormSchema),
     defaultValues: { email: "" },
@@ -75,7 +89,7 @@ export default function LoginForm() {
     const user = userCredential.user;
     const additionalInfo = getAdditionalUserInfo(userCredential);
     const userProfileRef = doc(firestore, "users", user.uid);
-    
+
     if (additionalInfo?.isNewUser) {
       try {
         const profileData = {
@@ -92,40 +106,51 @@ export default function LoginForm() {
       } catch (profileError) {
         const permissionError = new FirestorePermissionError({
           path: `users/${user.uid}`,
-          operation: 'write',
-          requestResourceData: { uid: user.uid, email: user.email, role: 'owner', status: 'active' },
+          operation: "write",
+          requestResourceData: {
+            uid: user.uid,
+            email: user.email,
+            role: "owner",
+            status: "active",
+          },
         });
-        errorEmitter.emit('permission-error', permissionError);
+        errorEmitter.emit("permission-error", permissionError);
         toast({
-          title: "Profile Creation Issue",
-          description: "Your account was created, but we couldn't save your profile. Please contact support.",
-          variant: "destructive"
+          title: t("toasts.profileIssueTitle"),
+          description: t("toasts.profileIssueDesc"),
+          variant: "destructive",
         });
         return;
       }
     } else {
       const loginUpdateData = { lastLogin: serverTimestamp() };
-      updateDoc(userProfileRef, loginUpdateData).catch(err => {
+      updateDoc(userProfileRef, loginUpdateData).catch(() => {
         const permissionError = new FirestorePermissionError({
           path: userProfileRef.path,
-          operation: 'update',
+          operation: "update",
           requestResourceData: loginUpdateData,
         });
-        errorEmitter.emit('permission-error', permissionError);
+        errorEmitter.emit("permission-error", permissionError);
       });
     }
 
     toast({
-      title: "Success!",
-      description: additionalInfo?.isNewUser ? "Your account has been created." : "You have been logged in.",
+      title: t("toasts.successTitle"),
+      description: additionalInfo?.isNewUser
+        ? t("toasts.accountCreated")
+        : t("toasts.loggedIn"),
     });
-    router.push('/dashboard');
+    router.push("/dashboard");
   };
 
   const onEmailSubmit = (values: LoginFormValues) => {
     startTransition(async () => {
       if (!auth) {
-        toast({ title: "Firebase Not Configured", description: "Please check your environment variables.", variant: "destructive" });
+        toast({
+          title: t("toasts.firebaseMissingTitle"),
+          description: t("toasts.firebaseMissingDesc"),
+          variant: "destructive",
+        });
         return;
       }
       const isSignUp = authAction === "signup";
@@ -133,14 +158,13 @@ export default function LoginForm() {
         const userCredential = await (isSignUp
           ? createUserWithEmailAndPassword(auth, values.email, values.password)
           : signInWithEmailAndPassword(auth, values.email, values.password));
-        
-        await handleSuccessfulLogin(userCredential);
 
+        await handleSuccessfulLogin(userCredential);
       } catch (authError: any) {
         console.error(authError);
         toast({
-          title: "Authentication Failed",
-          description: authError.message || "An unexpected error occurred. Please try again.",
+          title: t("toasts.authFailedTitle"),
+          description: authError.message || t("toasts.authFailedDesc"),
           variant: "destructive",
         });
       }
@@ -150,7 +174,11 @@ export default function LoginForm() {
   const onGoogleSignIn = () => {
     startTransition(async () => {
       if (!auth) {
-        toast({ title: "Firebase Not Configured", description: "Please check your environment variables.", variant: "destructive" });
+        toast({
+          title: t("toasts.firebaseMissingTitle"),
+          description: t("toasts.firebaseMissingDesc"),
+          variant: "destructive",
+        });
         return;
       }
       const provider = new GoogleAuthProvider();
@@ -160,43 +188,47 @@ export default function LoginForm() {
       } catch (error: any) {
         console.error("Google Sign-In Error:", error);
         toast({
-          title: "Google Sign-In Failed",
-          description: error.message || "Could not sign in with Google. Please try again.",
+          title: t("toasts.googleFailedTitle"),
+          description: error.message || t("toasts.googleFailedDesc"),
           variant: "destructive",
         });
       }
     });
   };
-  
+
   const onResetSubmit = (values: ResetFormValues) => {
     startTransition(() => {
       if (!auth) {
-        toast({ title: "Firebase Not Configured", description: "Please check your environment variables.", variant: "destructive" });
+        toast({
+          title: t("toasts.firebaseMissingTitle"),
+          description: t("toasts.firebaseMissingDesc"),
+          variant: "destructive",
+        });
         return;
       }
       sendPasswordResetEmail(auth, values.email)
         .then(() => {
           toast({
-            title: "Password Reset Email Sent",
-            description: "Please check your inbox for a link to reset your password.",
+            title: t("toasts.resetSentTitle"),
+            description: t("toasts.resetSentDesc"),
           });
           setAuthAction("login");
         })
         .catch((error: any) => {
           console.error(error);
           toast({
-            title: "Error",
-            description: error.message || "Could not send password reset email. Please try again.",
+            title: t("toasts.resetErrorTitle"),
+            description: error.message || t("toasts.resetErrorDesc"),
             variant: "destructive",
           });
         });
     });
   };
-  
+
   if (authAction === "reset") {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-center text-muted-foreground">Enter your email and we'll send you a link to reset your password.</p>
+        <p className="text-sm text-center text-muted-foreground">{t("reset.instructions")}</p>
         <Form {...resetForm}>
           <form onSubmit={resetForm.handleSubmit(onResetSubmit)} className="space-y-4">
             <FormField
@@ -204,23 +236,23 @@ export default function LoginForm() {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>{t("form.emailLabel")}</FormLabel>
                   <FormControl>
-                    <Input type="email" placeholder="you@example.com" {...field} />
+                    <Input type="email" placeholder={t("form.emailPlaceholder")} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
             <Button type="submit" className="w-full" disabled={isPending || !auth}>
-              {isPending ? "Sending..." : "Send Reset Link"}
+              {isPending ? t("reset.sending") : t("reset.submit")}
             </Button>
           </form>
         </Form>
-         <div className="text-center text-sm">
-          Remembered your password?{" "}
+        <div className="text-center text-sm">
+          {t("reset.remembered")}{" "}
           <Button variant="link" className="p-0 h-auto" onClick={() => setAuthAction("login")}>
-            Sign In
+            {t("reset.backToSignIn")}
           </Button>
         </div>
       </div>
@@ -229,17 +261,24 @@ export default function LoginForm() {
 
   return (
     <div className="space-y-4">
-      <Button variant="outline" className="w-full" onClick={onGoogleSignIn} disabled={isPending || !auth}>
+      <Button
+        variant="outline"
+        className="w-full flex items-center gap-2"
+        onClick={onGoogleSignIn}
+        disabled={isPending || !auth}
+      >
         <GoogleIcon />
-        Sign in with Google
+        <span>{t("form.googleSignIn")}</span>
       </Button>
 
       <div className="relative">
         <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t" />
+          <span className="w-full border-t" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
+          <span className="bg-background px-2 text-muted-foreground">
+            {t("form.orContinueWith")}
+          </span>
         </div>
       </div>
 
@@ -250,9 +289,9 @@ export default function LoginForm() {
             name="email"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Email</FormLabel>
+                <FormLabel>{t("form.emailLabel")}</FormLabel>
                 <FormControl>
-                  <Input type="email" placeholder="you@example.com" {...field} />
+                  <Input type="email" placeholder={t("form.emailPlaceholder")} {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -263,7 +302,7 @@ export default function LoginForm() {
             name="password"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Password</FormLabel>
+                <FormLabel>{t("form.passwordLabel")}</FormLabel>
                 <FormControl>
                   <Input type="password" placeholder="••••••••" {...field} />
                 </FormControl>
@@ -272,21 +311,35 @@ export default function LoginForm() {
             )}
           />
           <Button type="submit" className="w-full" disabled={isPending || !auth}>
-            {isPending ? (authAction === "signup" ? "Creating account..." : "Signing in...") : (authAction === "signup" ? "Create Account" : "Sign In")}
+            {isPending
+              ? authAction === "signup"
+                ? t("form.creatingAccount")
+                : t("form.signingIn")
+              : authAction === "signup"
+                ? t("form.createAccount")
+                : t("form.signIn")}
           </Button>
         </form>
       </Form>
-      <div className="flex justify-between items-center text-sm">
+      <div className="flex justify-between items-center text-sm gap-2 flex-wrap">
         <div>
-          {authAction === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
-          <Button variant="link" className="p-0 h-auto" onClick={() => setAuthAction(authAction === "login" ? "signup" : "login")}>
-            {authAction === "login" ? "Sign Up" : "Sign In"}
+          {authAction === "login" ? t("form.noAccount") : t("form.haveAccount")}{" "}
+          <Button
+            variant="link"
+            className="p-0 h-auto"
+            onClick={() => setAuthAction(authAction === "login" ? "signup" : "login")}
+          >
+            {authAction === "login" ? t("form.signUp") : t("form.signIn")}
           </Button>
         </div>
         {authAction === "login" && (
-            <Button variant="link" className="p-0 h-auto text-xs text-muted-foreground" onClick={() => setAuthAction("reset")}>
-                Forgot Password?
-            </Button>
+          <Button
+            variant="link"
+            className="p-0 h-auto text-xs text-muted-foreground"
+            onClick={() => setAuthAction("reset")}
+          >
+            {t("form.forgotPassword")}
+          </Button>
         )}
       </div>
     </div>

@@ -1,6 +1,8 @@
 import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import enDashboardMessages from "../../../../../messages/en/dashboard.json";
 
 vi.mock("lucide-react", () => {
   const Icon = (props: React.SVGProps<SVGSVGElement>) => <svg {...props} />;
@@ -88,7 +90,11 @@ afterEach(() => {
 
 describe("ShopDashboard TabsTrigger accessibility", () => {
   it("exposes accessible names and visible labels for all six dashboard tabs", () => {
-    render(<ShopDashboard shopId="shop-1" />);
+    render(
+      <NextIntlClientProvider locale="en" messages={enDashboardMessages}>
+        <ShopDashboard shopId="shop-1" />
+      </NextIntlClientProvider>
+    );
 
     const expectedLabels = [
       "Overview",

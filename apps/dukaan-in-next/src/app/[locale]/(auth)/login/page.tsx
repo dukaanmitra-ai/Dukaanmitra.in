@@ -1,24 +1,25 @@
-
 "use client";
 
-import { useEffect } from 'react';
-import { useRouter } from '@/i18n/routing';
-import Image from 'next/image';
+import { useEffect } from "react";
+import { useRouter } from "@/i18n/routing";
+import Image from "next/image";
+import { useTranslations } from "next-intl";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import LoginForm from './login-form';
-import { getPlaceholderImage } from '@/lib/placeholder-images';
-import { useUser } from '@/firebase';
-import { Loader2 } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import LoginForm from "./login-form";
+import { getPlaceholderImage } from "@/lib/placeholder-images";
+import { useUser } from "@/firebase";
+import { Loader2 } from "lucide-react";
 
 export default function LoginPage() {
-  const bgImage = getPlaceholderImage('login-background');
+  const t = useTranslations("Auth.page");
+  const bgImage = getPlaceholderImage("login-background");
   const router = useRouter();
   const { user, isUserLoading } = useUser();
 
   useEffect(() => {
     if (!isUserLoading && user) {
-      router.push('/dashboard');
+      router.push("/dashboard");
     }
   }, [user, isUserLoading, router]);
 
@@ -32,7 +33,7 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-[calc(100vh-theme(spacing.14))] items-center justify-center p-4">
-       {bgImage && (
+      {bgImage && (
         <Image
           src={bgImage.imageUrl}
           alt={bgImage.description}
@@ -45,8 +46,8 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-md">
         <Card className="w-full shadow-xl">
           <CardHeader className="text-center">
-            <CardTitle className="font-headline text-2xl">Welcome to DukaanMitra</CardTitle>
-            <CardDescription>Enter your email and password to access your account.</CardDescription>
+            <CardTitle className="font-headline text-2xl">{t("title")}</CardTitle>
+            <CardDescription>{t("description")}</CardDescription>
           </CardHeader>
           <CardContent>
             <LoginForm />

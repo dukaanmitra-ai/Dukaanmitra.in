@@ -1,13 +1,13 @@
-
 "use client";
 
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useEffect, useState, useTransition } from "react";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { format, differenceInDays, isFuture } from "date-fns";
-import { ShieldCheck, Clock, CheckCircle, Loader2, Sparkles, Download, Users, Plus } from 'lucide-react';
+import { ShieldCheck, Clock, CheckCircle, Loader2, Sparkles, Download, Users, Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -22,10 +22,10 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth, useFirestore, FirestorePermissionError, errorEmitter } from "@/firebase";
-import type { Shop } from '@/docs/backend-types';
-import { startRazorpayCheckout, type CheckoutPlanId } from '@/lib/razorpay-checkout';
-import { Link } from '@/i18n/routing';
-import WhatsAppOnboarding from './whatsapp-onboarding';
+import type { Shop } from "@/docs/backend-types";
+import { startRazorpayCheckout, type CheckoutPlanId } from "@/lib/razorpay-checkout";
+import { Link } from "@/i18n/routing";
+import WhatsAppOnboarding from "./whatsapp-onboarding";
 
 const CORE_ENGINE_URL = process.env.NEXT_PUBLIC_CORE_ENGINE_URL || "";
 
@@ -61,22 +61,27 @@ interface CoreStaffMember {
   status: "ACTIVE" | "INVITED" | "REVOKED";
 }
 
-const formSchema = z.object({
-  name: z.string().min(2, "Shop name must be at least 2 characters."),
-  phone: z.string().min(10, "Please enter a valid phone number."),
-  address: z.string().optional(),
-});
-
 interface ShopDetailsProps {
   shop: Shop;
 }
 
 export default function ShopDetails({ shop }: ShopDetailsProps) {
+  const t = useTranslations("Dashboard.shopDetails");
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [activatingPlan, setActivatingPlan] = useState<CheckoutPlanId | null>(null);
   const firestore = useFirestore();
   const auth = useAuth();
+
+  const formSchema = useMemo(
+    () =>
+      z.object({
+        name: z.string().min(2, t("validation.nameMin")),
+        phone: z.string().min(10, t("validation.phoneMin")),
+        address: z.string().optional(),
+      }),
+    [t]
+  );
 
   const [subSummary, setSubSummary] = useState<CoreSubscriptionSummary | null>(null);
   const [staffList, setStaffList] = useState<CoreStaffMember[]>([]);
@@ -251,9 +256,12 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
     startTransition(() => {
       const shopRef = doc(firestore, "shops", shop.id);
       updateDoc(shopRef, { ...values, updated_at: serverTimestamp() })
-        .then(() => toast({ title: "Shop Updated!" }))
+        .then(() => toast({ title: t("updatedTitle"), description: t("updatedDesc") }))
         .catch(() => {
-            errorEmitter.emit('permission-error', new FirestorePermissionError({ path: shopRef.path, operation: 'update' }));
+          errorEmitter.emit(
+            "permission-error",
+            new FirestorePermissionError({ path: shopRef.path, operation: "update" })
+          );
         });
     });
   };
@@ -318,202 +326,218 @@ export default function ShopDetails({ shop }: ShopDetailsProps) {
 
   return (
     <div className="space-y-6">
-        <Card className="rounded-2xl border-slate-200/80 shadow-sm">
-            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <CardTitle>Subscription &amp; Quota</CardTitle>
-                    <CardDescription>Synced with DukaanMitra Core Engine &amp; Razorpay Subscriptions.</CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button asChild variant="outline" size="sm" className="rounded-xl">
-                        <Link href="/pricing">Compare All Plans</Link>
-                    </Button>
-                    {CORE_ENGINE_URL && (
-                        <Button size="sm" variant="outline" className="rounded-xl" onClick={handleExportExcel}>
-                            <Download className="h-4 w-4 mr-1.5" /> Export Excel
-                        </Button>
-                    )}
-                    {subSummary && subSummary.plan.key !== "khata_basic" && !subSummary.subscription.cancelAtPeriodEnd && (
-                        <Button size="sm" variant="ghost" disabled={billingBusy} onClick={handleCancelSubscription}>
-                            Cancel Subscription
-                        </Button>
-                    )}
-                </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="flex items-center gap-3 p-4 border rounded-xl bg-secondary/30">
-                        <ShieldCheck className="text-primary h-6 w-6 shrink-0" />
-                        <div>
-                            <p className="text-xs text-muted-foreground">Current Plan</p>
-                            <p className="text-sm font-bold uppercase">{activePlanName}</p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-3 p-4 border rounded-xl bg-secondary/30">
-                        <Clock className="text-primary h-6 w-6 shrink-0" />
-                        <div>
-                            <p className="text-xs text-muted-foreground">Status</p>
-                            <p className="text-sm font-bold">{getSubscriptionSummary()}</p>
-                        </div>
-                    </div>
-                </div>
+      <Card className="rounded-2xl border-slate-200/80 shadow-sm">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <CardTitle>{t("subscriptionTitle")}</CardTitle>
+            <CardDescription>Synced with DukaanMitra Core Engine &amp; Razorpay Subscriptions.</CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="rounded-xl">
+              <Link href="/pricing">Compare All Plans</Link>
+            </Button>
+            {CORE_ENGINE_URL && (
+              <Button size="sm" variant="outline" className="rounded-xl" onClick={handleExportExcel}>
+                <Download className="h-4 w-4 mr-1.5" /> Export Excel
+              </Button>
+            )}
+            {subSummary && subSummary.plan.key !== "khata_basic" && !subSummary.subscription.cancelAtPeriodEnd && (
+              <Button size="sm" variant="ghost" disabled={billingBusy} onClick={handleCancelSubscription}>
+                Cancel Subscription
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div className="flex items-center gap-3 p-4 border rounded-xl bg-secondary/30">
+              <ShieldCheck className="text-primary h-6 w-6 shrink-0" />
+              <div>
+                <p className="text-xs text-muted-foreground">Current Plan</p>
+                <p className="text-sm font-bold uppercase">
+                  {subSummary?.plan.name || t("planLabel", { plan: shop.plan || "free" })}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 p-4 border rounded-xl bg-secondary/30">
+              <Clock className="text-primary h-6 w-6 shrink-0" />
+              <div>
+                <p className="text-xs text-muted-foreground">Status</p>
+                <p className="text-sm font-bold">{getSubscriptionSummary()}</p>
+              </div>
+            </div>
+          </div>
 
-                <div className="rounded-2xl bg-gradient-to-r from-indigo-50/90 via-blue-50/70 to-indigo-50/90 border border-indigo-200/80 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                            <Sparkles className="h-4 w-4 text-[#5B45FF]" />
-                            Upgrade to unlock Auto Payment Reminders &amp; Loyalty Alerts
-                        </p>
-                        <p className="text-xs text-slate-600">
-                            Secure UPI, Card &amp; Netbanking checkout powered by Razorpay.
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2.5 shrink-0">
-                        {CORE_ENGINE_URL && (!subSummary || subSummary.plan.key === "khata_basic") && (
-                            <Button
-                                size="sm"
-                                disabled={billingBusy}
-                                onClick={() => handleUpgrade("merchant_pro")}
-                                className="rounded-xl bg-[#5B45FF] hover:bg-[#4A35E0] text-white font-bold text-xs px-5"
-                            >
-                                Upgrade to Merchant Pro · ₹299/mo
-                            </Button>
-                        )}
-                        <Button
-                            onClick={() => handleActivatePlan("mitra", "Mitra Plan")}
-                            disabled={activatingPlan !== null}
-                            variant={CORE_ENGINE_URL ? "outline" : "default"}
-                            className={CORE_ENGINE_URL
-                                ? "rounded-xl border-indigo-300 text-indigo-700 hover:bg-indigo-100/60 font-bold text-xs px-4"
-                                : "rounded-xl bg-[#5B45FF] hover:bg-[#4A35E0] text-white font-bold text-xs px-5"}
-                        >
-                            {activatingPlan === "mitra" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {activatingPlan === "mitra" ? "Opening Checkout..." : "Activate Mitra Plan · ₹499/mo"}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            onClick={() => handleActivatePlan("vyapari_pro", "Vyapari Pro")}
-                            disabled={activatingPlan !== null}
-                            className="rounded-xl border-indigo-300 text-indigo-700 hover:bg-indigo-100/60 font-bold text-xs px-4"
-                        >
-                            {activatingPlan === "vyapari_pro" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {activatingPlan === "vyapari_pro" ? "Opening Checkout..." : "Go Vyapari Pro · ₹999/mo"}
-                        </Button>
-                    </div>
-                </div>
-
-                {subSummary && (
-                    <div className="space-y-1.5">
-                        <div className="flex justify-between text-xs font-medium">
-                            <span>Monthly Khata Entries</span>
-                            <span>{entryLimit ? `${usedEntries} / ${entryLimit} used` : `${usedEntries} used (Unlimited)`}</span>
-                        </div>
-                        <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-                            <div className="h-full bg-primary rounded-full" style={{ width: `${usagePct}%` }} />
-                        </div>
-                    </div>
-                )}
-            </CardContent>
-        </Card>
-
-        <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-                <div>
-                    <CardTitle className="flex items-center gap-2">
-                        <Users className="h-5 w-5" />
-                        Staff Access ({subSummary?.seats.used ?? staffList.length} / {subSummary?.seats.max ?? 1} Seats)
-                    </CardTitle>
-                    <CardDescription>Invite cashiers or managers via WhatsApp without exposing profit margins.</CardDescription>
-                </div>
-                <Button size="sm" onClick={() => setShowInvite((v) => !v)}>
-                    <Plus className="h-4 w-4 mr-1" /> Invite Staff
+          <div className="rounded-2xl bg-gradient-to-r from-indigo-50/90 via-blue-50/70 to-indigo-50/90 border border-indigo-200/80 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#5B45FF]" />
+                Upgrade to unlock Auto Payment Reminders &amp; Loyalty Alerts
+              </p>
+              <p className="text-xs text-slate-600">
+                Secure UPI, Card &amp; Netbanking checkout powered by Razorpay.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              {CORE_ENGINE_URL && (!subSummary || subSummary.plan.key === "khata_basic") && (
+                <Button
+                  size="sm"
+                  disabled={billingBusy}
+                  onClick={() => handleUpgrade("merchant_pro")}
+                  className="rounded-xl bg-[#5B45FF] hover:bg-[#4A35E0] text-white font-bold text-xs px-5"
+                >
+                  Upgrade to Merchant Pro · ₹299/mo
                 </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                {showInvite && (
-                    <form onSubmit={handleInviteStaff} className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 border rounded-lg bg-secondary/20">
-                        <Input placeholder="Staff Name" value={inviteName} onChange={(e) => setInviteName(e.target.value)} required />
-                        <Input placeholder="+91 98112 33445" value={invitePhone} onChange={(e) => setInvitePhone(e.target.value)} required />
-                        <select
-                            value={inviteRole}
-                            onChange={(e) => setInviteRole(e.target.value as "CASHIER" | "MANAGER" | "VIEWER")}
-                            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                        >
-                            <option value="CASHIER">Cashier (no margins)</option>
-                            <option value="MANAGER">Manager</option>
-                            <option value="VIEWER">Viewer</option>
-                        </select>
-                        <Button type="submit" disabled={billingBusy}>Send Invite</Button>
-                    </form>
-                )}
+              )}
+              <Button
+                onClick={() => handleActivatePlan("mitra", "Mitra Plan")}
+                disabled={activatingPlan !== null}
+                variant={CORE_ENGINE_URL ? "outline" : "default"}
+                className={
+                  CORE_ENGINE_URL
+                    ? "rounded-xl border-indigo-300 text-indigo-700 hover:bg-indigo-100/60 font-bold text-xs px-4"
+                    : "rounded-xl bg-[#5B45FF] hover:bg-[#4A35E0] text-white font-bold text-xs px-5"
+                }
+              >
+                {activatingPlan === "mitra" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {activatingPlan === "mitra" ? "Opening Checkout..." : "Activate Mitra Plan · ₹499/mo"}
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => handleActivatePlan("vyapari_pro", "Vyapari Pro")}
+                disabled={activatingPlan !== null}
+                className="rounded-xl border-indigo-300 text-indigo-700 hover:bg-indigo-100/60 font-bold text-xs px-4"
+              >
+                {activatingPlan === "vyapari_pro" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {activatingPlan === "vyapari_pro" ? "Opening Checkout..." : "Go Vyapari Pro · ₹999/mo"}
+              </Button>
+            </div>
+          </div>
 
-                {staffList.length > 0 ? (
-                    <div className="divide-y border rounded-lg">
-                        {staffList.map((member) => (
-                            <div key={member.id} className="flex items-center justify-between p-3 text-sm">
-                                <div>
-                                    <p className="font-semibold">{member.name}</p>
-                                    <p className="text-xs text-muted-foreground">{member.phone} · {member.role}</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs px-2 py-0.5 rounded-full bg-secondary font-medium">{member.status}</span>
-                                    {member.role !== "OWNER" && (
-                                        <Button size="sm" variant="ghost" onClick={() => handleRevokeStaff(member.id)}>Revoke</Button>
-                                    )}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <p className="text-xs text-muted-foreground">No additional staff members invited yet.</p>
-                )}
-            </CardContent>
-        </Card>
+          {subSummary && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-medium">
+                <span>Monthly Khata Entries</span>
+                <span>{entryLimit ? `${usedEntries} / ${entryLimit} used` : `${usedEntries} used (Unlimited)`}</span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
+                <div className="h-full bg-primary rounded-full" style={{ width: `${usagePct}%` }} />
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
-        {shop.whatsapp ? (
-            <Card>
-                <CardHeader><CardTitle>WhatsApp Active</CardTitle></CardHeader>
-                <CardContent>
-                     <div className="flex items-center gap-3 p-4 border rounded-lg bg-success/10">
-                        <CheckCircle className="text-success h-6 w-6"/>
-                        <p className="font-bold">{shop.whatsapp}</p>
-                    </div>
-                </CardContent>
-            </Card>
-        ) : <WhatsAppOnboarding shopId={shop.id} />}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5" />
+              Staff Access ({subSummary?.seats.used ?? staffList.length} / {subSummary?.seats.max ?? 1} Seats)
+            </CardTitle>
+            <CardDescription>Invite cashiers or managers via WhatsApp without exposing profit margins.</CardDescription>
+          </div>
+          <Button size="sm" onClick={() => setShowInvite((v) => !v)}>
+            <Plus className="h-4 w-4 mr-1" /> Invite Staff
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {showInvite && (
+            <form onSubmit={handleInviteStaff} className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3 border rounded-lg bg-secondary/20">
+              <Input placeholder="Staff Name" value={inviteName} onChange={(e) => setInviteName(e.target.value)} required />
+              <Input placeholder="+91 98112 33445" value={invitePhone} onChange={(e) => setInvitePhone(e.target.value)} required />
+              <select
+                value={inviteRole}
+                onChange={(e) => setInviteRole(e.target.value as "CASHIER" | "MANAGER" | "VIEWER")}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="CASHIER">Cashier (no margins)</option>
+                <option value="MANAGER">Manager</option>
+                <option value="VIEWER">Viewer</option>
+              </select>
+              <Button type="submit" disabled={billingBusy}>Send Invite</Button>
+            </form>
+          )}
 
+          {staffList.length > 0 ? (
+            <div className="divide-y border rounded-lg">
+              {staffList.map((member) => (
+                <div key={member.id} className="flex items-center justify-between p-3 text-sm">
+                  <div>
+                    <p className="font-semibold">{member.name}</p>
+                    <p className="text-xs text-muted-foreground">{member.phone} · {member.role}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-secondary font-medium">{member.status}</span>
+                    {member.role !== "OWNER" && (
+                      <Button size="sm" variant="ghost" onClick={() => handleRevokeStaff(member.id)}>Revoke</Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">No additional staff members invited yet.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {shop.whatsapp ? (
         <Card>
-            <CardHeader><CardTitle>Store Information</CardTitle></CardHeader>
-            <CardContent>
-                <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                    <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel>Shop Name</FormLabel>
-                        <FormControl><Input {...field} /></FormControl>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                    />
-                    <FormField
-                    control={form.control}
-                    name="phone"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel>Phone</FormLabel>
-                        <FormControl><Input {...field} /></FormControl>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                    />
-                    <Button type="submit" disabled={isPending}>{isPending ? "Saving..." : "Save Changes"}</Button>
-                </form>
-                </Form>
-            </CardContent>
+          <CardHeader>
+            <CardTitle>{t("whatsappActive")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center gap-3 p-4 border rounded-lg bg-success/10">
+              <CheckCircle className="text-success h-6 w-6" />
+              <p className="font-bold">{shop.whatsapp}</p>
+            </div>
+          </CardContent>
         </Card>
+      ) : (
+        <WhatsAppOnboarding shopId={shop.id} />
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("storeInfoTitle")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t("shopNameLabel")}</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t("phoneLabel")}</FormLabel>
+                    <FormControl>
+                      <Input {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <Button type="submit" disabled={isPending}>
+                {isPending ? t("saving") : t("saveChanges")}
+              </Button>
+            </form>
+          </Form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

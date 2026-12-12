@@ -1,0 +1,59 @@
+{
+  "Metadata": {
+    "title": "DukaanMitra | Digital Khata and Udhaar App for Indian Shops",
+    "description": "DukaanMitra is the smart digital khata and udhaar app for Indian Kirana stores. Manage daily sales, credit, and customer reminders right from WhatsApp."
+  },
+  "LocaleSwitcher": {
+    "label": "Change language",
+    "en": "English",
+    "hi": "हिंदी",
+    "mr": "मराठी"
+  },
+  "Header": {
+    "tagline": "Powered by DukaanMitra",
+    "nav": {
+      "features": "AI Modules",
+      "insights": "Intelligence",
+      "pricing": "Plans",
+      "demo": "Live Demo",
+      "manifesto": "Manifesto",
+      "blog": "Blog"
+    },
+    "account": "Account",
+    "dashboard": "Dashboard",
+    "signOut": "Sign Out",
+    "enterApp": "Enter MitraOS",
+    "openMenu": "Open menu",
+    "language": "Language",
+    "appearance": "Appearance"
+  },
+  "Footer": {
+    "description": "Empowering India's Kirana stores with smart WhatsApp bookkeeping. The Digital Khata Book for the modern shopkeeper.",
+    "badges": {
+      "private": "100% Private",
+      "madeInIndia": "Made in India"
+    },
+    "community": "Community",
+    "columns": {
+      "product": "Product",
+      "resources": "Resources",
+      "legal": "Legal",
+      "support": "Support"
+    },
+    "links": {
+      "features": "AI Modules",
+      "insights": "Intelligence",
+      "pricing": "Pricing",
+      "blog": "Blog",
+      "guides": "Guides",
+      "contact": "Contact",
+      "manifesto": "Manifesto",
+      "privacy": "Privacy Pledge",
+      "terms": "Terms of Service"
+    },
+    "copyright": "© {year} MitraOS Technologies. Built with ❤️ for Bharat."
+  },
+  "Accessibility": {
+    "skipToMain": "Skip to main content"
+  }
+}

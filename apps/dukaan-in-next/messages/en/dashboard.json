@@ -1,0 +1,271 @@
+{
+  "Dashboard": {
+    "layout": {
+      "suspendedTitle": "Account Suspended",
+      "suspendedDesc": "Your account has been suspended. Please contact support."
+    },
+    "page": {
+      "title": "Your <span>Munim</span>",
+      "greeting": "Namaste, {name}! 🙏",
+      "earnFreeMonths": "Earn Free Months",
+      "aiTips": "AI Tips",
+      "signOutAria": "Sign out",
+      "referralTitle": "Referral Link Copied!",
+      "referralDesc": "Share with a fellow shopkeeper. You both get 1 free month when they sign up! 🎁",
+      "aiReadyTitle": "Munim Advice Ready!",
+      "aiErrorTitle": "Error",
+      "aiErrorDesc": "Could not fetch AI advice. Please try again."
+    },
+    "tabs": {
+      "home": "Overview",
+      "insights": "Smart Alerts",
+      "customers": "Customers",
+      "ledger": "Ledger",
+      "automation": "Automation",
+      "details": "Plan & Billing",
+      "analytics": "Analytics",
+      "shopNotFound": "Shop Not Found",
+      "shopNotFoundDesc": "We couldn't find the details for your shop. Please try again or contact support."
+    },
+    "analytics": {
+      "heading": "Shop Overview",
+      "todaySales": "Today's Sales",
+      "dailyRevenue": "Daily Revenue",
+      "totalVisits": "Total Visits",
+      "storeFootfall": "Store Footfall",
+      "vipCustomers": "VIP Customers",
+      "loyalCustomers": "Loyal Customers",
+      "atRiskCustomers": "At-Risk Customers",
+      "riskAlerts": "Risk Alerts",
+      "totalRevenue": "Total Revenue",
+      "totalUdhaar": "Total Udhaar",
+      "activeCustomers": "Total Customers",
+      "salesTrend": "Sales Trend",
+      "last7Days": "Last 7 days performance",
+      "live": "Live",
+      "goalsTitle": "Shop Goals",
+      "goal1Title": "10 New Customers",
+      "goal1Desc": "Welcome 10 first-time shoppers this week.",
+      "goal2Title": "Loyalty Boost",
+      "goal2Desc": "Convert 5 regular shoppers into VIP customers.",
+      "noChartData": "No sales data yet for the last 7 days."
+    },
+    "insights": {
+      "heading": "Mitra Intelligence",
+      "subtitle": "Actionable suggestions based on your WhatsApp shop records.",
+      "emptyTitle": "Waiting for Signals",
+      "emptyDesc": "Record more WhatsApp entries to unlock sales, credit, and customer advice.",
+      "untitled": "Untitled insight",
+      "noDetails": "No details available for this insight.",
+      "approvalNeeded": "Owner approval needed",
+      "agents": {
+        "vyapar": "Vyapar AI",
+        "munim": "Munim AI",
+        "grahak": "Grahak AI",
+        "mitraos": "MitraOS"
+      },
+      "toasts": {
+        "incompleteDesc": "Action details are incomplete. Please refresh and try again.",
+        "failedTitle": "Failed",
+        "successTitle": "Action Successful",
+        "successDesc": "Ledger updated.",
+        "couldNotProcess": "Could not process action.",
+        "errorTitle": "Error",
+        "errorDesc": "Failed to process proposal."
+      }
+    },
+    "customers": {
+      "title": "Customers",
+      "description": "Manage your shop's customer list.",
+      "addCustomer": "Add Customer",
+      "exportCsv": "Export CSV",
+      "dialogTitle": "New Customer",
+      "dialogDesc": "Add a customer manually to your shop.",
+      "empty": "No customers yet.",
+      "emptyPage": "No more customers on this page.",
+      "columns": {
+        "name": "Name",
+        "phone": "Phone",
+        "status": "Status",
+        "visits": "Visits",
+        "lastVisit": "Last Visit",
+        "totalSpent": "Total Spent",
+        "totalUdhaar": "Total Udhaar"
+      },
+      "notAvailable": "N/A",
+      "statuses": {
+        "new": "New",
+        "regular": "Regular",
+        "vip": "VIP",
+        "at_risk": "At Risk"
+      }
+    },
+    "addCustomer": {
+      "validation": {
+        "nameMin": "Name must be at least 2 characters.",
+        "phoneInvalid": "Please enter a valid 10-digit phone number."
+      },
+      "nameLabel": "Customer Name",
+      "namePlaceholder": "e.g., Rohan Sharma",
+      "phoneLabel": "Phone Number",
+      "phonePlaceholder": "10-digit mobile number",
+      "submit": "Add Customer",
+      "submitting": "Adding Customer...",
+      "successTitle": "Customer Added!",
+      "successDesc": "{name} has been added to your customer list.",
+      "errorTitle": "Error",
+      "errorDesc": "Failed to add customer. Please try again."
+    },
+    "ledger": {
+      "title": "Recent Transactions",
+      "description": "Your digital khata records.",
+      "manualAdd": "Manual Add",
+      "exportCsv": "Export CSV",
+      "dialogTitle": "New Entry",
+      "dialogDesc": "Record a credit (udhaar) or payment (jama).",
+      "emptyTitle": "No entries yet",
+      "emptyDesc": "Use AI Quick Add above to start recording your khata.",
+      "types": {
+        "credit": "Credit (Udhaar)",
+        "payment": "Payment (Jama)"
+      },
+      "sources": {
+        "whatsapp": "WA",
+        "app": "App",
+        "appAi": "AI"
+      },
+      "columns": {
+        "customer": "Customer",
+        "item": "Item",
+        "type": "Type",
+        "amount": "Amount",
+        "date": "Date",
+        "source": "Source"
+      }
+    },
+    "addLedger": {
+      "validation": {
+        "customerRequired": "Please select a customer.",
+        "amountPositive": "Amount must be positive."
+      },
+      "noCustomers": "Add a customer before recording a transaction.",
+      "customerLabel": "Customer",
+      "customerPlaceholder": "Select a customer",
+      "amountLabel": "Amount (₹)",
+      "amountPlaceholder": "e.g., 250.50",
+      "typeLabel": "Transaction Type",
+      "typePlaceholder": "Select type",
+      "creditOption": "Credit (Udhaar)",
+      "paymentOption": "Payment (Jama)",
+      "itemLabel": "Item / Description",
+      "itemPlaceholder": "e.g., Sugar, Milk",
+      "submit": "Add Entry",
+      "submitting": "Adding...",
+      "errorTitle": "Error",
+      "customerNotFound": "Customer not found.",
+      "successTitle": "Ledger Entry Added!",
+      "successDesc": "A new transaction for {name} has been recorded.",
+      "saveError": "Could not save entry."
+    },
+    "quickAdd": {
+      "validation": {
+        "queryMin": "Please enter a transaction, e.g., '98... Ravi 500 udhaar'"
+      },
+      "title": "Quick Add with AI",
+      "description": "Type a transaction naturally. Try \"9876543210 Ravi 150 udhaar\" or \"Sunita paid 500\".",
+      "placeholder": "Enter transaction...",
+      "submit": "Add",
+      "toasts": {
+        "lowConfidenceTitle": "Low Confidence",
+        "lowConfidenceDesc": "AI wasn't sure about that. Please rephrase or add the entry manually.",
+        "customerNotFoundTitle": "Customer Not Found",
+        "customerNotFoundDesc": "Please include the customer's name or 10-digit phone number.",
+        "phoneRequiredTitle": "Phone Number Required",
+        "phoneRequiredDesc": "To create a new customer '{name}', please include their 10-digit phone number.",
+        "successTitle": "AI Entry Added!",
+        "successDesc": "Transaction for {name} of ₹{amount} has been recorded.",
+        "errorTitle": "Error",
+        "errorDesc": "Failed to add ledger entry with AI. Please try again."
+      }
+    },
+    "automation": {
+      "heading": "Munim Automations",
+      "tagline": "You focus on your shop—your Munim remembers every customer.",
+      "rulesUpdatedTitle": "Rules Updated",
+      "rulesUpdatedDesc": "WhatsApp automation settings saved.",
+      "errorTitle": "Error",
+      "errorDesc": "Failed to update rules.",
+      "welcomeTitle": "New Customer Welcome",
+      "welcomeDesc": "Send a polite \"Namaste\" message to every first-time customer.",
+      "loyaltyTitle": "Loyalty Offers",
+      "loyaltyDesc": "Automatically offer a reward when a customer visits 5 times.",
+      "winbackTitle": "Winback Reminders",
+      "winbackDesc": "Alert you when a regular customer hasn't visited in 30 days.",
+      "udhaarTitle": "Polite Udhaar Reminders",
+      "udhaarDesc": "Send a gentle payment reminder for pending balances.",
+      "comingSoonTitle": "More Rules Coming Soon",
+      "comingSoonDesc": "Custom regional message templates are being prepared for your shop."
+    },
+    "shopDetails": {
+      "validation": {
+        "nameMin": "Shop name must be at least 2 characters.",
+        "phoneMin": "Please enter a valid phone number."
+      },
+      "subscriptionTitle": "Subscription Status",
+      "planLabel": "{plan} Plan",
+      "whatsappActive": "WhatsApp Active",
+      "storeInfoTitle": "Store Information",
+      "storeInfoDesc": "Keep your shop name and contact details up to date.",
+      "shopNameLabel": "Shop Name",
+      "phoneLabel": "Phone",
+      "addressLabel": "Address",
+      "addressPlaceholder": "Shop address",
+      "saveChanges": "Save Changes",
+      "saving": "Saving...",
+      "updatedTitle": "Shop Updated!",
+      "updatedDesc": "Your shop details have been saved.",
+      "upgradePlan": "Upgrade Plan",
+      "trialActive": "Trial Active",
+      "trialExpired": "Trial Expired"
+    },
+    "createShop": {
+      "validation": {
+        "nameMin": "Shop name must be at least 2 characters.",
+        "phoneMin": "Please enter a valid 10-digit phone number."
+      },
+      "pilotBadge": "Pilot Program: 90 Days Free",
+      "title": "Set Up Your Shop",
+      "description": "Fill in just 2 details to activate your WhatsApp Munim.",
+      "nameLabel": "Shop Name",
+      "namePlaceholder": "e.g., Gupta Kirana Store",
+      "phoneLabel": "Your WhatsApp Number",
+      "phonePlaceholder": "10-digit mobile number",
+      "submit": "Create My Shop",
+      "submitting": "Setting up...",
+      "successTitle": "Shop Ready!",
+      "successDesc": "Your WhatsApp Munim has been set up.",
+      "errorTitle": "Error",
+      "errorDesc": "Could not create shop. Please try again."
+    },
+    "whatsappOnboarding": {
+      "validation": {
+        "phoneInvalid": "Please enter a valid 10-digit Indian mobile number."
+      },
+      "successToastTitle": "Activation Started!",
+      "successToastDesc": "Verifying your WhatsApp number.",
+      "errorToastTitle": "Error",
+      "errorToastDesc": "Please re-enter your number and try again.",
+      "sentTitle": "Verification Sent!",
+      "sentDesc": "We've sent a message to your WhatsApp.",
+      "nextStepTitle": "Next Step: Activation",
+      "nextStepDesc": "Reply to our message on WhatsApp to complete setup. Once verified, your Digital Munim will start recording your bills automatically!",
+      "title": "Activate WhatsApp Munim",
+      "description": "Connect your business number to record transactions via simple WhatsApp messages.",
+      "phoneLabel": "Your 10-Digit Business WhatsApp",
+      "phonePlaceholder": "9876543210",
+      "submit": "Activate Now",
+      "submitting": "Connecting...",
+      "trustNote": "Safe • Private • No Spam"
+    }
+  }
+}

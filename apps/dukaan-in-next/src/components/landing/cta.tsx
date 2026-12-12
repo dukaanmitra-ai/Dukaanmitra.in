@@ -23,9 +23,9 @@ export function LandingCTA() {
           viewport={{ once: true }}
           transition={{ duration: 0.8 }}
         >
-          <h2 className="text-6xl md:text-8xl lg:text-9xl font-black uppercase tracking-tighter leading-[0.85] mb-12 text-gradient">
+          <h2 className="text-5xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight leading-[1.1] mb-12 text-gradient">
             {t.rich('cta.title', {
-              span: (chunks) => <span className="text-primary">{chunks}</span>
+              span: (chunks) => <span className="text-primary">{chunks}</span>,
             })}
           </h2>
 
@@ -34,27 +34,25 @@ export function LandingCTA() {
             whileTap={{ scale: 0.95 }}
             className="inline-block"
           >
-            <Button 
-              size="lg" 
-              className="h-24 px-16 rounded-full bg-primary hover:bg-primary/90 text-black font-black uppercase text-2xl md:text-4xl shadow-heavy glow-primary transition-all"
+            <Button
+              size="lg"
+              className="h-20 md:h-24 px-10 md:px-16 rounded-full bg-primary hover:bg-primary/90 text-black font-black uppercase text-xl md:text-3xl shadow-heavy glow-primary transition-all"
               asChild
             >
-              <Link href="/login">
-                {t('cta.button')}
-              </Link>
+              <Link href="/login">{t('cta.button')}</Link>
             </Button>
           </motion.div>
 
           <div className="mt-16 flex flex-col items-center gap-4">
-            <div className="px-4 py-2 rounded-full glass text-[10px] font-bold uppercase tracking-[0.3em] text-primary/80 border-primary/20">
+            <div className="px-4 py-2 rounded-full glass text-xs font-bold uppercase tracking-[0.2em] text-primary/80 border-primary/20">
               {t('cta.security')}
             </div>
-            
-            <div className="flex flex-wrap justify-center gap-8 opacity-20 grayscale mt-8 font-black uppercase italic text-sm">
-              <span>Hyperlocal AI</span>
-              <span>Cloud Ledger</span>
-              <span>WhatsApp Native</span>
-              <span>100% Offline Compatible</span>
+
+            <div className="flex flex-wrap justify-center gap-8 opacity-40 mt-8 font-bold uppercase text-sm">
+              <span>{t('cta.pills.ai')}</span>
+              <span>{t('cta.pills.ledger')}</span>
+              <span>{t('cta.pills.whatsapp')}</span>
+              <span>{t('cta.pills.offline')}</span>
             </div>
           </div>
         </motion.div>
