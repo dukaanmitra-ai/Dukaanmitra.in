@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "buildCommand": "npm run build",
-  "installCommand": "npm install",
+  "installCommand": "cd ../.. && npm ci --workspace=apps/dukaan-in-next",
   "crons": [
     {
       "path": "/api/cron/metrics",
