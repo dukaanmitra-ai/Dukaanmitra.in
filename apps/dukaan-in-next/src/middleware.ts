@@ -6,16 +6,17 @@ import { routing } from './i18n/routing';
 const intlMiddleware = createMiddleware(routing);
 
 /**
- * MitraOS Production Security Middleware
- * 
- * Ensures Vercel/Production deployments ONLY serve public marketing pages.
- * SaaS logic (Dashboard, Admin, APIs) is locked and redirected to home.
+ * DukaanMitra Unified Locale Middleware
+ *
+ * Ensures all non-API, non-static storefront and console routes resolve
+ * under a supported locale prefix (`en`, `hi`, `mr`), while API routes
+ * (`/api/*`) and static assets bypass locale rewriting.
  */
 export function middleware(request: NextRequest) {
   return intlMiddleware(request);
 }
 
 export const config = {
-  // Match only internationalized pathnames
-  matcher: ['/', '/(hi|en|mr)/:path*'],
+  // Match all pathnames except API routes, Next.js internals, Vercel internals, and static files
+  matcher: ['/((?!api|_next|_vercel|.*\\..*).*)'],
 };

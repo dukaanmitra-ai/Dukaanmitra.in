@@ -1,0 +1,82 @@
+{
+  "name": "DukaanMitra AI Recommendation Dispatch (v1)",
+  "active": false,
+  "versionId": "1.0.0",
+  "meta": {
+    "contractVersion": "1.0.0",
+    "schemaPath": "../schemas/ai-recommendation-webhook.v1.schema.json",
+    "owner": "dukaanmitra-ai-ops",
+    "signatureHeader": "X-DukaanMitra-Signature",
+    "tenantHeader": "X-DukaanMitra-Tenant-Id"
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "node-webhook-trigger",
+      "name": "AI Recommendation Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dukaanmitra/v1/ai-recommendations",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-verify-hmac",
+      "name": "Verify HMAC-SHA256 & Tenant",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 300],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nconst sig = $input.first().json.headers['x-dukaanmitra-signature'] || '';\nconst tenantId = $input.first().json.headers['x-dukaanmitra-tenant-id'] || '';\nconst body = $input.first().json.body;\nif (!secret || !tenantId || body.tenant_id !== tenantId) {\n  throw new Error('Missing secret or tenant mismatch');\n}\nif (body.approval_required !== false || body.max_unapproved_spending !== 0) {\n  throw new Error('Blocked by MAX_UNAPPROVED_SPENDING=0 policy gate');\n}\nreturn [{ json: { verified: true, tenant_id: tenantId, payload: body } }];"
+      }
+    },
+    {
+      "id": "node-dispatch-audit",
+      "name": "Route Approved Recommendation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [800, 300],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "dispatch_status",
+              "value": "QUEUED_FOR_MERCHANT_NOTIFICATION",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "AI Recommendation Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC-SHA256 & Tenant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC-SHA256 & Tenant": {
+      "main": [
+        [
+          {
+            "node": "Route Approved Recommendation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

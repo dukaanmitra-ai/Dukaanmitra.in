@@ -5,7 +5,7 @@ DukaanMitra AI Technologies Private Limited
 import unittest, os, sys, sqlite3, uuid
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import app, company_entity
+import app
 from company_entity import CompanyService, CompanyProfileRequest, init_company_db
 
 class TestCompanyAndLaunch(unittest.TestCase):

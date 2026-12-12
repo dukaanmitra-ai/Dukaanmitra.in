@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -7,11 +7,13 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import json, re, sqlite3, uuid, hmac, hashlib
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
-from fastapi import FastAPI, Request, HTTPException, Header, Depends
+from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
+
+from hinglish_parser import parse_hinglish_command
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -195,9 +197,202 @@ class DatabaseWriteGateway:
             "current_balance": new_balance
         }
 
+    @staticmethod
+    def record_canonical_sale(
+        conn: sqlite3.Connection,
+        business_id: str,
+        total_amount: float,
+        payment_mode: str,
+        actor_id: str,
+        customer_id: Optional[str] = None,
+        customer_name: Optional[str] = None,
+        customer_phone: Optional[str] = None,
+        items: Optional[List[Dict[str, Any]]] = None,
+        sale_date: Optional[str] = None,
+        source: str = "voice",
+        notes: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if total_amount <= 0:
+            raise ValueError("Sale total_amount must be greater than zero")
+
+        if idempotency_key:
+            existing = conn.execute(
+                "SELECT * FROM sales WHERE business_id=? AND idempotency_key=?",
+                (business_id, idempotency_key),
+            ).fetchone()
+            if existing:
+                return {
+                    "idempotent_replay": True,
+                    "sale_id": existing["id"],
+                    "total_amount": existing["total_amount"],
+                    "payment_mode": existing["payment_mode"],
+                    "source": existing["source"] if "source" in existing.keys() else source,
+                }
+
+        ts = utc_now()
+        sale_id = "sal_" + str(uuid.uuid4())
+        effective_date = (sale_date or ts[:10])[:10]
+        items_json = json.dumps(items or [], ensure_ascii=False)
+
+        conn.execute(
+            """
+            INSERT INTO sales (
+                id, business_id, idempotency_key, customer_id, customer_name, customer_phone,
+                items_json, total_amount, payment_mode, status, sale_date, source, notes, created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                sale_id,
+                business_id,
+                idempotency_key,
+                customer_id,
+                customer_name,
+                customer_phone,
+                items_json,
+                round(total_amount, 2),
+                payment_mode,
+                "completed",
+                effective_date,
+                source,
+                notes,
+                ts,
+            ),
+        )
+        conn.execute(
+            "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+            (
+                str(uuid.uuid4()),
+                business_id,
+                actor_id,
+                f"sale.{source}",
+                "sale",
+                sale_id,
+                json.dumps(
+                    {
+                        "total_amount": round(total_amount, 2),
+                        "payment_mode": payment_mode,
+                        "customer_id": customer_id,
+                        "source": source,
+                    },
+                    ensure_ascii=False,
+                ),
+                ts,
+            ),
+        )
+        return {
+            "idempotent_replay": False,
+            "sale_id": sale_id,
+            "total_amount": round(total_amount, 2),
+            "payment_mode": payment_mode,
+            "source": source,
+        }
+
 # ==============================================================================
 # 4. SHARED AI BRAIN: INTENT DETECTION, CONTEXT & GUARDRAILS
 # ==============================================================================
+
+DEVANAGARI_DIGIT_TRANSLATION = str.maketrans("०१२३४५६७८९", "0123456789")
+
+_DEVANAGARI_VOWELS = {
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
+    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au",
+}
+
+_DEVANAGARI_CONSONANTS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+    "ष": "sh", "स": "s", "ह": "h",
+}
+
+_DEVANAGARI_NUKTA_CONSONANTS = {
+    "क": "q", "ख": "kh", "ग": "g", "ज": "z", "ड": "d", "ढ": "dh", "फ": "f",
+}
+
+_DEVANAGARI_MATRAS = {
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+}
+
+_DEVANAGARI_LABIALS = {"प", "फ", "ब", "भ", "म"}
+
+
+def normalize_command_text(text: str) -> str:
+    """Converts Devanagari numerals to ASCII digits and collapses extra whitespace."""
+    if not text:
+        return ""
+    translated = text.translate(DEVANAGARI_DIGIT_TRANSLATION)
+    return re.sub(r"\s+", " ", translated).strip()
+
+
+def transliterate_devanagari_to_latin(text: str) -> str:
+    """Lightweight deterministic Devanagari-to-Latin transliteration for customer name lookup."""
+    if not text or not re.search(r"[\u0900-\u097F]", text):
+        return text.lower().strip() if text else ""
+
+    out: List[str] = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch in _DEVANAGARI_CONSONANTS:
+            if i + 1 < n and text[i + 1] == "़":
+                base = _DEVANAGARI_NUKTA_CONSONANTS.get(ch, _DEVANAGARI_CONSONANTS[ch])
+                i += 2
+            else:
+                base = _DEVANAGARI_CONSONANTS[ch]
+                i += 1
+
+            if i < n and text[i] == "्":
+                out.append(base)
+                i += 1
+            elif i < n and text[i] in _DEVANAGARI_MATRAS:
+                out.append(base + _DEVANAGARI_MATRAS[text[i]])
+                i += 1
+            else:
+                # Hindi word-final schwa deletion
+                next_ch = text[i] if i < n else ""
+                if not next_ch or not ("\u0900" <= next_ch <= "\u097F"):
+                    out.append(base)
+                else:
+                    out.append(base + "a")
+        elif ch in _DEVANAGARI_VOWELS:
+            out.append(_DEVANAGARI_VOWELS[ch])
+            i += 1
+        elif ch in _DEVANAGARI_MATRAS:
+            out.append(_DEVANAGARI_MATRAS[ch])
+            i += 1
+        elif ch == "ं":
+            next_ch = text[i + 1] if i + 1 < n else ""
+            out.append("m" if next_ch in _DEVANAGARI_LABIALS else "n")
+            i += 1
+        elif ch == "ँ":
+            out.append("n")
+            i += 1
+        elif ch == "ः":
+            out.append("h")
+            i += 1
+        elif ch in ("्", "़"):
+            i += 1
+        else:
+            out.append(ch)
+            i += 1
+
+    return re.sub(r"\s+", " ", "".join(out)).lower().strip()
+
+
+def _fold_latin_vowels(text: str) -> str:
+    """Folds common Hindi-to-Latin vowel spelling variants (ee->i, oo->u, aa->a)."""
+    folded = text.lower().strip()
+    folded = re.sub(r"aa+", "a", folded)
+    folded = re.sub(r"ee+", "i", folded)
+    folded = re.sub(r"oo+", "u", folded)
+    return folded
+
 
 class Guardrails:
     """Enforces AI safety: prompt injection defense, ambiguous amount detection, output validation."""
@@ -211,7 +406,9 @@ class Guardrails:
     ]
 
     AMBIGUOUS_AMOUNT_WORDS = [
-        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around"
+        "kuch", "thoda", "thode", "some", "few", "bahut", "kaafi", "andaaza", "approx", "around",
+        "कुछ", "थोड़ा", "थोडा", "थोड़े", "थोडे", "थोड़ी", "थोडी", "बहुत", "काफी", "काफ़ी",
+        "अंदाजा", "अंदाज़ा", "लगभग"
     ]
 
     @classmethod
@@ -223,10 +420,10 @@ class Guardrails:
 
     @classmethod
     def check_ambiguous_amount(cls, text: str) -> bool:
-        low = text.lower()
-        has_amount_word = any(w in low for w in cls.AMBIGUOUS_AMOUNT_WORDS)
-        has_digits = bool(re.search(r"\d+", low))
-        # If words like "kuch paise" are used without explicit digits -> ambiguous
+        normalized = normalize_command_text(text).lower()
+        has_amount_word = any(w in normalized for w in cls.AMBIGUOUS_AMOUNT_WORDS)
+        has_digits = bool(re.search(r"\d+", normalized))
+        # If words like "kuch paise" or "कुछ उधारी" are used without explicit digits -> ambiguous
         return has_amount_word and not has_digits
 
 class SharedAIBrain:
@@ -234,16 +431,193 @@ class SharedAIBrain:
     Multi-channel intelligence brain handling Hindi, Hinglish and English commands.
     Reads live store context without hardcoding. Proposes actions for financial changes.
     """
+    # Distinct payment (credit) and debt (debit) keyword patterns.
+    # Note: 'jama' is strictly payment (credit), and bare 'likho' is excluded from debit patterns.
+    PAYMENT_LATIN_PATTERN = re.compile(
+        r"\b(?:jama|jamaa|diye|diya|de\s+diya|de\s+diye|paid|payment|received|receive|"
+        r"chukaaye|chukaye|chukaya|wapas|vapas|returned|clear|cleared|settled|"
+        r"hisaab-saaf|hisab\s+saaf|vasool|vasuli)\b",
+        re.IGNORECASE,
+    )
+    PAYMENT_DEVANAGARI_PATTERN = re.compile(
+        r"(?<![\u0900-\u097F])(?:जमा|दिए|दिये|दिया|दे\s+दिया|दे\s+दिए|"
+        r"चुकाए|चुकाये|चुकाया|वापस|भुगतान|पेमेंट|वसूल|वसूली)(?![\u0900-\u097F])"
+    )
+    DEBIT_LATIN_PATTERN = re.compile(
+        r"\b(?:udhaari|udhari|udhaar|udhar|debt|baaki|baki|de-baaki|paisa-baaki|"
+        r"credit|due|dues|owe|owes|owed)\b",
+        re.IGNORECASE,
+    )
+    DEBIT_DEVANAGARI_PATTERN = re.compile(
+        r"(?<![\u0900-\u097F])(?:उधारी|उधार|बाकी|बाक़ी|कर्ज|कर्ज़|बकाया)(?![\u0900-\u097F])"
+    )
+    PHONE_NUMBER_PATTERN = re.compile(r"(?:\+?91[\s-]?)?\b(\d{10,})\b")
+    MONETARY_NUMBER_PATTERN = re.compile(
+        r"(?P<sign>-)?(?P<currency>₹|rs\.?\s*|inr\s*)?(?P<num>\d+(?:\.\d+)?)"
+        r"(?:\s*(?P<unit>kg|kilo|g|gm|gram|grams|l|ltr|liter|litre|ml|pkt|packet|packets|"
+        r"pcs|piece|pieces|unit|units|bottle|bottles|bag|bags|box|boxes|dozen|"
+        r"किलो|ग्राम|लीटर|पैकेट)(?![a-z\u0900-\u097F]))?",
+        re.IGNORECASE,
+    )
+
     @staticmethod
-    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
-        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
-        q = query.lower().strip()
+    def _match_customer_rows(rows: List[sqlite3.Row], query: str) -> Optional[Dict[str, Any]]:
+        q = normalize_command_text(query).lower()
+        if not q:
+            return None
+
+        # 1. Exact name or phone match
         for r in rows:
             if r["name"].lower() == q or (r["phone"] and r["phone"].strip() == q):
                 return dict(r)
-        # Substring match
+
+        # 2. Single substring match
         matches = [r for r in rows if q in r["name"].lower()]
-        return dict(matches[0]) if len(matches) == 1 else None
+        if len(matches) == 1:
+            return dict(matches[0])
+        if len(matches) > 1:
+            return None
+
+        # 3. Phonetic vowel-folding fallback (e.g. 'dipak' -> 'Deepak', 'puja' -> 'Pooja')
+        q_folded = _fold_latin_vowels(q)
+        if q_folded and q_folded != q:
+            for r in rows:
+                if _fold_latin_vowels(r["name"]) == q_folded:
+                    return dict(r)
+            folded_matches = [r for r in rows if q_folded in _fold_latin_vowels(r["name"])]
+            if len(folded_matches) == 1:
+                return dict(folded_matches[0])
+        return None
+
+    @staticmethod
+    def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        q = normalize_command_text(query).lower()
+        if not q:
+            return None
+
+        direct = SharedAIBrain._match_customer_rows(rows, q)
+        if direct:
+            return direct
+
+        # Fallback: Devanagari-to-Latin transliteration
+        if re.search(r"[\u0900-\u097F]", q):
+            latin_q = transliterate_devanagari_to_latin(q)
+            if latin_q:
+                translit_match = SharedAIBrain._match_customer_rows(rows, latin_q)
+                if translit_match:
+                    return translit_match
+                stripped_latin = re.sub(r"\bji\b", "", latin_q).strip()
+                if stripped_latin and stripped_latin != latin_q:
+                    return SharedAIBrain._match_customer_rows(rows, stripped_latin)
+        else:
+            stripped_q = re.sub(r"\bji\b", "", q).strip()
+            if stripped_q and stripped_q != q:
+                return SharedAIBrain._match_customer_rows(rows, stripped_q)
+
+        return None
+
+    @classmethod
+    def _has_payment_keyword(cls, text: str) -> bool:
+        return bool(cls.PAYMENT_LATIN_PATTERN.search(text) or cls.PAYMENT_DEVANAGARI_PATTERN.search(text))
+
+    @classmethod
+    def _has_debit_keyword(cls, text: str) -> bool:
+        return bool(cls.DEBIT_LATIN_PATTERN.search(text) or cls.DEBIT_DEVANAGARI_PATTERN.search(text))
+
+    @classmethod
+    def _extract_amounts(cls, text: str) -> List[float]:
+        """Extracts positive monetary amounts while excluding phone numbers and unit quantities."""
+        cleaned = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
+        amounts: List[float] = []
+        for m in cls.MONETARY_NUMBER_PATTERN.finditer(cleaned):
+            if m.group("unit") and not m.group("currency"):
+                continue
+            val = float(m.group("num"))
+            if m.group("sign") == "-":
+                val = -val
+            if val > 0:
+                amounts.append(val)
+        return amounts
+
+    @classmethod
+    def _extract_customer_candidates(cls, text: str) -> List[str]:
+        """Extracts candidate customer names or phone numbers from Hinglish, English, or Devanagari commands."""
+        candidates: List[str] = []
+        phones = cls.PHONE_NUMBER_PATTERN.findall(text)
+        text_no_phone = cls.PHONE_NUMBER_PATTERN.sub(" ", text)
+        text_no_phone = re.sub(r"\s+", " ", text_no_phone).strip()
+
+        def _clean_name(raw: str) -> str:
+            cleaned = raw.strip(" ,.:;-")
+            cleaned = re.sub(
+                r"^(?:add|record|log|note|enter|mark|please|kripya|कृपया)\s+",
+                "",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            cleaned = re.sub(
+                r"(?:\s+(?:ki|ka|ke|ko|ne|se|for|from|to|by|of|की|का|के|को|ने|से))+$",
+                "",
+                cleaned,
+                flags=re.IGNORECASE,
+            )
+            return cleaned.strip(" ,.:;-")
+
+        # 1. Suffix pattern: e.g. "Add 500 debt for Ramesh", "Received 200 from Ramesh Kumar"
+        m_suffix = re.search(
+            r"\b(?:for|from|to|by)\s+([a-z\u0900-\u097F][a-z\u0900-\u097F\s.'-]*?)"
+            r"(?:\s+(?:ka|ki|ke|ko|ne|udhaari|udhari|udhaar|udhar|debt|baaki|baki|"
+            r"jama|paid|payment|received|likho|likh|karo|kiye|karen|do|"
+            r"दिया|दिए|जमा|उधारी|उधार|बाकी|लिखो|किए)\b.*)?$",
+            text_no_phone,
+            flags=re.IGNORECASE,
+        )
+        if m_suffix:
+            cand = _clean_name(m_suffix.group(1))
+            if cand:
+                candidates.append(cand)
+
+        # 2. Prefix pattern: text before first amount, currency symbol, or ledger keyword
+        m_split = re.search(
+            r"(?:\b(?:rs\.?|inr|rupees|rupaye|udhaari|udhari|udhaar|udhar|debt|baaki|baki|"
+            r"jama|jamaa|paid|payment|received|receive|diye|diya|chukaaye|chukaye|chukaya|"
+            r"wapas|vapas|clear|cleared|settled|credit|due|dues)\b|"
+            r"₹|\d+|(?<![\u0900-\u097F])(?:रुपये|रुपए|रु|उधारी|उधार|बाकी|बाक़ी|कर्ज|कर्ज़|बकाया|"
+            r"जमा|दिए|दिये|दिया|चुकाए|चुकाये|चुकाया|वापस|भुगतान|पेमेंट)(?![\u0900-\u097F]))",
+            text_no_phone,
+            flags=re.IGNORECASE,
+        )
+        if m_split and m_split.start() > 0:
+            cand = _clean_name(text_no_phone[:m_split.start()])
+            if cand and cand not in candidates:
+                candidates.append(cand)
+
+        for ph in phones:
+            if ph not in candidates:
+                candidates.append(ph)
+
+        return candidates
+
+    @classmethod
+    def _find_unique_customer_in_message(
+        cls, conn: sqlite3.Connection, business_id: str, text: str
+    ) -> Optional[Dict[str, Any]]:
+        rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        low = text.lower()
+        translit = transliterate_devanagari_to_latin(text) if re.search(r"[\u0900-\u097F]", text) else low
+        matched: List[sqlite3.Row] = []
+        for r in rows:
+            full_name = r["name"].lower().strip()
+            first_token = full_name.split()[0] if full_name else ""
+            if (full_name and (full_name in low or full_name in translit)) or (
+                first_token and len(first_token) >= 2 and (
+                    re.search(rf"\b{re.escape(first_token)}\b", low)
+                    or re.search(rf"\b{re.escape(first_token)}\b", translit)
+                )
+            ):
+                matched.append(r)
+        return dict(matched[0]) if len(matched) == 1 else None
 
     @staticmethod
     def process_command(
@@ -256,17 +630,19 @@ class SharedAIBrain:
     ) -> Dict[str, Any]:
         Guardrails.check_prompt_injection(message)
 
-        if Guardrails.check_ambiguous_amount(message):
+        normalized = normalize_command_text(message)
+        if Guardrails.check_ambiguous_amount(normalized):
             return {
                 "type": "clarification_needed",
-                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ?500 udhaari likho'.",
+                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
                 "locale": locale
             }
 
-        low = message.lower().strip()
+        low = normalized.lower()
+        parsed = parse_hinglish_command(normalized)
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
-        if any(x in low for x in ["sales batao", "total sale", "today's sale", "kitni bikri hui", "aaj ki bikri"]):
+        if parsed.intent == "total_sales_query":
             rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
@@ -277,69 +653,88 @@ class SharedAIBrain:
                 "locale": locale
             }
 
-        # 2. Financial Proposal: Credit / Udhaari ("Ramesh ki 500 udhaari likho", "Add 500 debt for Ramesh", "Ramesh udhari 500")
-        m_debit = re.search(r"([\w\s]+?)(?:\s+ki|\s+ka|\s+ko)?\s+(?:rs\.?|inr|\u20b9|rs\.?|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:rs\.?|inr|\u20b9|rupees)?\s*(?:udhaari|udhari|debt|baaki|likho|jama)", low)
-        if not m_debit:
-            m_debit = re.search(r"(?:udhaari|udhari|debt)\s+(?:of\s+)?(?:rs\.?|inr|\u20b9|rs\.?|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:for|to|ka)?\s*([\w\s]+)", low)
-            if m_debit:
-                # swapped
-                amount_str = m_debit.group(1)
-                cname = m_debit.group(2).strip()
-            else:
-                cname = None
-                amount_str = None
-        else:
-            cname = m_debit.group(1).strip()
-            amount_str = m_debit.group(2)
+        # 2. Financial Proposal: Distinct Payment (credit) vs Debt/Udhaari (debit) classification
+        has_payment = SharedAIBrain._has_payment_keyword(low)
+        has_debit = SharedAIBrain._has_debit_keyword(low)
+        is_balance_query = any(w in low for w in ["balance", "khata", "hisab", "kitna", "how much", "batao", "बैलेंस", "खाता", "हिसाब", "कितना", "बताओ"])
 
-        if cname and amount_str:
-            amount = float(amount_str)
-            cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
-            if not cust:
-                return {
-                    "type": "customer_not_found",
-                    "message": f"Grahak '{cname}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
-                    "locale": locale
-                }
-
-            # Level 3: AI creates a structured proposal requiring Owner/Manager approval
-            proposal_id = "prop_" + str(uuid.uuid4())
-            ts = utc_now()
-            expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-            payload = {
-                "action": "record_ledger_entry",
-                "customer_id": cust["id"],
-                "customer_name": cust["name"],
-                "entry_type": "debit",
-                "amount": amount,
-                "notes": f"AI command: {message}"
-            }
-
-            conn.execute(
-                "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (proposal_id, business_id, actor_id, "ledger.debit", json.dumps(payload),
-                 "pending_approval", expires_at, ts, None, None)
-            )
-
+        if has_payment and has_debit:
             return {
-                "type": "proposal_created",
-                "proposal_id": proposal_id,
-                "requires_approval": True,
-                "message": f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{amount:.2f} udhaari darj karne ke liye approval chahiye.",
-                "proposal": {
-                    "id": proposal_id,
-                    "customer_name": cust["name"],
-                    "amount": amount,
-                    "current_balance": cust["current_balance"],
-                    "new_balance": cust["current_balance"] + amount,
-                    "expires_at": expires_at
-                },
+                "type": "clarification_needed",
+                "message": "Aapke sandesh mein udhaari (debit) aur jama/payment (credit) dono shabd hain. Kripya alag-alag ya spasht aadesh dein.",
                 "locale": locale
             }
 
+        if has_payment or has_debit:
+            amounts = SharedAIBrain._extract_amounts(low)
+            if not amounts:
+                # Allow balance queries like "Ramesh ka baaki kitna hai" to fall through to balance check
+                if not (is_balance_query and not re.search(r"\d+", low)):
+                    return {
+                        "type": "clarification_needed",
+                        "message": "Kripya nishchit rashi (exact positive amount) batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye' ya 'Ramesh ki ₹500 udhaari likho'.",
+                        "locale": locale
+                    }
+            else:
+                entry_type = "credit" if has_payment else "debit"
+                amount = round(sum(amounts), 2)
+                candidates = SharedAIBrain._extract_customer_candidates(low)
+                cust = None
+                for cand in candidates:
+                    cust = SharedAIBrain.find_customer_live(conn, business_id, cand)
+                    if cust:
+                        break
+                if not cust and not candidates:
+                    cust = SharedAIBrain._find_unique_customer_in_message(conn, business_id, low)
+
+                if not cust:
+                    missing_name = candidates[0] if candidates else ""
+                    if not missing_name:
+                        return {
+                            "type": "clarification_needed",
+                            "message": "Kripya grahak ka naam batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye'.",
+                            "locale": locale
+                        }
+                    return {
+                        "type": "customer_not_found",
+                        "message": f"Grahak '{missing_name}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
+                        "locale": locale
+                    }
+
+                return ProposalEngine.create_ledger_proposal(
+                    conn=conn,
+                    business_id=business_id,
+                    actor_id=actor_id,
+                    customer_id=cust["id"],
+                    customer_name=cust["name"],
+                    current_balance=cust["current_balance"],
+                    entry_type=entry_type,
+                    amount=amount,
+                    notes=f"AI command: {message}",
+                    locale=locale,
+                    source=channel,
+                )
+
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
-        if any(w in low for w in ["balance", "khata", "hisab"]):
-            words = low.replace("ka", "").replace("balance", "").replace("kitna", "").replace("hai", "").replace("batao", "").strip()
+        if parsed.intent == "balance_query" and parsed.customer_name:
+            cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.customer_name)
+            if cust:
+                return {
+                    "type": "answer",
+                    "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
+                    "data": cust,
+                    "locale": locale
+                }
+
+        if any(w in low for w in ["balance", "khata", "hisab", "बैलेंस", "खाता", "हिसाब"]):
+            words = re.sub(
+                r"\b(?:ka|ki|ke|balance|khata|hisab|kitna|hai|batao|how|much|does|have|what|is|the|of)\b|"
+                r"(?<![\u0900-\u097F])(?:का|की|के|बैलेंस|खाता|हिसाब|कितना|है|बताओ)(?![\u0900-\u097F])",
+                " ",
+                low,
+                flags=re.IGNORECASE,
+            )
+            words = re.sub(r"\s+", " ", words).strip(" ?.")
             if words:
                 cust = SharedAIBrain.find_customer_live(conn, business_id, words)
                 if cust:
@@ -352,7 +747,7 @@ class SharedAIBrain:
 
         return {
             "type": "fallback",
-            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', ya kisi grahak ka balance poochhein.",
+            "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', ya kisi grahak ka balance poochhein.",
             "locale": locale
         }
 
@@ -361,6 +756,106 @@ class SharedAIBrain:
 # ==============================================================================
 
 class ProposalEngine:
+    @staticmethod
+    def create_ledger_proposal(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        customer_name: str,
+        entry_type: str,
+        amount: float,
+        notes: str,
+        customer_id: Optional[str] = None,
+        current_balance: float = 0.0,
+        locale: str = "hi-IN",
+        source: str = "web",
+        record_sale: bool = False,
+        sale_items: Optional[List[Dict[str, Any]]] = None,
+        payment_mode: str = "udhaar",
+        sale_date: Optional[str] = None,
+        item_recorded: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        if amount <= 0:
+            raise ValueError("Amount must be greater than zero")
+        if entry_type not in ("debit", "credit"):
+            raise ValueError("entry_type must be 'debit' or 'credit'")
+
+        proposal_id = "prop_" + str(uuid.uuid4())
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        action_type = f"ledger.{entry_type}"
+        action_title = f"{customer_name} Payment (Jama)" if entry_type == "credit" else f"{customer_name} Udhaari (Debit)"
+        balance_delta = amount if entry_type == "debit" else -amount
+        new_balance = round(current_balance + balance_delta, 2)
+        idempotency_key = f"prop_{proposal_id}"
+
+        payload: Dict[str, Any] = {
+            "action": "record_ledger_entry",
+            "action_title": action_title,
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "entry_type": entry_type,
+            "amount": amount,
+            "notes": notes,
+            "source": source,
+            "idempotency_key": idempotency_key,
+        }
+        if record_sale:
+            payload["record_sale"] = True
+            payload["sale_items"] = sale_items or []
+            payload["payment_mode"] = payment_mode
+            payload["sale_date"] = (sale_date or ts[:10])[:10]
+            payload["sale_idempotency_key"] = f"sale_prop_{proposal_id}"
+            if item_recorded:
+                payload["item_recorded"] = item_recorded
+
+        conn.execute(
+            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                proposal_id,
+                business_id,
+                actor_id,
+                action_type,
+                json.dumps(payload, ensure_ascii=False),
+                "pending_approval",
+                expires_at,
+                ts,
+                None,
+                None,
+            ),
+        )
+
+        label = "udhaari" if entry_type == "debit" else "jama (payment)"
+        msg = f"Prastav tayyar hai: {customer_name} ke khate mein ₹{amount:.2f} {label} darj karne ke liye approval chahiye."
+        proposal_summary: Dict[str, Any] = {
+            "id": proposal_id,
+            "action_type": action_type,
+            "action_title": action_title,
+            "entry_type": entry_type,
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "amount": amount,
+            "current_balance": current_balance,
+            "new_balance": new_balance,
+            "idempotency_key": idempotency_key,
+            "expires_at": expires_at,
+        }
+        if item_recorded:
+            proposal_summary["item_recorded"] = item_recorded
+
+        return {
+            "type": "proposal_created",
+            "action": "proposal_created",
+            "proposal_id": proposal_id,
+            "action_type": action_type,
+            "entry_type": entry_type,
+            "requires_approval": True,
+            "message": msg,
+            "reply": msg,
+            "proposal": proposal_summary,
+            "locale": locale,
+        }
+
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
         require_role(approver_ctx, {"owner", "manager"})
@@ -395,22 +890,60 @@ class ProposalEngine:
         # Execute write through DatabaseWriteGateway
         payload = json.loads(p["payload_json"])
         if payload.get("action") == "record_ledger_entry":
+            customer_id = payload.get("customer_id")
+            customer_name = payload.get("customer_name")
+            if not customer_id and customer_name:
+                existing_cust = SharedAIBrain.find_customer_live(conn, p["business_id"], customer_name)
+                if existing_cust:
+                    customer_id = existing_cust["id"]
+                    customer_name = existing_cust["name"]
+                else:
+                    ts = utc_now()
+                    customer_id = "cst_" + str(uuid.uuid4())
+                    conn.execute(
+                        "INSERT INTO customers (id, business_id, name, phone, current_balance, created_at, updated_at) VALUES(?,?,?,?,?,?,?)",
+                        (customer_id, p["business_id"], customer_name, None, 0.0, ts, ts),
+                    )
+
+            idempotency_key = payload.get("idempotency_key") or f"prop_{proposal_id}"
             result = DatabaseWriteGateway.record_ledger_entry(
                 conn=conn,
                 business_id=p["business_id"],
-                customer_id=payload["customer_id"],
+                customer_id=customer_id,
                 entry_type=payload["entry_type"],
                 amount=payload["amount"],
                 notes=payload.get("notes", "Approved via proposal"),
                 actor_id=approver_ctx.user_id,
-                idempotency_key=f"prop_{proposal_id}"
+                idempotency_key=idempotency_key
             )
-            return {
+
+            sale_result = None
+            if payload.get("record_sale"):
+                sale_result = DatabaseWriteGateway.record_canonical_sale(
+                    conn=conn,
+                    business_id=p["business_id"],
+                    total_amount=payload["amount"],
+                    payment_mode=payload.get("payment_mode", "udhaar"),
+                    actor_id=approver_ctx.user_id,
+                    customer_id=customer_id,
+                    customer_name=customer_name,
+                    items=payload.get("sale_items") or [],
+                    sale_date=payload.get("sale_date"),
+                    source=payload.get("source", "voice"),
+                    notes=payload.get("notes"),
+                    idempotency_key=payload.get("sale_idempotency_key") or f"sale_prop_{proposal_id}",
+                )
+
+            response: Dict[str, Any] = {
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
+                "action_type": p["action_type"],
                 "execution_result": result
             }
+            if sale_result is not None:
+                response["sale_result"] = sale_result
+            return response
 
         return {"success": True, "proposal_id": proposal_id, "status": "approved"}
 

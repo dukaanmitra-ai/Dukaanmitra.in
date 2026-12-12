@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet"/>
+<style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "tertiary-container": "#007f36",
+        "on-primary": "#ffffff",
+        "on-surface": "#0b1c30",
+        "secondary": "#565e71",
+        "secondary-container": "#d8dff5",
+        "surface-variant": "#d3e4fe",
+        "inverse-primary": "#b4c5ff",
+        "on-primary-fixed": "#00174b",
+        "surface": "#f8f9ff",
+        "surface-dim": "#cbdbf5",
+        "on-error": "#ffffff",
+        "on-tertiary-fixed-variant": "#005320",
+        "outline-variant": "#c3c6d7",
+        "surface-bright": "#f8f9ff",
+        "background": "#f8f9ff",
+        "on-secondary": "#ffffff",
+        "surface-container-low": "#eff4ff",
+        "tertiary": "#006329",
+        "on-background": "#0b1c30",
+        "secondary-fixed-dim": "#bec6dc",
+        "primary-fixed-dim": "#b4c5ff",
+        "on-secondary-container": "#5b6375",
+        "surface-container-lowest": "#ffffff",
+        "on-primary-fixed-variant": "#003ea8",
+        "inverse-on-surface": "#eaf1ff",
+        "on-secondary-fixed": "#131c2b",
+        "outline": "#737686",
+        "error-container": "#ffdad6",
+        "primary-container": "#2563eb",
+        "on-error-container": "#93000a",
+        "on-primary-container": "#eeefff",
+        "on-surface-variant": "#434655",
+        "error": "#ba1a1a",
+        "secondary-fixed": "#dbe2f8",
+        "surface-container-high": "#dce9ff",
+        "on-secondary-fixed-variant": "#3f4758",
+        "on-tertiary-container": "#c7ffca",
+        "on-tertiary": "#ffffff",
+        "surface-container": "#e5eeff",
+        "surface-container-highest": "#d3e4fe",
+        "inverse-surface": "#213145",
+        "tertiary-fixed-dim": "#62df7d",
+        "on-tertiary-fixed": "#002109",
+        "primary": "#004ac6",
+        "surface-tint": "#0053db",
+        "tertiary-fixed": "#7ffc97",
+        "primary-fixed": "#dbe1ff"
+      },
+      "borderRadius": {
+        "DEFAULT": "0.125rem",
+        "lg": "0.25rem",
+        "xl": "0.5rem",
+        "full": "0.75rem"
+      },
+      "spacing": {
+        "space-xs": "0.25rem",
+        "space-sm": "0.5rem",
+        "gutter": "1rem",
+        "margin-desktop": "2rem",
+        "margin": "1rem",
+        "space-xl": "2rem",
+        "gutter-desktop": "1.5rem",
+        "space-lg": "1.25rem",
+        "space-md": "0.75rem"
+      },
+      "fontFamily": {
+        "body-md": ["Inter"],
+        "body-lg": ["Inter"],
+        "label-mono-sm": ["JetBrains Mono"],
+        "caption": ["Inter"],
+        "label-mono-lg": ["JetBrains Mono"],
+        "headline-lg": ["Inter"],
+        "label-mono-md": ["JetBrains Mono"],
+        "headline-xl-mobile": ["Inter"],
+        "body-sm": ["Inter"],
+        "headline-md": ["Inter"],
+        "headline-xl": ["Inter"],
+        "headline-lg-mobile": ["Inter"]
+      },
+      "fontSize": {
+        "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "-0.005em", "fontWeight": "400" }],
+        "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.01em", "fontWeight": "400" }],
+        "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+        "caption": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "label-mono-lg": ["15px", { "lineHeight": "20px", "letterSpacing": "-0.02em", "fontWeight": "500" }],
+        "headline-lg": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+        "label-mono-md": ["13px", { "lineHeight": "16px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+        "headline-xl-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.025em", "fontWeight": "700" }],
+        "body-sm": ["13px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }],
+        "headline-md": ["18px", { "lineHeight": "24px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+        "headline-xl": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.03em", "fontWeight": "700" }],
+        "headline-lg-mobile": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+      }
+    }
+  }
+}</script><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=ac_unit,add,alarm,assignment_turned_in,bolt,calendar_month,check_circle,chevron_right,close,description,dock_to_left,drag_indicator,event_available,folder_open,grid_view,handshake,hub,keyboard_arrow_down,language,local_fire_department,logout,mail,mark_email_read,more_vert,notifications,outgoing_mail,person,post_add,receipt,receipt_long,search,settings,share,speed,tactic,task,tune,unfold_more,verified,warning,wb_sunny&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-[#020817] text-slate-100 z-50 flex flex-col border-r border-slate-800 transition-all"><div class="p-space-md border-b border-slate-800 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida/ALJJyrB2ByUC9O_rQSwW2vwPDj3WYYO6PLHbn0NdGLS9N0sydEXQQZP_MIG_PM1xtfZyuQxhKRokoLyZBNSm1bws2stkNLiL6-okkTSqUPRE20v2EjWaOwiSSRK8wpxGmhpdtQRST-6hKj4w-B5QwgefSSkwS_4ipIsdYMlFEbhUNya42i6S2Ce1hGyYVIIMsuAiqssGCduIAlpcbAhVpPoFsV50ZT3L_FOkHkMsi266pZA"/><div class="min-w-0 flex-1"><div class="font-headline-md text-slate-100 tracking-tight leading-none truncate text-[15px]">DukaanMitra</div><div class="font-caption text-slate-400 truncate text-[11px] mt-0.5">1nsharma-labs</div></div></div><button class="flex items-center justify-center p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"><span class="material-symbols-outlined text-[18px]">unfold_more</span></button></div><div class="px-space-md py-space-sm border-b border-slate-800/60"><div class="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-800"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-tertiary-fixed"></span><span class="font-label-mono-sm text-slate-300 text-[11px]">Studio Core OS</span></div><span class="font-label-mono-sm text-slate-400 text-[10px] uppercase bg-slate-800 px-1.5 py-0.5 rounded">v2.4</span></div></div><div class="flex-1 overflow-y-auto px-space-sm py-space-md space-y-space-lg"><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Main</div><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">grid_view</span><span>Dashboard</span></a><a aria-current="page" class="flex items-center gap-3 px-3 py-2 transition-colors bg-primary-container text-on-primary font-medium rounded-lg" data-path="leads" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">hub</span><span>Leads (CRM)</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="proposals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">description</span><span>Proposals &amp; Pricing</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">tactic</span><span>Projects</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Finance</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="invoices" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">receipt_long</span><span>Invoices</span></div><span class="font-label-mono-sm text-[10px] text-tertiary-fixed bg-tertiary/20 px-1.5 py-0.5 rounded">₹ GST</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="approvals" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">verified</span><span>Approvals</span></a></nav><nav class="space-y-1" data-active-classes="bg-primary-container text-on-primary font-medium rounded-lg"><div class="px-3 mb-1.5 font-label-mono-sm text-[10px] font-semibold text-slate-400 uppercase tracking-wider">System</div><a class="flex items-center justify-between px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="notifications" href="#"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-[18px] text-slate-400">notifications</span><span>Notifications</span></div><span class="font-label-mono-sm text-[10px] text-white bg-error px-1.5 py-0.2 rounded-full">3</span></a><a class="flex items-center gap-3 px-3 py-2 rounded-lg font-body-sm text-slate-300 hover:bg-slate-800/80 hover:text-slate-100 transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px] text-slate-400">settings</span><span>Settings</span></a></nav></div><div class="p-space-md border-t border-slate-800 bg-slate-950/50 flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-slate-700 flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><div class="min-w-0 flex-1"><div class="font-body-sm text-slate-200 font-medium leading-none truncate">Ishaan Sharma</div><div class="mt-1 flex items-center gap-1.5"><span class="font-label-mono-sm text-[10px] text-purple-300 bg-purple-950/80 border border-purple-800 px-1 py-0.2 rounded">Pro Studio</span></div></div></div><button class="p-1.5 rounded-lg text-slate-400 hover:text-error hover:bg-slate-800 transition-colors" title="Logout"><span class="material-symbols-outlined text-[18px]">logout</span></button></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/30 z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button class="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">dock_to_left</span></button><div class="h-4 w-[1px] bg-outline-variant/50"></div><div class="flex items-center gap-2 font-caption text-on-surface-variant"><span class="hover:text-on-surface transition-colors cursor-pointer">DukaanMitra</span><span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span><span class="font-medium text-on-surface">Overview</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-tertiary/10 border border-tertiary/20 text-tertiary"><span class="w-2 h-2 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-mono-sm text-[11px] font-semibold">Production</span></div><button class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 hover:border-outline text-on-surface-variant hover:text-on-surface transition-all shadow-none"><span class="material-symbols-outlined text-[16px]">search</span><span class="font-body-sm text-[13px]">Quick jump...</span><kbd class="font-label-mono-sm text-[10px] bg-surface-container-high px-1.5 py-0.5 rounded border border-outline-variant/50 text-secondary">⌘K</kbd></button><div class="relative"><button class="relative p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest"></span></button></div><div class="h-5 w-[1px] bg-outline-variant/40"></div><div class="flex items-center gap-2 pl-1 cursor-pointer"><img alt="Profile" class="w-8 h-8 rounded-full object-cover ring-1 ring-outline-variant/50" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDOl7_QZDRi36UX_kpYGgLXOcztndM86EaIutdEq8nx5ZfYW0H1-47iR98sqZTCMQIV9vqZtUBUpsMMfh0aZNvk9PXJ9F9YViV3lUitSiAnYdmQEjhFF5s0uZ-zj5QPEOeyTnijHGHGF78_K9_UGHsfcfbGwbLAev-JBeCACjiiECdkRN8KHKeoURzWYZVNjhmnFDm_cUVhSVaNrENMDJ450FzSqSNWmFNrq16QMg"/><span class="material-symbols-outlined text-[16px] text-on-surface-variant">keyboard_arrow_down</span></div></div></header><main class="w-full pt-16 bg-[#f8fafc] min-h-screen"><div class="flex flex-col w-full">
+<!-- Interactive Feedback Toast Container -->
+<div class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none flex items-center gap-3 px-4 py-3 bg-inverse-surface text-inverse-on-surface rounded-xl shadow-2xl max-w-md" id="rule-toast">
+<span class="material-symbols-outlined text-error-container text-[20px]" id="toast-icon">warning</span>
+<div class="flex flex-col text-left">
+<span class="font-headline-md text-[13px] tracking-tight text-white" id="toast-title">Transition Blocked</span>
+<span class="font-body-sm text-[12px] text-slate-300" id="toast-desc">Rule guard violated.</span>
+</div>
+</div>
+<!-- Primary Sub-Header / Workspace Bar -->
+<div class="w-full bg-surface-container-lowest px-6 py-5 shadow-sm">
+<div class="max-w-[1600px] mx-auto flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+<div class="flex flex-col">
+<div class="flex items-center gap-3">
+<h1 class="font-headline-lg text-on-surface tracking-tight leading-none text-[22px]">Lead Pipeline</h1>
+<span class="font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface-variant">Active Sprint (Q3)</span>
+</div>
+<p class="font-body-sm text-secondary text-[13px] mt-1.5">Manage prospective client deals through stage gates and automated business rules.</p>
+</div>
+<!-- Action & Filter Bar -->
+<div class="flex flex-wrap items-center gap-3">
+<!-- Search -->
+<div class="relative min-w-[240px]">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-[18px] text-outline">search</span>
+<input class="w-full h-[38px] pl-9 pr-3 rounded-xl bg-surface-container-low text-on-surface font-body-sm text-[13px] placeholder:text-outline focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-container/30 transition-all outline-none" id="lead-search" placeholder="Search client, contact or scope..." type="text"/>
+</div>
+<!-- Filter Segment -->
+<div class="flex items-center bg-surface-container-low p-1 rounded-xl gap-1">
+<button class="filter-btn active-filter px-3 py-1.5 rounded-lg font-body-sm text-[12px] font-medium bg-surface-container-lowest text-on-surface shadow-sm transition-all" data-score="all">All</button>
+<button class="filter-btn px-3 py-1.5 rounded-lg font-body-sm text-[12px] font-medium text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-score="hot">
+<span class="material-symbols-outlined text-[14px] text-error">local_fire_department</span> Hot
+          </button>
+<button class="filter-btn px-3 py-1.5 rounded-lg font-body-sm text-[12px] font-medium text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-score="warm">
+<span class="material-symbols-outlined text-[14px] text-amber-500">wb_sunny</span> Warm
+          </button>
+<button class="filter-btn px-3 py-1.5 rounded-lg font-body-sm text-[12px] font-medium text-secondary hover:text-on-surface transition-all flex items-center gap-1" data-score="cold">
+<span class="material-symbols-outlined text-[14px] text-sky-500">ac_unit</span> Cold
+          </button>
+</div>
+<!-- Automation Rules Quick Trigger -->
+<button class="flex items-center gap-2 h-[38px] px-3.5 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all font-body-sm text-[13px] font-medium">
+<span class="material-symbols-outlined text-[18px] text-primary-container">tune</span>
+<span>Matrix Rules</span>
+</button>
+<!-- New Lead CTA -->
+<button class="flex items-center gap-2 h-[38px] px-4 rounded-xl bg-primary-container text-on-primary hover:bg-primary font-body-sm text-[13px] font-semibold shadow-sm active:scale-[0.98] transition-all" onclick="openNewLeadModal()">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>New Lead</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Main Canvas -->
+<div class="w-full px-6 py-5 max-w-[1600px] mx-auto space-y-4">
+<!-- Rule Guard Banner -->
+<div class="w-full rounded-xl bg-surface-container-lowest p-3.5 shadow-sm flex items-start sm:items-center justify-between gap-3 relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-primary-container"></div>
+<div class="flex items-center gap-3 pl-1.5">
+<div class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center flex-shrink-0 text-primary-container">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</div>
+<p class="font-body-sm text-[13px] text-on-surface">
+<span class="font-semibold text-primary">Rule Guard Active:</span>
+          Cold leads cannot jump directly to <span class="font-medium bg-surface-container px-1.5 py-0.5 rounded text-on-surface-variant">Qualified</span>. Deals can only transition to <span class="font-medium bg-tertiary/10 text-tertiary px-1.5 py-0.5 rounded">Won 🎉</span> from Qualified stage.
+        </p>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<span class="font-label-mono-sm text-[11px] text-secondary bg-surface-container-low px-2 py-1 rounded-lg">Auto-Enforced</span>
+</div>
+</div>
+<!-- Metrics Strip -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+<div class="bg-surface-container-lowest p-3.5 rounded-xl shadow-sm flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-mono-sm text-secondary text-[11px] uppercase tracking-wider">Total Pipeline</span>
+<span class="font-headline-md font-label-mono-md text-[18px] text-on-surface mt-0.5">₹13,40,000</span>
+</div>
+<span class="font-label-mono-sm text-[11px] text-tertiary bg-tertiary-container/10 px-2 py-1 rounded-lg font-semibold">+18.4% MoM</span>
+</div>
+<div class="bg-surface-container-lowest p-3.5 rounded-xl shadow-sm flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-mono-sm text-secondary text-[11px] uppercase tracking-wider">Active Deals</span>
+<span class="font-headline-md font-label-mono-md text-[18px] text-on-surface mt-0.5">12 Leads</span>
+</div>
+<span class="font-caption text-secondary text-[11px]">4 ready for review</span>
+</div>
+<div class="bg-surface-container-lowest p-3.5 rounded-xl shadow-sm flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-mono-sm text-secondary text-[11px] uppercase tracking-wider">Win Velocity</span>
+<span class="font-headline-md font-label-mono-md text-[18px] text-tertiary mt-0.5">18.2 Days</span>
+</div>
+<span class="material-symbols-outlined text-[20px] text-tertiary">speed</span>
+</div>
+<div class="bg-surface-container-lowest p-3.5 rounded-xl shadow-sm flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-mono-sm text-secondary text-[11px] uppercase tracking-wider">Avg Deal Size</span>
+<span class="font-headline-md font-label-mono-md text-[18px] text-on-surface mt-0.5">₹1,11,600</span>
+</div>
+<span class="font-caption text-secondary text-[11px]">GST Applicable</span>
+</div>
+</div>
+<!-- Kanban Board Container -->
+<div class="w-full overflow-x-auto pb-6 pt-1">
+<div class="flex items-start gap-4 min-w-[1240px]">
+<!-- COLUMN 1: NEW LEAD -->
+<div class="kanban-column flex-1 flex flex-col rounded-xl bg-surface-container-low p-3 shadow-sm min-w-[290px]" data-stage="new_lead" ondragleave="dragLeave(event)" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'new_lead')">
+<!-- Column Header -->
+<div class="flex items-center justify-between pb-3 mb-2 px-1">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-sm"></span>
+<span class="font-headline-md text-[14px] text-on-surface tracking-tight">New Lead</span>
+<span class="column-count font-label-mono-sm text-[11px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-semibold">4</span>
+</div>
+<span class="font-label-mono-sm text-[12px] text-secondary font-medium column-total">₹3,40,000</span>
+</div>
+<!-- Cards Scrollable Area -->
+<div class="cards-container flex flex-col gap-2.5 min-h-[480px]">
+<!-- Card 1 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="150000" data-score="hot" data-stage="new_lead" draggable="true" id="lead-c1" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">ChaiPoint Retail Chain</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c1-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c1-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c1', 'contacted')">
+<span class="w-2 h-2 rounded-full bg-amber-500"></span> Contacted
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c1', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="attemptWonStage('lead-c1')">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> Won 🎉
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Vikram Malhotra</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹1,50,000</span>
+<!-- Hot Badge -->
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-error-container/30 text-error font-semibold">
+<span class="material-symbols-outlined text-[13px]">local_fire_department</span> Hot
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">language</span> Inbound Website
+                </span>
+<span class="text-outline">2h ago</span>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="80000" data-score="warm" data-stage="new_lead" draggable="true" id="lead-c2" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">QuickGrocery Tech</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c2-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c2-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c2', 'contacted')">
+<span class="w-2 h-2 rounded-full bg-amber-500"></span> Contacted
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c2', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="attemptWonStage('lead-c2')">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> Won 🎉
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Aditi Rao</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹80,000</span>
+<!-- Warm Badge -->
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">wb_sunny</span> Warm
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">share</span> LinkedIn
+                </span>
+<span class="text-outline">5h ago</span>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="60000" data-score="cold" data-stage="new_lead" draggable="true" id="lead-c3" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">D2C Apparel Brand</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c3-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c3-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c3', 'contacted')">
+<span class="w-2 h-2 rounded-full bg-amber-500"></span> Contacted
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c3', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified (Rule Guard)
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Rohit Verma</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹60,000</span>
+<!-- Cold Badge -->
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">ac_unit</span> Cold
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">mail</span> Cold Email
+                </span>
+<span class="text-outline">1d ago</span>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="50000" data-score="warm" data-stage="new_lead" draggable="true" id="lead-c4" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">Bharat Cloud Solutions</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c4-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c4-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c4', 'contacted')">
+<span class="w-2 h-2 rounded-full bg-amber-500"></span> Contacted
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c4', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Sneha Patel</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹50,000</span>
+<!-- Warm Badge -->
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">wb_sunny</span> Warm
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">handshake</span> Referral
+                </span>
+<span class="text-outline">2d ago</span>
+</div>
+</div>
+</div>
+</div>
+<!-- COLUMN 2: CONTACTED -->
+<div class="kanban-column flex-1 flex flex-col rounded-xl bg-surface-container-low p-3 shadow-sm min-w-[290px]" data-stage="contacted" ondragleave="dragLeave(event)" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'contacted')">
+<!-- Column Header -->
+<div class="flex items-center justify-between pb-3 mb-2 px-1">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-sm"></span>
+<span class="font-headline-md text-[14px] text-on-surface tracking-tight">Contacted</span>
+<span class="column-count font-label-mono-sm text-[11px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-semibold">3</span>
+</div>
+<span class="font-label-mono-sm text-[12px] text-secondary font-medium column-total">₹2,80,000</span>
+</div>
+<!-- Cards Scrollable Area -->
+<div class="cards-container flex flex-col gap-2.5 min-h-[480px]">
+<!-- Card 5 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="120000" data-score="hot" data-stage="contacted" draggable="true" id="lead-c5" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">UrbanFin Fintech</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c5-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c5-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c5', 'new_lead')">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> New Lead
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c5', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="attemptWonStage('lead-c5')">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> Won 🎉
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Aman Gupta</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹1,20,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-error-container/30 text-error font-semibold">
+<span class="material-symbols-outlined text-[13px]">local_fire_department</span> Hot
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-amber-700 bg-amber-50">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">calendar_month</span> Call scheduled tomorrow
+                </span>
+<span class="material-symbols-outlined text-[13px]">alarm</span>
+</div>
+</div>
+<!-- Card 6 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="95000" data-score="warm" data-stage="contacted" draggable="true" id="lead-c6" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">LogiKart Logistics</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c6-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c6-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c6', 'new_lead')">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> New Lead
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c6', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Priyesh Shah</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹95,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">wb_sunny</span> Warm
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">outgoing_mail</span> Sent capability deck
+                </span>
+<span class="text-outline">4h ago</span>
+</div>
+</div>
+<!-- Card 7 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="65000" data-score="cold" data-stage="contacted" draggable="true" id="lead-c7" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">SaaS Analytics Co</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c7-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c7-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c7', 'new_lead')">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span> New Lead
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c7', 'qualified')">
+<span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified (Check Rule)
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Tanvi Joshi</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹65,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">ac_unit</span> Cold
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">mark_email_read</span> Follow-up email sent
+                </span>
+<span class="text-outline">1d ago</span>
+</div>
+</div>
+</div>
+</div>
+<!-- COLUMN 3: QUALIFIED -->
+<div class="kanban-column flex-1 flex flex-col rounded-xl bg-surface-container-low p-3 shadow-sm min-w-[290px]" data-stage="qualified" ondragleave="dragLeave(event)" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'qualified')">
+<!-- Column Header -->
+<div class="flex items-center justify-between pb-3 mb-2 px-1">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-purple-600 shadow-sm"></span>
+<span class="font-headline-md text-[14px] text-on-surface tracking-tight">Qualified</span>
+<span class="column-count font-label-mono-sm text-[11px] px-1.5 py-0.2 rounded-full bg-surface-container-high text-on-surface-variant font-semibold">3</span>
+</div>
+<span class="font-label-mono-sm text-[12px] text-secondary font-medium column-total">₹4,10,000</span>
+</div>
+<!-- Cards Scrollable Area -->
+<div class="cards-container flex flex-col gap-2.5 min-h-[480px]">
+<!-- Card 8 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="210000" data-score="hot" data-stage="qualified" draggable="true" id="lead-c8" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">HealthMitra Diagnostics</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c8-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c8-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c8', 'contacted')">
+<span class="w-2 h-2 rounded-full bg-amber-500"></span> Contacted
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c8', 'won')">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> Mark Won 🎉
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Dr. Sameer Sen</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹2,10,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-error-container/30 text-error font-semibold">
+<span class="material-symbols-outlined text-[13px]">local_fire_department</span> Hot
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-purple-700 bg-purple-50">
+<span class="inline-flex items-center gap-1 truncate max-w-[210px]">
+<span class="material-symbols-outlined text-[13px]">assignment_turned_in</span> Scope defined, waiting for proposal
+                </span>
+</div>
+</div>
+<!-- Card 9 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="120000" data-score="hot" data-stage="qualified" draggable="true" id="lead-c9" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">Nexus Supply AI</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c9-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c9-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c9', 'won')">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> Mark Won 🎉
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Ritu Singhal</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹1,20,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-error-container/30 text-error font-semibold">
+<span class="material-symbols-outlined text-[13px]">local_fire_department</span> Hot
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-tertiary bg-tertiary/10">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">verified</span> Budget approved by VP
+                </span>
+</div>
+</div>
+<!-- Card 10 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="80000" data-score="warm" data-stage="qualified" draggable="true" id="lead-c10" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">KisanSetu Agritech</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c10-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c10-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2" onclick="moveLead('lead-c10', 'won')">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span> Mark Won 🎉
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Harish Kumar</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹80,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">wb_sunny</span> Warm
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">post_add</span> RFP submitted
+                </span>
+<span class="text-outline">Yesterday</span>
+</div>
+</div>
+</div>
+</div>
+<!-- COLUMN 4: WON 🎉 -->
+<div class="kanban-column flex-1 flex flex-col rounded-xl bg-surface-container-low p-3 shadow-sm min-w-[290px]" data-stage="won" ondragleave="dragLeave(event)" ondragover="allowDrop(event)" ondrop="handleDrop(event, 'won')">
+<!-- Column Header -->
+<div class="flex items-center justify-between pb-3 mb-2 px-1">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-tertiary shadow-sm"></span>
+<span class="font-headline-md text-[14px] text-on-surface tracking-tight">Won 🎉</span>
+<span class="column-count font-label-mono-sm text-[11px] px-1.5 py-0.2 rounded-full bg-tertiary/20 text-tertiary font-semibold">2</span>
+</div>
+<span class="font-label-mono-sm text-[12px] text-tertiary font-bold column-total">₹3,10,000</span>
+</div>
+<!-- Cards Scrollable Area -->
+<div class="cards-container flex flex-col gap-2.5 min-h-[480px]">
+<!-- Card 11 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="180000" data-score="hot" data-stage="won" draggable="true" id="lead-c11" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">CraftVatika Exports</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c11-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c11-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Client Actions</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[14px]">receipt</span> Generate Invoice
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[14px]">folder_open</span> Open Project Hub
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Neha Mehra</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹1,80,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-error-container/30 text-error font-semibold">
+<span class="material-symbols-outlined text-[13px]">local_fire_department</span> Hot
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-tertiary bg-tertiary-container/10">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check_circle</span> Contract signed, advance sent
+                </span>
+</div>
+</div>
+<!-- Card 12 -->
+<div class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative" data-amount="130000" data-score="warm" data-stage="won" draggable="true" id="lead-c12" ondragend="dragEnd(event)" ondragstart="dragStart(event)">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+<h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">EduSphere Learning</h2>
+</div>
+<div class="relative">
+<button class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors" onclick="toggleCardMenu(event, 'c12-menu')">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+<div class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]" id="c12-menu">
+<div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Client Actions</div>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[14px]">receipt</span> Generate Invoice
+                    </button>
+<button class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-[14px]">task</span> View Sprint Tasks
+                    </button>
+</div>
+</div>
+</div>
+<div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+<span class="material-symbols-outlined text-[14px]">person</span>
+<span>Rajesh Bansal</span>
+</div>
+<div class="mt-3 pl-5 flex items-center justify-between">
+<span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹1,30,000</span>
+<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
+<span class="material-symbols-outlined text-[13px]">wb_sunny</span> Warm
+                </span>
+</div>
+<div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">event_available</span> Kickoff scheduled for Monday
+                </span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Create New Lead Modal Sheet -->
+<div class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-sm transition-opacity" id="new-lead-modal">
+<div class="bg-surface-container-lowest rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-transform">
+<div class="p-5 bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-xl bg-primary-container text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</div>
+<div>
+<h3 class="font-headline-md text-[16px] text-on-surface">Create Prospective Lead</h3>
+<p class="font-caption text-secondary text-[11px]">Enters into "New Lead" stage by default.</p>
+</div>
+</div>
+<button class="w-8 h-8 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary" onclick="closeNewLeadModal()">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<div class="p-6 space-y-4">
+<div>
+<label class="block font-label-mono-sm text-[11px] uppercase tracking-wider text-secondary mb-1.5">Business / Client Name</label>
+<input class="w-full h-[40px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-sm text-[13px] outline-none focus:ring-2 focus:ring-primary-container/30" id="modal-name" placeholder="e.g. Zomato Media Labs" type="text"/>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-mono-sm text-[11px] uppercase tracking-wider text-secondary mb-1.5">Contact Person</label>
+<input class="w-full h-[40px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-sm text-[13px] outline-none focus:ring-2 focus:ring-primary-container/30" id="modal-contact" placeholder="e.g. Kunal Shah" type="text"/>
+</div>
+<div>
+<label class="block font-label-mono-sm text-[11px] uppercase tracking-wider text-secondary mb-1.5">Lead Score</label>
+<select class="w-full h-[40px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-sm text-[13px] outline-none focus:ring-2 focus:ring-primary-container/30" id="modal-score">
+<option value="hot">🔥 Hot Lead</option>
+<option selected="" value="warm">☀️ Warm Lead</option>
+<option value="cold">❄️ Cold Lead</option>
+</select>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block font-label-mono-sm text-[11px] uppercase tracking-wider text-secondary mb-1.5">Estimated Value (₹)</label>
+<input class="w-full h-[40px] px-3.5 rounded-xl bg-surface-container-low text-on-surface font-body-sm text-[13px] outline-none focus:ring-2 focus:ring-primary-container/30" id="modal-value" placeholder="120000" type="number"/>
+</div>
+<div>
+<label class="block font-label-mono-sm text-[11px] uppercase tracking-wider text-secondary mb-1.5">Source Channel</label>
+<select class="w-full h-[40px] px-3 rounded-xl bg-surface-container-low text-on-surface font-body-sm text-[13px] outline-none focus:ring-2 focus:ring-primary-container/30" id="modal-source">
+<option value="Inbound Website">Inbound Website</option>
+<option value="LinkedIn">LinkedIn</option>
+<option value="Referral">Referral</option>
+<option value="Cold Outreach">Cold Outreach</option>
+</select>
+</div>
+</div>
+</div>
+<div class="p-4 bg-surface-container-low flex items-center justify-end gap-2.5">
+<button class="px-4 py-2 rounded-xl text-secondary hover:text-on-surface font-body-sm text-[13px] font-medium" onclick="closeNewLeadModal()">Cancel</button>
+<button class="px-5 py-2 rounded-xl bg-primary-container text-on-primary font-body-sm text-[13px] font-semibold shadow-sm hover:bg-primary transition-all" onclick="createLeadSubmit()">Add Lead Card</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  let draggedCardId = null;
+
+  function showToast(title, desc, isError = true) {
+    const toast = document.getElementById('rule-toast');
+    const toastTitle = document.getElementById('toast-title');
+    const toastDesc = document.getElementById('toast-desc');
+    const toastIcon = document.getElementById('toast-icon');
+
+    toastTitle.innerText = title;
+    toastDesc.innerText = desc;
+
+    if (isError) {
+      toastIcon.innerText = 'gpp_bad';
+      toastIcon.className = 'material-symbols-outlined text-red-400 text-[20px]';
+    } else {
+      toastIcon.innerText = 'check_circle';
+      toastIcon.className = 'material-symbols-outlined text-tertiary-fixed text-[20px]';
+    }
+
+    toast.classList.remove('translate-y-20', 'opacity-0');
+    toast.classList.add('translate-y-0', 'opacity-100');
+
+    setTimeout(() => {
+      toast.classList.add('translate-y-20', 'opacity-0');
+      toast.classList.remove('translate-y-0', 'opacity-100');
+    }, 4000);
+  }
+
+  function toggleCardMenu(e, menuId) {
+    e.stopPropagation();
+    // Close other open menus
+    document.querySelectorAll('[id$="-menu"]').forEach(m => {
+      if (m.id !== menuId) m.classList.add('hidden');
+    });
+    const menu = document.getElementById(menuId);
+    if (menu) {
+      menu.classList.toggle('hidden');
+    }
+  }
+
+  window.addEventListener('click', () => {
+    document.querySelectorAll('[id$="-menu"]').forEach(m => m.classList.add('hidden'));
+  });
+
+  function dragStart(e) {
+    draggedCardId = e.currentTarget.id;
+    e.dataTransfer.setData('text/plain', draggedCardId);
+    e.dataTransfer.effectAllowed = 'move';
+    setTimeout(() => {
+      const el = document.getElementById(draggedCardId);
+      if (el) el.classList.add('opacity-40');
+    }, 0);
+  }
+
+  function dragEnd(e) {
+    const el = document.getElementById(draggedCardId);
+    if (el) el.classList.remove('opacity-40');
+    document.querySelectorAll('.kanban-column').forEach(col => {
+      col.classList.remove('bg-surface-container', 'shadow-md');
+    });
+  }
+
+  function allowDrop(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const col = e.currentTarget;
+    if (!col.classList.contains('bg-surface-container')) {
+      col.classList.add('bg-surface-container');
+    }
+  }
+
+  function dragLeave(e) {
+    const col = e.currentTarget;
+    col.classList.remove('bg-surface-container');
+  }
+
+  function validateTransition(cardScore, currentStage, targetStage) {
+    // Rule Guard 1: Cold leads cannot move directly to Qualified stage
+    if (cardScore === 'cold' && targetStage === 'qualified') {
+      return {
+        allowed: false,
+        reason: 'Rule Guard: Cold leads must be nurtured in "Contacted" stage before progressing to "Qualified".'
+      };
+    }
+
+    // Rule Guard 2: Deals can only be marked Won from Qualified
+    if (targetStage === 'won' && currentStage !== 'qualified') {
+      const stageName = currentStage.replace('_', ' ');
+      return {
+        allowed: false,
+        reason: `Rule Guard: Deals can only be marked Won directly from "Qualified" stage (currently in "${stageName}").`
+      };
+    }
+
+    return { allowed: true };
+  }
+
+  function handleDrop(e, targetStage) {
+    e.preventDefault();
+    const col = e.currentTarget;
+    col.classList.remove('bg-surface-container');
+
+    const cardId = e.dataTransfer.getData('text/plain');
+    if (!cardId) return;
+
+    const card = document.getElementById(cardId);
+    if (!card) return;
+
+    const currentStage = card.getAttribute('data-stage');
+    const cardScore = card.getAttribute('data-score');
+
+    if (currentStage === targetStage) return;
+
+    const check = validateTransition(cardScore, currentStage, targetStage);
+
+    if (!check.allowed) {
+      showToast('Transition Blocked', check.reason, true);
+      return;
+    }
+
+    // Execute Move
+    moveCardElement(card, targetStage);
+    showToast('Stage Updated', `Moved lead successfully to ${targetStage.replace('_', ' ')}.`, false);
+  }
+
+  function moveLead(cardId, targetStage) {
+    const card = document.getElementById(cardId);
+    if (!card) return;
+    const currentStage = card.getAttribute('data-stage');
+    const cardScore = card.getAttribute('data-score');
+
+    const check = validateTransition(cardScore, currentStage, targetStage);
+    if (!check.allowed) {
+      showToast('Transition Blocked', check.reason, true);
+      return;
+    }
+
+    moveCardElement(card, targetStage);
+    showToast('Stage Updated', `Moved to ${targetStage.replace('_', ' ')}.`, false);
+  }
+
+  function attemptWonStage(cardId) {
+    moveLead(cardId, 'won');
+  }
+
+  function moveCardElement(card, targetStage) {
+    const targetCol = document.querySelector(`.kanban-column[data-stage="${targetStage}"]`);
+    if (!targetCol) return;
+    const container = targetCol.querySelector('.cards-container');
+
+    // Create a drop micro-pulse
+    card.classList.add('scale-95');
+    setTimeout(() => {
+      card.setAttribute('data-stage', targetStage);
+      container.prepend(card);
+      card.classList.remove('scale-95');
+      recalculateColumnTotals();
+    }, 150);
+  }
+
+  function recalculateColumnTotals() {
+    document.querySelectorAll('.kanban-column').forEach(col => {
+      const cards = Array.from(col.querySelectorAll('.lead-card')).filter(c => !c.classList.contains('hidden'));
+      const countEl = col.querySelector('.column-count');
+      const totalEl = col.querySelector('.column-total');
+
+      let sum = 0;
+      cards.forEach(c => {
+        const val = parseInt(c.getAttribute('data-amount') || '0', 10);
+        sum += val;
+      });
+
+      if (countEl) countEl.innerText = cards.length;
+      if (totalEl) totalEl.innerText = '₹' + sum.toLocaleString('en-IN');
+    });
+  }
+
+  // Filter Handler
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => {
+        b.classList.remove('active-filter', 'bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+        b.classList.add('text-secondary');
+      });
+      btn.classList.add('active-filter', 'bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+      btn.classList.remove('text-secondary');
+
+      const score = btn.getAttribute('data-score');
+      applyFilters(score, document.getElementById('lead-search').value.toLowerCase());
+    });
+  });
+
+  // Search Handler
+  const searchInput = document.getElementById('lead-search');
+  searchInput.addEventListener('input', (e) => {
+    const activeBtn = document.querySelector('.filter-btn.active-filter');
+    const score = activeBtn ? activeBtn.getAttribute('data-score') : 'all';
+    applyFilters(score, e.target.value.toLowerCase());
+  });
+
+  function applyFilters(scoreFilter, searchQuery) {
+    document.querySelectorAll('.lead-card').forEach(card => {
+      const cardScore = card.getAttribute('data-score');
+      const cardText = card.innerText.toLowerCase();
+
+      const matchesScore = (scoreFilter === 'all' || cardScore === scoreFilter);
+      const matchesSearch = !searchQuery || cardText.includes(searchQuery);
+
+      if (matchesScore && matchesSearch) {
+        card.classList.remove('hidden');
+      } else {
+        card.classList.add('hidden');
+      }
+    });
+    recalculateColumnTotals();
+  }
+
+  // Modal Handlers
+  function openNewLeadModal() {
+    document.getElementById('new-lead-modal').classList.remove('hidden');
+  }
+
+  function closeNewLeadModal() {
+    document.getElementById('new-lead-modal').classList.add('hidden');
+  }
+
+  function createLeadSubmit() {
+    const name = document.getElementById('modal-name').value.trim() || 'New Enterprise Client';
+    const contact = document.getElementById('modal-contact').value.trim() || 'Primary Stakeholder';
+    const score = document.getElementById('modal-score').value;
+    const value = parseInt(document.getElementById('modal-value').value || '100000', 10);
+    const source = document.getElementById('modal-source').value;
+
+    const newId = 'lead-' + Date.now();
+
+    let scoreBadgeHtml = '';
+    if (score === 'hot') {
+      scoreBadgeHtml = '<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-error-container/30 text-error font-semibold"><span class="material-symbols-outlined text-[13px]">local_fire_department</span> Hot</span>';
+    } else if (score === 'warm') {
+      scoreBadgeHtml = '<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold"><span class="material-symbols-outlined text-[13px]">wb_sunny</span> Warm</span>';
+    } else {
+      scoreBadgeHtml = '<span class="score-badge inline-flex items-center gap-1 font-label-mono-sm text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 font-semibold"><span class="material-symbols-outlined text-[13px]">ac_unit</span> Cold</span>';
+    }
+
+    const cardMarkup = `
+      <div id="${newId}" draggable="true" ondragstart="dragStart(event)" ondragend="dragEnd(event)" data-stage="new_lead" data-score="${score}" data-amount="${value}" class="lead-card group bg-surface-container-lowest rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none relative">
+        <div class="flex items-start justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="material-symbols-outlined text-outline text-[16px] flex-shrink-0 opacity-40 group-hover:opacity-100 transition-opacity">drag_indicator</span>
+            <h2 class="font-headline-md text-[14px] text-on-surface font-semibold truncate">${name}</h2>
+          </div>
+          <div class="relative">
+            <button onclick="toggleCardMenu(event, '${newId}-menu')" class="w-7 h-7 rounded-lg hover:bg-surface-container flex items-center justify-center text-secondary transition-colors">
+              <span class="material-symbols-outlined text-[16px]">more_vert</span>
+            </button>
+            <div id="${newId}-menu" class="hidden absolute right-0 top-7 w-44 bg-surface-container-lowest shadow-xl rounded-xl p-1 z-30 font-body-sm text-[12px]">
+              <div class="px-2 py-1 text-slate-400 font-label-mono-sm text-[10px] uppercase">Advance Stage</div>
+              <button onclick="moveLead('${newId}', 'contacted')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span> Contacted
+              </button>
+              <button onclick="moveLead('${newId}', 'qualified')" class="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-surface-container text-on-surface flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-purple-600"></span> Qualified
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-2 pl-5 flex items-center gap-1.5 text-secondary font-body-sm text-[12px]">
+          <span class="material-symbols-outlined text-[14px]">person</span>
+          <span>${contact}</span>
+        </div>
+
+        <div class="mt-3 pl-5 flex items-center justify-between">
+          <span class="font-label-mono-md text-[14px] font-bold text-on-surface">₹${value.toLocaleString('en-IN')}</span>
+          ${scoreBadgeHtml}
+        </div>
+
+        <div class="mt-3 pl-5 pt-2.5 bg-surface-container-low/40 -mx-3.5 -mb-3.5 p-3 rounded-b-xl flex items-center justify-between font-caption text-[11px] text-secondary">
+          <span class="inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-[13px]">bolt</span> ${source}
+          </span>
+          <span class="text-outline">Just now</span>
+        </div>
+      </div>
+    `;
+
+    const targetContainer = document.querySelector('.kanban-column[data-stage="new_lead"] .cards-container');
+    targetContainer.insertAdjacentHTML('afterbegin', cardMarkup);
+
+    closeNewLeadModal();
+    recalculateColumnTotals();
+    showToast('Deal Initialized', `${name} created and added to New Leads.`, false);
+  }
+</script></main></div></body></html>
