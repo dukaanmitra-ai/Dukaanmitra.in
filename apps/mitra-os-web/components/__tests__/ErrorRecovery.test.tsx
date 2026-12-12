@@ -137,10 +137,10 @@ describe('StoreDashboard Firestore & AI error recovery', () => {
     renderDashboardAt('store_1', '/dashboard');
 
     await waitFor(() => {
-      expect(screen.queryByText('Loading your Munim...')).toBeNull();
+      expect(screen.queryAllByLabelText('Loading section')).toHaveLength(0);
+      expect(screen.getByTestId('sync-paused-pill')).toBeTruthy();
     });
 
-    expect(screen.getByTestId('sync-paused-pill')).toBeTruthy();
     expect(screen.getByText('Sync Paused')).toBeTruthy();
     expect(screen.getByTestId('sync-recovery-banner')).toBeTruthy();
     expect(screen.getByText(/Unable to sync live store data/i)).toBeTruthy();
