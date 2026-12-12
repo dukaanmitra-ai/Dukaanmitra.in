@@ -7,6 +7,7 @@ import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
+import { DEFAULT_OG_IMAGE_URL } from './lib/brandLinks';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
@@ -221,8 +222,10 @@ function AppContent() {
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
-        <meta property="og:image" content="https://dukaanmitra.in/logo.svg" />
-        <meta name="twitter:image" content="https://dukaanmitra.in/logo.svg" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
       <Layout isAdmin={isAdmin} user={user} onLogin={handleLogin}>
       <ScrollToTop />
