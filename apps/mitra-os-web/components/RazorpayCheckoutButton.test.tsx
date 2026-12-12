@@ -21,12 +21,14 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     delete (window as any).Razorpay;
     window.gtag = vi.fn();
     window.alert = vi.fn();
+    vi.stubEnv("VITE_RAZORPAY_KEY_ID", "rzp_test_configured");
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
     window.alert = originalAlert;
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
@@ -127,10 +129,11 @@ describe("RazorpayCheckoutButton on-demand script loading", () => {
     script!.dispatchEvent(new Event("error"));
 
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(
-        expect.stringContaining("Failed to load Razorpay checkout script"),
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Failed to load Razorpay checkout script/i,
       );
     });
+    expect(window.alert).not.toHaveBeenCalled();
 
     expect(window.gtag).toHaveBeenCalledWith(
       "event",
