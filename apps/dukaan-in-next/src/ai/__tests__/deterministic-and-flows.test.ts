@@ -2,41 +2,35 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DeterministicAgent } from '@/ai/free/deterministic-agent';
 import type { ShopContext } from '@/ai/schemas';
 
-const mockSet = vi.fn();
+const mockGlobalSet = vi.fn();
+const mockSnapshotSet = vi.fn();
 let currentShopFixtures: Array<{ status: string; mrr: number }> = [];
+let storedDailySnapshots: Map<string, Record<string, unknown>> = new Map();
 
 function createShopsQuery(docs: Array<{ status: string; mrr: number }>) {
-  return {
-    where: vi.fn((field: string, op: string, value: unknown) => {
-      const filtered = docs.filter((d) =>
-        op === '==' ? (d as Record<string, unknown>)[field] === value : true
-      );
-      return createShopsQuery(filtered);
+  const docSnaps = docs.map((d, idx) => ({
+    id: `shop_${String(idx + 1).padStart(4, '0')}`,
+    data: () => d,
+  }));
+
+  const buildQuery = (startIdx: number, pageLimit: number) => ({
+    orderBy: vi.fn(() => buildQuery(startIdx, pageLimit)),
+    limit: vi.fn((n: number) => buildQuery(startIdx, n)),
+    startAfter: vi.fn((lastDoc: { id: string }) => {
+      const idx = docSnaps.findIndex((s) => s.id === lastDoc.id);
+      return buildQuery(idx >= 0 ? idx + 1 : docSnaps.length, pageLimit);
     }),
-    count: vi.fn(() => ({
-      get: vi.fn(async () => ({
-        data: () => ({ count: docs.length }),
-      })),
-    })),
-    aggregate: vi.fn((spec: Record<string, { type: string; field?: string }>) => ({
-      get: vi.fn(async () => ({
-        data: () => {
-          const result: Record<string, number> = {};
-          for (const [key, agg] of Object.entries(spec)) {
-            if (agg.type === 'count') {
-              result[key] = docs.length;
-            } else if (agg.type === 'sum' && agg.field) {
-              result[key] = docs.reduce(
-                (sum, d) => sum + Number((d as Record<string, unknown>)[agg.field!] ?? 0),
-                0
-              );
-            }
-          }
-          return result;
-        },
-      })),
-    })),
-  };
+    get: vi.fn(async () => {
+      const slice = docSnaps.slice(startIdx, startIdx + pageLimit);
+      return {
+        empty: slice.length === 0,
+        size: slice.length,
+        docs: slice,
+      };
+    }),
+  });
+
+  return buildQuery(0, docs.length || 500);
 }
 
 vi.mock('@/ai/genkit', () => ({
@@ -54,9 +48,39 @@ vi.mock('@/lib/firebase-admin', () => ({
       }
       if (name === 'metrics') {
         return {
-          doc: vi.fn(() => ({
-            set: mockSet,
-          })),
+          doc: vi.fn((docId: string) => {
+            if (docId === 'global') {
+              return { set: mockGlobalSet };
+            }
+            if (docId === 'daily') {
+              return {
+                collection: vi.fn((subName: string) => {
+                  if (subName !== 'snapshots') return {};
+                  return {
+                    doc: vi.fn((dateId: string) => ({
+                      get: vi.fn(async () => ({
+                        exists: storedDailySnapshots.has(dateId),
+                        data: () => storedDailySnapshots.get(dateId),
+                      })),
+                      set: vi.fn(async (data: Record<string, unknown>) => {
+                        storedDailySnapshots.set(dateId, data);
+                        return mockSnapshotSet(data);
+                      }),
+                    })),
+                    orderBy: vi.fn(() => ({
+                      get: vi.fn(async () => ({
+                        docs: Array.from(storedDailySnapshots.entries()).map(([id, data]) => ({
+                          id,
+                          data: () => data,
+                        })),
+                      })),
+                    })),
+                  };
+                }),
+              };
+            }
+            return { set: mockGlobalSet };
+          }),
         };
       }
       return {};
@@ -200,7 +224,9 @@ describe('ParseTransactionOutputSchema (Hinglish transaction parser contract)', 
 describe('metricsAggregatorFlow / runGlobalMetrics (MRR aggregation)', () => {
   beforeEach(() => {
     currentShopFixtures = [];
-    mockSet.mockReset();
+    storedDailySnapshots = new Map();
+    mockGlobalSet.mockReset();
+    mockSnapshotSet.mockReset();
   });
 
   it('aggregates MRR, subscription counts, and trial-to-paid conversion rate from shop fixtures', async () => {
@@ -210,36 +236,48 @@ describe('metricsAggregatorFlow / runGlobalMetrics (MRR aggregation)', () => {
       { status: 'trial', mrr: 0 },
       { status: 'cancelled', mrr: 0 },
     ];
-    mockSet.mockResolvedValueOnce(undefined);
+    mockGlobalSet.mockResolvedValueOnce(undefined);
+    mockSnapshotSet.mockResolvedValueOnce(undefined);
 
     const result = await runGlobalMetrics();
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: true,
       shopsProcessed: 4,
+      pagesProcessed: 1,
+      dailySnapshotCreated: true,
     });
-    expect(mockSet).toHaveBeenCalledTimes(1);
-    expect(mockSet).toHaveBeenCalledWith({
-      id: 'global',
-      version: 1,
-      mrr: 4000,
-      activeSubscriptions: 2,
-      activeTrials: 1,
-      churnedShops: 1,
-      totalShops: 4,
-      trialToPaidConversionRate: 50,
-      updatedAt: 'MOCK_SERVER_TIMESTAMP',
-    });
+    expect(mockSnapshotSet).toHaveBeenCalledTimes(1);
+    expect(mockGlobalSet).toHaveBeenCalledTimes(1);
+    expect(mockGlobalSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'global',
+        version: 2,
+        mrr: 4000,
+        activeSubscriptions: 2,
+        activeTrials: 1,
+        churnedShops: 1,
+        totalShops: 4,
+        trialToPaidConversionRate: 50,
+        updatedAt: 'MOCK_SERVER_TIMESTAMP',
+      })
+    );
   });
 
   it('handles zero shops safely without dividing by zero', async () => {
     currentShopFixtures = [];
-    mockSet.mockResolvedValueOnce(undefined);
+    mockGlobalSet.mockResolvedValueOnce(undefined);
+    mockSnapshotSet.mockResolvedValueOnce(undefined);
 
     const result = await runGlobalMetrics();
 
-    expect(result).toEqual({ success: true, shopsProcessed: 0 });
-    expect(mockSet).toHaveBeenCalledWith(
+    expect(result).toMatchObject({
+      success: true,
+      shopsProcessed: 0,
+      pagesProcessed: 0,
+      dailySnapshotCreated: true,
+    });
+    expect(mockGlobalSet).toHaveBeenCalledWith(
       expect.objectContaining({
         mrr: 0,
         activeSubscriptions: 0,
