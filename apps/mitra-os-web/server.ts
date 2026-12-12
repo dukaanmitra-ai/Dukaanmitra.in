@@ -19,6 +19,7 @@ import {
   standeeOrderSchema,
   normalizePhone,
 } from "./lib/leadSchemas";
+import { createSupportTicketHandler } from "./server/supportTickets";
 import {
   extractClientIp,
   handleLeadSubmission,
@@ -434,6 +435,8 @@ export function createApp(options?: {
     }
   });
 
+  app.post("/api/support-tickets", createSupportTicketHandler());
+
   return app;
 }
 
@@ -456,9 +459,17 @@ async function startServer() {
       maxAge: "1y",
       immutable: true,
       setHeaders: (res, filePath) => {
-        // Force revalidation for HTML, XML sitemaps, and robots.txt files
+        // Force revalidation for HTML, XML sitemaps, robots.txt, service worker, and PWA manifest
         const ext = path.extname(filePath);
-        if (ext === ".html" || ext === ".xml" || filePath.endsWith("robots.txt")) {
+        const baseName = path.basename(filePath);
+        if (
+          ext === ".html" ||
+          ext === ".xml" ||
+          baseName === "robots.txt" ||
+          baseName === "sw.js" ||
+          baseName === "manifest.json" ||
+          baseName === "manifest.webmanifest"
+        ) {
           res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
         } else {
           // Cache fingerprinted and static assets (images, js, css, etc.) immutably

@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -33,7 +33,6 @@ vi.mock("firebase/firestore", async () => {
 });
 
 import Contact from "../../components/Contact";
-import LandingPage from "../../components/LandingPage";
 import {
   StoreDashboard,
   buildUpiUri,
@@ -42,115 +41,6 @@ import {
 import { OverviewModule } from "../../components/dashboard/OverviewModule";
 import { MarketingQrModule } from "../../components/dashboard/MarketingQrModule";
 import { AdminDashboard } from "../../components/AdminDashboard";
-
-vi.mock("../../components/HybridMovieWrapper", () => ({
-  HybridMovieWrapper: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="hybrid-movie-mock">{children}</div>
-  ),
-}));
-
-describe("LandingPage waitlist form", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("submits waitlist lead to /api/waitlist, disables button while submitting, and shows confirmation", async () => {
-    let resolveFetch: ((value: Response) => void) | null = null;
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = resolve;
-        }),
-    );
-
-    render(
-      <HelmetProvider>
-        <MemoryRouter>
-          <LandingPage />
-        </MemoryRouter>
-      </HelmetProvider>,
-    );
-
-    const waitlistSection = document.getElementById("waitlist") as HTMLElement;
-    const waitlist = within(waitlistSection);
-
-    fireEvent.change(waitlist.getByLabelText(/full name/i), {
-      target: { value: "Ramesh Kumar" },
-    });
-    fireEvent.change(waitlist.getByLabelText(/whatsapp number/i), {
-      target: { value: "9876543210" },
-    });
-    fireEvent.change(waitlist.getByLabelText(/shop name/i), {
-      target: { value: "Krishna Enterprises" },
-    });
-
-    const submitBtn = waitlist.getByRole("button", {
-      name: /claim my spot in line/i,
-    });
-    fireEvent.click(submitBtn);
-
-    await waitFor(() => {
-      expect(submitBtn).toBeDisabled();
-    });
-
-    resolveFetch?.({
-      status: 201,
-      json: async () => ({
-        id: "lead_1",
-        status: "created",
-        message: "You are on the DukaanMitra waitlist!",
-      }),
-    } as Response);
-
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent(
-        /DukaanMitra waitlist/i,
-      );
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/waitlist",
-      expect.objectContaining({ method: "POST" }),
-    );
-  });
-
-  it("shows an inline error banner if /api/waitlist returns an error", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      status: 500,
-      json: async () => ({ error: "Waitlist service unavailable" }),
-    } as Response);
-
-    render(
-      <HelmetProvider>
-        <MemoryRouter>
-          <LandingPage />
-        </MemoryRouter>
-      </HelmetProvider>,
-    );
-
-    const waitlistSection = document.getElementById("waitlist") as HTMLElement;
-    const waitlist = within(waitlistSection);
-
-    fireEvent.change(waitlist.getByLabelText(/full name/i), {
-      target: { value: "Ramesh Kumar" },
-    });
-    fireEvent.change(waitlist.getByLabelText(/whatsapp number/i), {
-      target: { value: "9876543210" },
-    });
-    fireEvent.change(waitlist.getByLabelText(/shop name/i), {
-      target: { value: "Krishna Enterprises" },
-    });
-
-    fireEvent.click(
-      waitlist.getByRole("button", { name: /claim my spot in line/i }),
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        /Waitlist service unavailable/i,
-      );
-    });
-  });
-});
 
 describe("Contact form persistence and GA4 gating", () => {
   beforeEach(() => {

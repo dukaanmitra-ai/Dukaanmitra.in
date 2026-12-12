@@ -96,6 +96,15 @@ service cloud.firestore {
              data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20;
     }
 
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['name', 'phone', 'message', 'status']) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+             data.message is string && data.message.size() >= 5 && data.message.size() <= 2000 &&
+             data.status in ['open', 'queued_offline'] &&
+             (!('userUid' in data) || data.userUid == null || (isAuthenticated() && data.userUid == request.auth.uid));
+    }
+
     match /contactFormSubmissions/{submissionId} {
       allow create: if true;
       allow read, update, delete: if isSuperAdmin();
@@ -117,6 +126,13 @@ service cloud.firestore {
     match /standee_orders/{orderId} {
       allow read, update, delete: if isSuperAdmin();
       allow create: if isValidStandeeOrder(request.resource.data);
+    }
+
+    match /support_tickets/{ticketId} {
+      allow create: if isValidSupportTicket(request.resource.data) &&
+                       ticketId is string && ticketId.size() > 0 && ticketId.size() <= 128;
+      allow read: if isSuperAdmin() || (isAuthenticated() && resource.data.userUid == request.auth.uid);
+      allow update, delete: if isSuperAdmin();
     }
 
     // Leads (written exclusively by server-side /api/leads with service account credentials)
