@@ -7,6 +7,7 @@ import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
@@ -178,7 +179,7 @@ function AppContent() {
   };
 
   return (
-    <>
+    <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
@@ -304,7 +305,7 @@ function AppContent() {
         </Routes>
         </Suspense>
       </Layout>
-    </>
+    </ToastProvider>
   );
 }
 
