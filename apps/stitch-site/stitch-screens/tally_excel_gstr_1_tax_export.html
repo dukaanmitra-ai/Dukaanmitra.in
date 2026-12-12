@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'on-primary-container': '#f4fffb', 'primary-container': '#008376', 'surface-dim': '#d2d9f4', 'primary-fixed-dim': '#72d8c8', 'surface': '#faf8ff', 'outline': '#6d7a77', 'tertiary-fixed': '#66ff8e', 'on-primary': '#ffffff', 'tertiary-fixed-dim': '#3de273', 'error': '#ba1a1a', 'on-primary-fixed-variant': '#005047', 'on-surface-variant': '#3d4946', 'on-secondary-container': '#684000', 'secondary-fixed': '#ffddb8', 'primary-fixed': '#8ff4e3', 'on-error-container': '#93000a', 'on-secondary': '#ffffff', 'background': '#faf8ff', 'tertiary': '#006b2e', 'secondary': '#855300', 'on-primary-fixed': '#00201c', 'surface-container': '#eaedff', 'on-secondary-fixed-variant': '#653e00', 'on-error': '#ffffff', 'surface-tint': '#006b5f', 'inverse-on-surface': '#eef0ff', 'primary': '#00685d', 'inverse-surface': '#283044', 'secondary-fixed-dim': '#ffb95f', 'surface-container-lowest': '#ffffff', 'outline-variant': '#bdc9c5', 'inverse-primary': '#72d8c8', 'error-container': '#ffdad6', 'surface-variant': '#dae2fd', 'surface-container-highest': '#dae2fd', 'tertiary-container': '#00873c', 'on-surface': '#131b2e', 'surface-container-high': '#e2e7ff', 'on-tertiary-fixed': '#002109', 'on-background': '#131b2e', 'on-tertiary-container': '#f7fff3', 'on-secondary-fixed': '#2a1700', 'on-tertiary': '#ffffff', 'surface-container-low': '#f2f3ff', 'on-tertiary-fixed-variant': '#005322', 'surface-bright': '#faf8ff', 'secondary-container': '#fea619' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-xl': '2rem', 'margin-desktop': '2rem', 'gutter-desktop': '1.5rem', 'space-md': '0.75rem', 'gutter-tablet': '1.25rem', 'margin-tablet': '1.5rem', 'space-xs': '0.25rem', 'space-sm': '0.5rem', 'space-lg': '1.25rem', 'margin': '1rem', 'gutter': '1rem' }, 'fontFamily': { 'currency-display': ['Space Grotesk'], 'display-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg': ['Plus Jakarta Sans'], 'headline-md': ['Plus Jakarta Sans'], 'headline-sm': ['Plus Jakarta Sans'], 'display-lg': ['Plus Jakarta Sans'], 'currency-md': ['Space Grotesk'], 'body-md': ['Plus Jakarta Sans'], 'label-sm': ['Space Grotesk'], 'body-sm': ['Plus Jakarta Sans'], 'body-lg': ['Plus Jakarta Sans'], 'label-md': ['Space Grotesk'] }, 'fontSize': { 'currency-display': ['32px', { 'lineHeight': '36px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'display-lg-mobile': ['32px', { 'lineHeight': '40px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'headline-lg-mobile': ['24px', { 'lineHeight': '32px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-lg': ['28px', { 'lineHeight': '36px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '28px', 'fontWeight': '700' }], 'headline-sm': ['18px', { 'lineHeight': '24px', 'fontWeight': '600' }], 'display-lg': ['40px', { 'lineHeight': '48px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'currency-md': ['18px', { 'lineHeight': '24px', 'fontWeight': '700' }], 'body-md': ['14px', { 'lineHeight': '20px', 'fontWeight': '400' }], 'label-sm': ['11px', { 'lineHeight': '14px', 'letterSpacing': '0.05em', 'fontWeight': '600' }], 'body-sm': ['12px', { 'lineHeight': '16px', 'fontWeight': '400' }], 'body-lg': ['16px', { 'lineHeight': '24px', 'fontWeight': '500' }], 'label-md': ['13px', { 'lineHeight': '16px', 'letterSpacing': '0.04em', 'fontWeight': '600' }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=account_tree,auto_awesome,chat,check_circle,cloud_done,cloud_download,domain,download,eco,expand_more,file_download,forum,menu_book,person,receipt_long,send,send_and_archive,table_view,trending_up,verified,verified_user&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra OS Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBZ7vyQW2BQu9Tw6EeFWzwK-UfnJKJ7ZwfjGTOg4ucW3SaMn19YngR_M3IP_WhF4DnTSzyO0YKSK1tnjf_ViszFFgJ2QJY9UYWU46DgcBDLGHce-f1WlCiE6JS1ZF3YfGgJv797VPjuS7vpNj5BnTJmvtPeIdu9m-kYC4keHdNydThDu0sGzB2lA2P3GZ47Q9THNwdEhAEa_Fqs-9LgCMjhFmDBnGyA5QIr7q43bw"/><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-on-surface truncate">Sharma Kirana Store</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span></div><div class="flex items-center gap-space-xs"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary">Munim AI Live</span></div></div></div><div class="flex items-center gap-space-sm shrink-0"><button aria-label="Switch Language" class="h-9 px-space-sm rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center min-w-[44px] hover:bg-surface-container-high transition-colors"><span class="font-bold text-primary">अ</span><span class="text-outline-variant mx-0.5">/</span><span>EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full pb-8">
+<!-- Top Utility Ribbon / Sync Status -->
+<div class="px-margin pt-space-sm pb-space-xs flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-tertiary text-on-tertiary">
+<span class="material-symbols-outlined text-[13px]" style="font-variation-settings: 'FILL' 1;">verified</span>
+</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">GST Suvidha Provider Connected</span>
+</div>
+<div class="flex items-center gap-space-xs bg-surface-container px-space-sm py-0.5 rounded-full">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-ping"></span>
+<span class="font-label-sm text-label-sm text-on-surface font-semibold">Tally Bridge 4.2 Sync</span>
+</div>
+</div>
+<!-- Header Context Badge -->
+<div class="px-margin my-space-xs">
+<div class="bg-surface-container-low rounded-xl p-space-sm shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex flex-col min-w-0 pr-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[18px]">domain</span>
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">GSTIN: 08AABCS1429B1Z</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">
+            Sharma Kirana &amp; General Store • 
+            <span class="font-semibold text-on-surface">Rajasthan (08)</span>
+</p>
+</div>
+<div class="shrink-0 flex flex-col items-end">
+<span class="font-label-sm text-label-sm bg-primary-fixed text-on-primary-fixed font-bold px-space-sm py-1 rounded-full uppercase tracking-wider">
+            Oct 2025
+          </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">Monthly Return</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Munim AI Audit Verification Shield (Hero Feature Card) -->
+<div class="px-margin my-space-xs">
+<div class="relative overflow-hidden bg-primary text-on-primary rounded-xl p-space-md shadow-md">
+<div class="absolute -right-4 -bottom-6 w-28 h-28 rounded-full bg-white/10 blur-xl pointer-events-none"></div>
+<div class="relative z-10 flex items-start gap-space-sm">
+<div class="w-11 h-11 rounded-lg bg-on-primary/15 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary text-[26px]" style="font-variation-settings: 'FILL' 1;">verified_user</span>
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md tracking-wide text-primary-fixed uppercase">Munim AI Audit Shield</span>
+<span class="font-label-sm text-label-sm bg-on-primary/20 px-space-xs py-0.5 rounded text-white font-medium">100% Validated</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-primary mt-0.5 leading-snug">
+            फाइलिंग के लिए पूर्ण तैयार (Ready to File)
+          </h2>
+<p class="font-body-sm text-body-sm text-on-primary-container mt-1">
+            Zero invoice gaps detected across 1,428 bills. HSN codes, IGST/CGST split, &amp; vendor GSTIN checksums matched with NIC portal.
+          </p>
+</div>
+</div>
+</div>
+</div>
+<!-- Primary GST Return Status Card -->
+<div class="px-margin my-space-xs">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-xs">
+<div class="w-2.5 h-2.5 rounded-full bg-tertiary"></div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">GSTR-1 Outward Supplies</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">जावक आपूर्ति विवरणी</p>
+</div>
+</div>
+<span class="inline-flex items-center gap-1 bg-surface-container-high text-primary font-label-sm text-label-sm px-space-sm py-1 rounded-full font-bold">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span>
+          Auto-Reconciled
+        </span>
+</div>
+<!-- Turnover Overview Grid -->
+<div class="bg-surface-container-low rounded-lg p-space-md mt-space-xs">
+<div class="flex items-center justify-between">
+<div>
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant font-semibold tracking-wider">Gross Sales Turnover (सकल बिक्री)</span>
+<div class="font-currency-display text-currency-display text-on-surface tracking-tight mt-0.5">
+              ₹4,82,450
+            </div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed px-space-xs py-0.5 rounded font-bold">1,428 Bills</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Oct 1 - Oct 31</p>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-space-sm mt-space-md pt-space-sm border-t-0">
+<div class="bg-surface-container-lowest p-space-sm rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Taxable Supplies (कर योग्य)</span>
+<div class="font-currency-md text-currency-md text-on-surface mt-0.5">₹3,14,200</div>
+<span class="font-body-sm text-body-sm text-primary font-medium">65.1% of turnover</span>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded-lg">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Total GST Tax (कुल कर)</span>
+<div class="font-currency-md text-currency-md text-secondary mt-0.5">₹28,450</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">CGST + SGST Split</span>
+</div>
+</div>
+</div>
+<!-- GST Breakdown Badges -->
+<div class="grid grid-cols-3 gap-space-xs mt-space-sm">
+<div class="bg-surface-container p-space-xs rounded-lg text-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">CGST (केंद्रीय कर)</span>
+<p class="font-currency-md text-currency-md text-on-surface">₹14,225</p>
+</div>
+<div class="bg-surface-container p-space-xs rounded-lg text-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">SGST (राज्य कर)</span>
+<p class="font-currency-md text-currency-md text-on-surface">₹14,225</p>
+</div>
+<div class="bg-surface-container p-space-xs rounded-lg text-center">
+<span class="font-label-sm text-label-sm text-tertiary">0% Kirana Exemption</span>
+<p class="font-currency-md text-currency-md text-tertiary">₹1,68,250</p>
+</div>
+</div>
+<!-- Exemption Note -->
+<div class="flex items-center gap-space-xs mt-space-sm px-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-tertiary">eco</span>
+<span class="font-body-sm text-body-sm truncate">Milk, Atta, Dals &amp; Unbranded Sugar cleared under Notification 02/2017</span>
+</div>
+</div>
+</div>
+<!-- CA & Software Direct Export Hub -->
+<div class="px-margin my-space-xs">
+<div class="bg-surface-container-high rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between pb-space-xs">
+<div>
+<span class="font-label-sm text-label-sm uppercase font-bold text-primary tracking-wider">Fast Tax Filing Hub</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">1-Click Software &amp; CA Exports</h3>
+</div>
+<span class="material-symbols-outlined text-primary text-[24px]">cloud_download</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mb-space-sm">
+        सीधे टैली, एक्सेल या मुनीम/सीए को व्हाट्सएप पर भेजें
+      </p>
+<!-- Primary Action Buttons -->
+<div class="flex flex-col gap-space-sm">
+<!-- Tally XML Export -->
+<button class="w-full h-14 bg-primary text-on-primary rounded-xl px-space-md flex items-center justify-between shadow-sm active:scale-[0.99] transition-transform" id="btnTallyExport">
+<div class="flex items-center gap-space-sm text-left">
+<div class="w-9 h-9 rounded-lg bg-on-primary/15 flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">account_tree</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm leading-tight">Export Tally XML</div>
+<div class="font-body-sm text-body-sm text-primary-fixed">TallyPrime &amp; ERP 9 Auto-Ledger Map</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-[22px]">download</span>
+</button>
+<!-- Official GSTR-1 Excel -->
+<button class="w-full h-14 bg-surface-container-lowest text-on-surface rounded-xl px-space-md flex items-center justify-between shadow-sm active:scale-[0.99] transition-transform" id="btnExcelExport">
+<div class="flex items-center gap-space-sm text-left">
+<div class="w-9 h-9 rounded-lg bg-tertiary/10 text-tertiary flex items-center justify-center">
+<span class="material-symbols-outlined text-[20px]">table_view</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm leading-tight text-on-surface">Download GSTR-1 Excel (.xlsx)</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">GSTN Portal Offline Tool Utility Ready</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[22px]">file_download</span>
+</button>
+<!-- CA Direct Share Strip -->
+<div class="bg-surface-container-lowest rounded-xl p-space-sm flex items-center justify-between">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">send_and_archive</span>
+</div>
+<div class="truncate">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">CA R.K. Agarwal &amp; Associates</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
+<span>+91 98290-XXXXX</span>
+<span>• Tax Advocate</span>
+</div>
+</div>
+</div>
+<button class="shrink-0 h-10 px-space-sm bg-tertiary-container text-on-tertiary-container rounded-lg font-label-md text-label-md flex items-center gap-1 shadow-sm active:scale-95 transition-transform" id="btnWhatsAppShare">
+<span class="material-symbols-outlined text-[18px]">chat</span>
+<span>WhatsApp ZIP</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Government GSTR-1 Table Breakdown -->
+<div class="px-margin my-space-xs">
+<div class="flex items-center justify-between my-space-xs">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">GSTR-1 सरकारी तालिकाएं (Tables)</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Standard GST Portal filing sections</p>
+</div>
+<span class="font-label-sm text-label-sm text-primary font-bold bg-surface-container px-space-sm py-1 rounded-full">5 Tables Active</span>
+</div>
+<!-- Accordion List -->
+<div class="flex flex-col gap-space-xs mt-space-xs" id="gstTablesAccordion">
+<!-- Table 4 & 5: B2B Invoices -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+<button class="w-full p-space-md flex items-center justify-between text-left accordion-toggle" data-target="panel-b2b">
+<div class="flex items-start gap-space-sm min-w-0">
+<span class="px-2 py-1 rounded bg-surface-container text-on-surface font-label-sm text-label-sm font-bold shrink-0">
+              Sec 4 &amp; 5
+            </span>
+<div class="truncate">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">B2B Registered Tax Invoices</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">पंजीकृत संस्थाएं ও कैंटीन बिक्री • 8 Invoices</div>
+</div>
+</div>
+<div class="text-right shrink-0 ml-space-xs">
+<div class="font-currency-md text-currency-md text-on-surface">₹84,200</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200 icon-expand">expand_more</span>
+</div>
+</button>
+<div class="hidden px-space-md pb-space-md pt-0 bg-surface-container-low/50" id="panel-b2b">
+<div class="pt-space-xs text-body-sm text-on-surface-variant flex flex-col gap-space-xs">
+<div class="flex justify-between py-1 bg-surface-container-lowest px-space-sm rounded">
+<span>Taxable Value (कर योग्य मूल्य):</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹84,200</span>
+</div>
+<div class="flex justify-between py-1 bg-surface-container-lowest px-space-sm rounded">
+<span>Total Tax (CGST 6,315 + SGST 6,315):</span>
+<span class="font-currency-md text-currency-md text-secondary">₹12,630</span>
+</div>
+<div class="p-space-xs rounded bg-surface-container-high/60 text-on-surface-variant font-body-sm text-body-sm mt-1">
+              Top Buyers: Sunrise Canteen (GSTIN: 08AAAC... ), Jaipur Mess Co-op (3 bills), Mohan Sweets (Raw supplies).
+            </div>
+</div>
+</div>
+</div>
+<!-- Table 7: B2C Small Intra-state -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+<button class="w-full p-space-md flex items-center justify-between text-left accordion-toggle" data-target="panel-b2c">
+<div class="flex items-start gap-space-sm min-w-0">
+<span class="px-2 py-1 rounded bg-surface-container text-on-surface font-label-sm text-label-sm font-bold shrink-0">
+              Sec 7
+            </span>
+<div class="truncate">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">B2C Small (Retail Walk-in)</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">दुकान काउंटर ग्राहक • 1,420 POS Bills</div>
+</div>
+</div>
+<div class="text-right shrink-0 ml-space-xs">
+<div class="font-currency-md text-currency-md text-on-surface">₹2,30,000</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200 icon-expand">expand_more</span>
+</div>
+</button>
+<div class="hidden px-space-md pb-space-md pt-0 bg-surface-container-low/50" id="panel-b2c">
+<div class="pt-space-xs text-body-sm text-on-surface-variant flex flex-col gap-space-xs">
+<div class="flex justify-between py-1 bg-surface-container-lowest px-space-sm rounded">
+<span>Taxable Value:</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹2,30,000</span>
+</div>
+<div class="flex justify-between py-1 bg-surface-container-lowest px-space-sm rounded">
+<span>Total Tax (CGST 7,910 + SGST 7,910):</span>
+<span class="font-currency-md text-currency-md text-secondary">₹15,820</span>
+</div>
+<div class="p-space-xs rounded bg-surface-container-high/60 text-on-surface-variant font-body-sm text-body-sm mt-1">
+              Consolidated net rate supplies across UPI, QR, DukaanMitra POS, and Cash registers (Rate wise: 5%, 12%, 18%).
+            </div>
+</div>
+</div>
+</div>
+<!-- Table 8: Nil Rated & Exempted -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+<button class="w-full p-space-md flex items-center justify-between text-left accordion-toggle" data-target="panel-exempt">
+<div class="flex items-start gap-space-sm min-w-0">
+<span class="px-2 py-1 rounded bg-surface-container text-on-surface font-label-sm text-label-sm font-bold shrink-0">
+              Sec 8
+            </span>
+<div class="truncate">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">Nil Rated &amp; Exempt Supplies</div>
+<div class="font-body-sm text-body-sm text-tertiary truncate">शून्य दर / करमुक्त किराना माल</div>
+</div>
+</div>
+<div class="text-right shrink-0 ml-space-xs">
+<div class="font-currency-md text-currency-md text-tertiary">₹1,68,250</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200 icon-expand">expand_more</span>
+</div>
+</button>
+<div class="hidden px-space-md pb-space-md pt-0 bg-surface-container-low/50" id="panel-exempt">
+<div class="pt-space-xs text-body-sm text-on-surface-variant flex flex-col gap-space-xs">
+<div class="flex justify-between py-1 bg-surface-container-lowest px-space-sm rounded">
+<span>Exempt Non-GST Grocery Value:</span>
+<span class="font-currency-md text-currency-md text-tertiary">₹1,68,250</span>
+</div>
+<div class="p-space-xs rounded bg-surface-container-high/60 text-on-surface-variant font-body-sm text-body-sm mt-1">
+              Includes: Fresh Saras Milk &amp; Curd packets (₹64,200), Loose Atta/Maida (₹42,500), Unbranded Basmati/Rice (₹38,100), Salt &amp; Jaggery (₹23,450).
+            </div>
+</div>
+</div>
+</div>
+<!-- Table 12: HSN-wise Summary -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+<button class="w-full p-space-md flex items-center justify-between text-left accordion-toggle" data-target="panel-hsn">
+<div class="flex items-start gap-space-sm min-w-0">
+<span class="px-2 py-1 rounded bg-surface-container text-on-surface font-label-sm text-label-sm font-bold shrink-0">
+              Sec 12
+            </span>
+<div class="truncate">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">HSN Summary of Outward Goods</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">14 HSN Codes Verified</div>
+</div>
+</div>
+<div class="text-right shrink-0 ml-space-xs">
+<span class="font-label-sm text-label-sm bg-tertiary-fixed text-on-tertiary-fixed font-bold px-2 py-0.5 rounded">All Clear</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200 icon-expand block mt-1">expand_more</span>
+</div>
+</button>
+<div class="hidden px-space-md pb-space-md pt-0 bg-surface-container-low/50" id="panel-hsn">
+<div class="pt-space-xs text-body-sm text-on-surface-variant flex flex-col gap-space-xs">
+<!-- HSN Pill List -->
+<div class="space-y-1">
+<div class="bg-surface-container-lowest p-space-xs rounded flex justify-between items-center text-body-sm">
+<div>
+<span class="font-bold text-on-surface font-currency-md">HSN 1514</span>
+<span class="text-on-surface-variant ml-1">Mustard/Refined Oils (5%)</span>
+</div>
+<span class="font-bold text-on-surface">₹78,400</span>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded flex justify-between items-center text-body-sm">
+<div>
+<span class="font-bold text-on-surface font-currency-md">HSN 3402</span>
+<span class="text-on-surface-variant ml-1">Detergents &amp; Soaps (18%)</span>
+</div>
+<span class="font-bold text-on-surface">₹64,300</span>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded flex justify-between items-center text-body-sm">
+<div>
+<span class="font-bold text-on-surface font-currency-md">HSN 1701</span>
+<span class="text-on-surface-variant ml-1">Cane Sugar / Bura (0%)</span>
+</div>
+<span class="font-bold text-tertiary">₹32,150</span>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded flex justify-between items-center text-body-sm">
+<div>
+<span class="font-bold text-on-surface font-currency-md">HSN 1905</span>
+<span class="text-on-surface-variant ml-1">Packaged Biscuits/Bakery (18%)</span>
+</div>
+<span class="font-bold text-on-surface">₹41,200</span>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded flex justify-between items-center text-body-sm">
+<div>
+<span class="font-bold text-on-surface font-currency-md">+ 10 Other HSNs</span>
+<span class="text-on-surface-variant ml-1">Spices, Tea, Packed FMCG</span>
+</div>
+<span class="font-bold text-on-surface">₹2,66,400</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Table 13: Documents Issued -->
+<div class="bg-surface-container-lowest rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+<button class="w-full p-space-md flex items-center justify-between text-left accordion-toggle" data-target="panel-docs">
+<div class="flex items-start gap-space-sm min-w-0">
+<span class="px-2 py-1 rounded bg-surface-container text-on-surface font-label-sm text-label-sm font-bold shrink-0">
+              Sec 13
+            </span>
+<div class="truncate">
+<div class="font-headline-sm text-headline-sm text-on-surface truncate">Documents Issued (जारी किए गए बिल)</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">#DKM/24-25/001 to #DKM/24-25/1428</div>
+</div>
+</div>
+<div class="text-right shrink-0 ml-space-xs">
+<span class="font-currency-md text-currency-md text-primary font-bold">1,428 Total</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] transition-transform duration-200 icon-expand block mt-1">expand_more</span>
+</div>
+</button>
+<div class="hidden px-space-md pb-space-md pt-0 bg-surface-container-low/50" id="panel-docs">
+<div class="pt-space-xs text-body-sm text-on-surface-variant flex flex-col gap-space-xs">
+<div class="grid grid-cols-3 gap-space-xs text-center">
+<div class="bg-surface-container-lowest p-space-xs rounded">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Total Issued</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">1,428</span>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Cancelled</span>
+<span class="font-headline-sm text-headline-sm text-tertiary">0 Nil</span>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Net Count</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">1,428</span>
+</div>
+</div>
+<div class="p-space-xs rounded bg-surface-container-high/60 text-on-surface-variant font-body-sm text-body-sm mt-1">
+              Sequence integrity verified. No missing voucher numbers in DukaanMitra POS ledger.
+            </div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Interactive Toast Notification Placeholder -->
+<div class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-inverse-surface text-inverse-on-surface px-space-md py-space-sm rounded-full shadow-lg flex items-center gap-space-sm opacity-0 pointer-events-none transition-all duration-300" id="toastNotification">
+<span class="material-symbols-outlined text-primary-fixed text-[20px]" id="toastIcon">check_circle</span>
+<span class="font-body-md text-body-md" id="toastMessage">Tally XML file generated successfully!</span>
+</div>
+</div>
+<script>
+  (function() {
+    // Accordion Toggle Behavior
+    const toggles = document.querySelectorAll('.accordion-toggle');
+    toggles.forEach(toggle => {
+      toggle.addEventListener('click', function() {
+        const targetId = this.getAttribute('data-target');
+        const targetPanel = document.getElementById(targetId);
+        const icon = this.querySelector('.icon-expand');
+        
+        const isHidden = targetPanel.classList.contains('hidden');
+        
+        // Close others for neat mobile reading experience
+        document.querySelectorAll('#gstTablesAccordion > div > div[id^="panel-"]').forEach(p => {
+          p.classList.add('hidden');
+        });
+        document.querySelectorAll('.icon-expand').forEach(i => {
+          i.style.transform = 'rotate(0deg)';
+        });
+
+        if (isHidden) {
+          targetPanel.classList.remove('hidden');
+          if (icon) icon.style.transform = 'rotate(180deg)';
+        }
+      });
+    });
+
+    // Toast Trigger Helper
+    const toast = document.getElementById('toastNotification');
+    const toastMsg = document.getElementById('toastMessage');
+    const toastIcon = document.getElementById('toastIcon');
+    let toastTimeout;
+
+    function showToast(message, icon = 'check_circle') {
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastMsg.textContent = message;
+      toastIcon.textContent = icon;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0', 'pointer-events-none');
+      }, 2800);
+    }
+
+    // Export Actions
+    const btnTally = document.getElementById('btnTallyExport');
+    if (btnTally) {
+      btnTally.addEventListener('click', () => {
+        showToast('Tally XML Exported! Ledgers mapped for Sharma Kirana.', 'cloud_done');
+      });
+    }
+
+    const btnExcel = document.getElementById('btnExcelExport');
+    if (btnExcel) {
+      btnExcel.addEventListener('click', () => {
+        showToast('GSTR-1 Excel (.xlsx) ready for GSTN Offline Tool.', 'table_view');
+      });
+    }
+
+    const btnWhatsApp = document.getElementById('btnWhatsAppShare');
+    if (btnWhatsApp) {
+      btnWhatsApp.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showToast('Shared Oct 2025 GST bundle to CA R.K. Agarwal on WhatsApp!', 'send');
+      });
+    }
+  })();
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-chat" href="#"><span class="material-symbols-outlined text-[22px]">forum</span><span class="font-label-sm text-label-sm mt-0.5">Munim AI</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="udhar-khata" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm mt-0.5">Khata</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="stock-and-bill" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm mt-0.5">Billing</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="plans-and-growth" href="#"><span class="material-symbols-outlined text-[22px]">trending_up</span><span class="font-label-sm text-label-sm mt-0.5">Growth</span></a></div></nav></body></html>

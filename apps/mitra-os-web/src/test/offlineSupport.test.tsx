@@ -262,10 +262,19 @@ describe('Authenticated Layout offline banner and Help & Support drawer', () => 
       </MemoryRouter>
     );
 
-    const helpButtons = screen.getAllByRole('button', { name: /Help & Support/i });
-    expect(helpButtons.length).toBeGreaterThanOrEqual(2);
+    // Desktop sidebar button is always rendered
+    const desktopHelpButton = screen.getByRole('button', { name: /Help & Support/i });
+    expect(desktopHelpButton.id).toBe('open-help-btn');
 
-    fireEvent.click(helpButtons[0]);
+    // Open mobile navigation drawer (Radix Drawer mounts content on open and hides background from AT)
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+
+    const mobileHelpButton = screen.getByRole('button', { name: /Help & Support/i });
+    expect(mobileHelpButton).toBeTruthy();
+    expect(mobileHelpButton).not.toBe(desktopHelpButton);
+
+    // Click the mobile drawer Help & Support button to close nav drawer and open SupportDrawer
+    fireEvent.click(mobileHelpButton);
 
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(/Two-Way WhatsApp Support/i)).toBeTruthy();
