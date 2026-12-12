@@ -63,21 +63,21 @@ const StaticPage: React.FC = () => {
     content = (
       <div className="space-y-8 text-left max-w-3xl mx-auto">
         <div className="border-l-4 border-indigo-600 pl-6 space-y-2">
-          <span className="inline-block px-3 py-1 bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-widest rounded-full">v2.0.0 — Stable</span>
+          <span className="inline-block px-3 py-1 bg-indigo-50 text-indigo-600 text-xs font-black uppercase tracking-widest rounded-full">v2.0.0 — Stable</span>
           <h3 className="text-xl font-black text-slate-900">The Gemini 2.5 Flash Upgrade</h3>
           <p className="text-slate-600 text-sm">
             Implemented a completely redesigned routing engine powered by Google's Gemini-3.5-Flash. Transaction extraction accuracy increased to 98.4%. Added Brotli/Gzip compression, canonical host routing, and static asset cache controls.
           </p>
         </div>
         <div className="border-l-4 border-slate-300 pl-6 space-y-2">
-          <span className="inline-block px-3 py-1 bg-slate-100 text-slate-500 text-[10px] font-black uppercase tracking-widest rounded-full">v1.8.2</span>
+          <span className="inline-block px-3 py-1 bg-slate-100 text-slate-500 text-xs font-black uppercase tracking-widest rounded-full">v1.8.2</span>
           <h3 className="text-xl font-black text-slate-800">Razorpay Native Gateway & Subscriptions</h3>
           <p className="text-slate-600 text-sm">
             Integrated Razorpay Checkout buttons with strict telemetry logging and secure webhooks to handle merchant premium subscriptions seamlessly.
           </p>
         </div>
         <div className="border-l-4 border-slate-300 pl-6 space-y-2">
-          <span className="inline-block px-3 py-1 bg-slate-100 text-slate-500 text-[10px] font-black uppercase tracking-widest rounded-full">v1.5.0</span>
+          <span className="inline-block px-3 py-1 bg-slate-100 text-slate-500 text-xs font-black uppercase tracking-widest rounded-full">v1.5.0</span>
           <h3 className="text-xl font-black text-slate-800">Multi-Store Dashboards</h3>
           <p className="text-slate-600 text-sm">
             Enabled single-merchant accounts to manage multiple retail outlets or distinct ledger systems from a consolidated analytics screen.
@@ -206,7 +206,7 @@ const StaticPage: React.FC = () => {
       
       <div className="max-w-5xl mx-auto space-y-16">
         <div className="text-center space-y-4 max-w-2xl mx-auto">
-          <div className="inline-block px-3 py-1 bg-indigo-50 text-indigo-600 text-[10px] font-black uppercase tracking-[0.2em] rounded-full">
+          <div className="inline-block px-3 py-1 bg-indigo-50 text-indigo-600 text-xs font-black uppercase tracking-[0.2em] rounded-full">
             DukaanMitra AI OS
           </div>
           <h1 className="text-4xl md:text-7xl font-black italic uppercase tracking-tighter text-slate-900 leading-none">

@@ -164,7 +164,7 @@ export const LedgerModule: React.FC = () => {
                           {tx.customerName ? ` • ${tx.customerName}` : ""}
                         </p>
                         {tx.hasPendingWrites && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 shrink-0">
                             Queued locally
                           </span>
                         )}
@@ -253,7 +253,7 @@ export const LedgerModule: React.FC = () => {
                     size="sm"
                     variant="primary"
                     onClick={() => openReminderForCustomer(cust)}
-                    className="w-full h-9 px-3 rounded-xl bg-[#4F39F6] hover:bg-[#432EE0] text-[10px] font-bold tracking-wider uppercase not-italic"
+                    className="w-full h-9 px-3 rounded-xl bg-[#4F39F6] hover:bg-[#432EE0] text-xs font-bold tracking-wider uppercase not-italic"
                   >
                     Send Reminder
                   </Button>

@@ -167,7 +167,7 @@ export const OverviewModule: React.FC = () => {
                           {tx.customerName ? ` • ${tx.customerName}` : ""}
                         </p>
                         {tx.hasPendingWrites && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 shrink-0">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 shrink-0">
                             Queued locally
                           </span>
                         )}
@@ -253,7 +253,7 @@ export const OverviewModule: React.FC = () => {
                         Pending Udhaar
                       </p>
                       {typeof cust.totalLTV === "number" && cust.totalLTV > 0 && (
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-xs text-slate-400">
                           LTV: ₹{cust.totalLTV.toLocaleString()}
                         </p>
                       )}
@@ -262,7 +262,7 @@ export const OverviewModule: React.FC = () => {
                       size="sm"
                       variant="primary"
                       onClick={() => openReminderForCustomer(cust)}
-                      className="h-9 px-3.5 rounded-xl bg-[#4F39F6] hover:bg-[#432EE0] text-[10px] font-bold tracking-wider uppercase shrink-0 not-italic"
+                      className="h-9 px-3.5 rounded-xl bg-[#4F39F6] hover:bg-[#432EE0] text-xs font-bold tracking-wider uppercase shrink-0 not-italic"
                     >
                       Send Reminder
                     </Button>
