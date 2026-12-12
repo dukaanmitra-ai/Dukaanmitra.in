@@ -14,6 +14,7 @@ vi.mock("firebase/auth", () => ({
   }),
   signOut: (...args: unknown[]) => mockSignOut(...args),
   GoogleAuthProvider: vi.fn(),
+  sendEmailVerification: vi.fn(),
   signInWithPopup: vi.fn(),
   signInWithEmailAndPassword: vi.fn(),
 }));
@@ -128,11 +129,10 @@ describe("Unified Merchant Login & Session Provider", () => {
   it("routes desktop navbar Login / Start directly to /login without AuthModal", async () => {
     renderApp(["/"]);
 
-    const loginButtons = screen.getAllByRole("button", {
+    const loginButton = screen.getByRole("button", {
       name: /Login \/ Start/i,
     });
-    expect(loginButtons.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(loginButtons[0]);
+    fireEvent.click(loginButton);
 
     expect(
       await screen.findByRole("heading", {
@@ -149,7 +149,13 @@ describe("Unified Merchant Login & Session Provider", () => {
   it("routes mobile drawer Login / Start Now directly to /login", async () => {
     renderApp(["/"]);
 
-    const mobileLoginBtn = screen.getByRole("button", {
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Open navigation menu/i,
+      })
+    );
+
+    const mobileLoginBtn = await screen.findByRole("button", {
       name: /Login \/ Start Now/i,
     });
     fireEvent.click(mobileLoginBtn);
@@ -216,8 +222,8 @@ describe("Unified Merchant Login & Session Provider", () => {
       screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i })
     );
 
-    expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
-      `Store Dashboard: ${DEMO_STORE_ID}`
+    expect(await screen.findByTestId("unified-next-redirect")).toHaveTextContent(
+      /Continue to \/dashboard/i
     );
     expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).not.toBeNull();
 
@@ -258,7 +264,9 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     renderApp(["/bible"]);
 
-    expect(await screen.findByTestId("store-dashboard")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("unified-next-redirect")
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("engineering-bible")).not.toBeInTheDocument();
   });
 });

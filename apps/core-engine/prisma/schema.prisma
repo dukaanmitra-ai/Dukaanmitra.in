@@ -18,10 +18,98 @@ model Event {
   status         String   @default("PENDING")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  outboxItems         WorkflowOutbox[]
+  approvalCheckpoints ApprovalCheckpoint[]
 
   @@index([type])
   @@index([source])
   @@index([status])
+  @@index([createdAt])
+}
+
+model WorkflowOutbox {
+  id             String    @id @default(cuid())
+  eventId        String
+  event          Event     @relation(fields: [eventId], references: [id])
+  workflowKey    String
+  targetUrl      String
+  idempotencyKey String    @unique
+  payload        Json
+  headers        Json?
+  status         String    @default("PENDING") // PENDING | AWAITING_APPROVAL | PROCESSING | DISPATCHED | FAILED | DEAD_LETTERED | CANCELLED
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(5)
+  nextAttemptAt  DateTime  @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?
+  dispatchedAt   DateTime?
+  lastError      String?
+  lastStatusCode Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  approvalCheckpoint ApprovalCheckpoint?
+
+  @@index([status, nextAttemptAt])
+  @@index([eventId])
+  @@index([workflowKey])
+}
+
+model WorkflowSchedule {
+  id              String    @id @default(cuid())
+  scheduleKey     String    @unique
+  eventType       String
+  workflowKey     String
+  intervalMinutes Int       @default(1440)
+  payload         Json?
+  enabled         Boolean   @default(true)
+  lastRunAt       DateTime?
+  nextRunAt       DateTime
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([enabled, nextRunAt])
+}
+
+model ApprovalCheckpoint {
+  id             String          @id @default(cuid())
+  eventId        String
+  event          Event           @relation(fields: [eventId], references: [id])
+  outboxId       String?         @unique
+  outbox         WorkflowOutbox? @relation(fields: [outboxId], references: [id])
+  workflowKey    String
+  reason         String
+  riskLevel      String          @default("HIGH") // MEDIUM | HIGH | CRITICAL
+  requiredRoles  String[]        @default(["super_admin", "finance"])
+  status         String          @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedBy    String?
+  requestedRole  String?
+  resolvedBy     String?
+  resolvedRole   String?
+  resolutionNote String?
+  resolvedAt     DateTime?
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([status])
+  @@index([eventId])
+}
+
+model IntegrationAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorRole  String?
+  action     String
+  endpoint   String
+  outcome    String   // ALLOWED | DENIED | ERROR
+  statusCode Int
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorRole])
+  @@index([outcome])
   @@index([createdAt])
 }
 

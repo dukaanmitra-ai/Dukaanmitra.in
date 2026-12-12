@@ -5,6 +5,9 @@ import path from 'path';
 
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
+import { validateRuntimeConfig } from './core/config/runtime-config';
+import { OutboxService } from './core/outbox/outbox.service';
+import { OutboxWorker } from './core/outbox/outbox-worker';
 import { BillParserAgent } from './core/agents/bill-parser.agent';
 import { CustomerIntelligenceAgent } from './core/agents/customer-intelligence.agent';
 import { ReplyGeneratorAgent } from './core/agents/reply-generator.agent';
@@ -14,12 +17,16 @@ import { VoiceAgent } from './core/agents/voice.agent';
 import { OcrAgent } from './core/agents/ocr.agent';
 import { VisionAgent } from './core/agents/vision.agent';
 import { KnowledgeAgent } from './core/agents/knowledge.agent';
+import { createMediaProviders } from './core/providers/media-providers';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
-import { createIntegrationRoutes } from './api/routes/integration.routes';
+import {
+  createFirebaseIntegrationRoutes,
+  createIntegrationRoutes,
+} from './api/routes/integration.routes';
 import { createLedgerRoutes } from './api/routes/ledger.routes';
 import { LedgerService } from './core/services/ledger.service';
 import { ParityService } from './core/services/parity.service';
@@ -35,7 +42,9 @@ dotenv.config();
 export interface CoreAppOptions {
   prisma?: PrismaClient;
   redisUrl?: string;
-  queueMode?: 'redis' | 'memory';
+  queueMode?: 'redis' | 'postgres' | 'memory';
+  allowMemoryStore?: boolean;
+  allowMemoryQueue?: boolean;
   tokenVerifier?: TokenVerifier;
 }
 
@@ -46,7 +55,7 @@ export function createCoreApp(options: CoreAppOptions = {}) {
     res.header('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
     res.header(
       'Access-Control-Allow-Headers',
-      'Origin, X-Requested-With, Content-Type, Accept, Authorization, Idempotency-Key, X-Idempotency-Key'
+      'Origin, X-Requested-With, Content-Type, Accept, Authorization, Idempotency-Key, X-Idempotency-Key, X-Service-Token, X-DukaanMitra-Signature, X-Actor-Id, X-Actor-Role'
     );
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     if (req.method === 'OPTIONS') {
@@ -66,9 +75,19 @@ export function createCoreApp(options: CoreAppOptions = {}) {
   app.use(express.static(path.join(__dirname, '../public')));
 
   const prisma = options.prisma ?? new PrismaClient();
-  const eventStore = new EventStore(prisma);
-  const redisUrl = options.redisUrl ?? process.env.REDIS_URL ?? 'redis://localhost:6379';
-  const eventRouter = new EventRouter(eventStore, redisUrl, options.queueMode);
+  const useMemoryQueue = options.allowMemoryQueue ?? options.queueMode === 'memory';
+  const eventStore = new EventStore(prisma, {
+    allowMemory: options.allowMemoryStore,
+  });
+  const redisUrl =
+    options.redisUrl ??
+    (useMemoryQueue ? 'memory' : process.env.REDIS_URL || undefined);
+  const eventRouter = new EventRouter(eventStore, redisUrl, {
+    allowMemoryQueue: useMemoryQueue,
+    queueMode: options.queueMode,
+  });
+  const outboxService = new OutboxService(prisma);
+  const outboxWorker = new OutboxWorker(prisma);
 
   // ─── Agent manager ──────────────────────────────────────────
   const billParserAgent = new BillParserAgent(prisma, eventRouter);
@@ -78,12 +97,12 @@ export function createCoreApp(options: CoreAppOptions = {}) {
   const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
   const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-  const sttProvider = null;
-  const ocrProvider = null;
-  const detectorProvider = null;
-  const voiceAgent = new VoiceAgent(prisma, eventRouter, sttProvider);
-  const ocrAgent = new OcrAgent(prisma, eventRouter, ocrProvider);
-  const visionAgent = new VisionAgent(prisma, eventRouter, detectorProvider);
+  // Multi-modal providers are environment-driven adapters; null = "not configured yet".
+  const { sttProvider, ocrProvider } = createMediaProviders();
+  const detectorProvider = null as ConstructorParameters<typeof VisionAgent>[2];
+  const voiceAgent = sttProvider ? new VoiceAgent(prisma, eventRouter, sttProvider) : null;
+  const ocrAgent = ocrProvider ? new OcrAgent(prisma, eventRouter, ocrProvider) : null;
+  const visionAgent = detectorProvider ? new VisionAgent(prisma, eventRouter, detectorProvider) : null;
 
   const whatsappSender = new WhatsAppSender(
     prisma,
@@ -142,18 +161,18 @@ export function createCoreApp(options: CoreAppOptions = {}) {
     });
   }
 
-  const voiceQueue = eventRouter.getQueue('voice_agent');
-  if (voiceQueue) {
+  const voiceQueue = voiceAgent ? eventRouter.getQueue('voice_agent') : null;
+  if (voiceQueue && voiceAgent) {
     voiceQueue.process(async (job) => { await voiceAgent.process(job); });
   }
 
-  const ocrQueue = eventRouter.getQueue('ocr_agent');
-  if (ocrQueue) {
+  const ocrQueue = ocrAgent ? eventRouter.getQueue('ocr_agent') : null;
+  if (ocrQueue && ocrAgent) {
     ocrQueue.process(async (job) => { await ocrAgent.process(job); });
   }
 
-  const visionQueue = eventRouter.getQueue('vision_agent');
-  if (visionQueue) {
+  const visionQueue = visionAgent ? eventRouter.getQueue('vision_agent') : null;
+  if (visionQueue && visionAgent) {
     visionQueue.process(async (job) => { await visionAgent.process(job); });
   }
 
@@ -186,12 +205,15 @@ export function createCoreApp(options: CoreAppOptions = {}) {
   app.use('/api', createAppRoutes(eventRouter, prisma));
   app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
-  // Mounted authenticated inbound integration routes
+  // Mounted authenticated inbound integration routes:
+  // - /integrations: HMAC/service-token transactional outbox & n8n approval checkpoints
+  // - /integration: Firebase RBAC + Idempotency-Key inbound event bus
+  app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
   app.use(
     '/integration',
     auth,
     requireRoles(...RBAC_ROLES),
-    createIntegrationRoutes(eventRouter)
+    createFirebaseIntegrationRoutes(eventRouter)
   );
 
   app.get('/api/info', (_req, res) => {
@@ -203,13 +225,36 @@ export function createCoreApp(options: CoreAppOptions = {}) {
     });
   });
 
-  return { app, eventRouter, eventStore, prisma, ledgerService, parityService };
+  return {
+    app,
+    eventRouter,
+    eventStore,
+    outboxService,
+    outboxWorker,
+    prisma,
+    ledgerService,
+    parityService,
+  };
 }
 
 const PORT = process.env.PORT || 3000;
 
 if (require.main === module) {
-  const { app, eventRouter, prisma } = createCoreApp();
+  let runtimeConfig;
+  try {
+    runtimeConfig = validateRuntimeConfig(process.env);
+  } catch (err) {
+    console.error(
+      `❌ [Startup Configuration Error] ${err instanceof Error ? err.message : String(err)}`
+    );
+    process.exit(1);
+  }
+
+  const { app, eventRouter, outboxWorker, prisma } = createCoreApp({
+    redisUrl: runtimeConfig.redisUrl,
+    allowMemoryStore: runtimeConfig.useMemoryStore,
+    allowMemoryQueue: runtimeConfig.useMemoryQueue,
+  });
 
   eventRouter
     .recoverPendingEvents()
@@ -222,6 +267,10 @@ if (require.main === module) {
       console.warn('Event recovery notice:', err instanceof Error ? err.message : err);
     });
 
+  if (!runtimeConfig.useMemoryStore) {
+    outboxWorker.start();
+  }
+
   const server = app.listen(PORT, () => {
     console.log(`🚀 DukaanMitra server running on port ${PORT} (queueMode=${eventRouter.getQueueMode()})`);
     console.log(`📱 Web UI: http://localhost:${PORT}`);
@@ -229,10 +278,12 @@ if (require.main === module) {
     console.log(`🔌 API endpoint: http://localhost:${PORT}/api`);
     console.log(`📒 Canonical Ledger Hub: http://localhost:${PORT}/api/ledger`);
     console.log(`🔄 Integration: http://localhost:${PORT}/integration`);
+    console.log(`🔁 Integrations (Outbox): http://localhost:${PORT}/integrations`);
   });
 
   process.on('SIGTERM', async () => {
     console.log('Shutting down gracefully...');
+    outboxWorker.stop();
     server.close(async () => {
       await eventRouter.close();
       await prisma.$disconnect();

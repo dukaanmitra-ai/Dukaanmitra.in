@@ -157,7 +157,7 @@ service cloud.firestore {
       
       match /ledger/{ledgerId} {
         // Cutover guardrail: legacy Firestore ledger is read-only backfill projection.
-        // All canonical ledger writes must go through core-engine PostgreSQL.
+        // All canonical ledger writes are enforced exclusively through core-engine PostgreSQL / server API (LedgerService).
         allow create, update, delete: if false;
         allow read: if isShopMember(shopId) || isInternalOps() || isFranchiseAdmin();
       }
@@ -171,6 +171,11 @@ service cloud.firestore {
       match /{subcollection}/{docId=**} {
           allow read, write: if false; // Strict fallback
       }
+    }
+
+    // Explicit default deny for any unmapped or legacy collections (e.g. retired stores/merchants)
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
