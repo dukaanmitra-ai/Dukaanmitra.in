@@ -1055,7 +1055,7 @@ class ProposalEngine:
     ) -> Dict[str, Any]:
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to approve proposals")
         require_role(approver_ctx, {"owner", "manager", "super_admin", "finance"})
 
         # Fetch proposal
@@ -1162,7 +1162,7 @@ class ProposalEngine:
         channel: str = "web",
     ) -> Dict[str, Any]:
         if actor_ctx.role in ("bot", "ai", "system"):
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot reject proposals")
+            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to reject proposals")
         require_role(actor_ctx, {"owner", "manager", "super_admin", "finance"})
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
