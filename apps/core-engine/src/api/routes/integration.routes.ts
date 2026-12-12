@@ -22,7 +22,6 @@ export interface IntegrationRoutesOptions {
 }
 
 interface AuthenticatedRequest extends Request {
-  rawBody?: string;
   actor?: ActorContext;
 }
 
@@ -88,7 +87,13 @@ export function createIntegrationRoutes(
   ) => {
     const providedToken = req.header('x-service-token')?.trim();
     const providedSig = req.header('x-dukaanmitra-signature')?.trim();
-    const rawBody = req.rawBody ?? (req.body ? JSON.stringify(req.body) : '');
+    const rawBody = Buffer.isBuffer(req.rawBody)
+      ? req.rawBody.toString('utf8')
+      : typeof req.rawBody === 'string'
+        ? req.rawBody
+        : req.body
+          ? JSON.stringify(req.body)
+          : '';
 
     const tokenValid = Boolean(expectedServiceToken && providedToken === expectedServiceToken);
     const sigValid = Boolean(
