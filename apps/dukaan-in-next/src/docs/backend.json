@@ -176,7 +176,24 @@
         "churnedShops": { "type": "number" },
         "totalShops": { "type": "number" },
         "trialToPaidConversionRate": { "type": "number" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "mrrDelta": { "type": ["number", "null"] },
+        "mrrGrowthPct": { "type": ["number", "null"] },
+        "mrrTrend": { "type": "string", "enum": ["up", "down", "flat", "not_measured"] },
+        "activeSubscriptionsDelta": { "type": ["number", "null"] },
+        "activeSubscriptionsGrowthPct": { "type": ["number", "null"] },
+        "activeSubscriptionsTrend": { "type": "string", "enum": ["up", "down", "flat", "not_measured"] },
+        "conversionRateDelta": { "type": ["number", "null"] },
+        "conversionRateTrend": { "type": "string", "enum": ["up", "down", "flat", "not_measured"] },
+        "totalShopsDelta": { "type": ["number", "null"] },
+        "totalShopsGrowthPct": { "type": ["number", "null"] },
+        "totalShopsTrend": { "type": "string", "enum": ["up", "down", "flat", "not_measured"] },
+        "projected30dMrr": { "type": ["number", "null"] },
+        "projected30dDelta": { "type": ["number", "null"] },
+        "projected30dGrowthPct": { "type": ["number", "null"] },
+        "snapshotCount": { "type": "number" },
+        "baselineDate": { "type": ["string", "null"] },
+        "latestSnapshotDate": { "type": ["string", "null"] }
       },
       "required": ["id", "updatedAt"]
     }
@@ -194,6 +211,7 @@
       { "path": "/contactFormSubmissions/{submissionId}", "definition": { "schema": { "$ref": "#/entities/ContactFormSubmission" } } },
       { "path": "/interactions/{interactionId}", "definition": { "schema": { "$ref": "#/entities/Interaction" } } },
       { "path": "/metrics/{metricId}", "definition": { "schema": { "$ref": "#/entities/GlobalMetrics" } } },
+      { "path": "/metrics/daily/snapshots/{snapshotDate}", "definition": { "schema": { "type": "object" } } },
       { "path": "/platform_anchors/{anchorId}", "definition": { "schema": { "$ref": "#/entities/PlatformAnchor" } } },
       { "path": "/cron_locks/{lockId}", "definition": { "schema": { "type": "object" } } },
       { "path": "/whatsapp_outbox/{hash}", "definition": { "schema": { "type": "object" } } },

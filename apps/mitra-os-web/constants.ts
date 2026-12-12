@@ -2,8 +2,8 @@
 import { Customer, Transaction, SystemLog, SystemManifest } from './types';
 
 export const SYSTEM_MANIFEST: SystemManifest = {
-  version: "2.0.0-JanSunwai",
-  codename: "JanSunwai 2.0",
+  version: "2.0.0",
+  codename: "DukaanMitra Retail OS",
   lastUpdated: "2026-04-03T10:00:00Z",
   techStack: {
     frontend: ["React 19", "Tailwind CSS", "Anime.js", "Recharts", "Lucide Icons"],
@@ -12,9 +12,9 @@ export const SYSTEM_MANIFEST: SystemManifest = {
     ai: ["Gemini 3 Pro (Reasoning)", "Gemini 2.5 Flash (Vision)", "Veo 3.1 (Video Gen)"]
   },
   services: [
-    { name: "WhatsApp Munim", description: "Natural language parsing of Hinglish messages via WhatsApp.", protocol: "Bayesian-LLM" },
-    { name: "Smart Recovery", description: "Debt recovery via automated WhatsApp account statements.", protocol: "Nudge-Theory" },
-    { name: "JanSunwai 2.0", description: "Grievance management and local governance integration.", protocol: "Public-Service-API" },
+    { name: "WhatsApp Munim", description: "Natural language parsing of Hinglish messages via WhatsApp.", protocol: "WhatsApp-AI" },
+    { name: "Smart Recovery", description: "Debt recovery via automated WhatsApp account statements.", protocol: "Auto-Reminders" },
+    { name: "Shelf Stock Scanner", description: "Photo-based inventory checks and low-stock alerts for retail shops.", protocol: "Visual-Inventory" },
     { name: "Creative Studio", description: "AI-generated marketing posters for Kirana stores.", protocol: "Multimodal-Gen" }
   ],
   designSystem: {

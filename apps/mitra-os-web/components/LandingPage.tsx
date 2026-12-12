@@ -242,7 +242,7 @@ const LandingPage: React.FC = () => {
       "@type": "AggregateOffer",
       offerCount: "3",
       lowPrice: "0",
-      highPrice: "499",
+      highPrice: "899",
       priceCurrency: "INR",
     },
   };
@@ -330,7 +330,7 @@ const LandingPage: React.FC = () => {
     },
     {
       q: "What is the pricing?",
-      a: "We offer a 14-day free trial. After that, it is available on an affordable monthly or yearly subscription tailored for Indian MSMEs.",
+      a: "Khata Basic is free forever (₹0). Paid plans start at ₹299/mo for Merchant Pro and ₹899/mo for Growth + Supply, with transparent pricing tailored for Indian shops.",
     },
     {
       q: "Are there any hidden charges?",
@@ -1091,13 +1091,13 @@ const LandingPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Why MitraOS Section */}
+        {/* Why DukaanMitra Section */}
         <section className="py-32 px-6 lg:px-20 bg-indigo-600 text-white overflow-hidden relative">
           <div className="absolute top-0 right-0 w-1/2 h-full bg-white/5 skew-x-12 translate-x-1/2"></div>
           <div className="max-w-[1600px] mx-auto grid lg:grid-cols-2 gap-24 items-center relative z-10">
             <div className="space-y-12">
               <h2 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-black italic tracking-tighter uppercase leading-none break-words">
-                🚀 Why Spatial Web?
+                🚀 Why DukaanMitra?
               </h2>
               <div className="space-y-8">
                 <div className="flex gap-6">
@@ -1106,11 +1106,11 @@ const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      Zero Interface Friction
+                      Zero App Friction
                     </h3>
                     <p className="text-indigo-100 font-bold">
-                      Navigate complex information spaces without physically
-                      interacting with a screen.
+                      Record daily sales, bills, and udhaar directly on WhatsApp
+                      without learning complicated billing software.
                     </p>
                   </div>
                 </div>
@@ -1120,11 +1120,12 @@ const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <h3 className="text-2xl font-black italic tracking-tighter uppercase mb-2">
-                      AI-Assisted Processing
+                      Hinglish AI Munim
                     </h3>
                     <p className="text-indigo-100 font-bold">
-                      Our internal AI automatically clusters and coordinates
-                      your data based on contextual intent.
+                      Understands everyday shop messages in Hindi and Hinglish
+                      to keep your Khata, stock levels, and customer reminders
+                      up to date automatically.
                     </p>
                   </div>
                 </div>
@@ -1132,26 +1133,26 @@ const LandingPage: React.FC = () => {
             </div>
             <div className="bg-white/10 backdrop-blur-xl p-12 rounded-[4rem] border border-white/20 space-y-8">
               <div className="inline-flex items-center space-x-3 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-[0.2em]">
-                Architectural Standard
+                Built for Indian Retail
               </div>
               <h3 className="text-4xl font-black italic tracking-tighter uppercase">
-                Improving Our Core Systems
+                Made for Every Local Shop
               </h3>
               <p className="text-xl font-bold italic text-indigo-50 leading-relaxed">
-                We developed this infrastructure to enhance our own internal
-                capabilities. This isn't a retail product; it's the baseline
-                engine we inject into every high-end computing experience we
-                create.
+                From kirana stores and pharmacies to hardware and electronics
+                counters, DukaanMitra turns everyday WhatsApp chats into clean
+                digital books, timely payment reminders, and clearer daily
+                profits.
               </p>
               <ul className="space-y-4 text-sm font-black uppercase tracking-widest text-indigo-200">
                 <li className="flex items-center gap-3">
-                  <span>➔</span> Edge-Processed Inference
+                  <span>➔</span> Instant WhatsApp Bills &amp; Khata Entries
                 </li>
                 <li className="flex items-center gap-3">
-                  <span>➔</span> Sub-millisecond DOM manipulation
+                  <span>➔</span> Automated Udhaar Payment Reminders
                 </li>
                 <li className="flex items-center gap-3">
-                  <span>➔</span> 3D Rendering Integration
+                  <span>➔</span> Low-Stock Alerts &amp; Daily Profit Reports
                 </li>
               </ul>
             </div>
