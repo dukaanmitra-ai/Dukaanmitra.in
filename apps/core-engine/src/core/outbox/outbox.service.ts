@@ -42,6 +42,7 @@ export interface IngestEventResult {
 }
 
 export interface AuditEntryInput {
+  storeId?: string;
   actorId?: string;
   actorRole?: string;
   action: string;
@@ -372,6 +373,7 @@ export class OutboxService {
     try {
       await (this.prisma.integrationAuditLog as any).create({
         data: {
+          storeId: entry.storeId,
           actorId: entry.actorId,
           actorRole: entry.actorRole,
           action: entry.action,

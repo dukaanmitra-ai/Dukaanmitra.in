@@ -76,17 +76,12 @@ describe("Regression guards: zero unbounded onSnapshot listeners across the five
     expect(hookSource).not.toContain("onSnapshot");
   });
 
-  it("AdminDashboard uses cursor-paginated getDocs, server-side KPIs, and memoized filteredStores and chartData", () => {
+  it("AdminDashboard uses cursor-paginated core-engine API, server-side KPIs, and memoized filteredStores and chartData", () => {
     const source = readRepoFile("apps/mitra-os-web/components/AdminDashboard.tsx");
     expect(source).toContain("const PAGE_SIZE = 50");
-    expect(source).toContain('orderBy("createdAt", "desc")');
-    expect(source).toContain("limit(PAGE_SIZE)");
-    expect(source).toContain("startAfter(");
-    expect(source).toContain("getDocs(");
-    expect(source).toContain("getAggregateFromServer(");
-    expect(source).toContain("count()");
-    expect(source).toContain('sum("totalSales")');
-    expect(source).toContain('sum("totalUdhaar")');
+    expect(source).toContain("fetchStoresPage(");
+    expect(source).toContain("fetchPlatformMrrSummary(");
+    expect(source).not.toContain("firebase/firestore");
     expect(source).toMatch(/const filteredStores = useMemo\(/);
     expect(source).toMatch(/const chartData = useMemo\(/);
   });

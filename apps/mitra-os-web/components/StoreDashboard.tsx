@@ -7,23 +7,16 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { db } from "../firebase";
-import {
-  collection,
-  query,
-  where,
-  limit,
-  doc,
-  DocumentData,
-  DocumentSnapshot,
-  QuerySnapshot,
-} from "firebase/firestore";
 import { Clock, CloudOff, RefreshCw, Users } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useOfflineSync } from "../hooks/useOfflineSync";
 import { generateAlertAction } from "../services/geminiService";
-import { logTransaction } from "../services/storeService";
-import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
+import {
+  fetchStore,
+  fetchStoreTransactions,
+  fetchStoreCustomers,
+  logTransaction,
+} from "../services/storeService";
 import {
   Transaction,
   Customer as CustomerType,
@@ -202,105 +195,77 @@ const StoreDashboardShell: React.FC<{
     INITIAL_DEMO_INVENTORY,
   );
 
-  const storeSub = useFirestoreSubscription<StoreData | null>(
-    () => doc(db, "stores", storeId),
-    {
-      enabled: !isDemoMode,
-      initialData: null,
-      key: `store:${storeId}`,
-      transform: (snapshot) => {
-        const docSnap = snapshot as DocumentSnapshot<DocumentData>;
-        return docSnap.exists()
-          ? ({ id: docSnap.id, ...docSnap.data() } as StoreData)
-          : null;
-      },
-    },
-  );
+  const [liveStore, setLiveStore] = useState<StoreData | null>(null);
+  const [liveTransactions, setLiveTransactions] = useState<Transaction[]>([]);
+  const [liveCustomers, setLiveCustomers] = useState<CustomerType[]>([]);
+  const [liveLoading, setLiveLoading] = useState<boolean>(!isDemoMode);
+  const [liveError, setLiveError] = useState<Error | null>(null);
+  const [syncVersion, setSyncVersion] = useState<number>(0);
 
-  const transactionsSub = useFirestoreSubscription<Transaction[]>(
-    () =>
-      query(collection(doc(db, "stores", storeId), "transactions"), limit(50)),
-    {
-      enabled: !isDemoMode,
-      initialData: [],
-      key: `transactions:${storeId}`,
-      transform: (snapshot) => {
-        const querySnap = snapshot as QuerySnapshot<DocumentData>;
-        const txs = querySnap.docs.map(
-          (item) =>
-            ({
-              id: item.id,
-              ...item.data(),
-              hasPendingWrites: Boolean(item.metadata?.hasPendingWrites),
-            }) as Transaction,
+  useEffect(() => {
+    if (isDemoMode) {
+      setLiveLoading(false);
+      setLiveError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLiveLoading(true);
+    setLiveError(null);
+
+    Promise.all([
+      fetchStore(storeId),
+      fetchStoreTransactions(storeId, 50),
+      fetchStoreCustomers(storeId, { minBalance: 0, limit: 50 }),
+    ])
+      .then(([storeData, txList, customerList]) => {
+        if (cancelled) return;
+        setLiveStore(
+          storeData
+            ? {
+                id: storeData.id,
+                name: storeData.name,
+                totalSales: storeData.totalSales,
+                totalUdhaar: storeData.totalUdhaar,
+              }
+            : null,
         );
-        txs.sort(
-          (a, b) =>
-            getTimestampMillis(b.timestamp) - getTimestampMillis(a.timestamp),
+        setLiveTransactions(
+          [...txList].sort(
+            (a, b) =>
+              getTimestampMillis(b.timestamp) - getTimestampMillis(a.timestamp),
+          ),
         );
-        return txs;
-      },
-    },
-  );
-
-  const customersSub = useFirestoreSubscription<CustomerType[]>(
-    () =>
-      query(
-        collection(doc(db, "stores", storeId), "customers"),
-        where("balance", ">", 0),
-        limit(50),
-      ),
-    {
-      enabled: !isDemoMode,
-      initialData: [],
-      key: `customers:${storeId}`,
-      transform: (snapshot) => {
-        const querySnap = snapshot as QuerySnapshot<DocumentData>;
-        const custs = querySnap.docs.map(
-          (item) =>
-            ({ id: item.id, ...item.data() }) as unknown as CustomerType,
+        setLiveCustomers(customerList);
+        setLiveError(null);
+        setLiveLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLiveError(
+          err instanceof Error
+            ? err
+            : new Error("Failed to sync store data from Core Engine."),
         );
-        custs.sort((a, b) => b.balance - a.balance);
-        return custs;
-      },
-    },
-  );
+        setLiveLoading(false);
+      });
 
-  const store = isDemoMode ? demoStore : storeSub.data;
-  const transactions = isDemoMode ? demoTransactions : transactionsSub.data;
-  const customers = isDemoMode ? demoCustomers : customersSub.data;
-  const storeError = storeSub.error;
-  const transactionsError = transactionsSub.error;
-  const customersError = customersSub.error;
-  const retryStore = storeSub.retry;
-  const retryTransactions = transactionsSub.retry;
-  const retryCustomers = customersSub.retry;
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemoMode, storeId, syncVersion]);
 
-  const syncError = isDemoMode
-    ? null
-    : storeError || transactionsError || customersError;
-  const loading =
-    !isDemoMode && !syncError && (storeSub.loading || transactionsSub.loading);
+  const store = isDemoMode ? demoStore : liveStore;
+  const transactions = isDemoMode ? demoTransactions : liveTransactions;
+  const customers = isDemoMode ? demoCustomers : liveCustomers;
+
+  const syncError = isDemoMode ? null : liveError;
+  const loading = !isDemoMode && !syncError && liveLoading;
 
   const handleRetrySync = useCallback(() => {
     if (isDemoMode) return;
-    if (storeError) retryStore();
-    if (transactionsError) retryTransactions();
-    if (customersError) retryCustomers();
-    if (!storeError && !transactionsError && !customersError) {
-      retryStore();
-      retryTransactions();
-      retryCustomers();
-    }
-  }, [
-    isDemoMode,
-    storeError,
-    transactionsError,
-    customersError,
-    retryStore,
-    retryTransactions,
-    retryCustomers,
-  ]);
+    setSyncVersion((v) => v + 1);
+  }, [isDemoMode]);
 
   useEffect(() => {
     if (syncError) {
@@ -359,6 +324,7 @@ const StoreDashboardShell: React.FC<{
     async (parsed: ParsedTransaction) => {
       if (!isDemoMode) {
         await logTransaction(storeId, parsed);
+        setSyncVersion((v) => v + 1);
         return;
       }
 

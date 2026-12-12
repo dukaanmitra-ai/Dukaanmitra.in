@@ -25,6 +25,10 @@ import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
+import { createSorRoutes } from './api/routes/sor.routes';
+import { createSyncRoutes } from './api/routes/sync.routes';
+import { createBaazarSyncRoutes } from './api/routes/baazarsync.routes';
+import { SystemOfRecordService } from './core/services/sor.service';
 
 dotenv.config();
 
@@ -41,6 +45,26 @@ try {
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,Idempotency-Key,X-Service-Token,X-DukaanMitra-Signature,X-Actor-Id,X-Actor-Role,X-Store-Id,x-staff-token,x-staff-id,x-razorpay-signature'
+  );
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.use(
   express.json({
     limit: '2mb',
@@ -49,18 +73,6 @@ app.use(
     },
   })
 );
-app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type,Authorization,x-staff-token,x-staff-id,x-razorpay-signature'
-  );
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(204);
-  }
-  next();
-});
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -72,6 +84,7 @@ const eventRouter = new EventRouter(eventStore, runtimeConfig.redisUrl, {
 });
 const outboxService = new OutboxService(prisma);
 const outboxWorker = new OutboxWorker(prisma);
+const sorService = new SystemOfRecordService(prisma, eventRouter, outboxService);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -180,6 +193,11 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const integrationRouter = createIntegrationRoutes(eventRouter, outboxService);
+const sorRouter = createSorRoutes(prisma, sorService, outboxService);
+const syncRouter = createSyncRoutes(prisma, sorService, outboxService);
+const baazarSyncRouter = createBaazarSyncRoutes(prisma, eventRouter, outboxService);
+
 const n8nDispatcher = new N8nDispatcher(eventStore);
 const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
 if (n8nQueue) {
@@ -193,10 +211,17 @@ app.use(
     ocrConfigured: Boolean(ocrProvider),
   })
 );
+app.use('/api/v1', sorRouter);
+app.use('/api', sorRouter);
 app.use('/api', createAppRoutes(eventRouter, prisma));
-app.use('/api/integration', createIntegrationRoutes(eventRouter));
+app.use('/api/integration', integrationRouter);
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
-app.use('/integrations', createIntegrationRoutes(eventRouter, outboxService));
+app.use('/integrations', integrationRouter);
+app.use('/integration', integrationRouter);
+app.use('/api/sync', syncRouter);
+app.use('/sync', syncRouter);
+app.use('/api/baazarsync', baazarSyncRouter);
+app.use('/baazarsync', baazarSyncRouter);
 
 app.get('/api/info', (req, res) => {
   res.json({
@@ -228,4 +253,4 @@ process.on('SIGTERM', async () => {
   });
 });
 
-export { app, eventRouter, outboxService, outboxWorker, prisma };
+export { app, eventRouter, outboxService, outboxWorker, prisma, sorService };

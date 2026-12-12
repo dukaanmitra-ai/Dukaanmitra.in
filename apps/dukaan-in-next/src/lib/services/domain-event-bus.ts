@@ -1,9 +1,6 @@
-
-'use client';
-
 /**
- * DomainEventBus: Decouples the Deterministic Core from side-effects.
- * Implements a standard Event Envelope for enterprise tracing.
+ * DomainEventBus: Forwards domain events to core-engine `/integration/events`,
+ * which persists them in PostgreSQL and dispatches workflow triggers to n8n.
  */
 
 import {
@@ -16,22 +13,36 @@ import {
   type GuardDecision,
 } from '@dukaanmitra/workflow-guard';
 
-export type DomainEvent = 
+export type DomainEvent =
   | 'ledger.entry.created'
   | 'shop.status.updated'
   | 'auth.role.updated'
   | 'customer.created';
 
 export interface EventEnvelope {
-    eventId: string;
-    timestamp: number;
-    correlationId: string;
-    sourceModule: string;
-    payload: any;
-    guardContext?: ExecutionGuardContext;
+  eventId: string;
+  timestamp: number;
+  correlationId: string;
+  sourceModule: string;
+  payload: any;
+  guardContext?: ExecutionGuardContext;
 }
 
 type Callback = (envelope: EventEnvelope) => void;
+
+const DOMAIN_EVENT_MAP: Record<DomainEvent, string> = {
+  'ledger.entry.created': 'KHATA_PARSED',
+  'shop.status.updated': 'MERCHANT_ONBOARDING_HANDOFF',
+  'auth.role.updated': 'APPROVAL_RESOLVED',
+  'customer.created': 'CUSTOMER_UPDATED',
+};
+
+function generateId(): string {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `evt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 class DomainEventBus {
   private static instance: DomainEventBus;
@@ -65,6 +76,60 @@ class DomainEventBus {
 
   getFailedEvents() {
     return [...this.failedEvents];
+  }
+
+  private forwardToCoreEngine(
+    event: DomainEvent,
+    sourceModule: string,
+    payload: any,
+    envelope: EventEnvelope,
+  ): void {
+    if (typeof fetch !== 'function') {
+      return;
+    }
+
+    const baseUrl = (
+      process.env.CORE_ENGINE_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
+
+    const serviceToken =
+      process.env.CORE_ENGINE_SERVICE_TOKEN ||
+      process.env.INTEGRATION_SERVICE_TOKEN ||
+      '';
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': `domain:${event}:${envelope.correlationId}`,
+      'X-Actor-Id': payload?.actorId || 'dukaan-in-next',
+      'X-Actor-Role': payload?.actorRole || 'finance',
+    };
+    if (serviceToken) {
+      headers['X-Service-Token'] = serviceToken;
+    }
+
+    void fetch(`${baseUrl}/integration/events`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        type: DOMAIN_EVENT_MAP[event] || 'KHATA_PARSED',
+        source: 'APP',
+        idempotencyKey: `domain:${event}:${envelope.correlationId}`,
+        payload: {
+          ...(typeof payload === 'object' && payload !== null ? payload : { value: payload }),
+          domainEvent: event,
+        },
+        metadata: {
+          correlationId: envelope.correlationId,
+          sourceModule,
+          envelopeEventId: envelope.eventId,
+          guardContext: envelope.guardContext,
+        },
+      }),
+    }).catch((err) => {
+      console.error(`[DomainEventBus] Failed to forward ${event} to core-engine:`, err);
+    });
   }
 
   emit(
@@ -105,19 +170,19 @@ class DomainEventBus {
       return decision;
     }
 
-    const eventId = generateCorrelationId();
+    const eventId = generateCorrelationId() || generateId();
     const nextGuard = advanceGuardContext(decision.context, nodeSignature, {
       causationId: eventId,
       mode: 'event',
     });
 
     const envelope: EventEnvelope = {
-        eventId,
-        timestamp: Date.now(),
-        correlationId: nextGuard.correlationId,
-        sourceModule,
-        payload,
-        guardContext: nextGuard,
+      eventId,
+      timestamp: Date.now(),
+      correlationId: nextGuard.correlationId,
+      sourceModule,
+      payload,
+      guardContext: nextGuard,
     };
 
     console.log(`[DomainEventBus] Emitting: ${event}`, {
@@ -129,10 +194,12 @@ class DomainEventBus {
 
     this.activeContextStack.push(nextGuard);
     try {
-      this.listeners.get(event)?.forEach(cb => cb(envelope));
+      this.listeners.get(event)?.forEach((cb) => cb(envelope));
     } finally {
       this.activeContextStack.pop();
     }
+
+    this.forwardToCoreEngine(event, sourceModule, payload, envelope);
 
     return {
       ...decision,

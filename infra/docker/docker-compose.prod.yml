@@ -38,6 +38,21 @@ services:
       retries: 5
       start_period: 10s
 
+  # 2b. Redis Backing Store for Bull Queues
+  redis:
+    image: redis:7-alpine
+    container_name: dukaanmitra_prod_redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   # 3. Node.js Core Event Engine
   core-engine:
     build:
@@ -49,12 +64,17 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - DATABASE_URL=${DATABASE_URL:-postgresql://${POSTGRES_USER:-dukaanmitra_admin}:${POSTGRES_PASSWORD:-change_me_in_prod}@postgres:5432/${POSTGRES_DB:-dukaanmitra_prod}?schema=public}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
       - OPENWA_URL=http://whatsapp-gateway:2785
       - AI_SERVICES_URL=http://ai-services:8000
+      - INTEGRATION_SERVICE_TOKEN=${INTEGRATION_SERVICE_TOKEN:-}
+      - INTEGRATION_HMAC_SECRET=${INTEGRATION_HMAC_SECRET:-}
     ports:
       - "3000:3000"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   # 4. Python FastAPI Superintelligence & Sandbox Engine
@@ -67,12 +87,17 @@ services:
     environment:
       - DUKAANMITRA_ENV=production
       - APP_SECRET=${APP_SECRET:-prod_super_secret_key_change_in_vault}
+      - CORE_ENGINE_URL=http://core-engine:3000
+      - INTEGRATION_SERVICE_TOKEN=${INTEGRATION_SERVICE_TOKEN:-}
+      - INTEGRATION_HMAC_SECRET=${INTEGRATION_HMAC_SECRET:-}
       - DUKAANMITRA_DB=/data/dukaanmitra_prod.db
       - ALLOW_DEMO_OWNER=false
     volumes:
       - ai_prod_data:/data
     ports:
       - "8000:8000"
+    depends_on:
+      - core-engine
 
   # 5. OpenWA WhatsApp Gateway (Self-hosted WhatsApp Web session)
   whatsapp-gateway:
@@ -90,5 +115,6 @@ services:
 
 volumes:
   postgres_prod_data:
+  redis_prod_data:
   ai_prod_data:
   openwa_prod_sessions:
