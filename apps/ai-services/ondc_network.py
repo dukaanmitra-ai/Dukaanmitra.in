@@ -10,14 +10,11 @@ Implements full eCommerce Beckn Protocol lifecycle for local Bharat Kirana merch
 - /catalog/sync: Real-time inventory sync from DukaanMitra DB to ONDC BPP registry.
 """
 import sqlite3, uuid
-from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends
 from superintelligence import AuthContext, require_shop_member
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import utc_now
 
 # ==============================================================================
 # ONDC Beckn v1.2 Protocol Models

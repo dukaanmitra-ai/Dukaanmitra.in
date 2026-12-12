@@ -1,7 +1,7 @@
 import { Router, Request, Response, RequestHandler } from 'express';
 import { WhatsAppWebhookHandler } from '../../channels/whatsapp/webhook.handler';
 import { WhatsAppMunimService } from '../../core/agents/whatsapp-munim.agent';
-import { OpenWABridge, OPENWA_SESSION_PATTERN } from '../../channels/whatsapp/openwa.bridge';
+import { OpenWABridge, OpenWABridgeOptions, OPENWA_SESSION_PATTERN } from '../../channels/whatsapp/openwa.bridge';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import {
@@ -15,12 +15,26 @@ export function createWhatsAppRoutes(
   webhookHandler: WhatsAppWebhookHandler,
   prisma?: PrismaClient,
   eventRouter?: EventRouter,
-  authOptions?: AuthMiddlewareOptions | RequestHandler
+  openWaOrAuthOptions?: OpenWABridgeOptions | AuthMiddlewareOptions | RequestHandler,
+  authOptionsArg?: AuthMiddlewareOptions | RequestHandler
 ): Router {
   const router = Router();
   const munimService = new WhatsAppMunimService();
+
+  const isAuthArg =
+    typeof openWaOrAuthOptions === 'function' ||
+    (openWaOrAuthOptions !== undefined &&
+      ('jwtSecret' in openWaOrAuthOptions || 'verifyToken' in openWaOrAuthOptions));
+
+  const openWaOptions: OpenWABridgeOptions | undefined = isAuthArg
+    ? undefined
+    : (openWaOrAuthOptions as OpenWABridgeOptions | undefined);
+  const authOptions: AuthMiddlewareOptions | RequestHandler | undefined = isAuthArg
+    ? (openWaOrAuthOptions as AuthMiddlewareOptions | RequestHandler)
+    : authOptionsArg;
+
   const openWaBridge = (prisma && eventRouter)
-    ? new OpenWABridge(prisma, eventRouter)
+    ? new OpenWABridge(prisma, eventRouter, undefined, undefined, undefined, openWaOptions)
     : null;
   const merchantAuth: RequestHandler = typeof authOptions === 'function'
     ? authOptions

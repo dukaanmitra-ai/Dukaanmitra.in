@@ -50,6 +50,18 @@ app.use(
     },
   })
 );
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type,Authorization,x-staff-token,x-staff-id,x-razorpay-signature'
+  );
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -177,7 +189,19 @@ if (n8nQueue) {
 
 const requireAuth = createAuthMiddleware();
 
-app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter, requireAuth));
+app.use(
+  '/whatsapp',
+  createWhatsAppRoutes(
+    webhookHandler,
+    prisma,
+    eventRouter,
+    {
+      sttConfigured: Boolean(sttProvider),
+      ocrConfigured: Boolean(ocrProvider),
+    },
+    requireAuth
+  )
+);
 app.use('/api', createAppRoutes(eventRouter, prisma, requireAuth));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter, requireAuth));

@@ -107,7 +107,6 @@ class TestAiServicesAuthAndValidation(unittest.TestCase):
             ("GET", "/api/mcp/tools", None),
             ("GET", "/api/compliance/calendar", None),
             ("GET", f"/api/v1/core-brain/magic-insights/{self.biz_a}", None),
-            ("POST", f"/api/v1/core-brain/subscription/{self.biz_a}/upgrade", {"target_tier": "silver_299"}),
             ("GET", "/api/v1/whatsapp/admin/presets", None),
             ("GET", "/api/v1/mowglai/projects", None),
             ("GET", "/api/v1/company/profile", None),
@@ -165,9 +164,9 @@ class TestAiServicesAuthAndValidation(unittest.TestCase):
         )
         self.assertEqual(res.status_code, 403)
 
-        # Viewer A tries to access WhatsApp admin route
+        # Viewer A tries to access WhatsApp admin route (401 when WHATSAPP_ADMIN_TOKEN unset, 403 when set)
         res_admin = self.client.get("/api/v1/whatsapp/admin/presets", headers=self._hdr(self.token_viewer_a))
-        self.assertEqual(res_admin.status_code, 403)
+        self.assertIn(res_admin.status_code, (401, 403))
 
         # Owner A succeeds
         res_ok = self.client.post(
@@ -200,6 +199,21 @@ class TestAiServicesAuthAndValidation(unittest.TestCase):
                 os.environ["OPENWA_BASE_URL"] = prev_url
 
     def test_subscription_upgrade_requires_verified_payment(self):
+        # Unauthenticated direct client upgrade must be rejected (403 direct_upgrade_disabled)
+        res_noauth = self.client.post(
+            f"/api/v1/core-brain/subscription/{self.biz_a}/upgrade",
+            json={"target_tier": "silver_299"},
+        )
+        self.assertEqual(res_noauth.status_code, 403)
+
+        # Malformed/expired token must be rejected with 401
+        res_exp = self.client.post(
+            f"/api/v1/core-brain/subscription/{self.biz_a}/upgrade",
+            json={"target_tier": "silver_299"},
+            headers=self._hdr(self.token_expired),
+        )
+        self.assertEqual(res_exp.status_code, 401)
+
         # Paid tier without payment must be rejected with 402
         res_unpaid = self.client.post(
             f"/api/v1/core-brain/subscription/{self.biz_a}/upgrade",

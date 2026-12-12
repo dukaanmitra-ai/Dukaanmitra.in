@@ -37,6 +37,7 @@ export const ShopContextSchema = z.object({
 // ==================================================
 export const ParseTransactionInputSchema = z.object({
   query: z.string().describe('Hinglish/English billing query.'),
+  shopId: z.string().optional().describe('Optional shop/tenant identifier for dynamic few-shot corrections.'),
 });
 
 export const ParseTransactionOutputSchema = z.object({
@@ -66,9 +67,19 @@ export const MarketTrendOutputSchema = z.object({
 // ==================================================
 // Agent Orchestration
 // ==================================================
+export const ExecutionGuardContextSchema = z.object({
+  correlationId: z.string(),
+  causationId: z.string().optional(),
+  depth: z.number().int().min(0).default(0),
+  maxDepth: z.number().int().min(1).max(10).default(3),
+  visitedNodes: z.array(z.string()).default([]),
+  remainingBudgetUsd: z.number().min(0).optional(),
+});
+
 export const AgentInputSchema = z.object({
   query: z.string(),
   shopContext: ShopContextSchema,
+  guardContext: ExecutionGuardContextSchema.optional(),
 });
 
 export const AgentOutputSchema = z.object({

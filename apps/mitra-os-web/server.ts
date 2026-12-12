@@ -6,6 +6,7 @@ import Razorpay from "razorpay";
 import compression from "compression";
 import crypto from "crypto";
 import { z } from "zod";
+import { createSupportTicketHandler } from "./server/supportTickets";
 import {
   extractClientIp,
   handleLeadSubmission,
@@ -289,8 +290,97 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   });
 
+  app.post("/api/create-subscription", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { storeId = "default-store", planKey = "merchant_pro" } = req.body || {};
+      const coreEngineUrl = process.env.CORE_ENGINE_URL;
+
+      if (coreEngineUrl) {
+        const upstream = await fetch(
+          `${coreEngineUrl}/api/stores/${encodeURIComponent(storeId)}/subscription/checkout`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
+            },
+            body: JSON.stringify({ planKey }),
+          }
+        );
+        const data = await upstream.json();
+        return res.status(upstream.status).json(data);
+      }
+
+      const keyId = (process.env.RAZORPAY_KEY_ID || "").trim();
+      const keySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
+      if (!keyId || !keySecret) {
+        return res.status(500).json({ error: "Payment gateway is not configured" });
+      }
+      const instance = new Razorpay({ key_id: keyId, key_secret: keySecret });
+      const planId =
+        planKey === "growth_supply"
+          ? process.env.RAZORPAY_PLAN_GROWTH_SUPPLY || "plan_growth_supply"
+          : process.env.RAZORPAY_PLAN_MERCHANT_PRO || "plan_merchant_pro";
+      const sub = await (instance.subscriptions as any).create({
+        plan_id: planId,
+        total_count: 120,
+        customer_notify: 1,
+        notes: { storeId, planKey, userId: req.auth!.uid },
+      });
+      return res.json({
+        subscription_id: sub.id,
+        key_id: keyId,
+        planKey,
+      });
+    } catch (error) {
+      console.error("Razorpay create-subscription error:", error);
+      res.status(500).json({ error: "Failed to create subscription" });
+    }
+  });
+
   app.post("/api/verify-payment", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     try {
+      const body = req.body && typeof req.body === "object" ? (req.body as Record<string, unknown>) : {};
+      const {
+        storeId,
+        planKey,
+        razorpay_subscription_id,
+        razorpay_payment_id: subPaymentId,
+        razorpay_signature: subSignature,
+      } = body;
+
+      const coreEngineUrl = process.env.CORE_ENGINE_URL;
+      if (
+        coreEngineUrl &&
+        typeof storeId === "string" &&
+        storeId.trim() &&
+        typeof razorpay_subscription_id === "string" &&
+        razorpay_subscription_id.trim() &&
+        typeof subPaymentId === "string" &&
+        subPaymentId.trim() &&
+        typeof subSignature === "string" &&
+        subSignature.trim()
+      ) {
+        const upstream = await fetch(
+          `${coreEngineUrl}/api/stores/${encodeURIComponent(storeId)}/subscription/verify`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
+            },
+            body: JSON.stringify({
+              planKey,
+              razorpay_subscription_id,
+              razorpay_payment_id: subPaymentId,
+              razorpay_signature: subSignature,
+            }),
+          }
+        );
+        const data = await upstream.json();
+        return res.status(upstream.status).json(data);
+      }
+
       const secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
       if (!secret) {
         return res.status(500).json({ success: false, error: "Payment gateway secret is not configured" });
@@ -328,7 +418,7 @@ export function createApp(options: CreateAppOptions = {}) {
       orderRecord.verified = true;
       orderRecord.paymentId = razorpay_payment_id;
 
-      const { lead_id, plan_name } = req.body as Record<string, unknown>;
+      const { lead_id, plan_name } = body;
       if (typeof lead_id === "string" && lead_id.trim()) {
         await recordVerifiedPaymentOnLead({
           leadId: lead_id.trim(),
@@ -352,6 +442,8 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   });
 
+  app.post("/api/support-tickets", createSupportTicketHandler());
+
   return app;
 }
 
@@ -374,9 +466,17 @@ async function startServer() {
       maxAge: "1y",
       immutable: true,
       setHeaders: (res, filePath) => {
-        // Force revalidation for HTML, XML sitemaps, and robots.txt files
+        // Force revalidation for HTML, XML sitemaps, robots.txt, service worker, and PWA manifest
         const ext = path.extname(filePath);
-        if (ext === ".html" || ext === ".xml" || filePath.endsWith("robots.txt")) {
+        const baseName = path.basename(filePath);
+        if (
+          ext === ".html" ||
+          ext === ".xml" ||
+          baseName === "robots.txt" ||
+          baseName === "sw.js" ||
+          baseName === "manifest.json" ||
+          baseName === "manifest.webmanifest"
+        ) {
           res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
         } else {
           // Cache fingerprinted and static assets (images, js, css, etc.) immutably

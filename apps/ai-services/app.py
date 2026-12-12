@@ -1,6 +1,5 @@
-import asyncio, os, json, re, sqlite3, uuid, hmac, hashlib
+import asyncio, os, json, uuid, hmac
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 from typing import Optional
 import httpx
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Header, Depends
@@ -13,9 +12,10 @@ from superintelligence import (
     require_shop_member,
     verify_shop_membership_or_403,
 )
+from shared_runtime import DEFAULT_DB_PATH, ensure_role_allowed, open_db, utc_now as now, verify_hmac_sha256_signature
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.getenv("DUKAANMITRA_DB", os.path.join(BASE_DIR, "dukaanmitra.db"))
+DB_PATH = DEFAULT_DB_PATH
 APP_SECRET = os.getenv("APP_SECRET", "dev-only-change-me")
 WA_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN", "")
 WA_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
@@ -43,16 +43,8 @@ os.makedirs(uploads_dir, exist_ok=True)
 if os.path.isdir(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
-def now():
-    return datetime.now(timezone.utc).isoformat()
-
 def db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
-    conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    return open_db(DB_PATH)
 
 def init_db():
     with db() as c:
@@ -171,7 +163,7 @@ def role_for(c, business_id, actor_id):
     return r["role"]
 
 def require_role(role, allowed):
-    if role not in allowed: raise HTTPException(403, f"Role '{role}' cannot perform this action")
+    ensure_role_allowed(role, allowed, lambda: HTTPException(403, f"Role '{role}' cannot perform this action"))
 
 def product_dict(r):
     d = dict(r); d["attributes"] = json.loads(d.pop("attributes_json") or "{}"); return d
@@ -190,6 +182,7 @@ def home(shop_id: Optional[str] = None):
     with open(base / "static" / "index.html", encoding="utf-8") as f: return f.read()
 
 @app.get("/api/health")
+@app.get("/api/v1/health")
 def health():
     return {"ok": True, "service":"dukaanmitra", "version":"0.1.0", "whatsapp_configured":bool(WA_ACCESS_TOKEN and WA_PHONE_NUMBER_ID)}
 
@@ -400,11 +393,9 @@ async def upload(file: UploadFile = File(...), auth_ctx: AuthContext = Depends(r
     extracted=await asyncio.to_thread(_save_and_extract_upload,data,ext,path)
     return {"filename":file.filename,"stored_name":name,"extracted_text":extracted,"note":"Extracted content is untrusted input; review before importing into live records."}
 
-def verify_whatsapp_signature(raw: bytes, signature: Optional[str]):
-    if not WA_APP_SECRET: return False
-    if not signature or not signature.startswith("sha256="): return False
-    expected=hmac.new(WA_APP_SECRET.encode(),raw,hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected,signature.split("=",1)[1])
+def verify_whatsapp_signature(raw: bytes, signature: Optional[str]) -> bool:
+    secret = os.getenv("WHATSAPP_APP_SECRET", "")
+    return verify_hmac_sha256_signature(raw, signature, secret)
 
 @app.get("/webhooks/whatsapp")
 def whatsapp_verify(request: Request):
@@ -412,7 +403,8 @@ def whatsapp_verify(request: Request):
     mode=request.query_params.get("hub.mode")
     token=request.query_params.get("hub.verify_token")
     challenge=request.query_params.get("hub.challenge")
-    if mode=="subscribe" and WA_VERIFY_TOKEN and hmac.compare_digest(token or "",WA_VERIFY_TOKEN):
+    verify_token=os.getenv("WHATSAPP_VERIFY_TOKEN", "")
+    if mode=="subscribe" and verify_token and token and hmac.compare_digest(token,verify_token):
         return PlainTextResponse(challenge or "")
     raise HTTPException(403,"Webhook verification failed")
 
@@ -497,11 +489,7 @@ except Exception as _e:
 # ONDC Beckn Protocol v1.2 Integration (/api/v1/ondc/*)
 try:
     import ondc_network
-    def _get_ondc_db():
-        conn = sqlite3.connect(DB_PATH)
-        conn.row_factory = sqlite3.Row
-        return conn
-    app.include_router(ondc_network.get_ondc_router(_get_ondc_db))
+    app.include_router(ondc_network.get_ondc_router(db))
 except Exception as _e:
     print(f"Warning: ONDC Network Router could not be registered: {_e}")
 
