@@ -45,5 +45,8 @@
     "en": "English",
     "hi": "Hindi",
     "mr": "Marathi"
+  },
+  "Accessibility": {
+    "skipToMain": "Skip to main content"
   }
 }

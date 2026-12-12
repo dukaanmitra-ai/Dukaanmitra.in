@@ -549,7 +549,7 @@ const LandingPage: React.FC = () => {
                         {f.desc}
                       </p>
                       <div className="pt-4 border-t border-slate-100 group-hover:border-indigo-400">
-                        <p className="text-[10px] font-black uppercase tracking-[0.25em] text-indigo-600 group-hover:text-white mb-1">
+                        <p className="text-xs font-black uppercase tracking-[0.25em] text-indigo-600 group-hover:text-white mb-1">
                           Bharat Advantage
                         </p>
                         <p className="text-sm font-bold text-slate-800 group-hover:text-white">
@@ -600,7 +600,7 @@ const LandingPage: React.FC = () => {
                       </span>
                       <span
                         className={cn(
-                          "text-[10px] font-black uppercase tracking-[0.25em] mt-1 italic",
+                          "text-xs font-black uppercase tracking-[0.25em] mt-1",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",
@@ -613,7 +613,7 @@ const LandingPage: React.FC = () => {
                   <div className="flex-1 space-y-4 mb-8">
                     {p.features.map((feat, j) => (
                       <div key={j} className="flex items-center gap-3">
-                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-[10px] font-black shrink-0">
+                        <div className="w-5 h-5 bg-emerald-500/20 text-emerald-500 rounded-full flex items-center justify-center text-xs font-black shrink-0">
                           ✓
                         </div>
                         <span className="text-sm font-semibold opacity-90 tracking-tight">
@@ -633,7 +633,7 @@ const LandingPage: React.FC = () => {
                     >
                       <p
                         className={cn(
-                          "text-[9px] font-black uppercase tracking-widest mb-1",
+                          "text-xs font-black uppercase tracking-widest mb-1",
                           p.name === "Growth + Supply"
                             ? "text-muted-on-dark"
                             : "text-muted-on-light",

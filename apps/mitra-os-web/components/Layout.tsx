@@ -620,7 +620,7 @@ const Layout: React.FC<LayoutProps> = ({
             WhatsApp First • DukaanMitra • Jahan Inventory, Wahan DukaanMitra •
             AI Business OS • WhatsApp First
           </div>
-          <div className="mt-8 text-center text-[10px] font-black uppercase tracking-widest text-muted-on-dark">
+          <div className="mt-8 text-center text-xs font-black uppercase tracking-widest text-muted-on-dark">
             © 2026 DukaanMitra. All Rights Reserved.
           </div>
         </footer>
@@ -741,7 +741,7 @@ const Layout: React.FC<LayoutProps> = ({
           <div className="text-2xl lg:text-3xl font-black tracking-tight italic text-white">
             DukaanMitra
           </div>
-          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-[10px] font-bold uppercase tracking-widest border border-indigo-400/20">
+          <div className="mt-2.5 inline-flex items-center px-2.5 py-1 bg-[#1A203C] text-indigo-300 rounded-md text-xs font-bold uppercase tracking-widest border border-indigo-400/20">
             {isAdmin ? "🛡️ Infrastructure Ops" : "⚙️ Retail Merchant"}
           </div>
         </Link>
@@ -750,7 +750,7 @@ const Layout: React.FC<LayoutProps> = ({
           aria-label="Primary"
           className="flex-1 px-4 pt-6 space-y-1.5 overflow-y-auto no-scrollbar"
         >
-          <div className="px-3 mb-4 text-[10px] font-bold uppercase tracking-[0.15em] text-muted-on-dark italic flex items-center justify-between">
+          <div className="px-3 mb-4 text-xs font-bold uppercase tracking-[0.15em] text-muted-on-dark flex items-center justify-between">
             <span>Core Navigation</span>
             <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]"></span>
           </div>
@@ -798,7 +798,7 @@ const Layout: React.FC<LayoutProps> = ({
               <div className="overflow-hidden">
                 <p className="text-xs font-bold truncate">{displayName}</p>
                 {displayEmail && (
-                  <p className="text-[10px] text-slate-400 truncate font-medium">
+                  <p className="text-xs text-slate-400 truncate font-medium">
                     {displayEmail}
                   </p>
                 )}

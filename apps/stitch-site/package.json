@@ -5,6 +5,11 @@
   "description": "Synchronized static Stitch screens showcase for dukaanmitra.in with Material Symbols deduplication and Google Fonts icon_names subsetting",
   "scripts": {
     "build": "node ../../scripts/optimize-stitch-fonts.js",
-    "check:fonts": "node ../../scripts/optimize-stitch-fonts.js --check"
+    "check:fonts": "node ../../scripts/optimize-stitch-fonts.js --check",
+    "test:a11y": "node ../../scripts/test-stitch-a11y.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "playwright": "^1.52.0"
   }
 }
