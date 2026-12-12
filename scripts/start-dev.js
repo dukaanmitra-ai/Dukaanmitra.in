@@ -30,18 +30,23 @@ const coreProcess = spawn(npmCmd, ['run', 'dev'], {
   env: {
     ...process.env,
     PORT: '3000',
-    QUEUE_MODE: 'memory',
-    REDIS_URL: 'memory',
+    QUEUE_MODE: process.env.QUEUE_MODE || 'redis',
+    REDIS_URL: process.env.REDIS_URL || 'redis://localhost:6379',
     OPENWA_URL: 'http://localhost:2785',
     AI_SERVICES_URL: 'http://127.0.0.1:8000',
   },
 });
 
-// 2. Launch Python AI Services
+// 2. Launch Python AI Services (stateless against core-engine)
 const aiProcess = spawn(pythonBin, ['-m', 'uvicorn', 'app:app', '--port', '8000', '--reload'], {
   cwd: aiDir,
   stdio: 'inherit',
   shell: true,
+  env: {
+    ...process.env,
+    CORE_ENGINE_URL: process.env.CORE_ENGINE_URL || 'http://localhost:3000',
+    AI_STATELESS_MODE: process.env.AI_STATELESS_MODE || 'true',
+  },
 });
 
 // 3. Launch OpenWA WhatsApp Gateway

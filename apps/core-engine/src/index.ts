@@ -6,6 +6,7 @@ import path from 'path';
 import { EventStore } from './core/events/event-store';
 import { EventRouter } from './core/events/event-router';
 import { N8nDispatcher } from './core/events/n8n-dispatcher';
+import { EventType } from './core/events/types';
 import { validateRuntimeConfig } from './core/config/runtime-config';
 import { OutboxService } from './core/outbox/outbox.service';
 import { OutboxWorker } from './core/outbox/outbox-worker';
@@ -24,7 +25,12 @@ import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
 import { createAppRoutes } from './api/routes/app.routes';
 import { createOndcRoutes } from './api/routes/ondc.routes';
+import { createV1Routes } from './api/routes/v1.routes';
 import { createIntegrationRoutes } from './api/routes/integration.routes';
+import { AuditService } from './core/services/audit.service';
+import { N8nDispatcherService } from './core/services/n8n-dispatcher.service';
+import { PushService } from './core/services/push.service';
+import { ApprovalService } from './core/services/approval.service';
 
 dotenv.config();
 
@@ -51,10 +57,10 @@ app.use(
 );
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type,Authorization,x-staff-token,x-staff-id,x-razorpay-signature'
+    'Content-Type,Authorization,Idempotency-Key,X-Idempotency-Key,X-Actor-Id,X-Actor-Role,X-Store-Id,X-Client-Source,x-staff-token,x-staff-id,x-razorpay-signature'
   );
   if (req.method === 'OPTIONS') {
     return res.sendStatus(204);
@@ -72,6 +78,11 @@ const eventRouter = new EventRouter(eventStore, runtimeConfig.redisUrl, {
 });
 const outboxService = new OutboxService(prisma);
 const outboxWorker = new OutboxWorker(prisma);
+
+const auditService = new AuditService(prisma);
+const n8nDispatcher = new N8nDispatcherService(prisma);
+const pushService = new PushService(prisma);
+const approvalService = new ApprovalService(prisma, auditService, n8nDispatcher, pushService, eventRouter);
 
 // ─── Agent manager ──────────────────────────────────────────
 // All agents are internal in-process workers managed by the core system itself.
@@ -180,10 +191,22 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
-const n8nDispatcher = new N8nDispatcher(eventStore);
-const n8nQueue = eventRouter.getQueue('n8n_dispatcher');
-if (n8nQueue) {
-  n8nQueue.process(async (job) => { await n8nDispatcher.dispatch(job.data); });
+const n8nBridgeDispatcher = new N8nDispatcher(eventStore);
+const N8N_BRIDGE_EVENTS = new Set<EventType>([
+  EventType.N8N_WEBHOOK_DISPATCH,
+  EventType.WORKFLOW_TRIGGERED,
+  EventType.LEDGER_PROPOSAL_APPROVED,
+  EventType.MRR_FORECAST_VARIANCE,
+]);
+const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nDispatcherQueue) {
+  n8nDispatcherQueue.process(async (job) => {
+    if (N8N_BRIDGE_EVENTS.has(job.data.type)) {
+      await n8nBridgeDispatcher.dispatch(job.data);
+    } else {
+      await n8nDispatcher.process(job);
+    }
+  });
 }
 
 app.use(
@@ -193,6 +216,7 @@ app.use(
     ocrConfigured: Boolean(ocrProvider),
   })
 );
+app.use('/api/v1', createV1Routes({ approvalService, auditService, n8nDispatcher, pushService, eventRouter }));
 app.use('/api', createAppRoutes(eventRouter, prisma));
 app.use('/api/integration', createIntegrationRoutes(eventRouter));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));

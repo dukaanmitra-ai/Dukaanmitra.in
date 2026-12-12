@@ -16,6 +16,8 @@ model Event {
   payload        Json
   metadata       Json?
   status         String   @default("PENDING")
+  actorId        String?
+  actorRole      String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -361,6 +363,118 @@ model KnowledgeDoc {
   @@index([storeId, kind])
 }
 
+// ─── Canonical Approvals, Ledger, Audit Trail, Idempotency & Push ───────────
+
+model ApprovalProposal {
+  id             String    @id @default(cuid())
+  storeId        String
+  actorId        String
+  actorRole      String
+  actionType     String    // hinglish_khata_parsed | merchant_onboarding_handoff | delivery_status_updated | mrr_reporting | ledger_posting
+  requiredRole   String    @default("super_admin")
+  source         String    @default("AI_SERVICES")
+  payload        Json
+  status         String    @default("PENDING_APPROVAL") // PENDING_APPROVAL | APPROVED | REJECTED | EXPIRED
+  idempotencyKey String    @unique
+  decisionReason String?
+  resolvedBy     String?
+  resolvedRole   String?
+  resolvedAt     DateTime?
+  expiresAt      DateTime
+  ledgerEntryId  String?
+  n8nDispatchId  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([storeId, status])
+  @@index([status, createdAt])
+  @@index([requiredRole, status])
+}
+
+model LedgerEntry {
+  id             String   @id @default(cuid())
+  storeId        String
+  customerId     String?
+  customerName   String?
+  customerPhone  String?
+  entryType      String   // credit | debit | payment | sale
+  amount         Float
+  description    String?
+  source         String   @default("STUDIO_OS")
+  idempotencyKey String   @unique
+  proposalId     String?
+  actorId        String?
+  actorRole      String?
+  createdAt      DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([customerPhone])
+  @@index([proposalId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  storeId    String?
+  actorId    String
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String?
+  outcome    String   // ALLOWED | DENIED
+  reason     String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@index([outcome])
+}
+
+model IdempotencyRecord {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  scope      String
+  statusCode Int      @default(200)
+  response   Json
+  createdAt  DateTime @default(now())
+
+  @@index([scope])
+}
+
+model DevicePushToken {
+  id        String   @id @default(cuid())
+  userId    String
+  role      String
+  storeId   String?
+  platform  String   // android | desktop | web
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@index([userId])
+  @@index([storeId])
+}
+
+model N8nDispatchLog {
+  id             String   @id @default(cuid())
+  eventId        String?
+  proposalId     String?
+  workflowType   String   // hinglish_khata_parsed | merchant_onboarding_handoff | delivery_status_updated | mrr_reporting
+  idempotencyKey String   @unique
+  targetUrl      String
+  signature      String
+  payload        Json
+  status         String   @default("PENDING") // PENDING | DELIVERED | FAILED
+  responseCode   Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([workflowType, status])
+  @@index([proposalId])
+}
+
 // ─── RBAC, Plans, Razorpay Subscriptions & Monthly Quota ────────────────────
 
 enum StaffRole {
@@ -454,4 +568,3 @@ model UsageCounter {
   @@unique([storeId, monthKey])
   @@index([storeId])
 }
-

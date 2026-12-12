@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.PermissionRequest
@@ -31,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
+    private lateinit var nativeBridge: NativeBridge
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
 
@@ -94,11 +96,63 @@ class MainActivity : AppCompatActivity() {
 
         configureWebView()
         registerBackNavigation()
+        ApprovalNotificationManager.ensureChannel(this)
+        requestNotificationPermissionIfNeeded()
+
+        val deepLinkProposalId = extractApprovalIdFromIntent(intent)
+        if (deepLinkProposalId != null) {
+            nativeBridge.pendingApprovalId = deepLinkProposalId
+        }
 
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
-            webView.loadUrl(BuildConfig.TARGET_URL)
+            val initialUrl = if (deepLinkProposalId != null) {
+                "${BuildConfig.TARGET_URL.trimEnd('/')}/approvals/${Uri.encode(deepLinkProposalId)}"
+            } else {
+                BuildConfig.TARGET_URL
+            }
+            webView.loadUrl(initialUrl)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val proposalId = extractApprovalIdFromIntent(intent) ?: return
+        nativeBridge.dispatchDeepLinkToWeb(proposalId)
+    }
+
+    private fun extractApprovalIdFromIntent(intent: Intent?): String? {
+        val fromExtra = intent?.getStringExtra(ApprovalNotificationManager.EXTRA_APPROVAL_ID)
+        if (!fromExtra.isNullOrBlank()) return fromExtra
+        val uri = intent?.data ?: return null
+        if (uri.scheme == "dukaanmitra" && uri.host == "approvals") {
+            return uri.lastPathSegment
+        }
+        if ((uri.scheme == "https" || uri.scheme == "http") && uri.pathSegments.firstOrNull() == "approvals") {
+            return uri.pathSegments.getOrNull(1)
+        }
+        return null
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runtimePermissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            }
+        }
+    }
+
+    private fun handoffApprovalToWebView(proposalId: String) {
+        val escaped = proposalId.replace("'", "\\'")
+        val js = "window.dispatchEvent(new CustomEvent('dukaanmitra:open-approval', { detail: { proposalId: '$escaped' } }));"
+        runOnUiThread {
+            webView.evaluateJavascript(js, null)
+            val targetUrl = "${BuildConfig.TARGET_URL.trimEnd('/')}/approvals/${Uri.encode(proposalId)}"
+            if (webView.url != targetUrl) {
+                webView.loadUrl(targetUrl)
+            }
         }
     }
 
@@ -114,6 +168,11 @@ class MainActivity : AppCompatActivity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString = "DukaanMitra-Native-Android/1.0 (${userAgentString})"
         }
+
+        nativeBridge = NativeBridge(this) { proposalId ->
+            handoffApprovalToWebView(proposalId)
+        }
+        webView.addJavascriptInterface(nativeBridge, "DukaanMitraNative")
 
         webView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             swipeRefresh.isEnabled = scrollY == 0
@@ -139,6 +198,14 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
+                val pendingId = nativeBridge.pendingApprovalId
+                if (!pendingId.isNullOrBlank()) {
+                    val escaped = pendingId.replace("'", "\\'")
+                    view?.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('dukaanmitra:open-approval', { detail: { proposalId: '$escaped' } }));",
+                        null
+                    )
+                }
             }
 
             override fun onReceivedError(

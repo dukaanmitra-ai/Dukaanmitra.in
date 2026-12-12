@@ -33,6 +33,7 @@ import { ErrorBanner } from "./ui/ErrorBanner";
 import { Input } from "./ui/Input";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { StatWidget } from "./ui/StatWidget";
+import { ApprovalsQueuePanel } from "./ApprovalsQueuePanel";
 
 const PAGE_SIZE = 50;
 
@@ -543,6 +544,8 @@ export const AdminDashboard: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      <ApprovalsQueuePanel />
     </div>
   );
 };

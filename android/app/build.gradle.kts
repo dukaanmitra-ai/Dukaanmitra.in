@@ -76,6 +76,11 @@ android {
         targetSdk = 35
         versionCode = releaseVersionCode
         versionName = releaseVersionName
+        buildConfigField(
+            "String",
+            "CORE_ENGINE_API_URL",
+            quoteBuildConfigString(System.getenv("CORE_ENGINE_API_URL") ?: "https://api.dukaanmitra.in")
+        )
     }
 
     flavorDimensions += "env"

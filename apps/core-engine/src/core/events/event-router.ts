@@ -113,6 +113,7 @@ export class EventRouter {
   private eventStore: EventStore;
   private redisUrl?: string;
   private allowMemoryQueue: boolean;
+  private queueMode: 'redis' | 'postgres' | 'memory' = 'redis';
   private maxRecursionDepth: number;
 
   constructor(
@@ -134,6 +135,18 @@ export class EventRouter {
     this.initializeQueues();
   }
 
+  public isDurable(): boolean {
+    return this.queueMode !== 'memory';
+  }
+
+  public getQueueMode(): 'redis' | 'postgres' | 'memory' {
+    return this.queueMode;
+  }
+
+  public getEventStore(): EventStore {
+    return this.eventStore;
+  }
+
   private initializeQueues() {
     const queueNames = [
       'bill_parser',
@@ -148,7 +161,7 @@ export class EventRouter {
       'inventory_agent',
       'onboarding_agent',
       'knowledge_agent',
-      // Outbound n8n webhook dispatcher
+      // Outbound signed n8n workflow dispatcher (durable across restarts via Redis)
       'n8n_dispatcher',
     ];
 
@@ -160,7 +173,7 @@ export class EventRouter {
 
     if (isProd && wantsMemory) {
       throw new ConfigurationError(
-        'InMemoryQueue is forbidden in production (NODE_ENV=production). Provide a valid DATABASE_URL (and optionally REDIS_URL).'
+        'QUEUE_MODE=memory is disallowed in production (InMemoryQueue is forbidden when NODE_ENV=production). Provide a valid DATABASE_URL (and optionally REDIS_URL).'
       );
     }
 
@@ -173,13 +186,15 @@ export class EventRouter {
       );
     }
 
+    this.queueMode = useMemory ? 'memory' : hasValidRedis ? 'redis' : 'postgres';
+
     for (const name of queueNames) {
       if (useMemory) {
         this.queues.set(name, new InMemoryQueue(name));
       } else if (hasValidRedis && this.redisUrl) {
         const queue = new Queue(name, this.redisUrl, {
           defaultJobOptions: {
-            attempts: 3,
+            attempts: 5,
             backoff: {
               type: 'exponential',
               delay: 2000,
@@ -189,7 +204,9 @@ export class EventRouter {
           },
         });
         queue.on('error', (err) => {
-          console.error(`[EventRouter:${name}] Redis queue error:`, err.message);
+          if (process.env.NODE_ENV !== 'test') {
+            console.error(`[EventRouter:${name}] Redis queue error:`, err.message);
+          }
         });
         this.queues.set(name, queue as unknown as IQueue);
       } else {
@@ -254,7 +271,7 @@ export class EventRouter {
     throw new CircuitBreakerError(tripReason, savedEvent.id, alertEvent.id);
   }
 
-  async route(event: BaseEvent): Promise<BaseEvent> {
+  async route(event: BaseEvent): Promise<BaseEvent & { deduplicated?: boolean }> {
     const normalizedGuard = createGuardContext(event.guardContext, { mode: 'event' });
     const eventNodeSignature = `event:${event.type}`;
     const routeDecision = evaluateGuard(normalizedGuard, eventNodeSignature, { mode: 'event' });
@@ -282,7 +299,6 @@ export class EventRouter {
       savedFailed.guardContext = routeDecision.context;
       return savedFailed;
     }
-
     const enrichedEvent: BaseEvent = {
       ...event,
       guardContext: routeDecision.context,
@@ -300,14 +316,14 @@ export class EventRouter {
     const { event: savedEvent, duplicate } = await this.eventStore.saveWithIdempotency(enrichedEvent);
     savedEvent.guardContext = routeDecision.context;
     if (duplicate) {
-      return savedEvent;
+      return { ...savedEvent, deduplicated: true };
     }
 
     // Circuit breaker guard for self-recursive chains
     await this.checkCircuitBreaker(savedEvent);
 
     await this.dispatchInternal(savedEvent);
-    return savedEvent;
+    return { ...savedEvent, deduplicated: false };
   }
 
   /**
@@ -421,10 +437,24 @@ export class EventRouter {
         break;
       }
 
-      // Outbox-driven n8n automation events (handled by WorkflowOutbox / OutboxWorker)
-      case EventType.KHATA_PARSED:
+      // Canonical approved & operational workflows -> n8n_dispatcher
+      case EventType.APPROVAL_APPROVED:
+      case EventType.HINGLISH_KHATA_PARSED:
       case EventType.MERCHANT_ONBOARDING_HANDOFF:
       case EventType.DELIVERY_STATUS_UPDATED:
+      case EventType.MRR_REPORT_REQUESTED:
+        await this.enqueue('n8n_dispatcher', savedEvent);
+        break;
+
+      case EventType.APPROVAL_CREATED:
+      case EventType.APPROVAL_REJECTED:
+        if (savedEvent.id) {
+          await this.eventStore.updateStatus(savedEvent.id, EventStatus.COMPLETED);
+        }
+        break;
+
+      // Outbox-driven n8n automation events (handled by WorkflowOutbox / OutboxWorker)
+      case EventType.KHATA_PARSED:
       case EventType.MRR_REPORT_SCHEDULED:
       case EventType.APPROVAL_REQUIRED:
       case EventType.APPROVAL_RESOLVED:
@@ -433,10 +463,6 @@ export class EventRouter {
       default:
         console.warn(`No route defined for event type: ${savedEvent.type}`);
     }
-  }
-
-  getEventStore(): EventStore {
-    return this.eventStore;
   }
 
   async enqueue(queueName: string, event: BaseEvent): Promise<void> {

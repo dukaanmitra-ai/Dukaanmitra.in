@@ -27,9 +27,14 @@ export function isValidActorRole(role: unknown): role is ActorRole {
 const EVENT_ROLE_PERMISSIONS: Record<EventType, readonly ActorRole[]> = {
   // Finance & super_admin protected workflows
   [EventType.KHATA_PARSED]: ['super_admin', 'finance'],
+  [EventType.HINGLISH_KHATA_PARSED]: ['super_admin', 'finance'],
   [EventType.MRR_REPORT_SCHEDULED]: ['super_admin', 'finance'],
+  [EventType.MRR_REPORT_REQUESTED]: ['super_admin', 'finance'],
   [EventType.APPROVAL_REQUIRED]: ['super_admin', 'finance'],
   [EventType.APPROVAL_RESOLVED]: ['super_admin', 'finance'],
+  [EventType.APPROVAL_CREATED]: ['super_admin', 'finance', 'sales_rep', 'delivery_lead'],
+  [EventType.APPROVAL_APPROVED]: ['super_admin', 'finance'],
+  [EventType.APPROVAL_REJECTED]: ['super_admin', 'finance'],
   [EventType.LEDGER_PROPOSAL_APPROVED]: ['super_admin', 'finance'],
   [EventType.MRR_FORECAST_VARIANCE]: ['super_admin', 'finance'],
   [EventType.CIRCUIT_BREAKER_TRIPPED]: ['super_admin', 'finance'],

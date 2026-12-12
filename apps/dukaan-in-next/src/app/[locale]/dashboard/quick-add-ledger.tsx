@@ -4,15 +4,13 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
-import { collection, serverTimestamp, doc, getDoc, setDoc } from "firebase/firestore";
 import { AlertTriangle, Bot, Check, Loader2, X } from "lucide-react";
-
-import { useAuth, useFirestore } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { createStoreLedgerEntry } from "@/lib/core-engine-client";
 
 const formSchema = z.object({
   query: z.string().min(3, "Please enter a transaction, e.g., '98... Ravi 500 udhaar'"),
@@ -48,8 +46,6 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [pendingReview, setPendingReview] = useState<PendingReviewState | null>(null);
-  const firestore = useFirestore();
-  const auth = useAuth();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -86,7 +82,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         if (parsed.confidence_score < 0.7) {
           toast({
             title: "Low Confidence — Review & Edit",
-            description: "Please verify or correct the parsed fields below before saving. Your edit will improve future parses.",
+            description: "Please verify or correct the parsed fields below before saving.",
           });
         }
       } catch (error: any) {
@@ -129,53 +125,6 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           return;
         }
 
-        // 2. Resolve customer phone number if not provided directly in review
-        let customerPhone = cleanPhone;
-        if (!customerPhone) {
-          const customersCollection = collection(firestore, "shops", shopId, "customers");
-          const customerRef = doc(customersCollection, cleanName.toLowerCase().replace(/ /g, "-"));
-          const customerDoc = await getDoc(customerRef);
-
-          if (!customerDoc.exists() || !customerDoc.data()?.phone) {
-            toast({
-              title: "Phone Number Required",
-              description: `To create a new customer '${cleanName}', please include their 10-digit phone number.`,
-              variant: "destructive",
-            });
-            return;
-          }
-          customerPhone = customerDoc.data()?.phone;
-        }
-
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          throw new Error("Authentication required. Please sign in again.");
-        }
-
-        // 3. Submit through authenticated server boundary (LedgerService)
-        const response = await fetch("/api/ledger", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
-            shopId,
-            customerPhone,
-            customerName: cleanName,
-            amount: numericAmount,
-            item: cleanItems,
-            type: txType,
-            source: "app-ai",
-          }),
-        });
-
-        const responseData = await response.json().catch(() => null);
-        if (!response.ok) {
-          throw new Error(responseData?.message || "Failed to add ledger entry with AI. Please try again.");
-        }
-
-        // 4. Persist verified correction to shops/{shopId}/khata_corrections
         const orig = pendingReview.originalParse;
         const wasEdited =
           cleanName !== orig.customer_name ||
@@ -184,32 +133,25 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           cleanItems !== orig.items ||
           txType !== orig.type;
 
-        if (wasEdited || orig.confidence_score < 0.7) {
-          const correctionsCollection = collection(firestore, "shops", shopId, "khata_corrections");
-          const correctionRef = doc(correctionsCollection);
-          await setDoc(correctionRef, {
-            id: correctionRef.id,
-            shop_id: shopId,
-            raw_query: pendingReview.rawQuery,
-            original_parse: orig,
-            corrected_parse: {
-              phone: customerPhone || undefined,
-              customer_name: cleanName,
-              amount: numericAmount,
-              items: cleanItems,
-              type: txType,
-            },
-            was_edited: wasEdited,
-            confidence_score: orig.confidence_score,
-            verified: true,
-            ledger_id: responseData?.entryId ?? null,
-            createdAt: serverTimestamp(),
-          });
-        }
+        const res = await createStoreLedgerEntry({
+          storeId: shopId,
+          customerName: cleanName,
+          customerPhone: cleanPhone || undefined,
+          amount: numericAmount,
+          entryType: txType,
+          description: cleanItems,
+          source: "CONSUMER_APP",
+        });
 
         toast({
-          title: wasEdited ? "AI Entry Saved & Correction Learned!" : "AI Entry Added!",
-          description: `Transaction for ${cleanName} for ₹${numericAmount} has been recorded.`,
+          title: res.requiresApproval
+            ? "Sent for Approval"
+            : wasEdited
+              ? "AI Entry Saved!"
+              : "AI Entry Added!",
+          description: res.requiresApproval
+            ? `High-risk transaction for ${cleanName} (₹${numericAmount}) queued for super_admin approval.`
+            : `Transaction for ${cleanName} for ₹${numericAmount} has been recorded in core-engine.`,
         });
 
         setPendingReview(null);
@@ -219,7 +161,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
         console.error("Error with AI ledger add: ", error);
         toast({
           title: "Error",
-          description: error.message || "Failed to add ledger entry with AI. Please try again.",
+          description: error?.message || "Failed to add ledger entry with AI. Please try again.",
           variant: "destructive",
         });
       }
@@ -236,7 +178,7 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
           Quick Add with AI
         </CardTitle>
         <CardDescription>
-          Type a transaction in plain English or Hinglish. Try "9876543210 Ravi 150 udhaar" or "Sunita paid 500".
+          Type a transaction in plain English or Hinglish. Try &quot;9876543210 Ravi 150 udhaar&quot; or &quot;Sunita paid 500&quot;.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -1,4 +1,43 @@
 services:
+  # 0a. Durable Redis Queue Backend (AOF persisted across restarts)
+  redis:
+    image: redis:7-alpine
+    container_name: dukaanmitra-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - dukaanmitra-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 0b. Authoritative PostgreSQL System of Record for core-engine
+  postgres:
+    image: postgres:16-alpine
+    container_name: dukaanmitra-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-dukaanmitra}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-dukaanmitra}
+      - POSTGRES_DB=${POSTGRES_DB:-dukaanmitra}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - dukaanmitra-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dukaanmitra}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # 1. DukaanMitra Core & Superintelligence Unified Runner
   dukaanmitra-enterprise:
     build:
@@ -16,13 +55,24 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - AI_BRAIN_PORT=8000
+      - QUEUE_MODE=redis
+      - REDIS_URL=redis://redis:6379
+      - DATABASE_URL=${DATABASE_URL:-postgresql://dukaanmitra:dukaanmitra@postgres:5432/dukaanmitra}
+      - CORE_ENGINE_URL=http://localhost:3000
+      - AI_STATELESS_MODE=true
+      - N8N_WEBHOOK_BASE_URL=${N8N_WEBHOOK_BASE_URL:-http://n8n:5678/webhook}
+      - N8N_WEBHOOK_SECRET=${N8N_WEBHOOK_SECRET:-dukaanmitra-n8n-webhook-secret}
       - DUKAANMITRA_DB=/app/data/dukaanmitra.db
-      - QUEUE_MODE=memory
       - OPENWA_URL=http://openwa-gateway:2785
       - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-dukaanmitra_verify_token_default}
       - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
       - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
       - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
     networks:
       - dukaanmitra-net
     healthcheck:
@@ -100,3 +150,5 @@ networks:
 volumes:
   dukaanmitra-data:
   openwa-data:
+  redis-data:
+  postgres-data:

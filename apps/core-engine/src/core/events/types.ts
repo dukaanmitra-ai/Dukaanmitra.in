@@ -23,6 +23,9 @@ export enum EventType {
   STORE_ONBOARDED = 'STORE_ONBOARDED',
   KNOWLEDGE_CAPTURED = 'KNOWLEDGE_CAPTURED',
 
+  // Canonical Approvals & n8n Workflow Loops
+  HINGLISH_KHATA_PARSED = 'HINGLISH_KHATA_PARSED',
+
   // n8n Event Bridge & Self-Recursive Governance
   N8N_WEBHOOK_DISPATCH = 'N8N_WEBHOOK_DISPATCH',
   N8N_CALLBACK_RECEIVED = 'N8N_CALLBACK_RECEIVED',
@@ -35,7 +38,11 @@ export enum EventType {
   KHATA_PARSED = 'KHATA_PARSED',
   MERCHANT_ONBOARDING_HANDOFF = 'MERCHANT_ONBOARDING_HANDOFF',
   DELIVERY_STATUS_UPDATED = 'DELIVERY_STATUS_UPDATED',
+  MRR_REPORT_REQUESTED = 'MRR_REPORT_REQUESTED',
   MRR_REPORT_SCHEDULED = 'MRR_REPORT_SCHEDULED',
+  APPROVAL_CREATED = 'APPROVAL_CREATED',
+  APPROVAL_APPROVED = 'APPROVAL_APPROVED',
+  APPROVAL_REJECTED = 'APPROVAL_REJECTED',
   APPROVAL_REQUIRED = 'APPROVAL_REQUIRED',
   APPROVAL_RESOLVED = 'APPROVAL_RESOLVED',
 }
@@ -46,6 +53,11 @@ export enum EventSource {
   POS = 'POS',
   VOICE = 'VOICE',
   SYSTEM = 'SYSTEM',
+  STUDIO_OS = 'STUDIO_OS',
+  DESKTOP = 'DESKTOP',
+  ANDROID = 'ANDROID',
+  CONSUMER_APP = 'CONSUMER_APP',
+  AI_SERVICES = 'AI_SERVICES',
   N8N = 'N8N',
 }
 
@@ -90,6 +102,8 @@ export const BaseEventSchema = z.object({
   metadata: RecursiveTraceMetadataSchema.optional(),
   guardContext: ExecutionGuardContextSchema.optional(),
   status: z.nativeEnum(EventStatus).default(EventStatus.PENDING),
+  actorId: z.string().optional(),
+  actorRole: z.string().optional(),
   createdAt: z.date().optional(),
 });
 

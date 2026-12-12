@@ -50,12 +50,14 @@ export class EventStore {
 
   private mapPrismaEvent(record: {
     id: string;
-    idempotencyKey: string | null;
+    idempotencyKey?: string | null;
     type: string;
     source: string;
     payload: unknown;
     metadata: unknown;
     status: string;
+    actorId?: string | null;
+    actorRole?: string | null;
     createdAt: Date;
   }): BaseEvent {
     return {
@@ -66,8 +68,14 @@ export class EventStore {
       payload: record.payload as Record<string, any>,
       metadata: (record.metadata as Record<string, any>) ?? undefined,
       status: record.status as EventStatus,
+      actorId: record.actorId ?? undefined,
+      actorRole: record.actorRole ?? undefined,
       createdAt: record.createdAt,
     };
+  }
+
+  async findByIdempotencyKey(idempotencyKey: string): Promise<BaseEvent | null> {
+    return this.getByIdempotencyKey(idempotencyKey);
   }
 
   async saveWithIdempotency(event: BaseEvent): Promise<SaveEventResult> {
@@ -84,12 +92,14 @@ export class EventStore {
       try {
         const saved = await this.prisma.event.create({
           data: {
-            idempotencyKey: event.idempotencyKey,
+            idempotencyKey: event.idempotencyKey || null,
             type: event.type,
             source: event.source,
             payload: event.payload,
             metadata: (event.metadata || {}) as any,
             status: event.status || EventStatus.PENDING,
+            actorId: event.actorId || null,
+            actorRole: event.actorRole || null,
           },
         });
         return {
@@ -134,9 +144,23 @@ export class EventStore {
     return { event: memoryEvent, duplicate: false };
   }
 
-  async save(event: BaseEvent): Promise<BaseEvent> {
+  async save(event: BaseEvent): Promise<BaseEvent & { deduplicated?: boolean }> {
     const result = await this.saveWithIdempotency(event);
-    return result.event;
+    return { ...result.event, deduplicated: result.duplicate };
+  }
+
+  async listRecent(limit: number = 100): Promise<BaseEvent[]> {
+    if (!this.useMemory && this.prisma) {
+      const events = await this.prisma.event.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      });
+      return events.map((e) => this.mapPrismaEvent(e));
+    }
+
+    return Array.from(this.memoryEvents.values())
+      .sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0))
+      .slice(0, limit);
   }
 
   async updateStatus(eventId: string, status: EventStatus): Promise<void> {

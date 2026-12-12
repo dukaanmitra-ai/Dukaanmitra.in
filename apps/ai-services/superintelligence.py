@@ -12,6 +12,54 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any, Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
+from core_engine_client import CoreEngineClient, CoreEngineError
+
+ROLE_MAP = {
+    "owner": "super_admin",
+    "manager": "finance",
+    "staff": "sales_rep",
+    "viewer": "client",
+    "super_admin": "super_admin",
+    "sales_rep": "sales_rep",
+    "delivery_lead": "delivery_lead",
+    "finance": "finance",
+    "client": "client",
+}
+
+def normalize_rbac_role(role: Optional[str]) -> str:
+    return ROLE_MAP.get((role or "").strip().lower(), "client")
+
+def is_stateless_core_enabled() -> bool:
+    return bool(os.getenv("CORE_ENGINE_URL")) and os.getenv("AI_STATELESS_MODE", "false").lower() == "true"
+
+def parse_hinglish_khata_command(message: str) -> Optional[Dict[str, Any]]:
+    low = message.lower().strip()
+    m_debit = re.search(
+        r"([\w\s]+?)(?:\s+ki|\s+ka|\s+ko)?\s+(?:rs\.?|inr|\u20b9|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:rs\.?|inr|\u20b9|rupees)?\s*(?:udhaari|udhari|debt|baaki|likho|jama)",
+        low,
+    )
+    if not m_debit:
+        m_debit = re.search(
+            r"(?:udhaari|udhari|debt)\s+(?:of\s+)?(?:rs\.?|inr|\u20b9|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:for|to|ka)?\s*([\w\s]+)",
+            low,
+        )
+        if m_debit:
+            amount = float(m_debit.group(1))
+            cname = m_debit.group(2).strip()
+        else:
+            return None
+    else:
+        cname = m_debit.group(1).strip()
+        amount = float(m_debit.group(2))
+
+    entry_type = "payment" if "jama" in low else "debit"
+    return {
+        "action": "record_ledger_entry",
+        "customerName": cname.title(),
+        "entryType": entry_type,
+        "amount": amount,
+        "notes": f"AI command: {message}",
+    }
 
 from sandbox.config import config as sandbox_config
 from sandbox.providers.factory import get_model
@@ -1936,7 +1984,57 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 2. Shared AI Command Endpoint
     @app.post("/api/v1/ai/command")
-    def execute_command(body: AiCommandIn, authorization: Optional[str] = Header(default=None)):
+    def execute_command(
+        body: AiCommandIn,
+        authorization: Optional[str] = Header(default=None),
+        x_actor_id: Optional[str] = Header(default=None),
+        x_actor_role: Optional[str] = Header(default=None),
+        x_store_id: Optional[str] = Header(default=None),
+        idempotency_key: Optional[str] = Header(default=None),
+    ):
+        if is_stateless_core_enabled():
+            Guardrails.check_prompt_injection(body.message)
+            if Guardrails.check_ambiguous_amount(body.message):
+                return {
+                    "type": "clarification_needed",
+                    "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
+                    "locale": body.locale,
+                }
+            actor_id = x_actor_id or "ai-copilot"
+            actor_role = normalize_rbac_role(x_actor_role or "finance")
+            store_id = body.shopId or x_store_id or "default-store"
+            parsed = parse_hinglish_khata_command(body.message)
+            if parsed:
+                client = CoreEngineClient()
+                try:
+                    resp = client.create_proposal(
+                        store_id=store_id,
+                        actor_id=actor_id,
+                        actor_role=actor_role,
+                        action_type="hinglish_khata_parsed",
+                        payload=parsed,
+                        idempotency_key=idempotency_key,
+                        required_role="super_admin",
+                    )
+                    prop = resp.get("proposal", {})
+                    return {
+                        "type": "proposal_created",
+                        "proposal_id": prop.get("id"),
+                        "requires_approval": True,
+                        "stateless": True,
+                        "message": f"Prastav tayyar hai: {parsed['customerName']} ke khate mein ₹{parsed['amount']:.2f} darj karne ke liye super_admin approval chahiye.",
+                        "proposal": prop,
+                        "locale": body.locale,
+                    }
+                except CoreEngineError as ce:
+                    raise HTTPException(status_code=ce.status_code, detail=ce.message)
+            return {
+                "type": "fallback",
+                "stateless": True,
+                "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Ramesh ka 500 udhaari likho'.",
+                "locale": body.locale,
+            }
+
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1957,7 +2055,24 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 3. Pending Proposals List
     @app.get("/api/v1/ai/proposals")
-    def list_proposals(shopId: Optional[str] = None, authorization: Optional[str] = Header(default=None)):
+    def list_proposals(
+        shopId: Optional[str] = None,
+        authorization: Optional[str] = Header(default=None),
+        x_actor_id: Optional[str] = Header(default=None),
+        x_actor_role: Optional[str] = Header(default=None),
+        x_store_id: Optional[str] = Header(default=None),
+    ):
+        if is_stateless_core_enabled():
+            client = CoreEngineClient()
+            try:
+                return client.list_proposals(
+                    actor_id=x_actor_id or "ai-copilot",
+                    actor_role=normalize_rbac_role(x_actor_role or "super_admin"),
+                    store_id=shopId or x_store_id,
+                )
+            except CoreEngineError as ce:
+                raise HTTPException(status_code=ce.status_code, detail=ce.message)
+
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1985,7 +2100,27 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 4. Proposal Approval Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/approve")
-    def approve_proposal(proposal_id: str, authorization: Optional[str] = Header(default=None)):
+    def approve_proposal(
+        proposal_id: str,
+        authorization: Optional[str] = Header(default=None),
+        x_actor_id: Optional[str] = Header(default=None),
+        x_actor_role: Optional[str] = Header(default=None),
+        x_store_id: Optional[str] = Header(default=None),
+        idempotency_key: Optional[str] = Header(default=None),
+    ):
+        if is_stateless_core_enabled():
+            client = CoreEngineClient()
+            try:
+                return client.approve_proposal(
+                    proposal_id=proposal_id,
+                    actor_id=x_actor_id or "super-admin",
+                    actor_role=normalize_rbac_role(x_actor_role or "super_admin"),
+                    store_id=x_store_id,
+                    idempotency_key=idempotency_key,
+                )
+            except CoreEngineError as ce:
+                raise HTTPException(status_code=ce.status_code, detail=ce.message)
+
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
@@ -1997,7 +2132,30 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
 
     # 5. Proposal Rejection Endpoint
     @app.post("/api/v1/ai/proposals/{proposal_id}/reject")
-    def reject_proposal(proposal_id: str, body: Optional[ProposalRejectIn] = None, authorization: Optional[str] = Header(default=None)):
+    def reject_proposal(
+        proposal_id: str,
+        body: Optional[ProposalRejectIn] = None,
+        authorization: Optional[str] = Header(default=None),
+        x_actor_id: Optional[str] = Header(default=None),
+        x_actor_role: Optional[str] = Header(default=None),
+        x_store_id: Optional[str] = Header(default=None),
+        idempotency_key: Optional[str] = Header(default=None),
+    ):
+        if is_stateless_core_enabled():
+            client = CoreEngineClient()
+            try:
+                reason = body.reason if body and body.reason else "Rejected by reviewer"
+                return client.reject_proposal(
+                    proposal_id=proposal_id,
+                    actor_id=x_actor_id or "super-admin",
+                    actor_role=normalize_rbac_role(x_actor_role or "super_admin"),
+                    store_id=x_store_id,
+                    idempotency_key=idempotency_key,
+                    reason=reason,
+                )
+            except CoreEngineError as ce:
+                raise HTTPException(status_code=ce.status_code, detail=ce.message)
+
         with get_conn() as conn:
             try:
                 auth_ctx = verify_token(conn, authorization)
