@@ -5,6 +5,8 @@ import { ToastProvider } from "../../components/ui/ToastProvider";
 
 // --- Firebase / Firestore Mocks ---
 const mockOnSnapshot = vi.fn();
+const mockGetDocs = vi.fn();
+const mockGetAggregateFromServer = vi.fn();
 const mockDoc = vi.fn((_db: unknown, _col: string, id: string) => ({
   type: "document",
   path: `${_col}/${id}`,
@@ -19,6 +21,10 @@ const mockQuery = vi.fn((ref: unknown) => ({
 }));
 const mockWhere = vi.fn();
 const mockLimit = vi.fn();
+const mockOrderBy = vi.fn();
+const mockStartAfter = vi.fn();
+const mockCount = vi.fn(() => ({ type: "count" }));
+const mockSum = vi.fn((field: string) => ({ type: "sum", field }));
 
 const mockAuthState: {
   currentUser: {
@@ -45,6 +51,12 @@ vi.mock("firebase/firestore", () => ({
   query: (...args: unknown[]) => mockQuery(...(args as [unknown])),
   where: (...args: unknown[]) => mockWhere(...args),
   limit: (...args: unknown[]) => mockLimit(...args),
+  orderBy: (...args: unknown[]) => mockOrderBy(...args),
+  startAfter: (...args: unknown[]) => mockStartAfter(...args),
+  count: () => mockCount(),
+  sum: (...args: unknown[]) => mockSum(...(args as [string])),
+  getDocs: (...args: unknown[]) => mockGetDocs(...args),
+  getAggregateFromServer: (...args: unknown[]) => mockGetAggregateFromServer(...args),
   onSnapshot: (...args: unknown[]) => mockOnSnapshot(...args),
 }));
 
@@ -79,7 +91,10 @@ vi.mock("recharts", async () => {
 
 import { StoreDashboard } from "../../components/StoreDashboard";
 import { AdminDashboard } from "../../components/AdminDashboard";
-import { RazorpayCheckoutButton } from "../../components/RazorpayCheckoutButton";
+import {
+  RazorpayCheckoutButton,
+  resetRazorpayScriptLoader,
+} from "../../components/RazorpayCheckoutButton";
 import { useFirestoreSubscription } from "../../hooks/useFirestoreSubscription";
 
 const renderWithToast = (ui: React.ReactElement) =>
@@ -337,17 +352,16 @@ describe("AdminDashboard", () => {
 
   it("shows skeleton loader then clears loading and renders ErrorBanner with Retry Sync on Firestore error", async () => {
     let call = 0;
-    mockOnSnapshot.mockImplementation(
-      (_q: unknown, onNext: (snap: unknown) => void, onError: (err: Error) => void) => {
-        call += 1;
-        if (call === 1) {
-          setTimeout(() => onError(new Error("Admin read denied")), 0);
-        } else {
-          setTimeout(() => onNext({ docs: [] }), 0);
-        }
-        return vi.fn();
-      },
-    );
+    mockGetAggregateFromServer.mockResolvedValue({
+      data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
+    });
+    mockGetDocs.mockImplementation(async () => {
+      call += 1;
+      if (call === 1) {
+        throw new Error("Admin read denied");
+      }
+      return { docs: [] };
+    });
 
     renderWithToast(<AdminDashboard />);
     expect(screen.getByLabelText("Loading Admin Dashboard")).toBeInTheDocument();
@@ -374,6 +388,10 @@ describe("RazorpayCheckoutButton", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRazorpayScriptLoader();
+    document
+      .querySelectorAll('script[src="https://checkout.razorpay.com/v1/checkout.js"]')
+      .forEach((el) => el.remove());
     mockAuthState.currentUser = null;
     alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     delete (window as unknown as { Razorpay?: unknown }).Razorpay;
@@ -404,8 +422,18 @@ describe("RazorpayCheckoutButton", () => {
     renderWithToast(<RazorpayCheckoutButton amount={999} planName="Pro" />);
     fireEvent.click(screen.getByRole("button", { name: "Pay ₹999" }));
 
+    const script = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+    );
+    expect(script).not.toBeNull();
+    // Script loads without initializing window.Razorpay
+    script!.dispatchEvent(new Event("load"));
+
     await waitFor(() => {
-      expect(screen.getByText("Payment SDK unavailable")).toBeInTheDocument();
+      expect(screen.getByText("Checkout failed")).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/Razorpay checkout SDK failed to initialize/i).length,
+      ).toBeGreaterThan(0);
     });
     expect(alertSpy).not.toHaveBeenCalled();
   });
