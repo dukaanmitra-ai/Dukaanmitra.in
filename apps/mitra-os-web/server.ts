@@ -3,8 +3,8 @@ import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import Razorpay from "razorpay";
-import crypto from "crypto";
 import compression from "compression";
+import { verifyRazorpaySignature } from "./lib/verifyRazorpaySignature";
 
 async function startServer() {
   const app = express();
@@ -76,6 +76,12 @@ async function startServer() {
 
   app.post("/api/verify-payment", async (req, res) => {
     try {
+      const result = verifyRazorpaySignature(req.body, process.env.RAZORPAY_KEY_SECRET);
+
+      if ("error" in result) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+
       const {
         razorpay_order_id,
         razorpay_payment_id,
@@ -85,39 +91,15 @@ async function startServer() {
         amount_inr,
       } = req.body || {};
 
-      if (
-        !razorpay_order_id ||
-        !razorpay_payment_id ||
-        !razorpay_signature ||
-        !business_id ||
-        !plan_tier
-      ) {
+      if (!business_id && !plan_tier) {
+        return res.status(result.status).json({ success: true, message: result.message });
+      }
+
+      if (!business_id || !plan_tier) {
         return res.status(400).json({
           success: false,
-          error:
-            "Missing required fields: razorpay_order_id, razorpay_payment_id, razorpay_signature, business_id, plan_tier",
+          error: "Missing required fields: business_id and plan_tier must both be provided",
         });
-      }
-
-      const secret = process.env.RAZORPAY_KEY_SECRET || "";
-      if (!secret) {
-        return res
-          .status(500)
-          .json({ success: false, error: "RAZORPAY_KEY_SECRET is not configured" });
-      }
-
-      const generated_signature = crypto
-        .createHmac("sha256", secret)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest("hex");
-
-      const genBuf = Buffer.from(generated_signature, "utf8");
-      const sigBuf = Buffer.from(String(razorpay_signature), "utf8");
-      const valid =
-        genBuf.length === sigBuf.length && crypto.timingSafeEqual(genBuf, sigBuf);
-
-      if (!valid) {
-        return res.status(400).json({ success: false, error: "Invalid signature" });
       }
 
       const coreBrainBaseUrl =

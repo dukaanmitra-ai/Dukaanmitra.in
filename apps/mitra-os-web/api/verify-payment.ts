@@ -1,27 +1,10 @@
-import crypto from "crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { verifyRazorpaySignature } from "../lib/verifyRazorpaySignature";
 
 const CORE_BRAIN_BASE_URL =
   process.env.CORE_BRAIN_API_URL ||
   process.env.API_BASE_URL ||
   "https://api.dukaanmitra.in";
-
-function verifyRazorpaySignature(
-  orderId: string,
-  paymentId: string,
-  signature: string,
-  secret: string,
-): boolean {
-  if (!secret || !signature) return false;
-  const generated = crypto
-    .createHmac("sha256", secret)
-    .update(`${orderId}|${paymentId}`)
-    .digest("hex");
-  const genBuf = Buffer.from(generated, "utf8");
-  const sigBuf = Buffer.from(signature, "utf8");
-  if (genBuf.length !== sigBuf.length) return false;
-  return crypto.timingSafeEqual(genBuf, sigBuf);
-}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
@@ -29,6 +12,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    const result = verifyRazorpaySignature(req.body, process.env.RAZORPAY_KEY_SECRET);
+
+    if ("error" in result) {
+      return res.status(result.status).json({ success: false, error: result.error });
+    }
+
     const {
       razorpay_order_id,
       razorpay_payment_id,
@@ -36,38 +25,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       business_id,
       plan_tier,
       amount_inr,
-    } = req.body || {};
+    } = (req.body || {}) as Record<string, unknown>;
 
-    if (
-      !razorpay_order_id ||
-      !razorpay_payment_id ||
-      !razorpay_signature ||
-      !business_id ||
-      !plan_tier
-    ) {
+    if (!business_id && !plan_tier) {
+      return res.status(result.status).json({ success: true, message: result.message });
+    }
+
+    if (!business_id || !plan_tier) {
       return res.status(400).json({
         success: false,
-        error:
-          "Missing required fields: razorpay_order_id, razorpay_payment_id, razorpay_signature, business_id, plan_tier",
+        error: "Missing required fields: business_id and plan_tier must both be provided",
       });
-    }
-
-    const secret = process.env.RAZORPAY_KEY_SECRET || "";
-    if (!secret) {
-      return res
-        .status(500)
-        .json({ success: false, error: "RAZORPAY_KEY_SECRET is not configured" });
-    }
-
-    if (
-      !verifyRazorpaySignature(
-        razorpay_order_id,
-        razorpay_payment_id,
-        razorpay_signature,
-        secret,
-      )
-    ) {
-      return res.status(400).json({ success: false, error: "Invalid signature" });
     }
 
     const headers: Record<string, string> = {

@@ -1,6 +1,18 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { db } from "../firebase";
-import { collection, onSnapshot, query } from "firebase/firestore";
+import {
+  collection,
+  getDocs,
+  query,
+  orderBy,
+  limit,
+  startAfter,
+  getAggregateFromServer,
+  count,
+  sum,
+  type QueryDocumentSnapshot,
+  type DocumentData,
+} from "firebase/firestore";
 import {
   LayoutDashboard,
   Store,
@@ -11,12 +23,17 @@ import {
   IndianRupee,
   AlertCircle,
   Clock,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { BarChart, Bar, Tooltip, ResponsiveContainer, XAxis } from "recharts";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Input } from "./ui/Input";
 import { StatWidget } from "./ui/StatWidget";
+
+const PAGE_SIZE = 50;
 
 interface StoreData {
   id: string;
@@ -64,23 +81,39 @@ interface MrrSummaryResponse {
   }>;
 }
 
+interface PlatformKpis {
+  totalStores: number;
+  totalSales: number;
+  totalUdhaar: number;
+}
+
 export const AdminDashboard: React.FC = () => {
   const [firestoreStores, setFirestoreStores] = useState<StoreData[]>([]);
   const [mrrSummary, setMrrSummary] = useState<MrrSummaryResponse | null>(null);
   const [mrrError, setMrrError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isPageLoading, setIsPageLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [kpis, setKpis] = useState<PlatformKpis>({
+    totalStores: 0,
+    totalSales: 0,
+    totalUdhaar: 0,
+  });
+  const [cursorStack, setCursorStack] = useState<
+    QueryDocumentSnapshot<DocumentData>[]
+  >([]);
+  const [hasNextPage, setHasNextPage] = useState(false);
+  const [refreshToken, setRefreshToken] = useState(0);
 
+  const lastVisibleDocRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(
+    null,
+  );
+  const firestoreLoadedRef = useRef(false);
+  const apiLoadedRef = useRef(false);
+
+  // Fetch live MRR summary from Core Brain API
   useEffect(() => {
-    let mounted = true;
-    let firestoreDone = false;
-    let apiDone = false;
-
-    const checkDone = () => {
-      if (mounted && firestoreDone && apiDone) {
-        setLoading(false);
-      }
-    };
+    let cancelled = false;
 
     const fetchMrrSummary = async () => {
       try {
@@ -96,114 +129,208 @@ export const AdminDashboard: React.FC = () => {
           throw new Error(body.detail || body.error || `HTTP ${res.status}`);
         }
         const data = (await res.json()) as MrrSummaryResponse;
-        if (mounted) {
+        if (!cancelled) {
           setMrrSummary(data);
           setMrrError(null);
         }
       } catch (err: unknown) {
-        if (mounted) {
+        if (!cancelled) {
           setMrrError(
-            err instanceof Error ? err.message : "Failed to fetch live MRR metrics",
+            err instanceof Error
+              ? err.message
+              : "Failed to fetch live MRR metrics",
           );
         }
       } finally {
-        apiDone = true;
-        checkDone();
+        apiLoadedRef.current = true;
+        if (!cancelled && firestoreLoadedRef.current) {
+          setLoading(false);
+        }
       }
     };
 
     fetchMrrSummary();
 
-    let unsubscribe = () => {};
-    try {
-      const storesRef = collection(db, "stores");
-      const q = query(storesRef);
-      unsubscribe = onSnapshot(
-        q,
-        (snapshot) => {
-          const storesList = snapshot.docs.map(
-            (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
-          );
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshToken]);
 
-          storesList.sort((a, b) => {
-            const timeA =
-              typeof a.createdAt === "object" && a.createdAt?.toMillis
-                ? a.createdAt.toMillis()
-                : 0;
-            const timeB =
-              typeof b.createdAt === "object" && b.createdAt?.toMillis
-                ? b.createdAt.toMillis()
-                : 0;
-            return timeB - timeA;
-          });
+  // Fetch server-side platform KPIs without downloading the full stores collection
+  useEffect(() => {
+    let cancelled = false;
+    const storesRef = collection(db, "stores");
 
-          if (mounted) {
-            setFirestoreStores(storesList);
-          }
-          firestoreDone = true;
-          checkDone();
-        },
-        () => {
-          firestoreDone = true;
-          checkDone();
-        },
-      );
-    } catch {
-      firestoreDone = true;
-      checkDone();
-    }
+    getAggregateFromServer(storesRef, {
+      totalStores: count(),
+      totalSales: sum("totalSales"),
+      totalUdhaar: sum("totalUdhaar"),
+    })
+      .then((aggregateSnapshot) => {
+        if (cancelled) return;
+        const data = aggregateSnapshot.data();
+        setKpis({
+          totalStores: Number(data.totalStores ?? 0),
+          totalSales: Number(data.totalSales ?? 0),
+          totalUdhaar: Number(data.totalUdhaar ?? 0),
+        });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Failed to fetch platform KPI aggregations:", error);
+      });
 
     return () => {
-      mounted = false;
-      unsubscribe();
+      cancelled = true;
     };
-  }, []);
+  }, [refreshToken]);
 
-  const backendStores: StoreData[] = (mrrSummary?.stores || []).map((s) => ({
-    id: s.id,
-    name: s.name,
-    whatsappNumber: s.kind,
-    planTier: s.plan_tier,
-    monthlyFee: s.monthly_fee,
-    subscriptionStatus: s.subscription_status,
-    totalSales: s.total_sales || 0,
-    totalUdhaar: s.total_udhaar || 0,
-    createdAt: s.created_at,
-  }));
+  // Fetch cursor-paginated stores ordered by createdAt desc
+  useEffect(() => {
+    let cancelled = false;
+    setIsPageLoading(true);
 
-  const stores: StoreData[] =
-    firestoreStores.length > 0 ? firestoreStores : backendStores;
+    const storesRef = collection(db, "stores");
+    const activeCursor =
+      cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : null;
+    const q = activeCursor
+      ? query(
+          storesRef,
+          orderBy("createdAt", "desc"),
+          startAfter(activeCursor),
+          limit(PAGE_SIZE),
+        )
+      : query(storesRef, orderBy("createdAt", "desc"), limit(PAGE_SIZE));
 
-  const totalSales = stores.reduce((acc, s) => acc + (s.totalSales || 0), 0);
-  const totalUdhaar = stores.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0);
+    getDocs(q)
+      .then((snapshot) => {
+        if (cancelled) return;
+        const storesList = snapshot.docs.map(
+          (doc) => ({ id: doc.id, ...doc.data() }) as StoreData,
+        );
+
+        setFirestoreStores(storesList);
+        setHasNextPage(snapshot.docs.length === PAGE_SIZE);
+        lastVisibleDocRef.current =
+          snapshot.docs.length > 0
+            ? snapshot.docs[snapshot.docs.length - 1]
+            : null;
+        firestoreLoadedRef.current = true;
+        if (apiLoadedRef.current) {
+          setLoading(false);
+        }
+        setIsPageLoading(false);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Failed to fetch stores page:", error);
+        setFirestoreStores([]);
+        setHasNextPage(false);
+        lastVisibleDocRef.current = null;
+        firestoreLoadedRef.current = true;
+        if (apiLoadedRef.current) {
+          setLoading(false);
+        }
+        setIsPageLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cursorStack, refreshToken]);
+
+  const hasPrevPage = cursorStack.length > 0;
+
+  const handleNextPage = useCallback(() => {
+    const cursor = lastVisibleDocRef.current;
+    if (!hasNextPage || isPageLoading || !cursor) return;
+    setCursorStack((prev) => [...prev, cursor]);
+  }, [hasNextPage, isPageLoading]);
+
+  const handlePrevPage = useCallback(() => {
+    if (isPageLoading) return;
+    setCursorStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+  }, [isPageLoading]);
+
+  const handleRefresh = useCallback(() => {
+    if (isPageLoading) return;
+    setRefreshToken((token) => token + 1);
+  }, [isPageLoading]);
+
+  const backendStores = useMemo<StoreData[]>(
+    () =>
+      (mrrSummary?.stores || []).map((s) => ({
+        id: s.id,
+        name: s.name,
+        whatsappNumber: s.kind,
+        planTier: s.plan_tier,
+        monthlyFee: s.monthly_fee,
+        subscriptionStatus: s.subscription_status,
+        totalSales: s.total_sales || 0,
+        totalUdhaar: s.total_udhaar || 0,
+        createdAt: s.created_at,
+      })),
+    [mrrSummary],
+  );
+
+  const stores = useMemo<StoreData[]>(
+    () => (firestoreStores.length > 0 ? firestoreStores : backendStores),
+    [firestoreStores, backendStores],
+  );
+
+  const fallbackTotalSales = useMemo(
+    () => stores.reduce((acc, s) => acc + (s.totalSales || 0), 0),
+    [stores],
+  );
+  const fallbackTotalUdhaar = useMemo(
+    () => stores.reduce((acc, s) => acc + (s.totalUdhaar || 0), 0),
+    [stores],
+  );
+  const displayTotalStores =
+    kpis.totalStores > 0
+      ? kpis.totalStores
+      : (mrrSummary?.total_businesses ?? stores.length);
+  const displayTotalSales =
+    kpis.totalSales > 0 ? kpis.totalSales : fallbackTotalSales;
+  const displayTotalUdhaar =
+    kpis.totalUdhaar > 0 ? kpis.totalUdhaar : fallbackTotalUdhaar;
+
   const totalMrr = mrrSummary?.total_mrr_inr ?? 0;
   const mrrGrowthPct = mrrSummary?.mrr_growth_pct ?? null;
   const paidConversionPct = mrrSummary?.paid_conversion_pct ?? 0;
   const pendingApprovals = mrrSummary?.pending_approvals ?? 0;
 
-  const filteredStores = stores.filter((s) => {
-    const term = searchTerm.toLowerCase();
-    return (
-      s.name.toLowerCase().includes(term) ||
-      (s.whatsappNumber || "").toLowerCase().includes(term) ||
-      (s.planTier || "").toLowerCase().includes(term)
-    );
-  });
-
-  const chartData =
-    (mrrSummary?.snapshots?.length || 0) > 0
-      ? mrrSummary!.snapshots.slice(-7).map((snap) => ({
-          name: snap.snapshot_date.slice(5),
-          mrr: snap.total_mrr_inr,
-          paid: snap.active_paid_subscriptions,
-        }))
-      : stores.slice(0, 5).map((s) => ({
-          name: s.name,
-          sales: s.totalSales || 0,
-          udhaar: s.totalUdhaar || 0,
-        }));
+  const filteredStores = useMemo(
+    () =>
+      stores.filter((s) => {
+        const term = searchTerm.toLowerCase();
+        return (
+          (s.name || "").toLowerCase().includes(term) ||
+          (s.whatsappNumber || "").toLowerCase().includes(term) ||
+          (s.planTier || "").toLowerCase().includes(term)
+        );
+      }),
+    [stores, searchTerm],
+  );
 
   const hasMrrSnapshots = (mrrSummary?.snapshots?.length || 0) > 0;
+
+  const chartData = useMemo(
+    () =>
+      hasMrrSnapshots
+        ? mrrSummary!.snapshots.slice(-7).map((snap) => ({
+            name: snap.snapshot_date.slice(5),
+            mrr: snap.total_mrr_inr,
+            paid: snap.active_paid_subscriptions,
+          }))
+        : stores.slice(0, 5).map((s) => ({
+            name: s.name,
+            sales: s.totalSales || 0,
+            udhaar: s.totalUdhaar || 0,
+          })),
+    [hasMrrSnapshots, mrrSummary, stores],
+  );
+
   const mrrGrowthBarWidth =
     mrrGrowthPct !== null
       ? Math.max(0, Math.min(100, Math.round(Math.abs(mrrGrowthPct))))
@@ -212,7 +339,6 @@ export const AdminDashboard: React.FC = () => {
     0,
     Math.min(100, Math.round(paidConversionPct)),
   );
-
   if (loading)
     return (
       <div className="p-8 text-center text-gray-500">
@@ -278,19 +404,19 @@ export const AdminDashboard: React.FC = () => {
         />
         <StatWidget
           label="Total Stores"
-          value={mrrSummary?.total_businesses ?? stores.length}
+          value={displayTotalStores}
           icon={<Store size={24} />}
           color="indigo"
         />
         <StatWidget
           label="Platform Sales"
-          value={`₹${totalSales.toLocaleString("en-IN")}`}
+          value={`₹${displayTotalSales.toLocaleString()}`}
           icon={<TrendingUp size={24} />}
           color="amber"
         />
         <StatWidget
           label="Active Udhaar"
-          value={`₹${totalUdhaar.toLocaleString("en-IN")}`}
+          value={`₹${displayTotalUdhaar.toLocaleString()}`}
           icon={<IndianRupee size={24} />}
           color="rose"
         />
@@ -355,7 +481,7 @@ export const AdminDashboard: React.FC = () => {
                         <td className="px-8 py-6">
                           <div className="flex items-center gap-4">
                             <div className="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-2xl flex items-center justify-center font-black text-xl shadow-inner italic">
-                              {s.name[0]}
+                              {s.name?.[0] || "S"}
                             </div>
                             <span className="font-black text-slate-900 italic tracking-tight">
                               {s.name}
@@ -369,12 +495,12 @@ export const AdminDashboard: React.FC = () => {
                         </td>
                         <td className="px-8 py-6 text-right">
                           <span className="text-sm font-black text-slate-900 italic tracking-tighter">
-                            ₹{(s.totalSales || 0).toLocaleString("en-IN")}
+                            ₹{(s.totalSales || 0).toLocaleString()}
                           </span>
                         </td>
                         <td className="px-8 py-6 text-right">
                           <span className="text-sm font-black text-rose-600 italic tracking-tighter">
-                            ₹{(s.totalUdhaar || 0).toLocaleString("en-IN")}
+                            ₹{(s.totalUdhaar || 0).toLocaleString()}
                           </span>
                         </td>
                         <td className="px-8 py-6">
@@ -397,6 +523,45 @@ export const AdminDashboard: React.FC = () => {
                 </table>
               </div>
             )}
+          </div>
+          <div className="flex items-center justify-between gap-2 px-8 py-4 border-t border-slate-100 bg-slate-50/50">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={isPageLoading}
+              leftIcon={
+                <RefreshCw
+                  size={14}
+                  className={isPageLoading ? "animate-spin" : ""}
+                />
+              }
+            >
+              Refresh
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handlePrevPage}
+                disabled={!hasPrevPage || isPageLoading}
+                leftIcon={<ChevronLeft size={14} />}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleNextPage}
+                disabled={!hasNextPage || isPageLoading}
+                rightIcon={<ChevronRight size={14} />}
+              >
+                Next
+              </Button>
+            </div>
           </div>
         </Card>
 

@@ -10,10 +10,15 @@ vi.mock("./firebase", () => ({
 vi.mock("firebase/firestore", () => ({
   collection: vi.fn(() => ({})),
   query: vi.fn(() => ({})),
-  onSnapshot: vi.fn((_q, onNext) => {
-    onNext({ docs: [] });
-    return () => {};
-  }),
+  orderBy: vi.fn(() => ({})),
+  limit: vi.fn(() => ({})),
+  startAfter: vi.fn(() => ({})),
+  count: vi.fn(() => ({})),
+  sum: vi.fn(() => ({})),
+  getDocs: vi.fn(async () => ({ docs: [] })),
+  getAggregateFromServer: vi.fn(async () => ({
+    data: () => ({ totalStores: 0, totalSales: 0, totalUdhaar: 0 }),
+  })),
 }));
 
 import { AdminDashboard } from "./components/AdminDashboard";

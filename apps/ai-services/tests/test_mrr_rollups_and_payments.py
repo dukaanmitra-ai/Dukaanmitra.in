@@ -335,18 +335,19 @@ class TestMrrRollupsAndPayments(unittest.TestCase):
 
         captured_req = {}
 
-        def fake_urlopen(req, timeout=5):
-            captured_req["url"] = req.full_url
-            captured_req["body"] = req.data
-            captured_req["sig"] = req.headers.get("X-dukaanmitra-signature") or req.headers.get("X-DukaanMitra-Signature")
+        def fake_httpx_post(url, content=b"", headers=None, timeout=5.0):
+            captured_req["url"] = url
+            captured_req["body"] = content
+            headers = headers or {}
+            captured_req["sig"] = headers.get("X-dukaanmitra-signature") or headers.get("X-DukaanMitra-Signature")
             mock_res = MagicMock()
-            mock_res.status = 200
-            mock_res.__enter__.return_value = mock_res
+            mock_res.status_code = 200
+            mock_res.raise_for_status = MagicMock()
             return mock_res
 
         os.environ["N8N_MRR_WEBHOOK_URL"] = "https://n8n.example.com/webhook/mrr"
         try:
-            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            with patch("core_brain.httpx.post", side_effect=fake_httpx_post):
                 r1 = self.client.get(
                     "/api/v1/core-brain/cron/daily-mrr-rollup",
                     headers={"Authorization": "Bearer test-cron-secret-123"},
@@ -367,12 +368,12 @@ class TestMrrRollupsAndPayments(unittest.TestCase):
             self.assertEqual(webhook_json["total_mrr_inr"], 898.0)
 
             # Second call on the same UTC date -> idempotent replay, no duplicate snapshot
-            with patch("urllib.request.urlopen") as mock_urlopen_2:
+            with patch("core_brain.httpx.post") as mock_post_2:
                 r2 = self.client.get(
                     "/api/v1/core-brain/cron/daily-mrr-rollup",
                     headers={"Authorization": "Bearer test-cron-secret-123"},
                 )
-                mock_urlopen_2.assert_not_called()
+                mock_post_2.assert_not_called()
             self.assertEqual(r2.status_code, 200)
             self.assertTrue(r2.json()["idempotent_replay"])
 
