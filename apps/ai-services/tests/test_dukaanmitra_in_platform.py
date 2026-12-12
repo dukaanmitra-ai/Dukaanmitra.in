@@ -201,7 +201,8 @@ class TestDukaanMitraInPlatform(unittest.TestCase):
         with open(nginx_conf, "r", encoding="utf-8-sig") as f:
             conf = f.read()
 
-        self.assertIn("server_name dukaanmitra.in", conf)
+        self.assertIn("server_name api.dukaanmitra.in", conf)
+        self.assertIn("server_name whatsapp.dukaanmitra.in", conf)
         self.assertIn("proxy_pass http://dukaanmitra_ai_web;", conf)
         self.assertIn("proxy_pass http://dukaanmitra_core_engine;", conf)
         self.assertIn("Strict-Transport-Security", conf)
