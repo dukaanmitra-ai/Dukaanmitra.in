@@ -3,6 +3,7 @@ import { Helmet } from "react-helmet-async";
 import { useParams, Link, Navigate } from "react-router-dom";
 import geoData from "../lib/geoData.json";
 import { HybridMovieWrapper } from "./HybridMovieWrapper";
+import { FOUNDER_LINKEDIN_URL } from "../lib/brandLinks";
 import {
   resolveCityCoords,
   buildLocalBusinessSchema,
@@ -506,7 +507,7 @@ export const GlobalCityPage: React.FC = () => {
             <p className="text-slate-400 font-medium italic">
               DukaanMitra by{" "}
               <a
-                href="https://www.linkedin.com/in/amitsharma"
+                href={FOUNDER_LINKEDIN_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-400 hover:underline"

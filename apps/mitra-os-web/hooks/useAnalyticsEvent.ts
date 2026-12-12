@@ -1,23 +1,20 @@
-import { useCallback } from "react";
+import { useCallback } from 'react';
+import {
+  trackAnalyticsEvent,
+  type AnalyticsEventMap,
+  type AnalyticsEventName,
+} from '../lib/analytics';
 
-// Extend the window object to include gtag and dataLayer
-declare global {
-  interface Window {
-    gtag?: (...args: unknown[]) => void;
-    dataLayer?: unknown[];
-  }
-}
-
-type EventName = "button_click" | "form_submission" | "whatsapp_contact" | string;
+export type { AnalyticsEventMap, AnalyticsEventName };
 
 export function useAnalyticsEvent() {
-  const trackEvent = useCallback((eventName: EventName, eventParams?: Record<string, unknown>) => {
-    if (typeof window !== "undefined" && window.gtag) {
-      window.gtag("event", eventName, eventParams);
-    } else {
-      console.warn("GA4 is not initialized. Event not tracked:", eventName, eventParams);
-    }
-  }, []);
+  const trackEvent = useCallback(
+    <E extends AnalyticsEventName>(eventName: E, eventParams?: AnalyticsEventMap[E]) => {
+      trackAnalyticsEvent(eventName, eventParams);
+    },
+    [],
+  );
 
   return { trackEvent };
 }
+

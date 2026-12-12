@@ -6,8 +6,7 @@ Verifies:
 2. POST /api/v1/core-brain/autopilot-marketing/{business_id} runs 10 x 200 ms OpenWA calls
    concurrently in under 400 ms while GET /api/health stays under 15 ms, and caps concurrency
    at 10 via asyncio.Semaphore(10).
-3. Concurrent ASGI requests across POST /api/uploads, POST
-/api/v1/core-brain/upload-csv/{business_id},
+3. Concurrent ASGI requests across POST /api/uploads, POST /api/v1/core-brain/upload-csv/{business_id},
    POST /api/v1/whatsapp/webhook, and GET /api/v1/mowglai/projects succeed with zero
    sqlite3.ProgrammingError and zero "database is locked" errors.
 4. Regression guards: no blocking urllib.request.urlopen in app.py / core_brain.py,
@@ -26,7 +25,7 @@ import tempfile
 import time
 import unittest
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -34,9 +33,9 @@ AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if AI_SERVICES_DIR not in sys.path:
     sys.path.insert(0, AI_SERVICES_DIR)
 
-import app as app_mod  # noqa: E402
-import core_brain  # noqa: E402
-import dukaanmitra_platform  # noqa: E402
+import app as app_mod
+import core_brain
+import dukaanmitra_platform
 
 
 class TestAsyncConcurrencyAndRegression(unittest.TestCase):
@@ -65,7 +64,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         self._tmp_dir.cleanup()
 
     def _seed_missed_customers(self, biz_id: str, count: int):
-        now = datetime.now(UTC)
+        now = datetime.now(timezone.utc)
         conn = sqlite3.connect(self.test_db)
         conn.execute(
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
@@ -78,9 +77,8 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 d = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d")
                 conn.execute(
                     """
-                    INSERT INTO sales_log
-                    (id, business_id, customer_name, customer_phone, items_json, total_amount,
-                    payment_mode, sale_date, created_at)
+                    INSERT INTO sales
+                    (id, business_id, customer_name, customer_phone, items_json, total_amount, payment_mode, sale_date, created_at)
                     VALUES(?,?,?,?,?,?,?,?,?)
                     """,
                     (
@@ -99,17 +97,13 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         conn.close()
 
     def test_01_whatsapp_send_does_not_stall_health_endpoint(self):
-        """
-        GET /api/health completes in < 15 ms during a concurrent 500 ms POST /api/whatsapp/send.
-        """
+        """GET /api/health completes in < 15 ms during a concurrent 500 ms POST /api/whatsapp/send."""
         app_mod.WA_ACCESS_TOKEN = "test-wa-token"
         app_mod.WA_PHONE_NUMBER_ID = "1234567890"
 
         async def _slow_graph_api(request: httpx.Request) -> httpx.Response:
             await asyncio.sleep(0.5)
-            return httpx.Response(
-                200, json={"messaging_product": "whatsapp", "messages": [{"id": "wamid.1"}]}
-            )
+            return httpx.Response(200, json={"messaging_product": "whatsapp", "messages": [{"id": "wamid.1"}]})
 
         async def _run():
             async with app_mod.lifespan(app_mod.app):
@@ -120,18 +114,13 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 app_mod.app.state.http_client = mock_client
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
-                    async with httpx.AsyncClient(
-                        transport=transport, base_url="http://test"
-                    ) as client:
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
                         # Warm up
                         warm = await client.get("/api/health")
                         self.assertEqual(warm.status_code, 200)
 
                         send_task = asyncio.create_task(
-                            client.post(
-                                "/api/whatsapp/send",
-                                json={"to": "919876543210", "message": "Namaste"},
-                            )
+                            client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Namaste"})
                         )
                         await asyncio.sleep(0.05)
 
@@ -146,10 +135,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         self.assertLess(
                             health_ms,
                             15.0,
-                            (
-                                f"/api/health stalled for {health_ms:.2f} ms during 500 ms "
-                                "/api/whatsapp/send"
-                            ),
+                            f"/api/health stalled for {health_ms:.2f} ms during 500 ms /api/whatsapp/send",
                         )
                 finally:
                     app_mod.app.state.http_client = orig_client
@@ -172,17 +158,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 app_mod.app.state.http_client = mock_client
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
-                    async with httpx.AsyncClient(
-                        transport=transport, base_url="http://test"
-                    ) as client:
-                        res = await client.post(
-                            "/api/whatsapp/send", json={"to": "919876543210", "message": "Test"}
-                        )
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                        res = await client.post("/api/whatsapp/send", json={"to": "919876543210", "message": "Test"})
                         self.assertEqual(res.status_code, 502)
-                        self.assertIn(
-                            "WhatsApp provider request failed: HTTPStatusError",
-                            res.json()["detail"],
-                        )
+                        self.assertIn("WhatsApp provider request failed: HTTPStatusError", res.json()["detail"])
                 finally:
                     app_mod.app.state.http_client = orig_client
                     await mock_client.aclose()
@@ -190,10 +169,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         asyncio.run(_run())
 
     def test_03_autopilot_marketing_concurrent_and_bounded(self):
-        """
-        10 x 200 ms OpenWA calls finish in < 400 ms while /api/health stays < 15 ms, and 15 calls
-        cap at 10 in-flight.
-        """
+        """10 x 200 ms OpenWA calls finish in < 400 ms while /api/health stays < 15 ms, and 15 calls cap at 10 in-flight."""
         biz_10 = f"biz_mkt10_{uuid.uuid4().hex[:8]}"
         biz_15 = f"biz_mkt15_{uuid.uuid4().hex[:8]}"
         self._seed_missed_customers(biz_10, 10)
@@ -220,9 +196,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                 app_mod.app.state.http_client = mock_client
                 try:
                     transport = httpx.ASGITransport(app=app_mod.app)
-                    async with httpx.AsyncClient(
-                        transport=transport, base_url="http://test"
-                    ) as client:
+                    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
                         # 10 targets @ 200ms each should complete in ~200ms (< 400ms), not > 2000ms
                         t0 = time.perf_counter()
                         bcast_task = asyncio.create_task(
@@ -240,16 +214,12 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         bcast_ms = (time.perf_counter() - t0) * 1000.0
 
                         self.assertEqual(health_res.status_code, 200)
-                        self.assertLess(
-                            health_ms, 15.0, f"/api/health took {health_ms:.2f} ms during broadcast"
-                        )
+                        self.assertLess(health_ms, 15.0, f"/api/health took {health_ms:.2f} ms during broadcast")
                         self.assertEqual(bcast_res.status_code, 200)
                         body = bcast_res.json()
                         self.assertEqual(body["mode"], "live_broadcast")
                         self.assertEqual(body["total_targets"], 10)
-                        self.assertTrue(
-                            all(item["status"] == "sent" for item in body["broadcast_log"])
-                        )
+                        self.assertTrue(all(item["status"] == "sent" for item in body["broadcast_log"]))
                         self.assertLess(
                             bcast_ms,
                             400.0,
@@ -270,9 +240,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                             10,
                             f"Semaphore(10) exceeded: max_in_flight={max_in_flight}",
                         )
-                        self.assertGreater(
-                            max_in_flight, 1, "Expected concurrent outbound OpenWA calls"
-                        )
+                        self.assertGreater(max_in_flight, 1, "Expected concurrent outbound OpenWA calls")
                 finally:
                     app_mod.app.state.http_client = orig_client
                     await mock_client.aclose()
@@ -280,12 +248,9 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         asyncio.run(_run())
 
     def test_04_concurrent_asgi_routes_no_sqlite_errors(self):
-        """
-        Concurrent uploads, CSV ingestion, WhatsApp webhook, and Mowglai projects have zero SQLite
-        errors.
-        """
+        """Concurrent uploads, CSV ingestion, WhatsApp webhook, and Mowglai projects have zero SQLite errors."""
         biz_id = f"biz_conc_{uuid.uuid4().hex[:8]}"
-        now_ts = datetime.now(UTC).isoformat()
+        now_ts = datetime.now(timezone.utc).isoformat()
         conn = sqlite3.connect(self.test_db)
         conn.execute(
             "INSERT INTO businesses (id, name, kind, currency, created_at) VALUES(?,?,?,?,?)",
@@ -295,10 +260,10 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         conn.close()
 
         csv_payload = (
-            b"Item Name,Stock,Price,Customer Name,Phone,Date\n"
-            b"Maggi Pack,25,14,Ramesh Ji,9829011111,2026-01-10\n"
-            b"Parle G,40,10,Suresh Ji,9829022222,2026-01-12\n"
-        )
+            "Item Name,Stock,Price,Customer Name,Phone,Date\n"
+            "Maggi Pack,25,14,Ramesh Ji,9829011111,2026-01-10\n"
+            "Parle G,40,10,Suresh Ji,9829022222,2026-01-12\n"
+        ).encode("utf-8")
 
         async def _run():
             async with app_mod.lifespan(app_mod.app):
@@ -309,13 +274,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         tasks.append(
                             client.post(
                                 "/api/uploads",
-                                files={
-                                    "file": (
-                                        f"note_{i}.txt",
-                                        f"Invoice #{i} total 250".encode(),
-                                        "text/plain",
-                                    )
-                                },
+                                files={"file": (f"note_{i}.txt", f"Invoice #{i} total 250".encode(), "text/plain")},
                             )
                         )
                         tasks.append(
@@ -327,10 +286,7 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         tasks.append(
                             client.post(
                                 "/api/v1/whatsapp/webhook",
-                                json={
-                                    "phone": f"+91987654321{i}",
-                                    "message": "Aaj ki sales report batao",
-                                },
+                                json={"phone": f"+91987654321{i}", "message": "Aaj ki sales report batao"},
                             )
                         )
                         tasks.append(client.get("/api/v1/mowglai/projects"))
@@ -340,24 +296,17 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
                         self.assertEqual(
                             resp.status_code,
                             200,
-                            (
-                                f"Concurrent request to {resp.request.url} failed "
-                                f"({resp.status_code}): {resp.text}"
-                            ),
+                            f"Concurrent request to {resp.request.url} failed ({resp.status_code}): {resp.text}",
                         )
                         if resp.request.url.path == "/api/uploads":
                             stored = resp.json().get("stored_name")
                             if stored:
-                                self._uploaded_files.append(
-                                    os.path.join(app_mod.uploads_dir, stored)
-                                )
+                                self._uploaded_files.append(os.path.join(app_mod.uploads_dir, stored))
 
         asyncio.run(_run())
 
     def test_05_regression_guards_no_blocking_urlopen_and_correct_handler_types(self):
-        """
-        Fail if blocking urllib.request.urlopen or async def sync-I/O handlers are reintroduced.
-        """
+        """Fail if blocking urllib.request.urlopen or async def sync-I/O handlers are reintroduced."""
         app_src = pathlib.Path(AI_SERVICES_DIR, "app.py").read_text(encoding="utf-8")
         core_brain_src = pathlib.Path(AI_SERVICES_DIR, "core_brain.py").read_text(encoding="utf-8")
 

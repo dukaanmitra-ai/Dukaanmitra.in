@@ -210,8 +210,8 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Launch Demo Merchant Dashboard/i }));
 
-    expect(await screen.findByTestId("store-dashboard")).toHaveTextContent(
-      `Store Dashboard: ${DEMO_STORE_ID}`
+    expect(await screen.findByTestId("unified-next-redirect")).toHaveTextContent(
+      /Continue to \/dashboard/i
     );
     expect(localStorage.getItem(DEMO_AUTH_STORAGE_KEY)).not.toBeNull();
 
@@ -252,7 +252,9 @@ describe("Unified Merchant Login & Session Provider", () => {
 
     renderApp(["/bible"]);
 
-    expect(await screen.findByTestId("store-dashboard")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("unified-next-redirect")
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("engineering-bible")).not.toBeInTheDocument();
   });
 });

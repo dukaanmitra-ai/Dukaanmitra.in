@@ -3,10 +3,43 @@ import React from "react";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { NotFound } from "./NotFound";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { DEFAULT_OG_IMAGE_URL, SITE_URL } from "../lib/brandLinks";
+
+export type SharePlatform = "WhatsApp" | "Twitter" | "LinkedIn";
+
+export function buildBlogShareUrl(
+  platform: SharePlatform,
+  slug: string,
+  title: string
+): { trackedUrl: string; shareUrl: string } {
+  const utmSource = platform.toLowerCase();
+  const articleUrl = new URL(`/blog/${slug}`, SITE_URL);
+  articleUrl.searchParams.set("utm_source", utmSource);
+  articleUrl.searchParams.set("utm_medium", "social");
+  articleUrl.searchParams.set("utm_campaign", "blog_share");
+  const trackedUrl = articleUrl.toString();
+
+  let shareUrl: string;
+  switch (platform) {
+    case "WhatsApp":
+      shareUrl = `https://wa.me/?text=${encodeURIComponent(`${title} ${trackedUrl}`)}`;
+      break;
+    case "Twitter":
+      shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(trackedUrl)}`;
+      break;
+    case "LinkedIn":
+      shareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(trackedUrl)}`;
+      break;
+  }
+
+  return { trackedUrl, shareUrl };
+}
 
 const blogPosts = {
   "whatsapp-se-khata-kaise-likhe-guide": {
-    title: "WhatsApp se Khata Kaise Likhe — Zero Install AI Business Accounting (2026)",
+    title:
+      "WhatsApp se Khata Kaise Likhe — Zero Install AI Business Accounting (2026)",
     description:
       "Aaj ke digital daur me jahan sab kuch online ho raha hai, wahan hamare desh ke laakhon Inventory Business owners aaj bhi purani laal kitab me udhaar likhte hain. Learn how to digitize your khata on WhatsApp.",
     date: "May 30, 2026",
@@ -41,7 +74,8 @@ const blogPosts = {
     schema: {
       "@context": "https://schema.org",
       "@type": "Article",
-      headline: "WhatsApp se Khata Kaise Likhe — Zero Install AI Business Accounting",
+      headline:
+        "WhatsApp se Khata Kaise Likhe — Zero Install AI Business Accounting",
       author: "Amit Sharma",
     },
   },
@@ -150,7 +184,8 @@ const blogPosts = {
     },
   },
   "kanpur-me-shop-ko-online-kaise-laaye": {
-    title: "Kanpur me shop ko online kaise laaye - The Ultimate Guide for Shop Owners (2026)",
+    title:
+      "Kanpur me shop ko online kaise laaye - The Ultimate Guide for Shop Owners (2026)",
     description:
       "Step by step process to get your Kanpur-based physical shop online using Google Business and WhatsApp. No apps needed. Learn how to grow your local dukaan digitally.",
     date: "April 18, 2026",
@@ -400,7 +435,8 @@ await sandbox.stop();
     },
   },
   "google-business-profile-kaise-banaye": {
-    title: "Google Business Profile Kaise Banaye (2026 Tutorial for Indian Retailers)",
+    title:
+      "Google Business Profile Kaise Banaye (2026 Tutorial for Indian Retailers)",
     description:
       "Learn how to list your business on Google Maps correctly to rank number 1 in your city. Boost your shop's digital visibility in India.",
     date: "April 18, 2026",
@@ -441,7 +477,8 @@ await sandbox.stop();
     },
   },
   "gbp-suspend-kyun-hota-hai": {
-    title: "GBP Suspend Kyun Hota Hai Aur Ise Kaise Fix Karein? (2026 Fix Guide)",
+    title:
+      "GBP Suspend Kyun Hota Hai Aur Ise Kaise Fix Karein? (2026 Fix Guide)",
     description:
       "Is your Google Business Profile suspended due to deceptive content or address mismatch? Learn the root causes and recovery steps for Indian shop owners.",
     date: "April 18, 2026",
@@ -482,7 +519,8 @@ await sandbox.stop();
     },
   },
   "whatsapp-se-order-kaise-le": {
-    title: "WhatsApp Se Order Kaise Le (Step-by-Step Guide for Shop Owners in India)",
+    title:
+      "WhatsApp Se Order Kaise Le (Step-by-Step Guide for Shop Owners in India)",
     description:
       "Stop paying high commissions. Setup WhatsApp Business catalogue and start taking direct orders from local customers. Grow your sales 2x using AI.",
     date: "April 17, 2026",
@@ -523,7 +561,8 @@ await sandbox.stop();
     },
   },
   "local-business-ko-customer-kaise-mile": {
-    title: "Local Business Ko Customer Kaise Mile (Top 5 Strategies for Indian Shops)",
+    title:
+      "Local Business Ko Customer Kaise Mile (Top 5 Strategies for Indian Shops)",
     description:
       "Increase footfall at your physical shop by implementing these 5 digital and offline trust strategies. Master local SEO and WhatsApp growth.",
     date: "April 17, 2026",
@@ -591,7 +630,8 @@ await sandbox.stop();
     schema: {
       "@context": "https://schema.org",
       "@type": "BlogPosting",
-      headline: "How to Manage Inventory Business Digitally in India (2026 Guide)",
+      headline:
+        "How to Manage Inventory Business Digitally in India (2026 Guide)",
       datePublished: "2026-04-11",
       author: { "@type": "Person", name: "Amit Sharma" },
     },
@@ -772,11 +812,32 @@ await sandbox.stop();
 
 const BlogPost: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const { trackEvent } = useAnalyticsEvent();
   const post = slug ? blogPosts[slug as keyof typeof blogPosts] : null;
 
-  if (!post) {
+  if (!post || !slug) {
     return <NotFound />;
   }
+
+  const handleShare = (platform: SharePlatform) => {
+    const { trackedUrl, shareUrl } = buildBlogShareUrl(
+      platform,
+      slug,
+      post.title
+    );
+    trackEvent("social_share", {
+      platform: platform.toLowerCase(),
+      slug,
+      url: trackedUrl,
+    });
+    if (typeof window !== "undefined") {
+      try {
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+      } catch {
+        // Ignore popup blocker errors cleanly
+      }
+    }
+  };
 
   return (
     <article className="max-w-4xl mx-auto py-12 px-6">
@@ -786,13 +847,22 @@ const BlogPost: React.FC = () => {
         <meta property="og:title" content={post.title} />
         <meta property="og:description" content={post.description} />
         <meta property="og:type" content="article" />
-        <meta property="og:url" content={`https://dukaanmitra.in/blog/${slug}`} />
+        <meta
+          property="og:url"
+          content={`https://dukaanmitra.in/blog/${slug}`}
+        />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta property="og:site_name" content="DukaanMitra" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={post.title} />
         <meta name="twitter:description" content={post.description} />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
         <link rel="canonical" href={`https://dukaanmitra.in/blog/${slug}`} />
-        <script type="application/ld+json">{JSON.stringify(post.schema)}</script>
+        <script type="application/ld+json">
+          {JSON.stringify(post.schema)}
+        </script>
       </Helmet>
 
       <Link
@@ -819,7 +889,9 @@ const BlogPost: React.FC = () => {
             AS
           </div>
           <div>
-            <p className="text-sm font-black italic text-slate-900">{post.author}</p>
+            <p className="text-sm font-black italic text-slate-900">
+              {post.author}
+            </p>
             <p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">
               Founder, DukaanMitra
             </p>
@@ -843,22 +915,27 @@ const BlogPost: React.FC = () => {
       <footer className="mt-24 pt-12 border-t border-slate-100">
         <div className="bg-slate-50 p-12 rounded-[3rem] flex flex-col md:flex-row items-center justify-between gap-8">
           <div className="space-y-2">
-            <h2 className="text-2xl font-black text-slate-900 italic tracking-tighter uppercase">
+            <h4 className="text-2xl font-black text-slate-900 italic tracking-tighter uppercase">
               Share this Insight
-            </h2>
+            </h4>
             <p className="text-slate-500 font-bold italic">
               Help other दुकानदार grow their business.
             </p>
           </div>
           <div className="flex gap-4">
-            {["WhatsApp", "Twitter", "LinkedIn"].map((platform) => (
-              <button
-                key={platform}
-                className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all"
-              >
-                {platform}
-              </button>
-            ))}
+            {(["WhatsApp", "Twitter", "LinkedIn"] as SharePlatform[]).map(
+              (platform) => (
+                <button
+                  key={platform}
+                  type="button"
+                  onClick={() => handleShare(platform)}
+                  aria-label={`Share on ${platform}`}
+                  className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all cursor-pointer"
+                >
+                  {platform}
+                </button>
+              )
+            )}
           </div>
         </div>
       </footer>

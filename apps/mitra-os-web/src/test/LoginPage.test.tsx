@@ -119,7 +119,7 @@ describe("LoginPage email verification flow", () => {
     expect(await screen.findByTestId("dashboard-page")).toBeInTheDocument();
   });
 
-  it("guards automatic default store creation in AuthSessionProvider behind emailVerified", async () => {
+  it("reads unified users/{uid} in AuthSessionProvider without writing legacy stores or merchants documents", async () => {
     renderLoginPage();
 
     expect(authStateCallback).toBeTypeOf("function");
@@ -132,6 +132,7 @@ describe("LoginPage email verification flow", () => {
       });
     });
     expect(mockAddDoc).not.toHaveBeenCalled();
+    expect(mockSetDoc).not.toHaveBeenCalled();
 
     await act(async () => {
       await authStateCallback!({
@@ -141,7 +142,9 @@ describe("LoginPage email verification flow", () => {
       });
     });
     await waitFor(() => {
-      expect(mockAddDoc).toHaveBeenCalled();
+      expect(mockGetDoc).toHaveBeenCalledWith({ path: "users/verified-user" });
     });
+    expect(mockAddDoc).not.toHaveBeenCalled();
+    expect(mockSetDoc).not.toHaveBeenCalled();
   });
 });

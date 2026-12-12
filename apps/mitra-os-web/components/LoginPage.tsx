@@ -11,6 +11,17 @@ import {
 } from "firebase/auth";
 import { auth } from "../firebase";
 import { useAuthSession } from "../contexts/AuthSessionContext";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+
+function getFirebaseErrorCode(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && code.length > 0) {
+      return code;
+    }
+  }
+  return "unknown";
+}
 
 function getMerchantFriendlyAuthError(error: unknown, method: "google" | "email"): string {
   const code =
@@ -56,6 +67,7 @@ function getMerchantFriendlyAuthError(error: unknown, method: "google" | "email"
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const { trackEvent } = useAnalyticsEvent();
   const { startDemoSession } = useAuthSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -68,6 +80,7 @@ export const LoginPage: React.FC = () => {
   const handleLaunchMerchantDemo = () => {
     setErrorMsg(null);
     setVerificationNotice(null);
+    trackEvent("demo_login", { role: "merchant", source: "login_page" });
     startDemoSession();
     navigate("/dashboard");
   };
@@ -79,8 +92,14 @@ export const LoginPage: React.FC = () => {
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
+      trackEvent("auth_login", { method: "google_popup", source: "login_page" });
       navigate("/dashboard");
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: "google_popup",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getMerchantFriendlyAuthError(err, "google"));
     } finally {
       setLoading(false);
@@ -106,8 +125,14 @@ export const LoginPage: React.FC = () => {
         );
         return;
       }
+      trackEvent("auth_login", { method: "email", source: "login_page" });
       navigate("/dashboard");
     } catch (err: unknown) {
+      trackEvent("auth_error", {
+        method: "email",
+        source: "login_page",
+        error_code: getFirebaseErrorCode(err),
+      });
       setErrorMsg(getMerchantFriendlyAuthError(err, "email"));
     } finally {
       setLoading(false);

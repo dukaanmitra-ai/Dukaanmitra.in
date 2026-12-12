@@ -23,11 +23,11 @@ const navLinks = [
   { href: "/features", label: "AI Modules" },
   { href: "/insights", label: "Intelligence" },
   { href: "/pricing", label: "Plans" },
-  { href: "/manifesto", label: "Manifesto" },
+  { href: "/demo", label: "Live Demo" },
   { href: "/blog", label: "Blog" },
 ];
 
-const IS_PUBLIC_ONLY = true;
+const IS_PUBLIC_ONLY = false;
 
 export default function Header() {
   const pathname = usePathname();
@@ -35,6 +35,10 @@ export default function Header() {
   const [isMobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
+
+  if (pathname?.startsWith('/dashboard') || pathname?.startsWith('/demo')) {
+    return null;
+  }
 
   const handleSignOut = async () => {
     if (auth) {

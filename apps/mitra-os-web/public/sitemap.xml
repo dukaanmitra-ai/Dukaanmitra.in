@@ -487,10 +487,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/lucknow</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kanpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/kanpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-delhi</loc>
@@ -499,10 +511,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/delhi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-mumbai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/mumbai</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bangalore</loc>
@@ -511,10 +535,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/bangalore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-pune</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/pune</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ahmedabad</loc>
@@ -523,10 +559,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/ahmedabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-hyderabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/hyderabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-chennai</loc>
@@ -535,10 +583,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/chennai</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kolkata</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/kolkata</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jaipur</loc>
@@ -547,10 +607,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/jaipur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-surat</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/surat</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-agra</loc>
@@ -559,10 +631,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/agra</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-aligarh</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/aligarh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-allahabad</loc>
@@ -571,10 +655,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/allahabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-amritsar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/amritsar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-aurangabad</loc>
@@ -583,10 +679,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/aurangabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bareilly</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/bareilly</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bhavnagar</loc>
@@ -595,10 +703,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/bhavnagar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bhiwandi</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/bhiwandi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bhopal</loc>
@@ -607,10 +727,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/bhopal</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bhubaneswar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/bhubaneswar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bikaner</loc>
@@ -619,10 +751,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/bikaner</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-chandigarh</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/chandigarh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-coimbatore</loc>
@@ -631,10 +775,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/coimbatore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-cuttack</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/cuttack</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-dehradun</loc>
@@ -643,10 +799,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/dehradun</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-dhanbad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/dhanbad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-bhilai</loc>
@@ -655,10 +823,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/bhilai</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-durgapur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/durgapur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-erode</loc>
@@ -667,10 +847,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/erode</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-faridabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/faridabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-firozabad</loc>
@@ -679,10 +871,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/firozabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ghaziabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/ghaziabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-gorakhpur</loc>
@@ -691,10 +895,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/gorakhpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-gulbarga</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/gulbarga</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-guntur</loc>
@@ -703,10 +919,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/guntur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-gwalior</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/gwalior</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-guwahati</loc>
@@ -715,10 +943,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/guwahati</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-hubli</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/hubli</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-indore</loc>
@@ -727,10 +967,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/indore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jabalpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/jabalpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jalandhar</loc>
@@ -739,10 +991,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/jalandhar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jalgaon</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/jalgaon</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jamnagar</loc>
@@ -751,10 +1015,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/jamnagar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jamshedpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/jamshedpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jhansi</loc>
@@ -763,10 +1039,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/jhansi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-jodhpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/jodhpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kakinada</loc>
@@ -775,10 +1063,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/kakinada</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kochi</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/kochi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kolhapur</loc>
@@ -787,10 +1087,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/kolhapur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kollam</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/kollam</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kota</loc>
@@ -799,10 +1111,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/kota</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kozhikode</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/kozhikode</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-kurnool</loc>
@@ -811,10 +1135,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/kurnool</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ludhiana</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/ludhiana</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-madurai</loc>
@@ -823,10 +1159,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/madurai</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-malegaon</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/malegaon</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-mangalore</loc>
@@ -835,10 +1183,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/mangalore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-meerut</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/meerut</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-moradabad</loc>
@@ -847,10 +1207,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/moradabad</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-mysore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/mysore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-nagpur</loc>
@@ -859,10 +1231,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/nagpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-nanded</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/nanded</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-nashik</loc>
@@ -871,10 +1255,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/nashik</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-nellore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/nellore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-noida</loc>
@@ -883,10 +1279,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/noida</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-patna</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/patna</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-pondicherry</loc>
@@ -895,10 +1303,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/pondicherry</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-raipur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/raipur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-rajkot</loc>
@@ -907,10 +1327,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/rajkot</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-rajahmundry</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/rajahmundry</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ranchi</loc>
@@ -919,10 +1351,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/ranchi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-rourkela</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/rourkela</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-salem</loc>
@@ -931,10 +1375,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/salem</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-sangli</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/sangli</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-siliguri</loc>
@@ -943,10 +1399,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/siliguri</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-solapur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solapur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-srinagar</loc>
@@ -955,10 +1423,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/srinagar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-thiruvananthapuram</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/thiruvananthapuram</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-thrissur</loc>
@@ -967,10 +1447,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/thrissur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-tiruchirappalli</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/tiruchirappalli</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-tirunelveli</loc>
@@ -979,10 +1471,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/tirunelveli</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-tiruppur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/tiruppur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ujjain</loc>
@@ -991,10 +1495,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/ujjain</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-vadodara</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/vadodara</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-varanasi</loc>
@@ -1003,10 +1519,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/varanasi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-vasai-virar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/vasai-virar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-vijayawada</loc>
@@ -1015,10 +1543,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/vijayawada</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-visakhapatnam</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/visakhapatnam</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-warangal</loc>
@@ -1027,10 +1567,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/warangal</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-gurgaon</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/gurgaon</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ajmer</loc>
@@ -1039,10 +1591,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/ajmer</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-akola</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/akola</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-ulhasnagar</loc>
@@ -1051,10 +1615,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/ulhasnagar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-saharanpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/saharanpur</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-rohtak</loc>
@@ -1063,10 +1639,22 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/rohtak</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-mathura</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/mathura</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/retail-ai-gaya</loc>
@@ -1075,489 +1663,657 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://dukaanmitra.in/gaya</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/mumbai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/maharashtra</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/delhi/delhi</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/delhi</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/karnataka/bangalore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/karnataka</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/telangana/hyderabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/telangana</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/gujarat/ahmedabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/gujarat</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/tamil-nadu/chennai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/tamil-nadu</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/west-bengal/kolkata</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/west-bengal</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/gujarat/surat</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/pune</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/rajasthan/jaipur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/rajasthan</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/lucknow</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/kanpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/madhya-pradesh/indore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/madhya-pradesh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/nagpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/bihar/patna</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/bihar</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/madhya-pradesh/bhopal</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/punjab/ludhiana</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/punjab</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/agra</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/nashik</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/gujarat/vadodara</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/ghaziabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/haryana/faridabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/haryana</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/meerut</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/gujarat/rajkot</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/kalyan-dombivli</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/vasai-virar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/varanasi</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/jammu-and-kashmir/srinagar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/jammu-and-kashmir</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/aurangabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/jharkhand/dhanbad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/jharkhand</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/punjab/amritsar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/navi-mumbai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/allahabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/west-bengal/howrah</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/madhya-pradesh/gwalior</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/madhya-pradesh/jabalpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/tamil-nadu/coimbatore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/andhra-pradesh/vijayawada</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/andhra-pradesh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/tamil-nadu/madurai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/assam/guwahati</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/assam</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/chandigarh/chandigarh</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/chandigarh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/solapur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/karnataka/hubli-dharwad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/bareilly</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/moradabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/karnataka/mysore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/haryana/gurgaon</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/aligarh</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/punjab/jalandhar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/tamil-nadu/tiruchirappalli</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/odisha/bhubaneswar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/odisha</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/tamil-nadu/salem</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/telangana/warangal</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/andhra-pradesh/guntur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/bhiwandi</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/saharanpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/gorakhpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/rajasthan/bikaner</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/amravati</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/noida</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/jharkhand/jamshedpur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/chhattisgarh/bhilai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/chhattisgarh</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/odisha/cuttack</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttar-pradesh/firozabad</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/kerala/kochi</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/kerala</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/gujarat/bhavnagar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/uttarakhand/dehradun</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/india/uttarakhand</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/west-bengal/durgapur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/west-bengal/asansol</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/nanded</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/kolhapur</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/rajasthan/ajmer</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/karnataka/gulbarga</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/gujarat/jamnagar</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/madhya-pradesh/ujjain</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/india/maharashtra/lonavala</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/uae/dubai/dubai</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/uae/dubai</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/uk/greater-london/london</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/uk/greater-london</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/usa/new-york/new-york</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/usa/new-york</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/singapore/singapore/singapore</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/singapore/singapore</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://dukaanmitra.in/solutions/australia/new-south-wales/sydney</loc>
     <lastmod>2026-12-11</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dukaanmitra.in/solutions/australia/new-south-wales</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
 </urlset>

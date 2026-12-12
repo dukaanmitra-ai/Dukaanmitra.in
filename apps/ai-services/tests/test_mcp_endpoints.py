@@ -2,37 +2,27 @@
 Unit tests for DukaanMitra MCP (Model Context Protocol) & External AI Integration
 """
 
-import os
-import sqlite3
-import sys
 import unittest
-from datetime import UTC, datetime
-
-from fastapi.testclient import TestClient
+import os
+import sys
 
 AI_SERVICES_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, AI_SERVICES_DIR)
 
-from app import DB_PATH, app, init_db  # noqa: E402
-
+from fastapi.testclient import TestClient
+from app import app, init_db, DB_PATH
 
 class TestMcpIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         init_db()
         cls.client = TestClient(app)
-
+        import sqlite3
+        from datetime import datetime, timezone
         with sqlite3.connect(DB_PATH) as conn:
             conn.execute(
-                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    "test_store_mcp",
-                    "MCP Test Store",
-                    "retail",
-                    "INR",
-                    datetime.now(UTC).isoformat(),
-                ),
+                "INSERT OR IGNORE INTO businesses (id, name, kind, currency, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("test_store_mcp", "MCP Test Store", "retail", "INR", datetime.now(timezone.utc).isoformat()),
             )
             conn.commit()
 
@@ -63,8 +53,8 @@ class TestMcpIntegration(unittest.TestCase):
             "tool_name": "record_voice_transaction",
             "arguments": {
                 "tenant_id": "test_store_mcp",
-                "voice_text": "Sharma ji ne 500 jama karwaye",
-            },
+                "voice_text": "Sharma ji ne 500 jama karwaye"
+            }
         }
         res = self.client.post("/api/v1/mcp/tools/call", json=payload)
         self.assertEqual(res.status_code, 200)
@@ -72,6 +62,5 @@ class TestMcpIntegration(unittest.TestCase):
         self.assertIn("content", data)
         self.assertIn("jama", data["content"][0]["text"].lower())
 
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     unittest.main()
