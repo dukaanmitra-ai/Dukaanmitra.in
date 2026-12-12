@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { useInRouterContext, useSearchParams } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -45,6 +46,7 @@ import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card } from "./ui/Card";
 import { StatWidget } from "./ui/StatWidget";
+import { BulkCatalogImport } from "./BulkCatalogImport";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -81,6 +83,28 @@ interface DashboardCustomer {
   balance: number;
   lastSeen?: string;
 }
+
+type StoreTab = "overview" | "inventory" | "qr";
+
+function parseStoreTab(raw: string | null): StoreTab | null {
+  if (raw === "overview" || raw === "inventory" || raw === "qr") {
+    return raw;
+  }
+  return null;
+}
+
+const RouterTabSync: React.FC<{ onTabChange: (tab: StoreTab) => void }> = ({
+  onTabChange,
+}) => {
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const nextTab = parseStoreTab(searchParams.get("tab"));
+    if (nextTab) {
+      onTabChange(nextTab);
+    }
+  }, [searchParams, onTabChange]);
+  return null;
+};
 
 export function buildUpiUri(upiId: string, shopName: string): string {
   const cleanUpi = upiId.trim();
@@ -185,7 +209,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const isDemoMode =
     storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
   const { toast, dismissToast } = useToast();
-  const [activeTab, setActiveTab] = useState<"overview" | "qr">("overview");
+  const inRouter = useInRouterContext();
+  const initialTab: StoreTab =
+    (typeof window !== "undefined"
+      ? parseStoreTab(new URLSearchParams(window.location.search).get("tab"))
+      : null) ?? "overview";
+  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
   const [showAllTransactions, setShowAllTransactions] = useState(false);
 
   const storeSub = useFirestoreSubscription<StoreData | null>(
@@ -607,6 +636,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
+      {inRouter && <RouterTabSync onTabChange={setActiveTab} />}
       {syncError && (
         <ErrorBanner
           title="Unable to sync live store data"
@@ -649,6 +679,17 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab("inventory")}
+          className={`pb-3.5 text-xs font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap ${
+            activeTab === "inventory"
+              ? "border-b-2 border-indigo-600 text-indigo-600"
+              : "border-b-2 border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          Inventory
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab("qr")}
           className={`pb-3.5 text-xs font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap ${
             activeTab === "qr"
@@ -665,6 +706,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         )}
       </div>
 
+      {activeTab === "inventory" && (
+        <BulkCatalogImport
+          storeId={storeId}
+          onSwitchToScanner={() => setActiveTab("overview")}
+        />
+      )}
       {activeTab === "overview" && (
         <>
           {/* Stats Grid */}
