@@ -3,7 +3,7 @@
   "version": 2,
   "name": "dukaanmitra-in",
   "framework": "vite",
-  "installCommand": "npm --prefix apps/mitra-os-web install",
+  "installCommand": "npm --prefix apps/mitra-os-web ci",
   "buildCommand": "npm --prefix apps/mitra-os-web run build",
   "outputDirectory": "apps/mitra-os-web/dist",
   "cleanUrls": true,
