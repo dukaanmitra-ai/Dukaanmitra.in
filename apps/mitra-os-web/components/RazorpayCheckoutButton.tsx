@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { auth } from "../firebase";
 import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { LeadCaptureModal, type CapturedLead } from "./LeadCaptureModal";
 import { useToast } from "./ui/ToastProvider";
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
@@ -86,7 +87,12 @@ export function loadRazorpayScript(
 interface RazorpayCheckoutButtonProps {
   amount: number; // in INR
   planName: string;
+  planKey?: "merchant_pro" | "growth_supply";
+  storeId?: string;
+  sourceRoute?: string;
   className?: string;
+  label?: string;
+  onSuccess?: (data: Record<string, unknown>) => void;
   merchantName?: string;
   merchantEmail?: string;
   merchantPhone?: string;
@@ -94,7 +100,8 @@ interface RazorpayCheckoutButtonProps {
 
 interface RazorpaySuccessResponse {
   razorpay_payment_id: string;
-  razorpay_order_id: string;
+  razorpay_subscription_id?: string;
+  razorpay_order_id?: string;
   razorpay_signature: string;
 }
 
@@ -136,15 +143,24 @@ async function parseJsonSafely<T = Record<string, unknown>>(
   }
 }
 
+const CORE_ENGINE_URL =
+  (import.meta as any).env?.VITE_CORE_ENGINE_URL || "";
+
 export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
   amount,
   planName,
+  planKey,
+  storeId = "default-store",
+  sourceRoute = "/pricing",
   className,
+  label,
+  onSuccess,
   merchantName,
   merchantEmail,
   merchantPhone,
 }) => {
   const [loading, setLoading] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
   const [status, setStatus] = useState<CheckoutStatus>(null);
   const { trackEvent } = useAnalyticsEvent();
   const { toast } = useToast();
@@ -167,11 +183,11 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
     });
   };
 
-  const buildPrefill = (): Record<string, string> | undefined => {
+  const buildPrefill = (lead?: CapturedLead): Record<string, string> | undefined => {
     const currentUser = auth?.currentUser;
-    const name = (merchantName ?? currentUser?.displayName ?? "").trim();
-    const email = (merchantEmail ?? currentUser?.email ?? "").trim();
-    const contact = (merchantPhone ?? currentUser?.phoneNumber ?? "").trim();
+    const name = (lead?.name ?? merchantName ?? currentUser?.displayName ?? "").trim();
+    const email = (lead?.email ?? merchantEmail ?? currentUser?.email ?? "").trim();
+    const contact = (lead?.phone ?? merchantPhone ?? currentUser?.phoneNumber ?? "").trim();
 
     const prefill: Record<string, string> = {};
     if (name) prefill.name = name;
@@ -181,9 +197,11 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
     return Object.keys(prefill).length > 0 ? prefill : undefined;
   };
 
-  const handlePayment = async () => {
-    setStatus(null);
+  const resolvedPlanKey =
+    planKey || (amount >= 800 ? "growth_supply" : "merchant_pro");
 
+  const handleOpenCheckout = () => {
+    setStatus(null);
     const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID?.trim();
     if (!razorpayKey) {
       const msg =
@@ -196,11 +214,36 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       reportError("Checkout unavailable", msg);
       return;
     }
+    setModalOpen(true);
+  };
+
+  const launchRazorpayCheckout = async (lead: CapturedLead) => {
+    setModalOpen(false);
+    setStatus(null);
+
+    const razorpayKey = import.meta.env.VITE_RAZORPAY_KEY_ID?.trim();
+    if (!razorpayKey) {
+      const msg =
+        "Payment gateway is not configured yet. Please contact support to complete your subscription.";
+      trackEvent("payment_initialization_error", {
+        plan_name: planName,
+        amount,
+        lead_id: lead.leadId,
+        error: "missing_razorpay_key",
+      });
+      reportError("Checkout unavailable", msg);
+      return;
+    }
 
     setLoading(true);
     setStatus({ type: "info", message: "Initializing secure checkout..." });
-    trackEvent("payment_initiated", { plan_name: planName, amount });
-
+    trackEvent("subscription_initiated", {
+      plan_name: planName,
+      plan_key: resolvedPlanKey,
+      amount,
+      lead_id: lead.leadId,
+      source_route: sourceRoute,
+    });
     try {
       // 0. Load Razorpay checkout script on demand
       await loadRazorpayScript();
@@ -212,7 +255,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       if (typeof RazorpayConstructor !== "function") {
         const msg =
           "Payment SDK is still loading or blocked. Please refresh the page and try again.";
-        trackEvent("payment_initialization_error", {
+        trackEvent("subscription_initialization_error", {
           plan_name: planName,
           amount,
           error: "razorpay_sdk_unavailable",
@@ -221,60 +264,83 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         return;
       }
 
-      // 1. Create order on backend
-      const res = await fetch("/api/create-order", {
+      // 1. Create recurring Razorpay Subscription via core-engine (or local proxy)
+      const checkoutUrl = CORE_ENGINE_URL
+        ? `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(storeId)}/subscription/checkout`
+        : `/api/create-subscription`;
+
+      const res = await fetch(checkoutUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: amount * 100, // convert to paise
+          storeId,
+          planKey: resolvedPlanKey,
+          planName,
+          amount: amount * 100,
           currency: "INR",
-          receipt: `rcpt_${Date.now()}`,
+          receipt: lead.leadId,
         }),
       });
 
-      const order = await parseJsonSafely<{
-        order_id?: string;
-        amount?: number;
-        currency?: string;
+      const subscription = await parseJsonSafely<{
+        subscription_id?: string;
+        razorpay_subscription_id?: string;
+        key_id?: string;
         error?: string;
       }>(res);
 
       if (!res.ok) {
         const errMsg =
-          order?.error ||
-          `Order creation failed (HTTP ${res.status}). Please try again.`;
+          subscription?.error ||
+          `Subscription creation failed (HTTP ${res.status}). Please try again.`;
         throw new Error(errMsg);
       }
 
-      if (!order || !order.order_id) {
+      const subscriptionId =
+        subscription?.subscription_id || subscription?.razorpay_subscription_id;
+      if (!subscriptionId) {
         throw new Error(
-          "Order creation failed: invalid response from payment server.",
+          "Subscription creation failed: invalid response from payment server.",
         );
       }
 
-      // 2. Open Razorpay checkout modal
-      const prefill = buildPrefill();
+      // 2. Open Razorpay Subscriptions checkout modal with real captured buyer details
+      const prefill = buildPrefill(lead);
       const options: Record<string, unknown> = {
-        key: razorpayKey,
-        amount: order.amount,
-        currency: order.currency,
+        key: subscription?.key_id || razorpayKey,
+        subscription_id: subscriptionId,
         name: "DukaanMitra",
-        description: `Subscription for ${planName}`,
-        order_id: order.order_id,
+        description: `${planName} Monthly Subscription (₹${amount}/mo)`,
+        notes: {
+          lead_id: lead.leadId,
+          plan_name: planName,
+          plan_key: resolvedPlanKey,
+          ...(lead.businessName ? { business_name: lead.businessName } : {}),
+        },
         handler: async function (response: RazorpaySuccessResponse) {
-          // 3. Verify signature on backend
+          // 3. Verify subscription HMAC signature on backend and activate immediately
           try {
             setStatus({
               type: "info",
-              message: "Verifying your payment...",
+              message: "Verifying your subscription payment...",
             });
-            const verifyRes = await fetch("/api/verify-payment", {
+            const verifyUrl = CORE_ENGINE_URL
+              ? `${CORE_ENGINE_URL}/api/stores/${encodeURIComponent(storeId)}/subscription/verify`
+              : `/api/verify-payment`;
+
+            const verifyRes = await fetch(verifyUrl, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
+                storeId,
+                planKey: resolvedPlanKey,
                 razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_order_id: response.razorpay_order_id,
+                razorpay_subscription_id:
+                  response.razorpay_subscription_id || subscriptionId,
                 razorpay_signature: response.razorpay_signature,
+                lead_id: lead.leadId,
+                plan_name: planName,
+                amount,
               }),
             });
 
@@ -286,54 +352,67 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
             if (!verifyRes.ok) {
               const errMsg =
                 verifyData?.error ||
-                `Payment verification failed (HTTP ${verifyRes.status}).`;
-              trackEvent("payment_verification_failed", {
+                `Subscription verification failed (HTTP ${verifyRes.status}).`;
+              trackEvent("subscription_verification_failed", {
                 plan_name: planName,
                 amount,
+                lead_id: lead.leadId,
                 error: errMsg,
               });
-              reportError("Payment verification failed", errMsg);
+              reportError("Subscription verification failed", errMsg);
               return;
             }
 
             if (verifyData?.success) {
-              trackEvent("payment_success", {
+              trackEvent("subscription_activated", {
                 plan_name: planName,
+                plan_key: resolvedPlanKey,
                 amount,
-                order_id: response.razorpay_order_id,
+                lead_id: lead.leadId,
+                subscription_id:
+                  response.razorpay_subscription_id || subscriptionId,
                 payment_id: response.razorpay_payment_id,
               });
+              onSuccess?.(verifyData);
               reportSuccess(
-                "Payment successful",
-                `Your ${planName} subscription is now active.`,
+                "Subscription activated",
+                `Your ${planName} subscription is now active. Reference: ${lead.leadId}`,
               );
             } else {
               const errMsg =
                 verifyData?.error ||
                 "Unable to confirm payment signature. Please contact support.";
-              trackEvent("payment_verification_failed", {
+              trackEvent("subscription_verification_failed", {
                 plan_name: planName,
                 amount,
+                lead_id: lead.leadId,
                 error: errMsg,
               });
-              reportError("Payment verification failed", errMsg);
+              reportError(
+                "Subscription verification failed",
+                `${errMsg} Reference: ${lead.leadId}`,
+              );
             }
           } catch (e: unknown) {
             const errMsg =
               e instanceof Error
                 ? e.message
-                : "Unexpected error during payment verification.";
-            trackEvent("payment_verification_error", {
+                : "Unexpected error during subscription verification.";
+            trackEvent("subscription_verification_error", {
               plan_name: planName,
               amount,
+              lead_id: lead.leadId,
               error: errMsg,
             });
-            reportError("Verification error", errMsg);
+            reportError(
+              "Verification error",
+              `${errMsg} Reference: ${lead.leadId}`,
+            );
           }
         },
         ...(prefill ? { prefill } : {}),
         theme: {
-          color: "#4f46e5", // indigo-600
+          color: "#4f46e5",
         },
       };
 
@@ -342,9 +421,10 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
         const description =
           response?.error?.description ||
           "Your payment could not be completed. Please try again.";
-        trackEvent("payment_failed", {
+        trackEvent("subscription_payment_failed", {
           plan_name: planName,
           amount,
+          lead_id: lead.leadId,
           error_code: response?.error?.code,
           error_description: description,
         });
@@ -357,10 +437,11 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
       const errMsg =
         error instanceof Error && error.message
           ? error.message
-          : "Something went wrong during payment initialization.";
-      trackEvent("payment_initialization_error", {
+          : "Something went wrong during subscription initialization.";
+      trackEvent("subscription_initialization_error", {
         plan_name: planName,
         amount,
+        lead_id: lead.leadId,
         error: errMsg,
       });
       reportError("Checkout failed", errMsg);
@@ -373,12 +454,12 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
     <div className="w-full space-y-2">
       <button
         type="button"
-        onClick={handlePayment}
+        onClick={handleOpenCheckout}
         disabled={loading}
         aria-busy={loading}
         className={className}
       >
-        {loading ? "Processing..." : `Pay ₹${amount}`}
+        {loading ? "Processing..." : label || `Subscribe ₹${amount}/mo`}
       </button>
       {status && (
         <p
@@ -394,6 +475,17 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
           {status.message}
         </p>
       )}
+      <LeadCaptureModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        planName={planName}
+        sourceRoute={sourceRoute}
+        ctaAction="razorpay_checkout"
+        title={`Subscribe to ${planName}`}
+        subtitle={`Enter your details to proceed to ₹${amount}/mo Razorpay checkout.`}
+        submitLabel={`Continue to Pay ₹${amount}`}
+        onLeadCaptured={launchRazorpayCheckout}
+      />
     </div>
   );
 };

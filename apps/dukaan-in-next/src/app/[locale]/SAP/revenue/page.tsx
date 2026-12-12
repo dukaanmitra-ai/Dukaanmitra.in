@@ -86,10 +86,13 @@ export default function RevenuePage() {
   }
 
   const hasBaselineHistory = (metrics.snapshotCount ?? 0) >= 2;
-  const totalShopsSafe = metrics.totalShops > 0 ? metrics.totalShops : 1;
-  const activeSharePct = metrics.totalShops > 0 ? (metrics.activeSubscriptions / totalShopsSafe) * 100 : 0;
-  const trialSharePct = metrics.totalShops > 0 ? (metrics.activeTrials / totalShopsSafe) * 100 : 0;
-  const churnSharePct = metrics.totalShops > 0 ? (metrics.churnedShops / totalShopsSafe) * 100 : 0;
+  const totalShops = metrics.totalShops ?? 0;
+  const activeSubscriptions = metrics.activeSubscriptions ?? 0;
+  const activeTrials = metrics.activeTrials ?? 0;
+  const churnedShops = metrics.churnedShops ?? 0;
+  const activeSharePct = totalShops > 0 ? Math.min(100, (activeSubscriptions / totalShops) * 100) : 0;
+  const trialSharePct = totalShops > 0 ? Math.min(100, (activeTrials / totalShops) * 100) : 0;
+  const churnSharePct = totalShops > 0 ? (churnedShops / totalShops) * 100 : 0;
 
   const stats: Array<{
     title: string;
@@ -113,7 +116,7 @@ export default function RevenuePage() {
     },
     {
       title: "Active Subscriptions",
-      value: metrics.activeSubscriptions,
+      value: activeSubscriptions,
       description: "Verified paying businesses currently on the platform.",
       icon: <CreditCard className="text-primary" />,
       trend: metrics.activeSubscriptionsTrend,
@@ -133,7 +136,7 @@ export default function RevenuePage() {
     },
     {
       title: "Total Shops",
-      value: metrics.totalShops,
+      value: totalShops,
       description: "Total registered businesses (Active + Trial + Cancelled).",
       icon: <Users className="text-muted-foreground" />,
       trend: metrics.totalShopsTrend,
@@ -227,7 +230,7 @@ export default function RevenuePage() {
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
                 <span>Active Trials</span>
-                <span className="font-bold">{metrics.activeTrials}</span>
+                <span className="font-bold">{activeTrials}</span>
               </div>
               <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                 <div
@@ -239,7 +242,7 @@ export default function RevenuePage() {
             <div className="space-y-2">
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>Churned/Cancelled</span>
-                <span>{metrics.churnedShops}</span>
+                <span>{churnedShops}</span>
               </div>
             </div>
           </CardContent>
@@ -262,7 +265,7 @@ export default function RevenuePage() {
                 <CreditCard size={16} /> Churn Alert
               </p>
               <p className="text-muted-foreground mt-1">
-                {metrics.totalShops > 0
+                {totalShops > 0
                   ? `Churned shops represent ${churnSharePct.toFixed(1)}% of total volume. Analyze 'At-Risk' customers in the Grahak AI module.`
                   : "Not yet measured — no registered shops recorded yet."}
               </p>

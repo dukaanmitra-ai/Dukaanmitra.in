@@ -1,5 +1,7 @@
 
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
+import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
+import { db } from "../firebase";
 import { 
   ParsedBill, 
   Transaction, 
@@ -9,6 +11,25 @@ import {
   ChatHistoryMessage
 } from "../types";
 import { memoryService } from "./memoryService";
+
+export interface TemporalMrrSnapshot {
+  periodKey: string;
+  mrr: number;
+  forecastedMrr?: number;
+  varianceAmount?: number;
+  variancePct?: number;
+  capturedAtMs?: number;
+}
+
+export interface TemporalForecastResult {
+  predicted_revenue: number[];
+  confidence_interval: string;
+  growth_strategy: string;
+  variance_summary: string;
+  snapshots_used: number;
+}
+
+const MAX_MRR_SNAPSHOTS_FOR_FORECAST = 6;
 
 const DUKAAN_MITRA_v2_SYSTEM_PROMPT = `
 Role: DukaanMitra v2.0 "Bharat OS" AI Orchestrator.
@@ -23,42 +44,113 @@ Tone: Helpful "Digital Dost" (Hinglish/English).
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-// Agent Swarm: Triage logic
-export const routeMessage = async (text: string, _storeId: string): Promise<AgentRoutingResponse> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const model = ai.models.get("gemini-1.5-flash");
-  
-  const response = await model.generateContent({
-    contents: [{ role: 'user', parts: [{ text: `Triage this user message from a shopkeeper or customer: "${text}"` }] }],
-    config: {
-      systemInstruction: "Classify into ORDER, CREDIT, INVENTORY, or GENERAL. Return JSON. Reasoning must be short.",
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          intent: { type: Type.STRING, enum: ['ORDER', 'CREDIT', 'INVENTORY', 'GENERAL', 'CLARIFICATION'] },
-          confidence: { type: Type.NUMBER },
-          reasoning: { type: Type.STRING },
-          suggestedAgent: { type: Type.STRING }
-        },
-        required: ["intent", "confidence", "reasoning", "suggestedAgent"]
-      }
-    }
-  });
-  
-  return JSON.parse(response.text || '{}');
+const getGatewayBaseUrl = (): string => {
+  const envUrl =
+    (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_AI_GATEWAY_URL) ||
+    (typeof process !== "undefined" && (process.env?.VITE_AI_GATEWAY_URL || process.env?.AI_GATEWAY_URL)) ||
+    "http://localhost:8000";
+  return String(envUrl).replace(/\/$/, "");
 };
 
-// Main Chat with Memory Context
+interface GatewayRunResult {
+  recommendation?: {
+    summary?: string;
+    recommendation?: string;
+    structured_payload?: Record<string, any>;
+  };
+  status?: string;
+}
+
+/**
+ * Shared Groq Gateway client (no client-side API keys).
+ * Routes inference through apps/ai-services POST /v1/agents/run.
+ */
+const invokeGroqGateway = async (
+  agent: string,
+  question: string,
+  tenantId: string = "tenant_sandbox_default",
+  role: string = "sales_rep",
+  context: Record<string, any> = {}
+): Promise<{ text: string; payload: Record<string, any> }> => {
+  const res = await fetch(`${getGatewayBaseUrl()}/v1/agents/run`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-User-Role": role,
+    },
+    body: JSON.stringify({
+      agent,
+      question,
+      tenant_id: tenantId,
+      role,
+      context: {
+        ...context,
+        surface: "mitra-os-web",
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Groq gateway request failed (${res.status})`);
+  }
+
+  const data = (await res.json()) as GatewayRunResult;
+  const text = data?.recommendation?.recommendation || data?.recommendation?.summary || "";
+  const payload = data?.recommendation?.structured_payload || {};
+  return { text, payload };
+};
+
+const safeJsonParse = <T>(raw: string, fallback: T): T => {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(raw.slice(start, end + 1)) as T;
+      } catch {
+        // fall through
+      }
+    }
+    const arrStart = raw.indexOf("[");
+    const arrEnd = raw.lastIndexOf("]");
+    if (arrStart !== -1 && arrEnd > arrStart) {
+      try {
+        return JSON.parse(raw.slice(arrStart, arrEnd + 1)) as T;
+      } catch {
+        // fall through
+      }
+    }
+    return fallback;
+  }
+};
+
+// Agent Swarm: Triage logic via shared Groq Gateway
+export const routeMessage = async (text: string, storeId: string): Promise<AgentRoutingResponse> => {
+  const prompt = `Classify this user message from a shopkeeper or customer into ORDER, CREDIT, INVENTORY, GENERAL, or CLARIFICATION. Return JSON with keys: intent, confidence, reasoning, suggestedAgent. Message: "${text}"`;
+  const { text: raw, payload } = await invokeGroqGateway("shopping", prompt, storeId || "tenant_sandbox_default", "sales_rep", {
+    task: "triage",
+  });
+  if (payload && payload.intent) {
+    return payload as AgentRoutingResponse;
+  }
+  return safeJsonParse<AgentRoutingResponse>(raw, {
+    intent: "GENERAL",
+    confidence: 0.75,
+    reasoning: "Routed via Groq gateway",
+    suggestedAgent: "shopping",
+  });
+};
+
+// Main Chat with Memory Context via shared Groq Gateway
 export const generateV2Response = async (
   prompt: string, 
   storeId: string, 
   customerName?: string, 
   history: ChatHistoryMessage[] = []
 ): Promise<string> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const model = ai.models.get("gemini-1.5-flash");
-
   // 1. Retrieve Memory Context (Mem0g)
   let memoryContext = "";
   if (customerName) {
@@ -68,44 +160,47 @@ export const generateV2Response = async (
     }
   }
 
-  // 2. Deterministic Pricing Check (Placeholder for real DB call)
+  // 2. Deterministic Pricing Check
   const hybridGuardrail = "\n[GUARDRAIL]: If query is about price, ONLY use prices provided in context. Never guess.";
+  const historyText = history
+    .map(m => `${m.role || (m.sender === 'bot' ? 'model' : 'user')}: ${m.text}`)
+    .join("\n");
 
-  const response = await model.generateContent({
-    contents: [
-      { role: 'user', parts: [{ text: DUKAAN_MITRA_v2_SYSTEM_PROMPT + memoryContext + hybridGuardrail }] },
-      ...history.map(m => ({ 
-        role: m.role || (m.sender === 'bot' ? 'model' : 'user'), 
-        parts: [{ text: m.text }] 
-      })),
-      { role: 'user', parts: [{ text: prompt }] }
-    ],
-    config: { temperature: 0.2 } // High deterministic focus
-  });
+  const fullPrompt = [
+    DUKAAN_MITRA_v2_SYSTEM_PROMPT,
+    memoryContext,
+    hybridGuardrail,
+    historyText ? `\n[HISTORY]:\n${historyText}` : "",
+    `\n[USER]: ${prompt}`,
+  ].join("\n");
+
+  const { text: replyText } = await invokeGroqGateway(
+    "shopping",
+    fullPrompt,
+    storeId || "tenant_sandbox_default",
+    "sales_rep",
+    { customerName }
+  );
 
   // 3. Post-processing: Extract new memories
-  if (customerName && response.text) {
-     // Trigger background memory extraction (async)
-     extractMemories(storeId, customerName, prompt, response.text);
+  if (customerName && replyText) {
+    extractMemories(storeId, customerName, prompt, replyText);
   }
 
-  return response.text || "Munim focus kar raha hai...";
+  return replyText || "Munim focus kar raha hai...";
 };
 
 const extractMemories = async (storeId: string, customer: string, input: string, output: string) => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const model = ai.models.get("gemini-1.5-flash");
   try {
-    const res = await model.generateContent({
-      contents: [{ role: 'user', parts: [{ text: `Extract customer preferences or debts from this chat:\nUser: ${input}\nAI: ${output}` }] }],
-      config: {
-        systemInstruction: "Return JSON array of {relationship: string, target: string, type: string}. Example: {relationship: 'prefers', target: 'Amul Milk', type: 'preference'}",
-        responseMimeType: "application/json"
-      }
+    const prompt = `Extract customer preferences or debts as a JSON array of {relationship: string, target: string, type: string}.\nUser: ${input}\nAI: ${output}`;
+    const { text: raw } = await invokeGroqGateway("shopping", prompt, storeId || "tenant_sandbox_default", "sales_rep", {
+      task: "memory_extraction",
     });
-    const memories = JSON.parse(res.text || '[]');
+    const memories = safeJsonParse<Array<{ relationship: string; target: string; type: string }>>(raw, []);
     for (const m of memories) {
-      await memoryService.remember(storeId, customer, m.type, m.relationship, m.target);
+      if (m.type && m.relationship && m.target) {
+        await memoryService.remember(storeId, customer, m.type, m.relationship, m.target);
+      }
     }
   } catch (e) {
     console.warn("Memory extraction failed", e);
@@ -113,31 +208,21 @@ const extractMemories = async (storeId: string, customer: string, input: string,
 };
 
 export const parseMessage = async (text: string, context?: string, retries = 2): Promise<ParsedBill & { logic_trace: string[] }> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-pro-preview",
-      contents: [{ parts: [{ text: `[STATE]: ${context || 'Initial'}\n[INGRESS]: ${text}` }] }],
-      config: {
-        systemInstruction: "[SYSTEM_PROTOCOL: MUNIM_INTELLIGENCE_v1M] STRICT JSON OUTPUT.",
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            action: { type: Type.STRING },
-            customer_name: { type: Type.STRING },
-            amount: { type: Type.NUMBER },
-            items: { type: Type.STRING },
-            confidence: { type: Type.NUMBER },
-            user_message: { type: Type.STRING },
-            strategic_intent: { type: Type.STRING },
-            logic_trace: { type: Type.ARRAY, items: { type: Type.STRING } }
-          },
-          required: ["action", "confidence", "user_message", "strategic_intent", "logic_trace"]
-        }
-      }
+    const prompt = `[SYSTEM_PROTOCOL: MUNIM_INTELLIGENCE_v1M] STRICT JSON OUTPUT.\n[STATE]: ${context || 'Initial'}\n[INGRESS]: ${text}`;
+    const { text: raw, payload } = await invokeGroqGateway("credit_recovery", prompt, "tenant_sandbox_default", "finance", {
+      task: "parse_message",
     });
-    return JSON.parse(response.text || '{}');
+    if (payload && payload.action) {
+      return payload as ParsedBill & { logic_trace: string[] };
+    }
+    return safeJsonParse<ParsedBill & { logic_trace: string[] }>(raw, {
+      action: 'clarification_required',
+      user_message: raw || "Please clarify.",
+      confidence: 0.5,
+      strategic_intent: "Clarify",
+      logic_trace: ["GROQ_GATEWAY"],
+    });
   } catch {
     if (retries > 0) { await delay(1000); return parseMessage(text, context, retries - 1); }
     return { action: 'clarification_required', user_message: "Error.", confidence: 0.1, strategic_intent: "Fail.", logic_trace: ["FAIL"] };
@@ -145,14 +230,14 @@ export const parseMessage = async (text: string, context?: string, retries = 2):
 };
 
 export const getSmartSuggestions = async (transactions: Transaction[]): Promise<string[]> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: `Suggest 3 short WhatsApp commands. Data: ${JSON.stringify(transactions.slice(-5))}`,
-      config: { responseMimeType: "application/json", responseSchema: { type: Type.ARRAY, items: { type: Type.STRING } } }
-    });
-    return JSON.parse(response.text || '[]');
+    const { text: raw } = await invokeGroqGateway(
+      "marketing",
+      `Suggest 3 short WhatsApp commands as a JSON string array. Data: ${JSON.stringify(transactions.slice(-5))}`,
+      "tenant_sandbox_default",
+      "sales_rep"
+    );
+    return safeJsonParse<string[]>(raw, ["Rahul 500", "Aman 200", "Summary"]);
   } catch { return ["Rahul 500", "Aman 200", "Summary"]; }
 };
 
@@ -181,12 +266,13 @@ function normalizeGeminiError(error: unknown, fallbackMessage: string): Error {
 
 export const generateMarketingContent = async (type: string, details: string): Promise<string> => {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: `Generate catchy message for ${type}: ${details}.`,
-    });
-    const text = response.text?.replace(/^"|"$/g, "").trim() || "";
+    const { text: raw } = await invokeGroqGateway(
+      "marketing",
+      `Generate catchy message for ${type}: ${details}.`,
+      "tenant_sandbox_default",
+      "sales_rep"
+    );
+    const text = raw?.replace(/^"|"$/g, "").trim() || "";
     if (!text) {
       throw new Error("AI returned an empty marketing message. Please try again.");
     }
@@ -199,6 +285,7 @@ export const generateMarketingContent = async (type: string, details: string): P
   }
 };
 
+// Multimodal image generation remains on Gemini until a separate media provider migration occurs.
 export const generateMarketingPoster = async (prompt: string): Promise<string> => {
   try {
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -224,12 +311,13 @@ export const generateMarketingPoster = async (prompt: string): Promise<string> =
 
 export const generateAlertAction = async (title: string, desc: string): Promise<string> => {
   try {
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-    const response = await ai.models.generateContent({
-      model: "gemini-3-flash-preview",
-      contents: `WhatsApp nudge for ${title}: ${desc}.`,
-    });
-    const text = response.text?.replace(/^"|"$/g, "").trim() || "";
+    const { text: raw } = await invokeGroqGateway(
+      "marketing",
+      `WhatsApp nudge for ${title}: ${desc}.`,
+      "tenant_sandbox_default",
+      "sales_rep"
+    );
+    const text = raw?.replace(/^"|"$/g, "").trim() || "";
     if (!text) {
       throw new Error("AI returned an empty reminder nudge. Please try again.");
     }
@@ -243,40 +331,26 @@ export const generateAlertAction = async (title: string, desc: string): Promise<
 };
 
 export const generateDailyBlogs = async (): Promise<BlogPost[]> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   try {
-    const response = await ai.models.generateContent({ 
-      model: "gemini-3-flash-preview", 
-      contents: "Generate 3 retail insight blogs for Indian kirana stores. JSON.", 
-      config: { 
-        responseMimeType: "application/json",
-        responseSchema: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { id: { type: Type.STRING }, title: { type: Type.STRING }, excerpt: { type: Type.STRING }, content: { type: Type.STRING }, tag: { type: Type.STRING }, date: { type: Type.STRING } } } }
-      } 
-    });
-    return JSON.parse(response.text || '[]');
+    const { text: raw } = await invokeGroqGateway(
+      "marketing",
+      "Generate 3 retail insight blogs for Indian kirana stores as a JSON array with id, title, excerpt, content, tag, date.",
+      "tenant_sandbox_default",
+      "sales_rep"
+    );
+    return safeJsonParse<BlogPost[]>(raw, []);
   } catch { return []; }
 };
 
 export const generateSEOContent = async (keyword: string): Promise<{ title: string, content: string, meta: string }> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-pro-preview",
-      contents: `Generate a high-ranking SEO blog post for the keyword: "${keyword}". Target audience: Indian kirana store owners. Include a catchy title, 800+ words of content in HTML format, and a meta description.`,
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            title: { type: Type.STRING },
-            content: { type: Type.STRING },
-            meta: { type: Type.STRING }
-          },
-          required: ["title", "content", "meta"]
-        }
-      }
-    });
-    return JSON.parse(response.text || '{}');
+    const { text: raw } = await invokeGroqGateway(
+      "marketing",
+      `Generate a high-ranking SEO blog post JSON {title, content, meta} for the keyword: "${keyword}". Target audience: Indian kirana store owners.`,
+      "tenant_sandbox_default",
+      "sales_rep"
+    );
+    return safeJsonParse(raw, { title: "Error", content: "Could not generate content.", meta: "" });
   } catch (error) {
     console.error("SEO generation error:", error);
     return { title: "Error", content: "Could not generate content.", meta: "" };
@@ -284,10 +358,8 @@ export const generateSEOContent = async (keyword: string): Promise<{ title: stri
 };
 
 export const searchGroundingQuery = async (query: string): Promise<{ text: string, links: { uri: string, title: string }[] }> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-  const response = await ai.models.generateContent({ model: "gemini-3-pro-preview", contents: query, config: { tools: [{ googleSearch: {} }] } });
-  const links = response.candidates?.[0]?.groundingMetadata?.groundingChunks?.map((chunk: { web?: { uri?: string, title?: string } }) => ({ uri: chunk.web?.uri || "", title: chunk.web?.title || "Result" })) || [];
-  return { text: response.text || "", links };
+  const { text } = await invokeGroqGateway("shopping", query, "tenant_sandbox_default", "sales_rep");
+  return { text, links: [] };
 };
 
 export const generateLandingPage = async (params: {
@@ -300,7 +372,6 @@ export const generateLandingPage = async (params: {
   style: 'dark-saas' | 'clean-minimal' | 'bold-startup' | 'enterprise';
   framework: 'PAS' | 'AIDA' | 'BAB' | '4PS';
 }): Promise<string> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const prompt = `
 Generate a high-converting React landing page component for the following product using professional copywriting frameworks and SEO best practices.
 
@@ -312,52 +383,348 @@ Key benefit: ${params.benefit}
 Pricing tiers: ${params.pricing}
 Design style: ${params.style}
 Copy framework: ${params.framework}
-
-STRICT CONVERSION & SEO ARCHITECTURE:
-1. ABOVE-THE-FOLD (The 5-Second Test):
-   - Headline: Use a benefit-driven formula (e.g., "Get [Result] Without [Objection]"). Must be H1 and include primary keyword.
-   - Subheadline: Add specificity and social proof.
-   - Hero Layout: Pattern 1 (Left Copy + Right Image/Screenshot) for Tech, or Pattern 2 (Centered) for Brand.
-   - Trust Signal: Include a "Logo Bar" (Trusted by...) immediately below the hero with at least 5 logos.
-
-2. COPYWRITING FRAMEWORK (${params.framework}):
-   - PAS: Problem (Name exact scenario), Agitate (Quantify cost/hours lost), Solution (Lead with user action).
-   - AIDA: Attention (Bold headline), Interest (Back with data/scenarios), Desire (Stack measurable outcomes), Action (Single clear CTA).
-   - BAB: Before (Describe lived moment), After (Transformed version), Bridge (Name product + mechanism).
-   - 4PS: Promise (Believable outcome), Picture (Visualize success), Proof (Evidence), Push (Compelling reason to act).
-
-3. SEO CHECKLIST:
-   - Title Tag: < 60 chars, [Keyword] | [Brand].
-   - Meta Description: 150-160 chars, include CTA.
-   - Semantic HTML: Use H1, H2, H3 appropriately.
-   - Image Alt Text: Descriptive and keyword-rich for all <img> tags.
-   - Performance: Target LCP < 1s. Use 'priority' for hero images.
-
-4. SOCIAL PROOF & TRUST:
-   - Include a "Testimonial Grid" with at least 3 cards (Photo + Name + Specific ROI Quote).
-   - Add security badges (SOC2, GDPR) and a "30-Day Money-Back Guarantee" seal.
-
-5. PRICING & CTA:
-   - 3-tier "Good/Better/Best" table. Highlight the "Pro" plan.
-   - Use pricing psychology ($49, $99). Mention "Save 20% with Annual".
-   - CTA Language: First-person ("Start My Trial") and specific. Use thumb-friendly sizing (>44px).
-
-6. TECH STACK:
-   - 100% Tailwind CSS. Use the ${params.style} palette.
-   - Icons: 'lucide-react'.
-   - Animations: 'motion/react' (staggered entry).
-   - Images: Use 'https://images.unsplash.com/...' placeholders.
-   - Return ONLY valid TSX code for a single file. No markdown block.
+Return ONLY valid TSX code for a single file. No markdown block.
 `;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-1.5-pro",
-    contents: prompt
-  });
-  return response.text || "";
+  const { text } = await invokeGroqGateway("marketing", prompt, "tenant_sandbox_default", "sales_rep");
+  return text || "";
 };
 
-export const getTemporalForecast = async (_transactions: Transaction[]) => ({ predicted_revenue: [100, 200, 150, 300, 250, 400, 350], confidence_interval: "95%", growth_strategy: "Scaling" });
+function normalizeTransactionDateKey(rawDate: string): string | null {
+  if (!rawDate || typeof rawDate !== 'string') return null;
+  const trimmed = rawDate.trim();
+  const isoPrefix = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoPrefix) {
+    return isoPrefix[1];
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
+function buildDeterministicForecast(
+  transactions: Transaction[],
+  horizon = 7
+): {
+  result: TemporalForecastResult;
+  dailyTotals: { date: string; revenue: number }[];
+  averageDailyRevenue: number;
+  slope: number;
+} {
+  const dailyMap = new Map<string, number>();
+
+  for (const tx of transactions || []) {
+    if (!tx || (tx.type !== 'sale' && tx.type !== 'payment')) continue;
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const dateKey = normalizeTransactionDateKey(tx.date);
+    if (!dateKey) continue;
+    dailyMap.set(dateKey, (dailyMap.get(dateKey) || 0) + amount);
+  }
+
+  const sortedDates = Array.from(dailyMap.keys()).sort();
+  if (sortedDates.length === 0) {
+    return {
+      result: {
+        predicted_revenue: Array.from({ length: horizon }, () => 0),
+        confidence_interval: '0% (Insufficient data)',
+        growth_strategy:
+          'Insufficient sales or payment history to forecast revenue. Record daily sales or payments to generate a grounded 7-day projection.',
+        variance_summary: 'No historical MRR snapshots available yet.',
+        snapshots_used: 0,
+      },
+      dailyTotals: [],
+      averageDailyRevenue: 0,
+      slope: 0,
+    };
+  }
+
+  // Build dense chronological daily series (capped at the most recent 60 days)
+  const endDate = new Date(`${sortedDates[sortedDates.length - 1]}T00:00:00Z`);
+  const earliestDate = new Date(`${sortedDates[0]}T00:00:00Z`);
+  const minWindowDate = new Date(endDate.getTime() - 59 * 24 * 60 * 60 * 1000);
+  const startDate = earliestDate > minWindowDate ? earliestDate : minWindowDate;
+
+  const dailyTotals: { date: string; revenue: number }[] = [];
+  for (
+    let cursor = new Date(startDate.getTime());
+    cursor <= endDate;
+    cursor = new Date(cursor.getTime() + 24 * 60 * 60 * 1000)
+  ) {
+    const key = cursor.toISOString().slice(0, 10);
+    dailyTotals.push({ date: key, revenue: dailyMap.get(key) || 0 });
+  }
+
+  const values = dailyTotals.map((d) => d.revenue);
+  const n = values.length;
+  const mean = values.reduce((sum, v) => sum + v, 0) / n;
+
+  // Population standard deviation for variance-based confidence band
+  const variance =
+    values.reduce((sum, v) => sum + Math.pow(v - mean, 2), 0) / n;
+  const stdDev = Math.sqrt(variance);
+
+  // Linear regression slope across the dense daily series
+  let slope = 0;
+  if (n >= 2) {
+    const xMean = (n - 1) / 2;
+    let numerator = 0;
+    let denominator = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = i - xMean;
+      numerator += dx * (values[i] - mean);
+      denominator += dx * dx;
+    }
+    slope = denominator > 0 ? numerator / denominator : 0;
+  }
+
+  // Recent baseline (last 7 days or full series if shorter) + dampened trend
+  const recentWindow = values.slice(-Math.min(7, n));
+  const recentBaseline =
+    recentWindow.reduce((sum, v) => sum + v, 0) / recentWindow.length;
+  const dampenedSlope = slope * 0.5;
+
+  const predictedRevenue = Array.from({ length: horizon }, (_, idx) => {
+    const projected = recentBaseline + dampenedSlope * (idx + 1);
+    return Math.max(0, Math.round(projected));
+  });
+
+  // Variance-based confidence percentage & INR band
+  const cv = mean > 0 ? stdDev / mean : 1;
+  let confidencePct: number;
+  if (n === 1) {
+    confidencePct = 55;
+  } else if (n === 2) {
+    confidencePct = 65;
+  } else {
+    confidencePct = Math.round(
+      Math.max(50, Math.min(95, (1 - Math.min(cv, 0.5)) * 100))
+    );
+  }
+  const bandInr = Math.round(stdDev);
+  const confidenceInterval =
+    bandInr > 0
+      ? `${confidencePct}% (±₹${bandInr.toLocaleString('en-IN')}/day)`
+      : `${confidencePct}% (±₹0/day)`;
+
+  const trendLabel =
+    slope > mean * 0.03
+      ? 'upward'
+      : slope < -mean * 0.03
+      ? 'downward'
+      : 'steady';
+
+  const fallbackStrategy =
+    trendLabel === 'upward'
+      ? `Revenue is trending upward around ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day across ${n} day(s). Keep fast-moving staples stocked to sustain momentum.`
+      : trendLabel === 'downward'
+      ? `Daily revenue has softened near ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day over ${n} day(s). Follow up on pending udhaar collections and run WhatsApp repeat-buyer offers.`
+      : `Daily revenue is steady around ₹${Math.round(recentBaseline).toLocaleString('en-IN')}/day across ${n} day(s). Bundle high-margin items to lift average basket value.`;
+
+  return {
+    result: {
+      predicted_revenue: predictedRevenue,
+      confidence_interval: confidenceInterval,
+      growth_strategy: fallbackStrategy,
+      variance_summary: 'No historical MRR snapshots available yet.',
+      snapshots_used: 0,
+    },
+    dailyTotals,
+    averageDailyRevenue: mean,
+    slope,
+  };
+}
+
+async function loadRecentMrrSnapshots(maxSnapshots = MAX_MRR_SNAPSHOTS_FOR_FORECAST): Promise<TemporalMrrSnapshot[]> {
+  try {
+    const snapshotsRef = collection(db, "metrics", "global", "mrr_snapshots");
+    const q = query(snapshotsRef, orderBy("capturedAtMs", "desc"), limit(maxSnapshots));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data() || {};
+        return {
+          periodKey: String(data.periodKey || d.id),
+          mrr: typeof data.mrr === "number" && Number.isFinite(data.mrr) ? data.mrr : 0,
+          forecastedMrr:
+            typeof data.forecastedMrr === "number" && Number.isFinite(data.forecastedMrr)
+              ? data.forecastedMrr
+              : undefined,
+          varianceAmount:
+            typeof data.varianceAmount === "number" && Number.isFinite(data.varianceAmount)
+              ? data.varianceAmount
+              : undefined,
+          variancePct:
+            typeof data.variancePct === "number" && Number.isFinite(data.variancePct)
+              ? data.variancePct
+              : undefined,
+          capturedAtMs:
+            typeof data.capturedAtMs === "number" && Number.isFinite(data.capturedAtMs)
+              ? data.capturedAtMs
+              : 0,
+        };
+      })
+      .reverse();
+  } catch (err) {
+    console.warn("[getTemporalForecast] Unable to read metrics/global/mrr_snapshots:", err);
+    return [];
+  }
+}
+
+export function computeVarianceAdjustedForecast(
+  snapshots: TemporalMrrSnapshot[],
+  transactions: Transaction[] = [],
+  horizon = 7
+): TemporalForecastResult {
+  const bounded = snapshots.slice(-MAX_MRR_SNAPSHOTS_FOR_FORECAST);
+
+  if (bounded.length > 0) {
+    const latest = bounded[bounded.length - 1];
+    const variances = bounded
+      .map((s) => (typeof s.varianceAmount === "number" ? s.varianceAmount : 0))
+      .filter((v) => Number.isFinite(v));
+    const avgVariance =
+      variances.length > 0
+        ? variances.reduce((sum, v) => sum + v, 0) / variances.length
+        : 0;
+
+    let avgStep = 0;
+    if (bounded.length >= 2) {
+      let totalDelta = 0;
+      for (let i = 1; i < bounded.length; i++) {
+        totalDelta += bounded[i].mrr - bounded[i - 1].mrr;
+      }
+      avgStep = totalDelta / (bounded.length - 1);
+    }
+
+    // Apply variance-error correction factor (dampened to avoid oscillation)
+    const adjustedStep = avgStep + avgVariance * 0.25;
+    const predicted_revenue: number[] = [];
+    for (let i = 1; i <= horizon; i++) {
+      predicted_revenue.push(Math.max(0, Math.round(latest.mrr + adjustedStep * i)));
+    }
+
+    const absVariancePcts = bounded
+      .map((s) => Math.abs(s.variancePct ?? 0))
+      .filter((v) => Number.isFinite(v));
+    const meanAbsErrPct =
+      absVariancePcts.length > 0
+        ? absVariancePcts.reduce((a, b) => a + b, 0) / absVariancePcts.length
+        : 5;
+    const confidencePct = Math.max(60, Math.min(98, Math.round(100 - meanAbsErrPct)));
+
+    const varianceDirection = avgVariance >= 0 ? "above" : "below";
+    const growth_strategy =
+      adjustedStep >= 0
+        ? `MRR trending up (${Math.round(adjustedStep)}/period after variance adjustment); focus on trial-to-paid retention.`
+        : `MRR decelerating (${Math.round(adjustedStep)}/period after variance adjustment); prioritize churn recovery and udhaar follow-ups.`;
+
+    return {
+      predicted_revenue,
+      confidence_interval: `${confidencePct}%`,
+      growth_strategy,
+      variance_summary: `Computed from ${bounded.length} MRR snapshots; average actuals ran ₹${Math.abs(Math.round(avgVariance))} ${varianceDirection} prior forecasts (MAPE ${meanAbsErrPct.toFixed(1)}%).`,
+      snapshots_used: bounded.length,
+    };
+  }
+
+  // Fallback when no MRR snapshots exist yet: derive deterministically from live sale/payment transactions
+  return buildDeterministicForecast(transactions, horizon).result;
+}
+
+export const getTemporalForecast = async (
+  transactions: Transaction[],
+  options?: { snapshots?: TemporalMrrSnapshot[] }
+): Promise<TemporalForecastResult> => {
+  const snapshots = (
+    options?.snapshots ?? (await loadRecentMrrSnapshots(MAX_MRR_SNAPSHOTS_FOR_FORECAST))
+  ).slice(-MAX_MRR_SNAPSHOTS_FOR_FORECAST);
+
+  if (snapshots.length > 0) {
+    const baseline = computeVarianceAdjustedForecast(snapshots, transactions);
+
+    // If GEMINI_API_KEY is configured and we have snapshots, enrich strategy explanation via Gemini
+    if (typeof process !== "undefined" && process.env?.GEMINI_API_KEY) {
+      try {
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const snapshotContext = snapshots
+          .map(
+            (s) =>
+              `${s.periodKey}: actual_mrr=${s.mrr}, forecasted_mrr=${s.forecastedMrr ?? s.mrr}, variance=${s.varianceAmount ?? 0} (${s.variancePct ?? 0}%)`
+          )
+          .join("\n");
+
+        const response = await ai.models.generateContent({
+          model: "gemini-1.5-flash",
+          contents: `You are a SaaS finance analyst for DukaanMitra.
+Recent MRR snapshots and forecast variance deltas:
+${snapshotContext}
+
+Deterministic variance-adjusted 7-period projection: ${JSON.stringify(baseline.predicted_revenue)}
+Variance summary: ${baseline.variance_summary}
+
+Return JSON with keys: predicted_revenue (array of 7 integers), confidence_interval (string like "88%"), growth_strategy (concise actionable advice referencing the variance), variance_summary (short explanation of prior prediction error).`,
+          config: {
+            responseMimeType: "application/json",
+          },
+        });
+
+        const parsed = JSON.parse(response.text || "{}");
+        if (Array.isArray(parsed.predicted_revenue) && parsed.predicted_revenue.length > 0) {
+          return {
+            predicted_revenue: parsed.predicted_revenue.map((n: unknown) => Math.max(0, Math.round(Number(n) || 0))),
+            confidence_interval: String(parsed.confidence_interval || baseline.confidence_interval),
+            growth_strategy: String(parsed.growth_strategy || baseline.growth_strategy),
+            variance_summary: String(parsed.variance_summary || baseline.variance_summary),
+            snapshots_used: snapshots.length,
+          };
+        }
+      } catch (err) {
+        console.warn("[getTemporalForecast] Falling back to deterministic variance-adjusted forecast:", err);
+      }
+    }
+
+    return baseline;
+  }
+
+  const { result, dailyTotals, averageDailyRevenue, slope } =
+    buildDeterministicForecast(transactions);
+
+  if (dailyTotals.length === 0) {
+    return result;
+  }
+
+  const apiKey =
+    typeof process !== 'undefined' ? process.env?.GEMINI_API_KEY : undefined;
+  if (!apiKey) {
+    return result;
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `Summarize a concise 1-2 sentence retail growth strategy in plain text for an Indian kirana store with average daily revenue ₹${Math.round(
+        averageDailyRevenue
+      )}, daily trend slope ${slope.toFixed(1)}, and 7-day baseline forecast ${JSON.stringify(
+        result.predicted_revenue
+      )}.`,
+    });
+    const note = response.text?.trim();
+    if (note) {
+      return {
+        ...result,
+        growth_strategy: note,
+      };
+    }
+  } catch {
+    // Deterministic fallback already computed in result.growth_strategy
+  }
+
+  return result;
+};
 export const getSystemOptimization = async (_q: string, _s: string) => ({ diagnosis: "Load Balanced", patch_code: "OPTIMIZE_SHARD", impact_analysis: "High", architect_note: "Ready" });
 export const generateOpsDailySummary = async (_s: OpsHealthSnapshot) => ({ latency: "45ms", throughput: 120, errorRate: "0.01%", activeShards: 4, aiAccuracy: "99%", summary: "Stable", cpuLoad: "20%" });
 export const parseImageBill = async (_b: string) => ({ action: 'add_entry' as const, confidence: 0.9, user_message: "Parsed." });

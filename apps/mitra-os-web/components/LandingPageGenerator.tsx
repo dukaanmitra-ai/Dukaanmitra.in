@@ -62,7 +62,7 @@ export const LandingPageGenerator: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-12 pb-24">
       <div className="text-center space-y-4">
-        <div className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.2em] border border-indigo-100 italic">
+        <div className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-xs font-black uppercase tracking-[0.2em] border border-indigo-100">
           <Sparkles className="w-3 h-3" />
           AI Page Engine v1.0
         </div>
@@ -85,7 +85,7 @@ export const LandingPageGenerator: React.FC = () => {
           <div className="grid gap-6">
             <div className="grid sm:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+                <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                   Product Name
                 </label>
                 <input
@@ -97,7 +97,7 @@ export const LandingPageGenerator: React.FC = () => {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+                <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                   Tagline
                 </label>
                 <input
@@ -112,7 +112,7 @@ export const LandingPageGenerator: React.FC = () => {
 
             <div className="grid sm:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+                <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                   Target Audience
                 </label>
                 <input
@@ -124,7 +124,7 @@ export const LandingPageGenerator: React.FC = () => {
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+                <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                   Pricing Tiers
                 </label>
                 <input
@@ -139,7 +139,7 @@ export const LandingPageGenerator: React.FC = () => {
 
             <div className="grid sm:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+                <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                   Design Style
                 </label>
                 <select
@@ -155,7 +155,7 @@ export const LandingPageGenerator: React.FC = () => {
                 </select>
               </div>
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+                <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                   Copy Framework
                 </label>
                 <select
@@ -175,7 +175,7 @@ export const LandingPageGenerator: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+              <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                 Key Pain Point
               </label>
               <textarea
@@ -188,7 +188,7 @@ export const LandingPageGenerator: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-2 italic">
+              <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-2">
                 Key Benefit
               </label>
               <textarea
@@ -220,7 +220,7 @@ export const LandingPageGenerator: React.FC = () => {
             )}
           </Button>
           <div className="pt-8 border-t border-slate-100 space-y-4">
-            <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 italic">
+            <h4 className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">
               Style Reference
             </h4>
             <div className="grid grid-cols-4 gap-2">
@@ -237,7 +237,7 @@ export const LandingPageGenerator: React.FC = () => {
                   <div
                     className={`w-full aspect-video rounded-xl border-2 ${s.color}`}
                   />
-                  <span className="text-[8px] font-black uppercase opacity-40">
+                  <span className="text-xs font-black uppercase opacity-40">
                     {s.name}
                   </span>
                 </div>
@@ -255,13 +255,13 @@ export const LandingPageGenerator: React.FC = () => {
             <div className="flex gap-2">
               <button
                 onClick={() => setShowPreview(false)}
-                className={`px-4 py-2 rounded-full font-black text-[10px] uppercase tracking-widest transition-all ${!showPreview ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-400"}`}
+                className={`px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all ${!showPreview ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-400"}`}
               >
                 <Code className="w-4 h-4 inline mr-2" /> Code
               </button>
               <button
                 onClick={() => setShowPreview(true)}
-                className={`px-4 py-2 rounded-full font-black text-[10px] uppercase tracking-widest transition-all ${showPreview ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-400"}`}
+                className={`px-4 py-2 rounded-full font-black text-xs uppercase tracking-widest transition-all ${showPreview ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-400"}`}
               >
                 <Eye className="w-4 h-4 inline mr-2" /> Visual
               </button>
@@ -341,13 +341,13 @@ export const LandingPageGenerator: React.FC = () => {
           </div>
 
           <div className="flex justify-center gap-8">
-            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400">
               <Check className="w-3 h-3 text-emerald-500" /> SEO Optimized
             </div>
-            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400">
               <Check className="w-3 h-3 text-emerald-500" /> Moblie First
             </div>
-            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400">
               <Check className="w-3 h-3 text-emerald-500" /> Fast LCP
             </div>
           </div>

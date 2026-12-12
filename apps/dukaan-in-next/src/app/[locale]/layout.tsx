@@ -3,10 +3,10 @@ import '../globals.css';
 import { cn } from "@/lib/utils";
 import Header from '@/components/layout/header';
 import Footer from '@/components/layout/footer';
+import { SkipLink } from '@/components/layout/skip-link';
 import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 import { ThemeProvider } from '@/components/theme-provider';
-import HoldVerificationGate from '@/components/security/hold-verification-gate';
 import { AnalyticsProvider } from '@/components/analytics/analytics-provider';
 import {NextIntlClientProvider} from 'next-intl';
 import {getMessages, getTranslations, setRequestLocale} from 'next-intl/server';
@@ -67,6 +67,7 @@ export default async function RootLayout({
   // Providing all messages to the client
   // side is the easiest way to get started
   const messages = await getMessages();
+  const tA11y = await getTranslations({locale, namespace: 'Accessibility'});
 
   // JSON-LD Structured Data for SEO
   const jsonLd = [
@@ -160,14 +161,19 @@ export default async function RootLayout({
               disableTransitionOnChange
           >
               <FirebaseClientProvider>
-                  <AnalyticsProvider />
-                  <HoldVerificationGate>
-                    <Header />
-                    <main className="flex-1">{children}</main>
-                    <Footer />
-                    <MarketingWidgets />
-                    <Toaster />
-                  </HoldVerificationGate>
+                <AnalyticsProvider />
+                <SkipLink label={tA11y('skipToMain')} />
+                <Header />
+                <main
+                  id="main-content"
+                  tabIndex={-1}
+                  className="flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+                >
+                  {children}
+                </main>
+                <Footer />
+                <MarketingWidgets />
+                <Toaster />
               </FirebaseClientProvider>
           </ThemeProvider>
         </NextIntlClientProvider>
