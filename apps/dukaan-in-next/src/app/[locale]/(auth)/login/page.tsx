@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useRouter } from '@/i18n/routing';
 import Image from 'next/image';
 
@@ -49,7 +49,15 @@ export default function LoginPage() {
             <CardDescription>Enter your email and password to access your account.</CardDescription>
           </CardHeader>
           <CardContent>
-            <LoginForm />
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                </div>
+              }
+            >
+              <LoginForm />
+            </Suspense>
           </CardContent>
         </Card>
       </div>

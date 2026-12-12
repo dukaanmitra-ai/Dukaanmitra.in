@@ -23,6 +23,7 @@ import {
   type PaidPlanId,
   type PlanId,
 } from "../lib/plans";
+import { DEFAULT_OG_IMAGE_URL } from "../lib/brandLinks";
 
 interface ActiveStoreSubscription {
   id: string;
@@ -106,6 +107,21 @@ const Pricing: React.FC = () => {
           content="free shop management app, affordable AI Business OS, dukaan ka hisaab kaise rakhe app, Inventory Business software price"
         />
         <link rel="canonical" href="https://dukaanmitra.in/pricing" />
+        <meta
+          property="og:title"
+          content="DukaanMitra Pricing | Free Shop Management App & Affordable AI Business OS"
+        />
+        <meta
+          property="og:description"
+          content="Simple and affordable pricing plans for every small business. Start managing your dukaan today with our free shop management app and AI-powered tools."
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://dukaanmitra.in/pricing" />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
       </Helmet>
 
       <div className="max-w-7xl mx-auto space-y-8">

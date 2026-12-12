@@ -3,6 +3,38 @@ import React from "react";
 import { useParams, Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { NotFound } from "./NotFound";
+import { useAnalyticsEvent } from "../hooks/useAnalyticsEvent";
+import { DEFAULT_OG_IMAGE_URL, SITE_URL } from "../lib/brandLinks";
+
+export type SharePlatform = "WhatsApp" | "Twitter" | "LinkedIn";
+
+export function buildBlogShareUrl(
+  platform: SharePlatform,
+  slug: string,
+  title: string
+): { trackedUrl: string; shareUrl: string } {
+  const utmSource = platform.toLowerCase();
+  const articleUrl = new URL(`/blog/${slug}`, SITE_URL);
+  articleUrl.searchParams.set("utm_source", utmSource);
+  articleUrl.searchParams.set("utm_medium", "social");
+  articleUrl.searchParams.set("utm_campaign", "blog_share");
+  const trackedUrl = articleUrl.toString();
+
+  let shareUrl: string;
+  switch (platform) {
+    case "WhatsApp":
+      shareUrl = `https://wa.me/?text=${encodeURIComponent(`${title} ${trackedUrl}`)}`;
+      break;
+    case "Twitter":
+      shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(trackedUrl)}`;
+      break;
+    case "LinkedIn":
+      shareUrl = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(trackedUrl)}`;
+      break;
+  }
+
+  return { trackedUrl, shareUrl };
+}
 
 const blogPosts = {
   "whatsapp-se-khata-kaise-likhe-guide": {
@@ -780,11 +812,32 @@ await sandbox.stop();
 
 const BlogPost: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const { trackEvent } = useAnalyticsEvent();
   const post = slug ? blogPosts[slug as keyof typeof blogPosts] : null;
 
-  if (!post) {
+  if (!post || !slug) {
     return <NotFound />;
   }
+
+  const handleShare = (platform: SharePlatform) => {
+    const { trackedUrl, shareUrl } = buildBlogShareUrl(
+      platform,
+      slug,
+      post.title
+    );
+    trackEvent("social_share", {
+      platform: platform.toLowerCase(),
+      slug,
+      url: trackedUrl,
+    });
+    if (typeof window !== "undefined") {
+      try {
+        window.open(shareUrl, "_blank", "noopener,noreferrer");
+      } catch {
+        // Ignore popup blocker errors cleanly
+      }
+    }
+  };
 
   return (
     <article className="max-w-4xl mx-auto py-12 px-6">
@@ -798,10 +851,14 @@ const BlogPost: React.FC = () => {
           property="og:url"
           content={`https://dukaanmitra.in/blog/${slug}`}
         />
+        <meta property="og:image" content={DEFAULT_OG_IMAGE_URL} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
         <meta property="og:site_name" content="DukaanMitra" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={post.title} />
         <meta name="twitter:description" content={post.description} />
+        <meta name="twitter:image" content={DEFAULT_OG_IMAGE_URL} />
         <link rel="canonical" href={`https://dukaanmitra.in/blog/${slug}`} />
         <script type="application/ld+json">
           {JSON.stringify(post.schema)}
@@ -866,14 +923,19 @@ const BlogPost: React.FC = () => {
             </p>
           </div>
           <div className="flex gap-4">
-            {["WhatsApp", "Twitter", "LinkedIn"].map((platform) => (
-              <button
-                key={platform}
-                className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all"
-              >
-                {platform}
-              </button>
-            ))}
+            {(["WhatsApp", "Twitter", "LinkedIn"] as SharePlatform[]).map(
+              (platform) => (
+                <button
+                  key={platform}
+                  type="button"
+                  onClick={() => handleShare(platform)}
+                  aria-label={`Share on ${platform}`}
+                  className="px-6 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all cursor-pointer"
+                >
+                  {platform}
+                </button>
+              )
+            )}
           </div>
         </div>
       </footer>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Link, useInRouterContext } from "react-router-dom";
+import { Link, useInRouterContext, useSearchParams } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
@@ -21,6 +21,7 @@ import {
   IndianRupee,
   Bell,
   Sparkles,
+  FileSpreadsheet,
   FileText,
 } from "lucide-react";
 import {
@@ -50,6 +51,7 @@ import {
   getPlanById,
   normalizePlanId,
 } from "../lib/plans";
+import { BulkCatalogImport } from "./BulkCatalogImport";
 import { SkeletonCard } from "./ui/SkeletonCard";
 import { EmptyState } from "./ui/EmptyState";
 import { ErrorBanner } from "./ui/ErrorBanner";
@@ -64,6 +66,41 @@ interface StoreData {
   status?: string;
   paid_till?: any;
 }
+
+type StoreTab =
+  | "overview"
+  | "live-desk"
+  | "inventory"
+  | "alerts"
+  | "marketing"
+  | "qr";
+
+function parseStoreTab(raw: string | null): StoreTab | null {
+  if (
+    raw === "overview" ||
+    raw === "live-desk" ||
+    raw === "inventory" ||
+    raw === "alerts" ||
+    raw === "marketing" ||
+    raw === "qr"
+  ) {
+    return raw;
+  }
+  return null;
+}
+
+const RouterTabSync: React.FC<{ onTabChange: (tab: StoreTab) => void }> = ({
+  onTabChange,
+}) => {
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const nextTab = parseStoreTab(searchParams.get("tab"));
+    if (nextTab) {
+      onTabChange(nextTab);
+    }
+  }, [searchParams, onTabChange]);
+  return null;
+};
 
 const DEMO_STORE: StoreData = {
   id: "sharma-kirana-demo",
@@ -239,9 +276,13 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
     }
   }, [syncError, toast, dismissToast, handleRetrySync]);
 
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "live-desk" | "inventory" | "alerts" | "marketing" | "qr"
-  >("overview");
+  const initialTab: StoreTab =
+    (typeof window !== "undefined"
+      ? parseStoreTab(new URLSearchParams(window.location.search).get("tab"))
+      : null) ?? "overview";
+
+  const [activeTab, setActiveTab] = useState<StoreTab>(initialTab);
+  const [inventoryMode, setInventoryMode] = useState<"import" | "scanner">("import");
   const [marketingType, setMarketingType] = useState("Festival Greeting");
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
@@ -476,6 +517,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   return (
     <div className="p-6 space-y-8 max-w-6xl mx-auto">
+      {inRouter && <RouterTabSync onTabChange={setActiveTab} />}
       {syncError && (
         <ErrorBanner
           title="Unable to sync live store data"
@@ -548,7 +590,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
           onClick={() => setActiveTab("inventory")}
           className={`pb-3 text-sm font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${activeTab === "inventory" ? "border-b-2 border-indigo-600 text-indigo-600" : "text-gray-500 hover:text-gray-700"}`}
         >
-          Inventory Scanner
+          Inventory
         </button>
         <button
           onClick={() => setActiveTab("alerts")}
@@ -659,7 +701,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   Rahul Khurana
                 </h3>
                 <p className="text-[8px] font-black text-success-fg uppercase tracking-widest">
-                  Mem0g Context: Prefers Amul Milk
+                  Customer Note: Prefers Amul Milk
                 </p>
               </div>
             </div>
@@ -672,7 +714,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
               </div>
               <div className="bg-indigo-600 p-4 rounded-3xl rounded-tr-none max-w-[80%] ml-auto text-white shadow-lg relative">
                 <div className="absolute -top-6 right-0 bg-indigo-950 text-[8px] font-black uppercase px-2 py-1 rounded-full border border-indigo-500/20">
-                  Udhaar Agent Response
+                  Smart Khata Reply
                 </div>
                 <p className="text-sm font-medium">
                   Rahul ji, aapka total ₹450 baki hai. Doodh ke packet bhej raha
@@ -692,7 +734,31 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       )}
 
       {activeTab === "inventory" && (
-        <div className="space-y-8 animate-in fade-in duration-700">
+        inventoryMode === "import" ? (
+          <BulkCatalogImport
+            storeId={storeId}
+            onSwitchToScanner={() => setInventoryMode("scanner")}
+          />
+        ) : (
+        <div className="space-y-6 animate-in fade-in duration-500">
+          <div className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
+                AI Shelf Scanner
+              </h2>
+              <p className="text-xs text-slate-500">
+                Visual shelf detection for quick stock checks, or switch back to Bulk Catalog Import for CSV/Excel uploads.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInventoryMode("import")}
+              className="bg-indigo-600 text-white hover:bg-indigo-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Switch to Bulk Import</span>
+            </button>
+          </div>
           <div className="grid lg:grid-cols-2 gap-10">
             <Card className="p-10 space-y-8 bg-slate-900 border-none shadow-2xl relative overflow-hidden">
               <div className="relative z-10 space-y-6">
@@ -701,12 +767,12 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     <Sparkles />
                   </div>
                   <h3 className="text-3xl font-black text-white italic tracking-tighter uppercase italic">
-                    ODIN Edge-AI
+                    Shelf Photo Scanner
                   </h3>
                 </div>
                 <p className="text-indigo-200 text-sm font-medium opacity-80 leading-relaxed italic">
-                  Snap a photo of your shelves. DukaanMitra v2.0 uses Visual
-                  Inventory logic to auto-detect SKUs and stock-outs.
+                  Snap a photo of your shelves. DukaanMitra scans your shelf
+                  photo to detect products and spot low-stock items automatically.
                 </p>
 
                 <div className="aspect-video bg-slate-800 rounded-[2.5rem] border-4 border-dashed border-slate-700 flex flex-col items-center justify-center gap-4 relative overflow-hidden group">
@@ -799,9 +865,9 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                   <div className="h-full flex flex-col items-center justify-center opacity-30 gap-3 grayscale">
                     <div className="text-6xl animate-bounce">📦</div>
                     <p className="text-xs font-black uppercase tracking-widest text-center">
-                      Ready to process visual data.
+                      Ready to scan your shelf.
                       <br />
-                      Waiting for ingress signal.
+                      Take a photo to check stock.
                     </p>
                   </div>
                 )}
@@ -815,8 +881,8 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                       Stock Optimization Path
                     </p>
                     <p className="text-xs font-bold text-indigo-50 leading-tight">
-                      Gemini predicts 3 Out-of-Stock events by tomorrow based on
-                      current burn rate.
+                      Smart stock forecast predicts 3 items may run out by
+                      tomorrow based on recent sales.
                     </p>
                   </div>
                 </div>
@@ -824,6 +890,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
             </div>
           </div>
         </div>
+        )
       )}
 
       {activeTab === "overview" && (
@@ -1408,11 +1475,11 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     🧠
                   </div>
                   <h4 className="font-black text-2xl uppercase tracking-tighter italic leading-none">
-                    Munim Logic Gate
+                    Smart Reminder Preview
                   </h4>
                 </div>
                 <p className="text-xs text-indigo-400 uppercase font-black tracking-[0.4em] ml-14 leading-none">
-                  Protocol: {selectedAlert.title}
+                  Campaign: {selectedAlert.title}
                 </p>
               </div>
               <button
@@ -1431,7 +1498,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                     Optimized for {selectedAlert.count} Contacts
                   </p>
                   <span className="bg-emerald-500/10 text-emerald-600 text-[8px] font-black px-2 py-1 rounded-full border border-emerald-500/20">
-                    Gemini 3 Pro Inference Cycle
+                    Ready to Send
                   </span>
                 </div>
                 <div className="p-8 bg-slate-50 rounded-[2.5rem] border-2 border-slate-100 min-h-[180px] flex items-center justify-center relative shadow-inner group overflow-y-auto max-h-[300px]">
@@ -1443,7 +1510,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
                         <div className="w-3 h-3 bg-indigo-600 rounded-full animate-bounce delay-300"></div>
                       </div>
                       <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.4em] animate-pulse leading-none">
-                        Computing Best Outcome...
+                        Preparing reminder message...
                       </span>
                     </div>
                   ) : alertError ? (
