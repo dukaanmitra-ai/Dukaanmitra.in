@@ -6,7 +6,7 @@ COPY package.json package-lock.json ./
 COPY apps/core-engine/package.json ./apps/core-engine/
 RUN npm ci --workspace=apps/core-engine
 COPY apps/core-engine ./apps/core-engine
-RUN npm --prefix apps/core-engine run build
+RUN npm --prefix apps/core-engine run prisma:generate && npm --prefix apps/core-engine run build
 
 # Stage 2: Unified Production Runner (Node.js + Python 3.11)
 FROM python:3.11-slim-bookworm AS runner
@@ -32,9 +32,12 @@ COPY apps/ai-services ./apps/ai-services
 COPY scripts ./scripts
 COPY package.json ./
 
+RUN mkdir -p /app/data
+
 ENV NODE_ENV=production
 ENV PYTHONUNBUFFERED=1
 ENV PORT=3000
+ENV DUKAANMITRA_DB=/app/data/dukaanmitra.db
 
 EXPOSE 3000 8000
 
