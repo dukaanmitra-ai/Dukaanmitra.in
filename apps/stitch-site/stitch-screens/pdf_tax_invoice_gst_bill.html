@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+
+
+<style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: 'class', theme: { extend: { 'colors': { 'on-primary-container': '#f4fffb', 'primary-container': '#008376', 'surface-dim': '#d2d9f4', 'primary-fixed-dim': '#72d8c8', 'surface': '#faf8ff', 'outline': '#6d7a77', 'tertiary-fixed': '#66ff8e', 'on-primary': '#ffffff', 'tertiary-fixed-dim': '#3de273', 'error': '#ba1a1a', 'on-primary-fixed-variant': '#005047', 'on-surface-variant': '#3d4946', 'on-secondary-container': '#684000', 'secondary-fixed': '#ffddb8', 'primary-fixed': '#8ff4e3', 'on-error-container': '#93000a', 'on-secondary': '#ffffff', 'background': '#faf8ff', 'tertiary': '#006b2e', 'secondary': '#855300', 'on-primary-fixed': '#00201c', 'surface-container': '#eaedff', 'on-secondary-fixed-variant': '#653e00', 'on-error': '#ffffff', 'surface-tint': '#006b5f', 'inverse-on-surface': '#eef0ff', 'primary': '#00685d', 'inverse-surface': '#283044', 'secondary-fixed-dim': '#ffb95f', 'surface-container-lowest': '#ffffff', 'outline-variant': '#bdc9c5', 'inverse-primary': '#72d8c8', 'error-container': '#ffdad6', 'surface-variant': '#dae2fd', 'surface-container-highest': '#dae2fd', 'tertiary-container': '#00873c', 'on-surface': '#131b2e', 'surface-container-high': '#e2e7ff', 'on-tertiary-fixed': '#002109', 'on-background': '#131b2e', 'on-tertiary-container': '#f7fff3', 'on-secondary-fixed': '#2a1700', 'on-tertiary': '#ffffff', 'surface-container-low': '#f2f3ff', 'on-tertiary-fixed-variant': '#005322', 'surface-bright': '#faf8ff', 'secondary-container': '#fea619' }, 'borderRadius': { 'DEFAULT': '0.25rem', 'lg': '0.5rem', 'xl': '0.75rem', 'full': '9999px' }, 'spacing': { 'space-xl': '2rem', 'margin-desktop': '2rem', 'gutter-desktop': '1.5rem', 'space-md': '0.75rem', 'gutter-tablet': '1.25rem', 'margin-tablet': '1.5rem', 'space-xs': '0.25rem', 'space-sm': '0.5rem', 'space-lg': '1.25rem', 'margin': '1rem', 'gutter': '1rem' }, 'fontFamily': { 'currency-display': ['Space Grotesk'], 'display-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg-mobile': ['Plus Jakarta Sans'], 'headline-lg': ['Plus Jakarta Sans'], 'headline-md': ['Plus Jakarta Sans'], 'headline-sm': ['Plus Jakarta Sans'], 'display-lg': ['Plus Jakarta Sans'], 'currency-md': ['Space Grotesk'], 'body-md': ['Plus Jakarta Sans'], 'label-sm': ['Space Grotesk'], 'body-sm': ['Plus Jakarta Sans'], 'body-lg': ['Plus Jakarta Sans'], 'label-md': ['Space Grotesk'] }, 'fontSize': { 'currency-display': ['32px', { 'lineHeight': '36px', 'letterSpacing': '-0.03em', 'fontWeight': '700' }], 'display-lg-mobile': ['32px', { 'lineHeight': '40px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'headline-lg-mobile': ['24px', { 'lineHeight': '32px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-lg': ['28px', { 'lineHeight': '36px', 'letterSpacing': '-0.01em', 'fontWeight': '700' }], 'headline-md': ['20px', { 'lineHeight': '28px', 'fontWeight': '700' }], 'headline-sm': ['18px', { 'lineHeight': '24px', 'fontWeight': '600' }], 'display-lg': ['40px', { 'lineHeight': '48px', 'letterSpacing': '-0.02em', 'fontWeight': '800' }], 'currency-md': ['18px', { 'lineHeight': '24px', 'fontWeight': '700' }], 'body-md': ['14px', { 'lineHeight': '20px', 'fontWeight': '400' }], 'label-sm': ['11px', { 'lineHeight': '14px', 'letterSpacing': '0.05em', 'fontWeight': '600' }], 'body-sm': ['12px', { 'lineHeight': '16px', 'fontWeight': '400' }], 'body-lg': ['16px', { 'lineHeight': '24px', 'fontWeight': '500' }], 'label-md': ['13px', { 'lineHeight': '16px', 'letterSpacing': '0.04em', 'fontWeight': '600' }] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&icon_names=arrow_upward,bluetooth_connected,check_circle,cloud_done,download,expand_more,forum,menu_book,person,print,receipt,receipt_long,send,storefront,trending_up,verified&display=swap" rel="stylesheet"/></head><body class="bg-surface font-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="DukaanMitra OS Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBZ7vyQW2BQu9Tw6EeFWzwK-UfnJKJ7ZwfjGTOg4ucW3SaMn19YngR_M3IP_WhF4DnTSzyO0YKSK1tnjf_ViszFFgJ2QJY9UYWU46DgcBDLGHce-f1WlCiE6JS1ZF3YfGgJv797VPjuS7vpNj5BnTJmvtPeIdu9m-kYC4keHdNydThDu0sGzB2lA2P3GZ47Q9THNwdEhAEa_Fqs-9LgCMjhFmDBnGyA5QIr7q43bw"/><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-on-surface truncate">Sharma Kirana Store</span><span class="material-symbols-outlined text-[16px] text-on-surface-variant">expand_more</span></div><div class="flex items-center gap-space-xs"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-pulse"></span><span class="font-label-sm text-label-sm text-tertiary">Munim AI Live</span></div></div></div><div class="flex items-center gap-space-sm shrink-0"><button aria-label="Switch Language" class="h-9 px-space-sm rounded-full bg-surface-container text-on-surface font-label-md text-label-md flex items-center justify-center min-w-[44px] hover:bg-surface-container-high transition-colors"><span class="font-bold text-primary">अ</span><span class="text-outline-variant mx-0.5">/</span><span>EN</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface min-h-screen"><div class="flex flex-col w-full pb-10">
+<!-- Micro Banner: Thermal & Print Sync status -->
+<div class="px-margin pt-space-xs pb-space-xs flex items-center justify-between bg-surface-container text-on-surface-variant">
+<div class="flex items-center gap-space-xs">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-tertiary">Thermal Ready (2" / 3" / A4)</span>
+</div>
+<div class="flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px]">bluetooth_connected</span>
+<span>Everycom-POS58</span>
+</div>
+</div>
+<!-- Sticky Top Quick-Action Bar -->
+<div class="sticky top-16 z-30 px-margin py-space-sm bg-surface/95 backdrop-blur-md shadow-sm">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[22px]">receipt</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">INV-2025-0842</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-semibold">
+            GST B2C Bill
+          </span>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded-full bg-surface-container-high text-on-surface">
+            DKM-Ver.2.4
+          </span>
+</div>
+</div>
+<!-- Action Button Tray: Print, PDF, WhatsApp -->
+<div class="grid grid-cols-3 gap-space-xs">
+<!-- Print Button (Instant Toast Feedback) -->
+<button class="h-11 px-space-xs rounded-lg bg-primary text-on-primary flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all" id="btnPrint" onclick="triggerPrintSim()">
+<span class="material-symbols-outlined text-[18px]">print</span>
+<span class="font-label-md text-label-md truncate">Print Bill</span>
+</button>
+<!-- Download PDF -->
+<button class="h-11 px-space-xs rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all" id="btnPdf" onclick="triggerPdfSim()">
+<span class="material-symbols-outlined text-primary text-[18px]">download</span>
+<span class="font-label-md text-label-md truncate">Save PDF</span>
+</button>
+<!-- WhatsApp Share (Conversational Dukaan Hook) -->
+<button class="h-11 px-space-xs rounded-lg bg-tertiary-container text-on-tertiary-container flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all" id="btnWa" onclick="triggerWhatsAppSim()">
+<span class="material-symbols-outlined text-[18px]">send</span>
+<span class="font-label-md text-label-md truncate">WhatsApp</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Notification Toast (Interactive Feedback) -->
+<div class="fixed top-28 left-4 right-4 z-50 transform -translate-y-8 opacity-0 pointer-events-none transition-all duration-300 flex items-center justify-between px-space-md py-space-sm rounded-xl bg-inverse-surface text-inverse-on-surface shadow-xl" id="toastNotification">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-tertiary-fixed text-[20px]" id="toastIcon">check_circle</span>
+<span class="font-body-sm text-body-sm" id="toastMessage">प्रिंट कमांड ब्लूटूथ प्रिंटर को भेजी गई</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline-variant">Just now</span>
+</div>
+<!-- Main Invoice Sheet Viewport (Realistic Paper Simulation) -->
+<div class="px-margin mt-space-sm flex flex-col items-center">
+<!-- Paper Container with subtle paper warmth & jagged decorative edge indicator -->
+<div class="w-full bg-surface-container-lowest rounded-xl shadow-md overflow-hidden text-on-surface" id="invoiceCanvas">
+<!-- Top Perforated Notch Visual Indicator -->
+<div class="h-2 w-full bg-surface-container flex items-center justify-center space-x-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+<span class="w-1.5 h-1.5 rounded-full bg-surface"></span>
+</div>
+<!-- INVOICE HEADER -->
+<div class="p-space-md bg-surface-container-low">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-primary tracking-tight">TAX INVOICE / कर बीजक</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold uppercase mt-0.5">Original For Recipient (मूल प्रति ग्राहक हेतु)</span>
+</div>
+<div class="w-10 h-10 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[24px]">storefront</span>
+</div>
+</div>
+<!-- Shop Name & Full Legal Identifiers -->
+<div class="mt-space-sm">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface leading-tight">
+            Sharma Kirana &amp; General Store
+          </h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Near Hanuman Mandir, Station Road, Jaipur - 302006, Rajasthan
+          </p>
+<div class="mt-1 flex flex-wrap gap-x-space-sm gap-y-0.5 text-on-surface-variant font-body-sm text-body-sm">
+<span><strong>Ph:</strong> +91 98290 12345</span>
+<span>•</span>
+<span><strong>Email:</strong> sharmakirana@gmail.com</span>
+</div>
+<!-- GSTIN & FSSAI Badges (Govt Compliant Visual Markers) -->
+<div class="mt-space-xs flex flex-wrap gap-space-xs">
+<div class="px-space-xs py-0.5 rounded bg-surface-container font-currency-md text-label-sm text-on-surface font-semibold flex items-center gap-1">
+<span class="text-primary font-bold">GSTIN:</span> 08AABCS1429B1Z
+            </div>
+<div class="px-space-xs py-0.5 rounded bg-surface-container font-currency-md text-label-sm text-on-surface font-semibold flex items-center gap-1">
+<span class="text-secondary font-bold">FSSAI:</span> 12221026000412
+            </div>
+</div>
+</div>
+</div>
+<!-- INVOICE METADATA & RECIPIENT GRID -->
+<div class="p-space-md bg-surface-container-lowest grid grid-cols-2 gap-space-sm">
+<!-- Column 1: Bill Meta -->
+<div class="p-space-xs rounded-lg bg-surface-container-low flex flex-col justify-between">
+<div>
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant block">Invoice No.</span>
+<span class="font-currency-md text-currency-md text-on-surface">DKM/24-25/0842</span>
+</div>
+<div class="mt-space-xs">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant block">Date &amp; Time</span>
+<span class="font-body-sm text-body-sm font-semibold text-on-surface">28 Oct 2025, 05:42 PM</span>
+</div>
+<div class="mt-space-xs">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant block">Place of Supply</span>
+<span class="font-body-sm text-body-sm text-on-surface">Rajasthan (08)</span>
+</div>
+<div class="mt-space-xs">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant block">Reverse Charge</span>
+<span class="font-body-sm text-body-sm font-semibold text-tertiary">No (नहीं)</span>
+</div>
+</div>
+<!-- Column 2: Billed To Customer -->
+<div class="p-space-xs rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm uppercase text-primary font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">person</span>
+            Billed To (ग्राहक)
+          </span>
+<span class="font-headline-sm text-headline-sm text-on-surface mt-1">Ramesh Kumar</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant font-medium">(रमेश जी - Regular)</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-snug">
+            Ward No. 4, Station Road, Jaipur
+          </p>
+<div class="mt-auto pt-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Contact:</span>
+<span class="font-currency-md text-label-md text-on-surface font-semibold">+91 98765 12340</span>
+</div>
+</div>
+</div>
+<!-- STRUCTURED LINE ITEMS TABLE -->
+<div class="px-space-md pt-space-xs pb-space-sm bg-surface-container-lowest">
+<div class="rounded-lg overflow-hidden shadow-sm bg-surface-container-low">
+<!-- Table Header -->
+<div class="grid grid-cols-12 px-space-xs py-space-xs bg-surface-container text-on-surface-variant font-label-sm text-label-sm uppercase">
+<div class="col-span-6 font-bold">Item Description</div>
+<div class="col-span-2 text-center font-bold">Qty</div>
+<div class="col-span-2 text-right font-bold">Rate</div>
+<div class="col-span-2 text-right font-bold">Total</div>
+</div>
+<!-- Item 1: Madhur Pure Sugar (0% Tax) -->
+<div class="grid grid-cols-12 px-space-xs py-space-xs items-center bg-surface-container-lowest">
+<div class="col-span-6 pr-1">
+<span class="font-body-sm text-body-sm font-bold text-on-surface block leading-snug">Madhur Pure Sugar 1kg</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">HSN: 1701 • GST 0%</span>
+</div>
+<div class="col-span-2 text-center font-currency-md text-label-md text-on-surface">1 kg</div>
+<div class="col-span-2 text-right font-currency-md text-label-md text-on-surface">₹40.00</div>
+<div class="col-span-2 text-right font-currency-md text-label-md font-bold text-on-surface">₹40.00</div>
+</div>
+<!-- Item 2: Surf Excel Easy Wash (18% Tax) -->
+<div class="grid grid-cols-12 px-space-xs py-space-xs items-center bg-surface-container-low">
+<div class="col-span-6 pr-1">
+<span class="font-body-sm text-body-sm font-bold text-on-surface block leading-snug">Surf Excel Wash 500g</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">HSN: 3402 • GST 18%</span>
+<span class="font-label-sm text-label-sm text-primary-container block">(C: ₹5.72 + S: ₹5.72)</span>
+</div>
+<div class="col-span-2 text-center font-currency-md text-label-md text-on-surface">1 pkt</div>
+<div class="col-span-2 text-right font-currency-md text-label-md text-on-surface">₹63.56</div>
+<div class="col-span-2 text-right font-currency-md text-label-md font-bold text-on-surface">₹75.00</div>
+</div>
+</div>
+</div>
+<!-- GST CALCULATION SUMMARY & TOTALS -->
+<div class="px-space-md py-space-sm bg-surface-container-lowest">
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span>Total Taxable Amount (कर योग्य मूल्य)</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹103.56</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              CGST (Central Tax 9%)
+            </span>
+<span class="font-currency-md text-currency-md text-on-surface">₹5.72</span>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-body-sm text-body-sm">
+<span class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+              SGST (State Tax 9%)
+            </span>
+<span class="font-currency-md text-currency-md text-on-surface">₹5.72</span>
+</div>
+<!-- Highlight Grand Total Box -->
+<div class="mt-space-xs pt-space-xs p-space-xs rounded-lg bg-primary text-on-primary flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Grand Total (कुल राशि)</span>
+<span class="font-body-sm text-body-sm font-semibold opacity-95">R/Off Included</span>
+</div>
+<div class="flex flex-col items-end">
+<span class="font-currency-display text-currency-display">₹115.00</span>
+</div>
+</div>
+<!-- Amount In Words -->
+<div class="px-1 pt-1 text-on-surface-variant font-body-sm text-body-sm italic">
+<strong>In Words:</strong> One Hundred Fifteen Rupees Only (एक सौ पंद्रह रुपये मात्र)
+          </div>
+</div>
+</div>
+<!-- KHATA LEDGER SNAPSHOT CARD (Aapka Udhar Khata Note) -->
+<div class="px-space-md pb-space-sm bg-surface-container-lowest">
+<div class="p-space-sm rounded-lg bg-surface-container flex flex-col relative overflow-hidden">
+<div class="absolute top-0 left-0 bottom-0 w-1.5 bg-secondary"></div>
+<div class="flex items-center justify-between pl-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[20px]">menu_book</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">खाता बही (Udhar Khata Update)</span>
+</div>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-bold">
+              Unsettled / बकाया
+            </span>
+</div>
+<div class="grid grid-cols-3 gap-2 mt-space-sm pl-1 text-center">
+<div class="p-space-xs rounded bg-surface-container-lowest">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">पिछला बाकी</span>
+<span class="font-currency-md text-currency-md text-on-surface">₹1,305.00</span>
+</div>
+<div class="p-space-xs rounded bg-surface-container-lowest">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">आज का बिल (+)</span>
+<span class="font-currency-md text-currency-md text-primary">₹115.00</span>
+</div>
+<div class="p-space-xs rounded bg-secondary-container text-on-secondary-container">
+<span class="font-label-sm text-label-sm uppercase font-bold block">कुल देय (Total)</span>
+<span class="font-currency-md text-currency-md font-bold">₹1,420.00</span>
+</div>
+</div>
+</div>
+</div>
+<!-- PAYMENT QR CODE & LEGAL COMPLIANCE FOOTER -->
+<div class="p-space-md bg-surface-container-low flex flex-col gap-space-sm">
+<div class="flex items-center justify-between gap-space-sm p-space-sm rounded-lg bg-surface-container-lowest">
+<!-- UPI Dynamic QR Container -->
+<div class="flex flex-col items-center">
+<!-- Inline High-Fidelity Styled QR Code SVG Representation -->
+<div class="w-24 h-24 p-1.5 bg-surface-container-lowest rounded-lg shadow-sm flex items-center justify-center">
+<svg class="w-full h-full text-on-surface" fill="currentColor" viewbox="0 0 100 100">
+<!-- Outer framing corners -->
+<rect fill="currentColor" height="26" rx="3" width="26" x="5" y="5"></rect>
+<rect fill="white" height="18" width="18" x="9" y="9"></rect>
+<rect fill="currentColor" height="10" width="10" x="13" y="13"></rect>
+<rect fill="currentColor" height="26" rx="3" width="26" x="69" y="5"></rect>
+<rect fill="white" height="18" width="18" x="73" y="9"></rect>
+<rect fill="currentColor" height="10" width="10" x="77" y="13"></rect>
+<rect fill="currentColor" height="26" rx="3" width="26" x="5" y="69"></rect>
+<rect fill="white" height="18" width="18" x="9" y="73"></rect>
+<rect fill="currentColor" height="10" width="10" x="13" y="77"></rect>
+<!-- QR Payload matrix modules -->
+<rect height="6" width="6" x="36" y="8"></rect>
+<rect height="6" width="6" x="46" y="8"></rect>
+<rect height="6" width="6" x="56" y="12"></rect>
+<rect height="6" width="8" x="36" y="20"></rect>
+<rect height="8" width="6" x="50" y="22"></rect>
+<rect height="6" width="8" x="12" y="38"></rect>
+<rect height="8" width="6" x="26" y="38"></rect>
+<rect fill="#00685d" height="10" width="10" x="38" y="36"></rect>
+<rect height="6" width="8" x="54" y="38"></rect>
+<rect height="10" width="6" x="68" y="36"></rect>
+<rect height="6" width="8" x="80" y="40"></rect>
+<rect height="8" width="6" x="8" y="52"></rect>
+<rect height="6" width="8" x="20" y="50"></rect>
+<rect height="8" width="6" x="34" y="52"></rect>
+<rect height="8" width="8" x="46" y="48"></rect>
+<rect height="6" width="8" x="60" y="52"></rect>
+<rect height="8" width="6" x="74" y="50"></rect>
+<rect height="6" width="6" x="86" y="54"></rect>
+<rect height="6" width="8" x="36" y="68"></rect>
+<rect height="8" width="8" x="50" y="72"></rect>
+<rect height="6" width="6" x="64" y="68"></rect>
+<rect height="6" width="8" x="76" y="74"></rect>
+<rect height="8" width="6" x="38" y="82"></rect>
+<rect height="6" width="12" x="52" y="84"></rect>
+<rect height="8" width="6" x="70" y="84"></rect>
+<rect height="8" width="8" x="82" y="82"></rect>
+</svg>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">UPI QR Scan &amp; Pay</span>
+</div>
+<!-- UPI Info & Direct Verification Details -->
+<div class="flex flex-col flex-1 pl-space-xs">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant font-bold">BHIM UPI / Instant Settle</span>
+<span class="font-headline-sm text-headline-sm text-on-surface tracking-tight mt-0.5">₹115.00</span>
+<div class="flex items-center gap-1 mt-1">
+<span class="material-symbols-outlined text-tertiary text-[16px]">verified</span>
+<span class="font-currency-md text-label-sm text-primary font-bold">sharmakirana@icici</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+              Supports GPay, PhonePe, Paytm &amp; Cred.
+            </p>
+</div>
+</div>
+<!-- Terms, Conditions & Signature Box -->
+<div class="grid grid-cols-12 gap-space-xs pt-space-xs">
+<!-- Terms -->
+<div class="col-span-7 flex flex-col justify-between">
+<div>
+<span class="font-label-sm text-label-sm uppercase font-bold text-on-surface-variant block">Terms &amp; Conditions (नियम व शर्तें):</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 leading-snug">
+                1. Goods once sold will be replaced within 3 days if expired or damaged seal.
+              </p>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-snug">
+                2. Bahi-Khata ledger balance is reconciled daily at shop close.
+              </p>
+</div>
+<div class="mt-space-xs">
+<span class="font-label-sm text-label-sm text-primary font-bold flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                Generated via DukaanMitra Munim AI
+              </span>
+</div>
+</div>
+<!-- Merchant Signature Stamp Area -->
+<div class="col-span-5 flex flex-col items-center justify-end p-space-xs rounded bg-surface-container-lowest text-center">
+<!-- Digital Sign Placeholder Stamp -->
+<div class="h-10 flex items-center justify-center">
+<span class="font-display-lg text-headline-sm text-primary font-bold italic opacity-75 tracking-wider">
+                M.Sharma
+              </span>
+</div>
+<div class="w-full h-0.5 bg-outline-variant my-1"></div>
+<span class="font-label-sm text-label-sm font-bold text-on-surface">For Sharma Kirana</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Auth. Signatory (अधिकृत हस्ताक्षर)</span>
+</div>
+</div>
+</div>
+<!-- Bottom Perforated Receipt Teeth Simulation -->
+<div class="h-2 w-full bg-surface-container-low flex items-center justify-around overflow-hidden">
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+<span class="w-2 h-2 rounded-full bg-surface"></span>
+</div>
+</div>
+<!-- Quick Footer Action Floating Assist -->
+<div class="w-full mt-space-md flex items-center justify-between px-space-xs text-on-surface-variant">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-tertiary">cloud_done</span>
+<span class="font-body-sm text-body-sm">GST Portal E-Way Sync: OK</span>
+</div>
+<button class="font-label-md text-label-md text-primary font-bold flex items-center gap-1 active:underline" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+<span>Back to Top</span>
+<span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Interactive Client Logic for Micro-Interactions -->
+<script>
+  function showToast(message, icon) {
+    const toast = document.getElementById('toastNotification');
+    const toastMsg = document.getElementById('toastMessage');
+    const toastIco = document.getElementById('toastIcon');
+    if (!toast || !toastMsg || !toastIco) return;
+
+    toastMsg.textContent = message;
+    toastIco.textContent = icon || 'check_circle';
+    
+    toast.classList.remove('opacity-0', '-translate-y-8', 'pointer-events-none');
+    toast.classList.add('opacity-100', 'translate-y-0');
+
+    setTimeout(() => {
+      toast.classList.add('opacity-0', '-translate-y-8', 'pointer-events-none');
+      toast.classList.remove('opacity-100', 'translate-y-0');
+    }, 2800);
+  }
+
+  function triggerPrintSim() {
+    const btn = document.getElementById('btnPrint');
+    if (btn) {
+      btn.classList.add('ring-2', 'ring-primary');
+      setTimeout(() => btn.classList.remove('ring-2', 'ring-primary'), 400);
+    }
+    showToast('Printing bill on Everycom-POS58 Thermal Printer...', 'print');
+  }
+
+  function triggerPdfSim() {
+    showToast('PDF Tax Invoice saved to Downloads (INV-0842.pdf)', 'download_done');
+  }
+
+  function triggerWhatsAppSim() {
+    showToast('WhatsApp bill summary link sent to Ramesh Ji (+91 98765 12340)', 'chat');
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/80 backdrop-blur-xl shadow-[0_-2px_12px_rgba(0,0,0,0.05)]" data-active-classes="text-primary font-bold"><div class="flex items-center justify-around h-16 px-space-xs"><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="munim-chat" href="#"><span class="material-symbols-outlined text-[22px]">forum</span><span class="font-label-sm text-label-sm mt-0.5">Munim AI</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="udhar-khata" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm mt-0.5">Khata</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="stock-and-bill" href="#"><span class="material-symbols-outlined text-[22px]">receipt_long</span><span class="font-label-sm text-label-sm mt-0.5">Billing</span></a><a class="flex flex-col items-center justify-center w-16 h-12 text-on-surface-variant hover:text-on-surface transition-colors" data-path="plans-and-growth" href="#"><span class="material-symbols-outlined text-[22px]">trending_up</span><span class="font-label-sm text-label-sm mt-0.5">Growth</span></a></div></nav></body></html>

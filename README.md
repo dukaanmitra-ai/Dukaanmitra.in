@@ -1,16 +1,22 @@
-<!-- DEPRECATION NOTICE -->
-> [!WARNING]
-> **This repository is deprecated and scheduled to be archived as read-only.**
+> [!CAUTION]
+> **DEPRECATED & ARCHIVED REPOSITORY**
 >
-> All active development has been consolidated into the canonical monorepo: **[`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform)**.
+> This repository (`dukaanmitra-ai/Dukaanmitra.in`) has been consolidated into the sole canonical monorepo: **[`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform)**.
 >
-> - **DukaanMitra.in Next.js Portal:** [`apps/dukaan-in-next/`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/dukaan-in-next)
-> - **Mitra-OS Web Console:** [`apps/mitra-os-web/`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/mitra-os-web)
+> Do not open pull requests or push commits here. Please open all new issues, pull requests, and security fixes in [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform). All active development, CI/CD gates, and releases (including Android APK builds and `android-v*` tags) now live in `Dukaanmitra-Platform`:
+>
+> | Legacy Path | Canonical Path in `Dukaanmitra-Platform` |
+> |---|---|
+> | `apps/mitra-os-web/` | [`Dukaanmitra-Platform/apps/mitra-os-web`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/mitra-os-web) |
+> | `apps/dukaan-in-next/` | [`Dukaanmitra-Platform/apps/dukaan-in-next`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/dukaan-in-next) |
+> | `apps/core-engine/` | [`Dukaanmitra-Platform/apps/core-engine`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/core-engine) |
+> | `apps/ai-services/` | [`Dukaanmitra-Platform/apps/ai-services`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/ai-services) |
+> | `apps/whatsapp-gateway/` | [`Dukaanmitra-Platform/apps/whatsapp-gateway`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/apps/whatsapp-gateway) |
+> | `android/` | [`Dukaanmitra-Platform/android`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/tree/main/android) |
+>
 > - **Consolidation Blueprint:** [`docs/UNIFIED_MONOREPO_CONSOLIDATION.md`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform/blob/main/docs/UNIFIED_MONOREPO_CONSOLIDATION.md)
 >
-> Please open all new issues, pull requests, and security fixes in [`dukaanmitra-ai/Dukaanmitra-Platform`](https://github.com/dukaanmitra-ai/Dukaanmitra-Platform).
-
----
+> This repository is retained in read-only archived state to preserve historical commit hashes and audit trails.
 
 # 🇮🇳 DukaanMitra-OS (दुकानमित्र)
 > **Universal Business Operating System & Multi-Modal AI Commerce Engine for Indian Retailers & MSMEs**
