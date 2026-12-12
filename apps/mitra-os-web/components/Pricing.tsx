@@ -112,6 +112,7 @@ const Pricing: React.FC = () => {
               <RazorpayCheckoutButton
                 amount={parseInt(p.price.replace(/[^0-9]/g, ""), 10)}
                 planName={p.name}
+                planKey={p.name === "Merchant Pro" ? "merchant_pro" : "growth_supply"}
                 sourceRoute="/pricing"
                 className={`block text-center w-full py-4 rounded-2xl font-black uppercase tracking-widest transition active:scale-95 ${p.popular ? "bg-white text-indigo-600" : "bg-indigo-600 text-white hover:bg-indigo-700"}`}
               />
