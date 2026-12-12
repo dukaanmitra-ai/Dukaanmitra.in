@@ -17,6 +17,7 @@ import { VoiceAgent } from './core/agents/voice.agent';
 import { OcrAgent } from './core/agents/ocr.agent';
 import { VisionAgent } from './core/agents/vision.agent';
 import { KnowledgeAgent } from './core/agents/knowledge.agent';
+import { createMediaProviders } from './core/providers/media-providers';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
@@ -69,10 +70,9 @@ const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
 
-// Multi-modal providers are injected adapters; null = "not configured yet"
+// Multi-modal providers are environment-driven adapters; null = "not configured yet"
 // and each agent degrades gracefully with a clear log line.
-const sttProvider = null;        // e.g. new WhisperSttProvider(...)  — voice notes
-const ocrProvider = null;        // e.g. new TesseractOcrProvider(...) — bill/invoice photos
+const { sttProvider, ocrProvider } = createMediaProviders();
 const detectorProvider = null;   // e.g. new YoloDetectionProvider(...) — shelf detection/annotation
 const voiceAgent = new VoiceAgent(prisma, eventRouter, sttProvider);
 const ocrAgent = new OcrAgent(prisma, eventRouter, ocrProvider);
