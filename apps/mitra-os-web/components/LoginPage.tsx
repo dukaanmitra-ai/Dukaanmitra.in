@@ -327,7 +327,7 @@ export const LoginPage: React.FC = () => {
 
             <div className="relative my-5 flex items-center justify-center">
               <div className="w-full border-t border-slate-800" />
-              <span className="bg-[#0F1326] px-3 text-xs font-medium text-slate-500 uppercase tracking-wider">
+              <span className="bg-[#0F1326] px-3 text-xs font-medium text-muted-on-dark uppercase tracking-wider">
                 Or
               </span>
               <div className="w-full border-t border-slate-800" />

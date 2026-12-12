@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DukaanMitra",
+  "version": "1.0.0",
+  "identifier": "in.dukaanmitra.desktop",
+  "build": {
+    "beforeDevCommand": "npm --prefix ../apps/mitra-os-web run dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "npm --prefix ../apps/mitra-os-web run build",
+    "frontendDist": "../../apps/mitra-os-web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "DukaanMitra OS",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "resizable": true,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/dukaanmitra-ai/Dukaanmitra.in/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}
