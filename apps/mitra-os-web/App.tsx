@@ -12,6 +12,7 @@ import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
+import { initAnalytics, trackPageView } from './lib/analytics';
 
 function lazyNamed<
   T extends Record<string, React.ComponentType<any>>,
@@ -25,6 +26,11 @@ const StaticPage = lazy(() => import('./components/StaticPage'));
 const PrivacyPolicy = lazyNamed(() => import('./components/PrivacyPolicy'), 'PrivacyPolicy');
 const TermsOfService = lazyNamed(() => import('./components/TermsOfService'), 'TermsOfService');
 const StoreDashboard = lazyNamed(() => import('./components/StoreDashboard'), 'StoreDashboard');
+const OverviewModule = lazyNamed(() => import('./components/dashboard/OverviewModule'), 'OverviewModule');
+const LedgerModule = lazyNamed(() => import('./components/dashboard/LedgerModule'), 'LedgerModule');
+const InventoryModule = lazyNamed(() => import('./components/dashboard/InventoryModule'), 'InventoryModule');
+const AlertsModule = lazyNamed(() => import('./components/dashboard/AlertsModule'), 'AlertsModule');
+const MarketingQrModule = lazyNamed(() => import('./components/dashboard/MarketingQrModule'), 'MarketingQrModule');
 const AdminDashboard = lazyNamed(() => import('./components/AdminDashboard'), 'AdminDashboard');
 const WhatsAppSimulation = lazyNamed(() => import('./components/WhatsAppSimulation'), 'WhatsAppSimulation');
 const About = lazy(() => import('./components/About'));
@@ -91,44 +97,6 @@ function CityRedirect() {
   return <NotFound />;
 }
 
-const UNIFIED_NEXT_ORIGIN =
-  import.meta.env.VITE_UNIFIED_NEXT_ORIGIN || 'https://dukaanmitra.in';
-
-function UnifiedNextRedirect({ targetPath }: { targetPath: string }) {
-  const normalizedTarget = `${UNIFIED_NEXT_ORIGIN}/en${targetPath.startsWith('/') ? targetPath : `/${targetPath}`}`;
-
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.location.hostname !== 'localhost') {
-      window.location.replace(normalizedTarget);
-    }
-  }, [normalizedTarget]);
-
-  return (
-    <div
-      data-testid="unified-next-redirect"
-      className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-6 text-center"
-    >
-      <div className="max-w-md rounded-3xl bg-white p-8 shadow-sm border border-slate-200 space-y-4">
-        <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">
-          DukaanMitra Unified Console
-        </p>
-        <h1 className="text-2xl font-extrabold text-slate-900">
-          This route has moved to the unified Next.js app
-        </h1>
-        <p className="text-sm text-slate-600">
-          Your store ledger and customer balances now live on the localized DukaanMitra platform.
-        </p>
-        <a
-          href={normalizedTarget}
-          className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
-        >
-          Continue to {targetPath}
-        </a>
-      </div>
-    </div>
-  );
-}
-
 function ProtectedRoute({ children, adminOnly = false }: { children: React.ReactNode, adminOnly?: boolean }) {
   const { user, loading, isAdmin, syncDemoSession } = useAuthSession();
 
@@ -174,48 +142,21 @@ function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Dynamic initialization of Google Analytics (GA4)
+  // Bootstrap first-party UTM capture, GA4, and LinkedIn Insight Tag
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      // Check if gtag script is already added to prevent duplicate additions
-      if (!document.querySelector(`script[src*="gtag/js?id=${measurementId}"]`)) {
-        const script1 = document.createElement('script');
-        script1.async = true;
-        script1.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
-        document.head.appendChild(script1);
-
-        const script2 = document.createElement('script');
-        script2.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){window.dataLayer.push(arguments);}
-          window.gtag = gtag;
-          gtag('js', new Date());
-          gtag('config', '${measurementId}', { send_page_view: false });
-        `;
-        document.head.appendChild(script2);
-      }
-    }
+    initAnalytics();
   }, []);
 
-  // Track page views on route changes
+  // Track SPA page views and capture any new UTM query parameters on route changes
   useEffect(() => {
-    const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-    if (measurementId && typeof window !== 'undefined') {
-      const gtag = window.gtag || function(...args: any[]) { 
-        (window.dataLayer = window.dataLayer || []).push(args); 
-      };
-      gtag('config', measurementId, {
-        page_path: location.pathname + location.search,
-        page_location: window.location.href,
-        page_title: document.title,
-      });
-    }
+    trackPageView(location.pathname, location.search, document.title);
   }, [location]);
 
   const handleLogin = () => {
     navigate('/login');
   };
+
+  const effectiveStoreId = role?.storeId || DEMO_STORE_ID;
 
   return (
     <ToastProvider>
@@ -295,20 +236,37 @@ function AppContent() {
           <Route path="/solutions/retail-ai-:city" element={<CityPage />} />
           <Route path="/:city" element={<CityRedirect />} />
 
-          {/* Retired Merchant & Storefront Routes -> Permanent Redirect to Unified Next.js App */}
-          <Route path="/demo" element={<UnifiedNextRedirect targetPath="/demo" />} />
-          <Route path="/dashboard" element={
-            <ProtectedRoute>
-              <UnifiedNextRedirect targetPath="/dashboard" />
-            </ProtectedRoute>
-          } />
+          {/* Merchant Routes */}
+          <Route path="/demo" element={<StoreDashboard storeId="demo-mode" />}>
+            <Route index element={<OverviewModule />} />
+            <Route path="ledger" element={<LedgerModule />} />
+            <Route path="inventory" element={<InventoryModule />} />
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+            <Route path="*" element={<Navigate to="/demo" replace />} />
+          </Route>
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <StoreDashboard storeId={effectiveStoreId} />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<OverviewModule />} />
+            <Route path="ledger" element={<LedgerModule />} />
+            <Route path="inventory" element={<InventoryModule />} />
+            <Route path="alerts" element={<AlertsModule />} />
+            <Route path="marketing" element={<MarketingQrModule />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Route>
           <Route path="/whatsapp" element={
             <ProtectedRoute>
-              {role?.storeId ? (
+              {effectiveStoreId ? (
                 <div className="p-10 flex flex-col items-center justify-center min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.05),transparent)]">
                   <div className="text-center mb-12 space-y-6 max-w-2xl">
                     <div className="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-600 rounded-full text-[10px] font-black uppercase tracking-[0.3em] italic border-2 border-indigo-100 shadow-sm">
-                      Simulation Protocol Active
+                      Interactive Demo Mode
                     </div>
                     <h2 className="text-5xl font-black text-slate-900 tracking-tighter italic uppercase leading-none">WhatsApp Munim AI</h2>
                     <p className="text-slate-500 font-bold italic opacity-70 underline decoration-indigo-200 decoration-offset-4">Try logging a sale (e.g. "Sent 2L milk to Ramesh for 120") or check your ledger in the dashboard after.</p>
@@ -316,7 +274,7 @@ function AppContent() {
                   <Card className="w-full max-w-2xl h-[700px] p-0 overflow-hidden shadow-[32px_32px_0px_0px_rgba(15,23,42,0.05)] border-4 border-slate-900 relative">
                      <div className="absolute inset-0 z-0 opacity-[0.03] pointer-events-none " />
                      <div className="relative z-10 h-full">
-                        <WhatsAppSimulation storeId={role.storeId} />
+                        <WhatsAppSimulation storeId={effectiveStoreId} />
                      </div>
                   </Card>
                   <div className="mt-12 flex gap-4">
@@ -326,7 +284,7 @@ function AppContent() {
                      </div>
                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
                         <div className="w-2 h-2 bg-indigo-500 rounded-full animate-pulse" />
-                        Agent Swarm Routed
+                        Instant Auto-Ledger Sync
                      </div>
                   </div>
                 </div>
