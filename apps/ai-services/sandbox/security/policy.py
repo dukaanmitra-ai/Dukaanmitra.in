@@ -3,12 +3,26 @@ DukaanMitra AI Engineering Sandbox - Security Policy & Human Approval Gate
 Enforces Deny-by-Default 5-tier RBAC authorization, sensitive keyword guards, and immutable audit logs.
 """
 
-from typing import FrozenSet, Optional
+import os
+import sys
+from typing import Dict, Any, FrozenSet, Optional, Union
 from ..schemas import PolicyEvaluationResult
 from rbac_bridge import (
     can_run_sandbox_agent,
     is_canonical_role,
     is_non_human_actor_role,
+)
+
+_ADK_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "sdks", "agent-development-kit")
+)
+if _ADK_ROOT not in sys.path:
+    sys.path.insert(0, _ADK_ROOT)
+
+from dukan_mitra_adk.recursion_guard import (
+    ExecutionGuardContext,
+    evaluate_guard,
+    log_guard_audit,
 )
 
 SENSITIVE_KEYWORDS = [
@@ -33,17 +47,21 @@ APPROVER_ROLES: FrozenSet[str] = frozenset({
     "client",
 })
 
-
-def evaluate_request(agent: str, question: str, role: Optional[str] = None) -> PolicyEvaluationResult:
+def evaluate_request(
+    agent: str,
+    question: str,
+    role: Optional[str] = None,
+    guard_context: Optional[Union[ExecutionGuardContext, Dict[str, Any]]] = None,
+) -> PolicyEvaluationResult:
     """
     Evaluates whether an incoming agent request is authorized for the caller's 5-tier role
     and safe to execute or requires human approval.
-    Follows zero-trust & deny-by-default principles.
+    Follows zero-trust & deny-by-default principles, plus recursion depth/cycle/budget guards.
     """
     normalized_role = (role or "").strip().lower()
     normalized_agent = (agent or "").strip().lower()
 
-    # 0. Strict 5-tier RBAC check (fail closed when role is missing, non-human, or unauthorized)
+    # 0a. Strict 5-tier RBAC check (fail closed when role is missing, non-human, or unauthorized)
     if not normalized_role or is_non_human_actor_role(normalized_role) or not is_canonical_role(normalized_role):
         return PolicyEvaluationResult(
             allowed=False,
@@ -63,6 +81,21 @@ def evaluate_request(agent: str, question: str, role: Optional[str] = None) -> P
             flagged_terms=[],
             reason=f"Role '{role}' is not authorized to invoke sandbox agent '{agent}'."
         )
+
+    # 0b. Recursion depth, cycle, and budget guard (blocks autonomous runaway loops immediately)
+    if guard_context is not None:
+        node_signature = f"sandbox_agent:{normalized_agent}"
+        decision = evaluate_guard(guard_context, node_signature, mode="agent")
+        if not decision.allowed:
+            if decision.audit_event:
+                log_guard_audit(decision.audit_event)
+            return PolicyEvaluationResult(
+                allowed=False,
+                approval_required=False,
+                requires_maker_checker=False,
+                flagged_terms=[decision.reason],
+                reason=decision.message or f"Blocked by recursion guard ({decision.reason}).",
+            )
 
     q_lower = question.lower()
     flagged = [term for term in SENSITIVE_KEYWORDS if term in q_lower]

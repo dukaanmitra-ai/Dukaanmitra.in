@@ -1,15 +1,4 @@
 {
-  "HoldVerificationGate": {
-    "title": "Human Verification",
-    "description": "Security check: press and hold the button for 2.5 seconds.",
-    "button": "Press and Hold to Verify",
-    "status": {
-      "initial": "Press and hold to enter website",
-      "holding": "Keep holding...",
-      "failed": "Verification failed. Try again.",
-      "cancelled": "Verification cancelled. Try again."
-    }
-  },
   "LandingPage": {
     "hero": {
       "badge": "Anime.js v4 Modular Engine",

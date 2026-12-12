@@ -146,9 +146,9 @@ def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> s
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: Optional[str]) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API or n8n)."""
-    return verify_hmac_sha256_signature(raw_body, signature_header, app_secret)
+    return verify_hmac_sha256_signature(raw_body, signature_header, app_secret or "")
 
 
 def sign_n8n_payload(raw_body: bytes, secret: str) -> str:
