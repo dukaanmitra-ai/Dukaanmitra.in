@@ -246,7 +246,7 @@ public class MainActivity extends AppCompatActivity {
 
         <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-16 items-center relative z-10">
           <div className="lg:col-span-7 space-y-8">
-            <span className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-500/10 text-indigo-400 rounded-full text-[10px] font-black uppercase tracking-[0.25em] border border-indigo-500/20 shadow-[0_0_15px_rgba(99,102,241,0.15)]">
+            <span className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-500/10 text-indigo-400 rounded-full text-xs font-black uppercase tracking-[0.25em] border border-indigo-500/20 shadow-[0_0_15px_rgba(99,102,241,0.15)]">
               <span className="w-2.5 h-2.5 bg-emerald-400 rounded-full animate-ping" />
               Android SDK Integration Protocol
             </span>
@@ -287,7 +287,7 @@ public class MainActivity extends AppCompatActivity {
 
               {/* Inner Live Screen Mockup */}
               <div className="relative w-full h-full bg-slate-900 rounded-[2.2rem] overflow-hidden flex flex-col pt-4">
-                <div className="bg-slate-800 px-4 py-2 border-b border-slate-700/50 flex justify-between items-center text-[9px] font-mono text-slate-400">
+                <div className="bg-slate-800 px-4 py-2 border-b border-slate-700/50 flex justify-between items-center text-xs font-mono text-slate-400">
                   <span className="font-bold flex items-center gap-1">
                     <Cpu className="w-2.5 h-2.5 text-indigo-400 animate-pulse" />{" "}
                     dukaanmitra.in
@@ -307,19 +307,19 @@ public class MainActivity extends AppCompatActivity {
                       <h4 className="text-white font-black text-lg tracking-tight uppercase italic">
                         DukaanMitra Mobile
                       </h4>
-                      <p className="text-[10px] text-indigo-400 font-bold uppercase tracking-widest leading-none">
+                      <p className="text-xs text-indigo-400 font-bold uppercase tracking-widest leading-none">
                         Bharat's Ledger Console
                       </p>
                     </div>
 
                     <div className="bg-slate-800/80 p-4 rounded-2xl border border-slate-700/50 space-y-3">
-                      <div className="flex justify-between text-[10px] text-slate-400">
+                      <div className="flex justify-between text-xs text-slate-400">
                         <span>Today's Total Sales</span>
                         <span className="text-emerald-400 font-bold">
                           ₹12,480
                         </span>
                       </div>
-                      <div className="flex justify-between text-[10px] text-slate-400">
+                      <div className="flex justify-between text-xs text-slate-400">
                         <span>Pending Udhaars</span>
                         <span className="text-rose-400 font-bold">₹3,250</span>
                       </div>
@@ -330,14 +330,14 @@ public class MainActivity extends AppCompatActivity {
                   </div>
 
                   <div className="space-y-4">
-                    <div className="bg-emerald-950/40 border border-emerald-500/20 p-4 rounded-2xl text-[10px] text-emerald-300 font-medium italic">
+                    <div className="bg-emerald-950/40 border border-emerald-500/20 p-4 rounded-2xl text-xs text-emerald-300 font-medium italic">
                       "Real-time WhatsApp billing triggered successfully on
                       invoice compilation!"
                     </div>
-                    <button className="w-full bg-indigo-600 text-white font-black uppercase text-[10px] tracking-wider py-3 rounded-xl shadow-lg shadow-indigo-600/30">
+                    <button className="w-full bg-indigo-600 text-white font-black uppercase text-xs tracking-wider py-3 rounded-xl shadow-lg shadow-indigo-600/30">
                       Syncing Mobile Ledger
                     </button>
-                    <div className="text-center text-[8px] text-slate-500 uppercase font-bold tracking-widest">
+                    <div className="text-center text-xs text-slate-500 uppercase font-bold tracking-widest">
                       Optimized for Android 14 SDK
                     </div>
                   </div>
@@ -420,7 +420,7 @@ public class MainActivity extends AppCompatActivity {
                       <h5 className="font-black text-xs text-white uppercase tracking-wider leading-relaxed">
                         {item.title}
                       </h5>
-                      <p className="text-[10px] text-slate-400 mt-1">
+                      <p className="text-xs text-slate-400 mt-1">
                         {item.desc}
                       </p>
                     </div>
@@ -431,10 +431,10 @@ public class MainActivity extends AppCompatActivity {
 
             {/* Simulated Live Preview of WhatsApp message */}
             <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+              <label className="text-xs font-black uppercase tracking-wider text-slate-500 block">
                 Prefilled Custom WhatsApp Message Preview:
               </label>
-              <div className="bg-slate-950 p-4 rounded-xl text-slate-300 font-mono text-[10px] leading-relaxed border border-slate-800 whitespace-pre-wrap">
+              <div className="bg-slate-950 p-4 rounded-xl text-slate-300 font-mono text-xs leading-relaxed border border-slate-800 whitespace-pre-wrap">
                 "{messageTemplates[whatsappMsgType]}"
               </div>
             </div>
@@ -442,7 +442,7 @@ public class MainActivity extends AppCompatActivity {
             {/* Custom Admin Phone Input */}
             <div className="flex gap-4">
               <div className="flex-1">
-                <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                <label className="text-xs font-black uppercase tracking-wider text-slate-500">
                   Target Admin Support:
                 </label>
                 <input
@@ -545,7 +545,7 @@ public class MainActivity extends AppCompatActivity {
             </div>
             <div className="lg:col-span-8 p-6 bg-slate-950 rounded-2xl border border-slate-800/80 grid sm:grid-cols-2 gap-4">
               <div className="p-4 bg-slate-900 rounded-xl space-y-1">
-                <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
+                <span className="text-xs uppercase font-black tracking-widest text-slate-500">
                   Project Name
                 </span>
                 <p className="text-xs font-mono font-bold text-slate-200">
@@ -553,7 +553,7 @@ public class MainActivity extends AppCompatActivity {
                 </p>
               </div>
               <div className="p-4 bg-slate-900 rounded-xl space-y-1">
-                <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
+                <span className="text-xs uppercase font-black tracking-widest text-slate-500">
                   Package Name
                 </span>
                 <p className="text-xs font-mono font-bold text-slate-200">
@@ -561,7 +561,7 @@ public class MainActivity extends AppCompatActivity {
                 </p>
               </div>
               <div className="p-4 bg-slate-900 rounded-xl space-y-1">
-                <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
+                <span className="text-xs uppercase font-black tracking-widest text-slate-500">
                   Minimum SDK
                 </span>
                 <p className="text-xs font-mono font-bold text-slate-200">
@@ -569,7 +569,7 @@ public class MainActivity extends AppCompatActivity {
                 </p>
               </div>
               <div className="p-4 bg-slate-900 rounded-xl space-y-1">
-                <span className="text-[10px] uppercase font-black tracking-widest text-slate-500">
+                <span className="text-xs uppercase font-black tracking-widest text-slate-500">
                   Build Language
                 </span>
                 <p className="text-xs font-mono font-bold text-slate-200">
@@ -597,12 +597,12 @@ public class MainActivity extends AppCompatActivity {
             </div>
             <div className="lg:col-span-8 space-y-2">
               <div className="flex justify-between items-center px-4 py-2 bg-slate-950 rounded-t-xl border-t border-x border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-xs font-mono text-slate-400">
                   AndroidManifest.xml
                 </span>
                 <button
                   onClick={() => copyToClipboard(manifestXml, "manifest")}
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-black uppercase text-slate-300 flex items-center gap-1.5"
+                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs font-black uppercase text-slate-300 flex items-center gap-1.5"
                 >
                   {copiedText === "manifest" ? (
                     <Check className="w-3 h-3 text-emerald-400" />
@@ -638,7 +638,7 @@ public class MainActivity extends AppCompatActivity {
               <div className="flex gap-2 p-1.5 bg-slate-950 rounded-xl border border-slate-800">
                 <button
                   onClick={() => setActiveTab("kotlin")}
-                  className={`flex-1 py-2 rounded-lg font-black text-[10px] uppercase tracking-wider transition-all ${
+                  className={`flex-1 py-2 rounded-lg font-black text-xs uppercase tracking-wider transition-all ${
                     activeTab === "kotlin"
                       ? "bg-indigo-600 text-white"
                       : "text-slate-400 hover:text-white"
@@ -648,7 +648,7 @@ public class MainActivity extends AppCompatActivity {
                 </button>
                 <button
                   onClick={() => setActiveTab("java")}
-                  className={`flex-1 py-2 rounded-lg font-black text-[10px] uppercase tracking-wider transition-all ${
+                  className={`flex-1 py-2 rounded-lg font-black text-xs uppercase tracking-wider transition-all ${
                     activeTab === "java"
                       ? "bg-indigo-600 text-white"
                       : "text-slate-400 hover:text-white"
@@ -661,7 +661,7 @@ public class MainActivity extends AppCompatActivity {
 
             <div className="lg:col-span-8 space-y-2">
               <div className="flex justify-between items-center px-4 py-2 bg-slate-950 rounded-t-xl border-t border-x border-slate-800">
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-xs font-mono text-slate-400">
                   {activeTab === "kotlin"
                     ? "MainActivity.kt"
                     : "MainActivity.java"}
@@ -673,7 +673,7 @@ public class MainActivity extends AppCompatActivity {
                       "activityCode",
                     )
                   }
-                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-black uppercase text-slate-300 flex items-center gap-1.5"
+                  className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs font-black uppercase text-slate-300 flex items-center gap-1.5"
                 >
                   {copiedText === "activityCode" ? (
                     <Check className="w-3 h-3 text-emerald-400" />
@@ -728,7 +728,7 @@ public class MainActivity extends AppCompatActivity {
       {/* FOOTER CALL TO ACTION BANNER */}
       <section className="py-24 px-6 lg:px-20 bg-indigo-600 text-white rounded-t-[4rem] text-center">
         <div className="max-w-4xl mx-auto space-y-8">
-          <span className="bg-white/10 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-white/20">
+          <span className="bg-white/10 px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest border border-white/20">
             Real WhatsApp Integration Hub
           </span>
           <h2 className="text-4xl md:text-7xl font-black italic tracking-tighter uppercase leading-none">

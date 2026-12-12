@@ -22,9 +22,7 @@ from sandbox.security.rbac import (
     audit_store,
 )
 from hinglish_parser import parse_hinglish_command
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import SecurityPolicyException, ensure_role_allowed, open_db, utc_now, verify_hmac_sha256_signature
 
 def parse_iso(ts_str: str) -> datetime:
     return datetime.fromisoformat(ts_str)
@@ -34,8 +32,7 @@ def parse_iso(ts_str: str) -> datetime:
 # ==============================================================================
 
 def init_superintelligence_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS customers(
@@ -80,6 +77,23 @@ def init_superintelligence_db(db_path: str):
         );
         CREATE INDEX IF NOT EXISTS idx_outbox_pending ON outbox_events(status);
 
+        CREATE TABLE IF NOT EXISTS proposal_feedback(
+          id TEXT PRIMARY KEY,
+          proposal_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          actor_id TEXT NOT NULL,
+          action_type TEXT NOT NULL,
+          decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+          reason TEXT,
+          payload_json TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          channel TEXT NOT NULL DEFAULT 'web',
+          created_at TEXT NOT NULL,
+          FOREIGN KEY(business_id) REFERENCES businesses(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_proposal_feedback_biz ON proposal_feedback(business_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_proposal_feedback_fp ON proposal_feedback(business_id, fingerprint, decision, created_at DESC);
+
         CREATE TABLE IF NOT EXISTS mrr_daily_snapshots(
           id TEXT PRIMARY KEY,
           business_id TEXT NOT NULL,
@@ -110,18 +124,46 @@ def _emit_outbox_event(conn: sqlite3.Connection, business_id: str, event_type: s
     )
     return outbox_id
 
+
+MAX_FEEDBACK_CONTEXT_ITEMS = 5
+DEFAULT_REJECTION_COOLDOWN_HOURS = 24
+
+def _ensure_feedback_table(conn: sqlite3.Connection):
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS proposal_feedback(
+      id TEXT PRIMARY KEY,
+      proposal_id TEXT NOT NULL,
+      business_id TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      action_type TEXT NOT NULL,
+      decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+      reason TEXT,
+      payload_json TEXT NOT NULL,
+      fingerprint TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'web',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY(business_id) REFERENCES businesses(id) ON DELETE CASCADE
+    );
+    """)
+
+def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> str:
+    canonical = {
+        "action_type": action_type,
+        "action": payload.get("action"),
+        "customer_id": payload.get("customer_id"),
+        "entry_type": payload.get("entry_type"),
+        "amount": round(float(payload["amount"]), 2) if payload.get("amount") is not None else None,
+    }
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()[:24]
+
 # ==============================================================================
 # 2. POLICY & PERMISSIONS (AUTHENTICATION & SHOP AUTHORIZATION)
 # ==============================================================================
 
 
-def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
+def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: Optional[str]) -> bool:
     """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API or n8n)."""
-    if not signature_header or not signature_header.startswith("sha256="):
-        return False
-    expected_sig = signature_header.split("sha256=", 1)[1].strip()
-    computed = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected_sig, computed)
+    return verify_hmac_sha256_signature(raw_body, signature_header, app_secret or "")
 
 
 def sign_n8n_payload(raw_body: bytes, secret: str) -> str:
@@ -202,12 +244,6 @@ class AuthContext:
         self.business_id = business_id
         self.role = role
 
-class SecurityPolicyException(Exception):
-    def __init__(self, code: int, message: str):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-
 def verify_token(conn: sqlite3.Connection, auth_header: Optional[str]) -> AuthContext:
     """Verifies Bearer token, checks expiration and returns authenticated user context."""
     if not auth_header or not auth_header.startswith("Bearer "):
@@ -265,8 +301,7 @@ def verify_shop_membership(conn: sqlite3.Connection, auth_ctx: AuthContext, requ
     return target_shop
 
 def require_role(auth_ctx: AuthContext, allowed_roles: set):
-    if auth_ctx.role not in allowed_roles:
-        raise SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}")
+    ensure_role_allowed(auth_ctx.role, allowed_roles, lambda: SecurityPolicyException(403, f"Role '{auth_ctx.role}' is not authorized. Required: {allowed_roles}"))
 
 
 # 5-tier RBAC role boundaries across Studio OS, Desktop, and Consumer App surfaces
@@ -1097,6 +1132,73 @@ class SharedAIBrain:
         return dict(matched[0]) if len(matched) == 1 else None
 
     @staticmethod
+    def load_recent_feedback(
+        conn: sqlite3.Connection,
+        business_id: str,
+        limit: int = MAX_FEEDBACK_CONTEXT_ITEMS
+    ) -> List[Dict[str, Any]]:
+        """Loads up to MAX_FEEDBACK_CONTEXT_ITEMS recent resolved proposal outcomes strictly for business_id."""
+        _ensure_feedback_table(conn)
+        bounded = min(max(int(limit), 1), MAX_FEEDBACK_CONTEXT_ITEMS)
+        rows = conn.execute(
+            """
+            SELECT proposal_id, action_type, decision, reason, payload_json, fingerprint, channel, created_at
+            FROM proposal_feedback
+            WHERE business_id = ?
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (business_id, bounded),
+        ).fetchall()
+        outcomes: List[Dict[str, Any]] = []
+        for r in rows:
+            outcomes.append({
+                "proposal_id": r["proposal_id"],
+                "action_type": r["action_type"],
+                "decision": r["decision"],
+                "reason": r["reason"],
+                "payload": json.loads(r["payload_json"]) if r["payload_json"] else {},
+                "fingerprint": r["fingerprint"],
+                "channel": r["channel"],
+                "created_at": r["created_at"],
+            })
+        return outcomes
+
+    @staticmethod
+    def check_rejected_cycle(
+        conn: sqlite3.Connection,
+        business_id: str,
+        fingerprint: str,
+        cooldown_hours: int = DEFAULT_REJECTION_COOLDOWN_HOURS
+    ) -> Optional[Dict[str, Any]]:
+        """Circuit breaker: returns prior rejection if identical proposal was rejected within cooldown window."""
+        _ensure_feedback_table(conn)
+        row = conn.execute(
+            """
+            SELECT proposal_id, reason, created_at, channel
+            FROM proposal_feedback
+            WHERE business_id = ? AND fingerprint = ? AND decision = 'rejected'
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            (business_id, fingerprint),
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            rejected_at = parse_iso(row["created_at"])
+            if datetime.now(timezone.utc) - rejected_at <= timedelta(hours=cooldown_hours):
+                return {
+                    "proposal_id": row["proposal_id"],
+                    "reason": row["reason"] or "Previously rejected",
+                    "created_at": row["created_at"],
+                    "channel": row["channel"],
+                }
+        except Exception:
+            return None
+        return None
+
+    @staticmethod
     def _create_ledger_proposal(
         conn: sqlite3.Connection,
         business_id: str,
@@ -1269,6 +1371,7 @@ class SharedAIBrain:
     ) -> Dict[str, Any]:
         effective_role = actor_role or role or "owner"
         Guardrails.check_prompt_injection(message)
+        recent_feedback = SharedAIBrain.load_recent_feedback(conn, business_id, limit=MAX_FEEDBACK_CONTEXT_ITEMS)
 
         normalized = normalize_command_text(message)
         low = normalized.lower().strip()
@@ -1310,6 +1413,7 @@ class SharedAIBrain:
             return {
                 "type": "clarification_needed",
                 "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
+                "feedback_context": recent_feedback,
                 "locale": locale
             }
 
@@ -1325,6 +1429,7 @@ class SharedAIBrain:
                 "type": "answer",
                 "message": f"Dukaan ki kul sales ₹{total:,.2f} hai ({count} transactions).",
                 "data": {"total_sales": total, "transaction_count": count},
+                "feedback_context": recent_feedback,
                 "locale": locale
             }
 
@@ -1337,6 +1442,7 @@ class SharedAIBrain:
             return {
                 "type": "clarification_needed",
                 "message": "Aapke sandesh mein udhaari (debit) aur jama/payment (credit) dono shabd hain. Kripya alag-alag ya spasht aadesh dein.",
+                "feedback_context": recent_feedback,
                 "locale": locale
             }
 
@@ -1348,6 +1454,7 @@ class SharedAIBrain:
                     return {
                         "type": "clarification_needed",
                         "message": "Kripya nishchit rashi (exact positive amount) batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye' ya 'Ramesh ki ₹500 udhaari likho'.",
+                        "feedback_context": recent_feedback,
                         "locale": locale
                     }
             else:
@@ -1369,15 +1476,43 @@ class SharedAIBrain:
                         return {
                             "type": "clarification_needed",
                             "message": "Kripya grahak ka naam batayein. Udhaaran ke liye: 'Ramesh ne ₹200 jama kiye'.",
+                            "feedback_context": recent_feedback,
                             "locale": locale
                         }
                     return {
                         "type": "customer_not_found",
                         "message": f"Grahak '{missing_name}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
+                        "feedback_context": recent_feedback,
                         "locale": locale
                     }
 
-                return ProposalEngine.create_ledger_proposal(
+                action_type = f"ledger.{entry_type}"
+                fingerprint = compute_proposal_fingerprint(
+                    action_type,
+                    {
+                        "action": "record_ledger_entry",
+                        "customer_id": cust["id"],
+                        "entry_type": entry_type,
+                        "amount": amount,
+                    },
+                )
+                prior_rejection = SharedAIBrain.check_rejected_cycle(conn, business_id, fingerprint)
+                if prior_rejection:
+                    label = "udhaari" if entry_type == "debit" else "jama (payment)"
+                    return {
+                        "type": "proposal_blocked_by_feedback",
+                        "cycle_breaker_triggered": True,
+                        "requires_approval": False,
+                        "message": (
+                            f"Prastav roka gaya: {cust['name']} ke liye ₹{amount:.2f} {label} prastav "
+                            f"haal hi mein reject kiya gaya tha ({prior_rejection['reason']})."
+                        ),
+                        "prior_rejection": prior_rejection,
+                        "feedback_context": recent_feedback,
+                        "locale": locale,
+                    }
+
+                proposal_resp = ProposalEngine.create_ledger_proposal(
                     conn=conn,
                     business_id=business_id,
                     actor_id=actor_id,
@@ -1390,6 +1525,8 @@ class SharedAIBrain:
                     locale=locale,
                     source=channel,
                 )
+                proposal_resp["feedback_context"] = recent_feedback
+                return proposal_resp
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if parsed.intent == "balance_query" and parsed.customer_name:
             require_copilot_permission(effective_role, "customer_balance")
@@ -1399,6 +1536,7 @@ class SharedAIBrain:
                     "type": "answer",
                     "message": f"{cust['name']} ka vartaman khata balance: ₹{cust['current_balance']:,.2f}.",
                     "data": cust,
+                    "feedback_context": recent_feedback,
                     "locale": locale
                 }
 
@@ -1437,6 +1575,7 @@ class SharedAIBrain:
         return {
             "type": "fallback",
             "message": "Aapka aadesh samajh nahi aaya. Try karein: 'Aaj ki total sales batao', 'Ramesh ka 500 udhaari likho', 'Ramesh ka 500 jama likho', 'MRR forecast', ya 'pending approvals'.",
+            "feedback_context": recent_feedback,
             "locale": locale
         }
 
@@ -1496,6 +1635,43 @@ class ProposalEngine:
             "created_at": ts,
             "outbox_event_id": outbox_id,
         }
+
+    @staticmethod
+    def _record_feedback(
+        conn: sqlite3.Connection,
+        proposal_row: sqlite3.Row,
+        actor_id: str,
+        decision: str,
+        reason: str,
+        channel: str = "web",
+        ts: Optional[str] = None,
+    ) -> str:
+        _ensure_feedback_table(conn)
+        payload = json.loads(proposal_row["payload_json"]) if proposal_row["payload_json"] else {}
+        fingerprint = compute_proposal_fingerprint(proposal_row["action_type"], payload)
+        feedback_id = "fb_" + str(uuid.uuid4())
+        created_at = ts or utc_now()
+        conn.execute(
+            """
+            INSERT INTO proposal_feedback
+            (id, proposal_id, business_id, actor_id, action_type, decision, reason, payload_json, fingerprint, channel, created_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                feedback_id,
+                proposal_row["id"],
+                proposal_row["business_id"],
+                actor_id,
+                proposal_row["action_type"],
+                decision,
+                reason,
+                proposal_row["payload_json"],
+                fingerprint,
+                channel,
+                created_at,
+            ),
+        )
+        return feedback_id
 
     @staticmethod
     def create_ledger_proposal(
@@ -1613,7 +1789,13 @@ class ProposalEngine:
         }
 
     @staticmethod
-    def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
+    def approve(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        approver_ctx: AuthContext,
+        reason: str = "Approved by authorized reviewer",
+        channel: str = "web",
+    ) -> Dict[str, Any]:
         # Enforce 5-tier RBAC + zero autonomous/bot self-approval (MAX_UNAPPROVED_SPENDING = 0)
         if approver_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(approver_ctx.role):
             ts = utc_now()
@@ -1663,8 +1845,9 @@ class ProposalEngine:
             conn.execute("UPDATE proposals SET status='expired' WHERE id=?", (proposal_id,))
             raise SecurityPolicyException(400, "Proposal has expired and cannot be approved")
 
+        ts = utc_now()
         # Atomic concurrency lock: status must be 'pending_approval'
-        resolved_ts = utc_now()
+        resolved_ts = ts
         cur = conn.cursor()
         cur.execute(
             "UPDATE proposals SET status='approved', resolved_at=?, resolved_by=? WHERE id=? AND status='pending_approval'",
@@ -1672,6 +1855,16 @@ class ProposalEngine:
         )
         if cur.rowcount == 0:
             raise SecurityPolicyException(409, "Conflict: Proposal has already been resolved or processed concurrently")
+
+        feedback_id = ProposalEngine._record_feedback(
+            conn=conn,
+            proposal_row=p,
+            actor_id=approver_ctx.user_id,
+            decision="approved",
+            reason=reason,
+            channel=channel,
+            ts=ts,
+        )
 
         # Execute write through DatabaseWriteGateway
         payload = json.loads(p["payload_json"])
@@ -1797,6 +1990,7 @@ class ProposalEngine:
             "business_id": p["business_id"],
             "status": "approved",
             "action_type": p["action_type"],
+            "feedback_id": feedback_id,
             "outbox_event_id": outbox_id,
         }
         if execution_result is not None:
@@ -1804,13 +1998,19 @@ class ProposalEngine:
         if sale_result is not None:
             resp["sale_result"] = sale_result
         if feedback_entry is not None:
-            resp["feedback_id"] = feedback_entry["id"]
+            resp["sandbox_feedback_id"] = feedback_entry["id"]
         if n8n_dispatch is not None:
             resp["n8n_dispatch"] = n8n_dispatch
         return resp
 
     @staticmethod
-    def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
+    def reject(
+        conn: sqlite3.Connection,
+        proposal_id: str,
+        actor_ctx: AuthContext,
+        reason: str = "User rejected",
+        channel: str = "web",
+    ) -> Dict[str, Any]:
         if actor_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(actor_ctx.role):
             raise SecurityPolicyException(
                 403,
@@ -1835,7 +2035,7 @@ class ProposalEngine:
         conn.execute(
             "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), p["business_id"], actor_ctx.user_id, "proposal.rejected", "proposal",
-             proposal_id, json.dumps({"reason": reason}, ensure_ascii=False), ts)
+             proposal_id, json.dumps({"reason": reason, "channel": channel}, ensure_ascii=False), ts)
         )
         outbox_id = _emit_outbox_event(
             conn,
@@ -1851,7 +2051,22 @@ class ProposalEngine:
                 "reason": reason,
             },
         )
-        return {"success": True, "proposal_id": proposal_id, "status": "rejected", "outbox_event_id": outbox_id}
+        feedback_id = ProposalEngine._record_feedback(
+            conn=conn,
+            proposal_row=p,
+            actor_id=actor_ctx.user_id,
+            decision="rejected",
+            reason=reason,
+            channel=channel,
+            ts=ts,
+        )
+        return {
+            "success": True,
+            "proposal_id": proposal_id,
+            "status": "rejected",
+            "outbox_event_id": outbox_id,
+            "feedback_id": feedback_id,
+        }
 
 # ==============================================================================
 # 6. FASTAPI PRODUCTION ROUTE REGISTRATION (/api/v1/ai/*)
@@ -1876,10 +2091,7 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
     init_superintelligence_db(db_path)
 
     def get_conn():
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys=ON")
-        return conn
+        return open_db(db_path)
 
     # 1. Health Endpoint (Minimal check, no secrets exposed)
     @app.get("/api/v1/health")

@@ -55,9 +55,9 @@ export default function SuperAdminLayout({ children }: { children: ReactNode }) 
     <div className={cn(getThemeClass())}>
       <div className="flex flex-col md:flex-row min-h-screen">
         <SuperAdminSidebar />
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 bg-background">
+        <div className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 bg-background">
           {children}
-        </main>
+        </div>
       </div>
     </div>
   );

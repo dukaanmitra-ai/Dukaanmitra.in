@@ -20,9 +20,7 @@ from mcp_server import (
     get_db,
 )
 from superintelligence import verify_token
-
-def now():
-    return datetime.now(timezone.utc).isoformat()
+from shared_runtime import open_db, utc_now as now
 
 def sign_webhook_payload(raw_body: bytes, secret: str) -> str:
     """Compute HMAC-SHA256 signature header value for outbound n8n webhook payloads."""
@@ -307,8 +305,7 @@ def migrate_canonical_sales_schema(conn: sqlite3.Connection):
     )
 
 def init_extended_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = open_db(db_path)
     with conn:
         migrate_canonical_sales_schema(conn)
         conn.executescript("""
