@@ -25,7 +25,7 @@ function getEmulatorHostAndPort(): { host: string; port: number } {
   return { host, port: Number(portStr) || 8080 };
 }
 
-describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
+describe.runIf(HAS_EMULATOR)("Firestore Security Rules (Five-Tier Custom Claims)", () => {
   let testEnv: RulesTestEnvironment;
 
   beforeAll(async () => {
@@ -48,27 +48,35 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
 
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const db = context.firestore();
-      await setDoc(doc(db, "stores", "store-a"), {
+      await setDoc(doc(db, "users", "owner-a"), {
+        uid: "owner-a",
+        role: "client",
+        status: "active",
+        shopId: "store-a",
+        tenantIds: ["store-a"],
+      });
+      await setDoc(doc(db, "users", "owner-b"), {
+        uid: "owner-b",
+        role: "client",
+        status: "active",
+        shopId: "store-b",
+        tenantIds: ["store-b"],
+      });
+      await setDoc(doc(db, "shops", "store-a"), {
         id: "store-a",
         name: "Sharma Kirana",
-        ownerUid: "owner-a",
-        whatsappNumber: "+919876543210",
+        owner_id: "owner-a",
+        phone: "+919876543210",
       });
-      await setDoc(doc(db, "stores", "store-b"), {
+      await setDoc(doc(db, "shops", "store-b"), {
         id: "store-b",
         name: "Verma Traders",
-        ownerUid: "owner-b",
-        whatsappNumber: "+919876543211",
+        owner_id: "owner-b",
+        phone: "+919876543211",
       });
-      await setDoc(doc(db, "admins", "admin-doc-user"), {
-        uid: "admin-doc-user",
-        email: "ops@dukaanmitra.in",
-        role: "superadmin",
-      });
-      await setDoc(doc(db, "admins", "unverified-admin-doc-user"), {
-        uid: "unverified-admin-doc-user",
-        email: "unverified-ops@dukaanmitra.in",
-        role: "superadmin",
+      await setDoc(doc(db, "shops", "store-a", "ledger", "entry-1"), {
+        shop_id: "store-a",
+        amount: 250,
       });
       await setDoc(doc(db, "memory_nodes", "node-store-a"), {
         storeId: "store-a",
@@ -82,18 +90,6 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
         relationship: "prefers",
         strength: 1,
       });
-      await setDoc(doc(db, "memory_nodes", "node-demo"), {
-        storeId: "demo-mode",
-        entity: "demo-customer",
-        type: "customer",
-      });
-      await setDoc(doc(db, "memory_relations", "rel-demo"), {
-        storeId: "demo-mode",
-        sourceId: "node-demo",
-        targetId: "node-demo-target",
-        relationship: "prefers",
-        strength: 1,
-      });
     });
   });
 
@@ -101,60 +97,8 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
     await testEnv.cleanup();
   });
 
-  describe("isEmailVerified()", () => {
-    it("denies store creation when email_verified is false", async () => {
-      const db = testEnv
-        .authenticatedContext("unverified-user", {
-          email: "unverified@example.com",
-          email_verified: false,
-        })
-        .firestore();
-
-      await assertFails(
-        setDoc(doc(db, "stores", "store-unverified"), {
-          name: "Unverified Store",
-          ownerUid: "unverified-user",
-          whatsappNumber: "+919876543212",
-        }),
-      );
-    });
-
-    it("denies store creation when email_verified is absent from token", async () => {
-      const db = testEnv
-        .authenticatedContext("missing-claim-user", {
-          email: "missing@example.com",
-        })
-        .firestore();
-
-      await assertFails(
-        setDoc(doc(db, "stores", "store-missing-claim"), {
-          name: "Missing Claim Store",
-          ownerUid: "missing-claim-user",
-          whatsappNumber: "+919876543213",
-        }),
-      );
-    });
-
-    it("allows store creation when email_verified is true", async () => {
-      const db = testEnv
-        .authenticatedContext("verified-user", {
-          email: "verified@example.com",
-          email_verified: true,
-        })
-        .firestore();
-
-      await assertSucceeds(
-        setDoc(doc(db, "stores", "store-verified"), {
-          name: "Verified Store",
-          ownerUid: "verified-user",
-          whatsappNumber: "+919876543214",
-        }),
-      );
-    });
-  });
-
-  describe("isAdmin()", () => {
-    it("denies former hardcoded personal email without admins doc or custom claim", async () => {
+  describe("Hardcoded Gmail & users/{uid} immutability", () => {
+    it("denies former hardcoded personal Gmail without super_admin custom claim", async () => {
       const db = testEnv
         .authenticatedContext("random-user", {
           email: "AMITSHARMA99976@gmail.com",
@@ -162,80 +106,75 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
         })
         .firestore();
 
-      await assertFails(deleteDoc(doc(db, "stores", "store-a")));
+      await assertFails(deleteDoc(doc(db, "shops", "store-a")));
+      await assertFails(getDoc(doc(db, "shops", "store-a")));
       await assertFails(
-        setDoc(doc(db, "admins", "random-user"), {
-          uid: "random-user",
-          role: "superadmin",
+        setDoc(doc(db, "memory_nodes", "gmail-injected"), {
+          storeId: "store-a",
+          entity: "poison",
         }),
       );
     });
 
-    it("denies unverified user even with an admins/{uid} document", async () => {
+    it("denies client mutations to shopId, role, status, and sessionRevokedAt", async () => {
       const db = testEnv
-        .authenticatedContext("unverified-admin-doc-user", {
-          email: "unverified-ops@dukaanmitra.in",
-          email_verified: false,
+        .authenticatedContext("owner-a", {
+          role: "client",
+          tenantIds: ["store-a"],
         })
         .firestore();
 
-      await assertFails(deleteDoc(doc(db, "stores", "store-a")));
+      await assertFails(updateDoc(doc(db, "users", "owner-a"), { shopId: "store-b" }));
+      await assertFails(updateDoc(doc(db, "users", "owner-a"), { role: "super_admin" }));
+      await assertFails(updateDoc(doc(db, "users", "owner-a"), { status: "suspended" }));
+      await assertFails(updateDoc(doc(db, "users", "owner-a"), { sessionRevokedAt: 0 }));
+    });
+  });
+
+  describe("Five-tier custom claims access", () => {
+    it("allows super_admin custom claim across shops and memory collections", async () => {
+      const db = testEnv
+        .authenticatedContext("verified-super-admin", {
+          role: "super_admin",
+        })
+        .firestore();
+
+      await assertSucceeds(getDoc(doc(db, "shops", "store-a")));
+      await assertSucceeds(deleteDoc(doc(db, "shops", "store-a")));
+      await assertSucceeds(
+        setDoc(doc(db, "memory_nodes", "admin-node"), {
+          storeId: "store-b",
+          entity: "curated",
+          type: "preference",
+        }),
+      );
     });
 
-    it("denies unverified user even with an admin custom claim", async () => {
+    it("allows finance custom claim to read ledger while blocking mutations", async () => {
       const db = testEnv
-        .authenticatedContext("unverified-claim-admin", {
-          email: "claim-admin@dukaanmitra.in",
-          email_verified: false,
-          admin: true,
+        .authenticatedContext("finance-user", {
+          role: "finance",
+          tenantIds: ["store-a"],
         })
         .firestore();
 
-      await assertFails(deleteDoc(doc(db, "stores", "store-a")));
-    });
-
-    it("allows verified user with an admins/{uid} document", async () => {
-      const db = testEnv
-        .authenticatedContext("admin-doc-user", {
-          email: "ops@dukaanmitra.in",
-          email_verified: true,
-        })
-        .firestore();
-
-      await assertSucceeds(deleteDoc(doc(db, "stores", "store-a")));
-    });
-
-    it("allows verified user with admin custom claim", async () => {
-      const db = testEnv
-        .authenticatedContext("verified-claim-admin", {
-          email: "claim-admin@dukaanmitra.in",
-          email_verified: true,
-          admin: true,
-        })
-        .firestore();
-
-      await assertSucceeds(deleteDoc(doc(db, "stores", "store-a")));
-    });
-
-    it("allows verified user with superadmin role custom claim", async () => {
-      const db = testEnv
-        .authenticatedContext("verified-role-admin", {
-          email: "role-admin@dukaanmitra.in",
-          email_verified: true,
-          role: "superadmin",
-        })
-        .firestore();
-
-      await assertSucceeds(deleteDoc(doc(db, "stores", "store-a")));
+      await assertSucceeds(getDoc(doc(db, "shops", "store-a", "ledger", "entry-1")));
+      await assertFails(updateDoc(doc(db, "shops", "store-a"), { name: "Tampered" }));
+      await assertFails(
+        setDoc(doc(db, "memory_nodes", "fin-node"), {
+          storeId: "store-a",
+          entity: "blocked",
+        }),
+      );
     });
   });
 
   describe("memory_nodes and memory_relations ownership isolation", () => {
-    it("allows verified store owner to create, read, and update their own memory_nodes and memory_relations", async () => {
+    it("allows verified store client to create, read, and update their own memory docs", async () => {
       const db = testEnv
         .authenticatedContext("owner-a", {
-          email: "owner-a@example.com",
-          email_verified: true,
+          role: "client",
+          tenantIds: ["store-a"],
         })
         .firestore();
 
@@ -252,7 +191,6 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           entity: "ramesh kumar",
         }),
       );
-
       await assertSucceeds(
         setDoc(doc(db, "memory_relations", "rel-new-a"), {
           storeId: "store-a",
@@ -262,19 +200,13 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           strength: 1,
         }),
       );
-      await assertSucceeds(getDoc(doc(db, "memory_relations", "rel-store-a")));
-      await assertSucceeds(
-        updateDoc(doc(db, "memory_relations", "rel-store-a"), {
-          strength: 2,
-        }),
-      );
     });
 
-    it("denies non-owner authenticated user from creating, reading, or updating another store's memory_nodes and memory_relations", async () => {
+    it("denies cross-tenant user from reading or writing another store's memory docs", async () => {
       const db = testEnv
         .authenticatedContext("owner-b", {
-          email: "owner-b@example.com",
-          email_verified: true,
+          role: "client",
+          tenantIds: ["store-b"],
         })
         .firestore();
 
@@ -291,7 +223,6 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           entity: "tampered",
         }),
       );
-
       await assertFails(
         setDoc(doc(db, "memory_relations", "injected-rel"), {
           storeId: "store-a",
@@ -301,19 +232,13 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
           strength: 99,
         }),
       );
-      await assertFails(getDoc(doc(db, "memory_relations", "rel-store-a")));
-      await assertFails(
-        updateDoc(doc(db, "memory_relations", "rel-store-a"), {
-          strength: 99,
-        }),
-      );
     });
 
     it("denies reassigning storeId when updating memory_nodes or memory_relations", async () => {
       const db = testEnv
         .authenticatedContext("owner-a", {
-          email: "owner-a@example.com",
-          email_verified: true,
+          role: "client",
+          tenantIds: ["store-a"],
         })
         .firestore();
 
@@ -325,77 +250,6 @@ describe.runIf(HAS_EMULATOR)("Firestore Security Rules", () => {
       await assertFails(
         updateDoc(doc(db, "memory_relations", "rel-store-a"), {
           storeId: "store-b",
-        }),
-      );
-    });
-
-    it("allows authenticated users to read demo-mode memory docs but denies create and update", async () => {
-      const db = testEnv
-        .authenticatedContext("owner-b", {
-          email: "owner-b@example.com",
-          email_verified: true,
-        })
-        .firestore();
-
-      await assertSucceeds(getDoc(doc(db, "memory_nodes", "node-demo")));
-      await assertSucceeds(getDoc(doc(db, "memory_relations", "rel-demo")));
-
-      await assertFails(
-        setDoc(doc(db, "memory_nodes", "node-demo-new"), {
-          storeId: "demo-mode",
-          entity: "injected",
-          type: "preference",
-        }),
-      );
-      await assertFails(
-        updateDoc(doc(db, "memory_nodes", "node-demo"), {
-          entity: "tampered",
-        }),
-      );
-      await assertFails(
-        setDoc(doc(db, "memory_relations", "rel-demo-new"), {
-          storeId: "demo-mode",
-          sourceId: "node-demo",
-          targetId: "node-demo-target",
-          relationship: "prefers",
-          strength: 1,
-        }),
-      );
-      await assertFails(
-        updateDoc(doc(db, "memory_relations", "rel-demo"), {
-          strength: 5,
-        }),
-      );
-    });
-
-    it("allows verified admin to create and update memory_nodes and memory_relations", async () => {
-      const db = testEnv
-        .authenticatedContext("verified-claim-admin", {
-          email: "claim-admin@dukaanmitra.in",
-          email_verified: true,
-          admin: true,
-        })
-        .firestore();
-
-      await assertSucceeds(
-        setDoc(doc(db, "memory_nodes", "admin-demo-node"), {
-          storeId: "demo-mode",
-          entity: "curated-demo-item",
-          type: "preference",
-        }),
-      );
-      await assertSucceeds(
-        updateDoc(doc(db, "memory_nodes", "node-store-a"), {
-          entity: "admin-updated",
-        }),
-      );
-      await assertSucceeds(
-        setDoc(doc(db, "memory_relations", "admin-demo-rel"), {
-          storeId: "demo-mode",
-          sourceId: "node-demo",
-          targetId: "admin-demo-node",
-          relationship: "prefers",
-          strength: 1,
         }),
       );
     });

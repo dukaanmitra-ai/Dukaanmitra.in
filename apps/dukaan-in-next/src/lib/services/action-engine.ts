@@ -1,13 +1,13 @@
-
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { LedgerService } from '../modules/ledger/services/ledger-service';
+import { hasDukaanPermission, hasShopAccess, isCanonicalRole } from '@/lib/security/rbac';
 import crypto from 'crypto';
 
 /**
  * ActionEngine: The Multi-Layer Safety Boundary.
- * 
- * AI proposes -> Owner approves -> Service executes.
+ *
+ * AI proposes -> Verified client/finance/super_admin approves -> Service executes.
  */
 
 type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -33,6 +33,7 @@ interface ActionActor {
   id: string;
   role: string;
   shopId?: string;
+  tenantIds?: string[];
 }
 
 interface ActionPolicy {
@@ -46,10 +47,10 @@ const ACTION_POLICIES: Record<string, ActionPolicy> = {
 };
 
 export async function executeAction(
-  action: ExecuteActionInput | null | undefined, 
+  action: ExecuteActionInput | null | undefined,
   actor: Partial<ActionActor> | null | undefined,
   correlationId: string = crypto.randomUUID()
-): Promise<{ success: boolean; message?: string }> {
+): Promise<{ success: boolean; queued?: boolean; message?: string }> {
   try {
     if (!action?.type || !action?.payload?.shopId || !actor?.id || !actor?.role) {
       return { success: false, message: "Malformed action." };
@@ -63,17 +64,42 @@ export async function executeAction(
         return { success: false, message: "Subscription required." };
     }
 
-    const policy = ACTION_POLICIES[action.type] || { risk: 'HIGH', requiresApproval: true };
-
-    // Layer 1: Proposal Logic (System-generated proposals)
-    if (policy.requiresApproval && actor.role === 'system') {
+    // Layer 1: Proposal Logic — system callers ALWAYS queue approval proposals and never execute directly
+    if (actor.role === 'system') {
         await createProposal(action, correlationId);
-        return { success: true, message: "Aapka entry check ke liye dashboard par bhej diya gaya hai. 👍" };
+        return {
+          success: true,
+          queued: true,
+          message: "Aapka entry check ke liye dashboard par bhej diya gaya hai. 👍",
+        };
     }
 
-    // Layer 2: Domain Execution
+    const policy = ACTION_POLICIES[action.type] || { risk: 'HIGH', requiresApproval: true };
+    const permissionKey = `action:${action.type}`;
+
+    // Layer 2: Five-tier RBAC and tenant boundary enforcement
+    if (!isCanonicalRole(actor.role) || !hasDukaanPermission(permissionKey, actor.role)) {
+        return {
+          success: false,
+          message: `Forbidden: role '${actor.role}' cannot execute ${action.type}.`,
+        };
+    }
+
+    if (
+      !hasShopAccess(actor.role, shopId, {
+        claimTenantIds: actor.tenantIds,
+        profileShopId: actor.shopId,
+      })
+    ) {
+        return {
+          success: false,
+          message: 'Forbidden: caller is not authorized for this shop.',
+        };
+    }
+
+    // Layer 3: Domain Execution
     if (action.type === 'ADD_LEDGER_ENTRY') {
-        const { shopId, customerPhone, transaction } = action.payload;
+        const { customerPhone, transaction } = action.payload;
         const transactionType = transaction?.type;
         const safeAmount = typeof transaction?.amount === 'number' && Number.isFinite(transaction.amount) ? transaction.amount : 0;
         if (!customerPhone || !transaction || !transactionType || (transactionType !== 'credit' && transactionType !== 'payment')) {
@@ -86,8 +112,11 @@ export async function executeAction(
             amount: safeAmount,
             item: transaction.items || undefined,
             type: transactionType,
-            source: actor.role === 'system' ? 'whatsapp-ai' : 'app-ai'
+            source: 'app-ai',
         }, correlationId);
+    } else if (policy.requiresApproval) {
+        await createProposal(action, correlationId);
+        return { success: true, queued: true };
     }
 
     return { success: true };
@@ -106,7 +135,7 @@ async function createProposal(action: ExecuteActionInput, correlationId: string)
         throw new Error('Missing shopId for proposal creation.');
       }
       const insightRef = adminDb.collection('shops').doc(shopId).collection('insights').doc();
-      
+
       await insightRef.set({
           id: insightRef.id,
           type: 'ACTION_REQUIRED',

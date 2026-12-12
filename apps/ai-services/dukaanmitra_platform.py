@@ -276,7 +276,7 @@ class PublicVerificationService:
         biz = cur.execute("""
             SELECT b.*, u.display_name as owner_name 
             FROM businesses b 
-            LEFT JOIN users u ON b.id = u.business_id AND u.role = 'owner'
+            LEFT JOIN users u ON b.id = u.business_id AND u.role = 'client'
             WHERE b.id = ? OR LOWER(b.name) = LOWER(?)
             LIMIT 1
         """, (q, q)).fetchone()
@@ -288,7 +288,7 @@ class PublicVerificationService:
                 biz = cur.execute("""
                     SELECT b.*, u.display_name as owner_name 
                     FROM businesses b 
-                    LEFT JOIN users u ON b.id = u.business_id AND u.role = 'owner'
+                    LEFT JOIN users u ON b.id = u.business_id AND u.role = 'client'
                     WHERE b.id = ? LIMIT 1
                 """, (cred["business_id"],)).fetchone()
 
@@ -450,7 +450,7 @@ class AccessService:
         existing_user = None
         if cred:
             biz = conn.execute("SELECT * FROM businesses WHERE id=?", (cred["business_id"],)).fetchone()
-            usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='owner'", (cred["business_id"],)).fetchone()
+            usr = conn.execute("SELECT * FROM users WHERE business_id=? AND role='client'", (cred["business_id"],)).fetchone()
             if biz and usr:
                 session_token = f"sess_{secrets.token_urlsafe(32)}"
                 session_exp = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
@@ -496,9 +496,9 @@ class AccessService:
         conn.execute("INSERT INTO businesses VALUES (?, ?, ?, ?, ?)",
                      (bid, req.shop_name, req.business_kind, "INR", now_ts))
 
-        # 2. Create Owner User
+        # 2. Create Merchant Client User (canonical five-tier role)
         conn.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)",
-                     (uid, bid, req.owner_name, "owner", now_ts))
+                     (uid, bid, req.owner_name, "client", now_ts))
 
         # 3. Create Access Credentials
         conn.execute("INSERT INTO merchant_access_credentials VALUES (?, ?, ?, ?, ?, ?)",
@@ -507,7 +507,7 @@ class AccessService:
         # 4. Create Short-Lived Session Auth Token for Superintelligence Write Gateway
         exp_auth = (now_dt + timedelta(hours=OTP_SESSION_TTL_HOURS)).isoformat()
         conn.execute("INSERT INTO auth_tokens VALUES (?, ?, ?, ?, ?, ?)",
-                     (session_token, uid, bid, "owner", exp_auth, now_ts))
+                     (session_token, uid, bid, "client", exp_auth, now_ts))
 
         # 5. Seed Starter Inventory based on Template
         starter_skus = [
@@ -576,7 +576,7 @@ class WhatsAppAiBotGateway:
         actor_id = None
         if cred:
             business_id = cred["business_id"]
-            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role='owner' LIMIT 1", (business_id,)).fetchone()
+            usr = cur.execute("SELECT id FROM users WHERE business_id=? AND role='client' LIMIT 1", (business_id,)).fetchone()
             actor_id = usr["id"] if usr else "usr_owner_default"
         else:
             # Fallback to default business for demonstration/testing
@@ -595,7 +595,7 @@ class WhatsAppAiBotGateway:
                 from superintelligence import ProposalEngine, AuthContext
                 try:
                     # Approve the proposal atomically
-                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
+                    auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="client")
                     exec_res = ProposalEngine.approve(conn, prop_id, auth_ctx)
                     cur.execute("""
                         UPDATE whatsapp_bot_sessions 
@@ -627,7 +627,7 @@ class WhatsAppAiBotGateway:
 
             elif clean_text in ["2", "no", "nahi", "reject", "cancel", "radd"]:
                 from superintelligence import ProposalEngine, AuthContext
-                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="owner")
+                auth_ctx = AuthContext(user_id=actor_id, business_id=business_id, role="client")
                 ProposalEngine.reject(conn, prop_id, auth_ctx, reason="Merchant cancelled via WhatsApp")
                 cur.execute("""
                     UPDATE whatsapp_bot_sessions 

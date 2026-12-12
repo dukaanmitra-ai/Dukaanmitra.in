@@ -36,6 +36,7 @@ if AI_SERVICES_DIR not in sys.path:
 import app as app_mod
 import core_brain
 import dukaanmitra_platform
+import rbac_auth
 
 
 class TestAsyncConcurrencyAndRegression(unittest.TestCase):
@@ -50,8 +51,13 @@ class TestAsyncConcurrencyAndRegression(unittest.TestCase):
         core_brain.init_core_brain_db(self.test_db)
         dukaanmitra_platform.init_platform_db(self.test_db)
         self._uploaded_files = []
+        app_mod.app.dependency_overrides[rbac_auth.get_current_user] = lambda: rbac_auth.AuthenticatedUser(
+            uid="concurrency-test-admin",
+            role="super_admin",
+        )
 
     def tearDown(self):
+        app_mod.app.dependency_overrides.pop(rbac_auth.get_current_user, None)
         for p in self._uploaded_files:
             try:
                 if os.path.exists(p):

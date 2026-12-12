@@ -10,6 +10,7 @@ import {
 } from '../../core/events/types';
 import {
   requireMerchantAuth,
+  requirePermission,
   requireStoreOwnership,
   requireBodyStoreOwnership,
   verifyStoreOwnership,
@@ -52,6 +53,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   router.post(
     '/sales',
     merchantAuth,
+    requirePermission('sales:create'),
     requireBodyStoreOwnership(prisma, { required: false }),
     async (req: Request, res: Response) => {
       try {
@@ -83,7 +85,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   // ─── Onboarding (UPI-simple) ───────────────────────────────────────────────
 
   /** Start onboarding — phone verified like UPI login; optional template pick. */
-  router.post('/onboard', merchantAuth, async (req: Request, res: Response) => {
+  router.post('/onboard', merchantAuth, requirePermission('store:onboard'), async (req: Request, res: Response) => {
     try {
       const event = OnboardStartSchema.parse({
         type: EventType.ONBOARD_START,
@@ -99,7 +101,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
 
   // ─── Inventory: pre-generated + fully editable via API or any AI channel ──
 
-  router.get('/stores/:storeId/inventory', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+  router.get('/stores/:storeId/inventory', merchantAuth, requirePermission('inventory:read'), storeOwnership, async (req: Request, res: Response) => {
     try {
       const snapshot = await inventory.stockSnapshot(req.params.storeId);
       res.json({ success: true, inventory: snapshot });
@@ -108,7 +110,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   });
 
-  router.get('/stores/:storeId/low-stock', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+  router.get('/stores/:storeId/low-stock', merchantAuth, requirePermission('inventory:read'), storeOwnership, async (req: Request, res: Response) => {
     try {
       const items = await inventory.lowStockProducts(req.params.storeId);
       res.json({ success: true, items });
@@ -121,6 +123,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   router.post(
     '/inventory/intent',
     merchantAuth,
+    requirePermission('inventory:write'),
     requireBodyStoreOwnership(prisma, { required: true }),
     async (req: Request, res: Response) => {
       try {
@@ -138,7 +141,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   );
 
   /** Direct product edit (app UI) with strict allowlist & store ownership check. */
-  router.patch('/products/:id', merchantAuth, async (req: Request, res: Response) => {
+  router.patch('/products/:id', merchantAuth, requirePermission('product:edit'), async (req: Request, res: Response) => {
     try {
       const existing = await prisma.product.findUnique({
         where: { id: req.params.id },
@@ -169,7 +172,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   });
 
-  router.post('/products/:id/archive', merchantAuth, async (req: Request, res: Response) => {
+  router.post('/products/:id/archive', merchantAuth, requirePermission('product:archive'), async (req: Request, res: Response) => {
     try {
       const existing = await prisma.product.findUnique({
         where: { id: req.params.id },
@@ -192,7 +195,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   });
 
   /** Re-seed / extend catalog from a template (idempotent per SKU). */
-  router.post('/stores/:storeId/seed', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+  router.post('/stores/:storeId/seed', merchantAuth, requirePermission('store:seed'), storeOwnership, async (req: Request, res: Response) => {
     try {
       const templateKey = typeof req.body?.templateKey === 'string' ? req.body.templateKey : '';
       if (!templateKey) {
@@ -211,6 +214,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   router.post(
     '/media',
     merchantAuth,
+    requirePermission('media:upload'),
     requireBodyStoreOwnership(prisma, { required: false }),
     async (req: Request, res: Response) => {
       try {
@@ -228,7 +232,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   );
 
   /** Merchant annotation on a media asset (label a box in a shelf photo etc.). */
-  router.post('/stores/:storeId/annotations', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+  router.post('/stores/:storeId/annotations', merchantAuth, requirePermission('annotation:create'), storeOwnership, async (req: Request, res: Response) => {
     try {
       const parsed = AnnotationCreateSchema.parse(req.body);
       const annotation = await prisma.annotation.create({
@@ -254,6 +258,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   router.post(
     '/knowledge',
     merchantAuth,
+    requirePermission('knowledge:write'),
     requireBodyStoreOwnership(prisma, { required: true }),
     async (req: Request, res: Response) => {
       try {
@@ -270,7 +275,7 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
     }
   );
 
-  router.get('/stores/:storeId/knowledge', merchantAuth, storeOwnership, async (req: Request, res: Response) => {
+  router.get('/stores/:storeId/knowledge', merchantAuth, requirePermission('knowledge:read'), storeOwnership, async (req: Request, res: Response) => {
     try {
       const docs = await prisma.knowledgeDoc.findMany({
         where: { storeId: req.params.storeId },

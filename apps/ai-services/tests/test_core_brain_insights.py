@@ -228,10 +228,10 @@ class TestCoreBrainSystem(unittest.TestCase):
         owner_id = f"owner_{uuid.uuid4().hex[:6]}"
         self.conn.execute(
             "INSERT INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
-            (owner_id, self.biz_id, "Shop Owner", "owner", now_iso()),
+            (owner_id, self.biz_id, "Shop Owner", "client", now_iso()),
         )
         self.conn.commit()
-        owner_ctx = AuthContext(user_id=owner_id, business_id=self.biz_id, role="owner")
+        owner_ctx = AuthContext(user_id=owner_id, business_id=self.biz_id, role="client")
 
         # 1. Voice Udhaar Entry -> creates proposal, zero direct ledger/sales/customer writes before approval
         res1 = VoiceBookkeepingParser.parse_speech_command(self.conn, self.biz_id, "Mishra ji ne 500 rupaye udhaar li")
@@ -436,7 +436,7 @@ class TestCoreBrainSystem(unittest.TestCase):
         now_ts = now_iso()
         self.conn.execute(
             "INSERT INTO users (id, business_id, display_name, role, created_at) VALUES(?,?,?,?,?)",
-            (owner_id, self.biz_id, "Owner", "owner", now_ts),
+            (owner_id, self.biz_id, "Owner", "client", now_ts),
         )
         self.conn.execute(
             """
@@ -446,7 +446,7 @@ class TestCoreBrainSystem(unittest.TestCase):
             (prod_id, self.biz_id, "Toor Daal", "kg", 50.0, 5.0, 120.0, 150.0, now_ts, now_ts),
         )
         self.conn.commit()
-        owner_ctx = AuthContext(user_id=owner_id, business_id=self.biz_id, role="owner")
+        owner_ctx = AuthContext(user_id=owner_id, business_id=self.biz_id, role="client")
 
         # 1. Approved voice udhaar sale (2kg Toor Daal @ 150 = 300)
         voice_prop = VoiceBookkeepingParser.parse_speech_command(

@@ -858,7 +858,7 @@ class ProposalEngine:
 
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
-        require_role(approver_ctx, {"owner", "manager"})
+        require_role(approver_ctx, {"super_admin", "finance", "client", "owner", "manager"})
         # AI/system cannot self-approve high-risk actions
         if approver_ctx.role in ("bot", "ai", "system"):
             raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role cannot approve proposals")
@@ -949,7 +949,7 @@ class ProposalEngine:
 
     @staticmethod
     def reject(conn: sqlite3.Connection, proposal_id: str, actor_ctx: AuthContext, reason: str = "User rejected") -> Dict[str, Any]:
-        require_role(actor_ctx, {"owner", "manager"})
+        require_role(actor_ctx, {"super_admin", "finance", "client", "owner", "manager"})
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
