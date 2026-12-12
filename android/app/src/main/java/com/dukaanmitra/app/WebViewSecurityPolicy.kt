@@ -10,6 +10,7 @@ enum class UrlNavigationDecision {
 }
 
 object WebViewSecurityPolicy {
+    const val DEFAULT_TARGET_URL = "https://dukaanmitra.in/"
     const val ASSET_LOADER_HOST = "appassets.androidplatform.net"
     const val OFFLINE_PAGE_URL = "https://$ASSET_LOADER_HOST/assets/offline.html"
 
@@ -24,8 +25,6 @@ object WebViewSecurityPolicy {
         "www.dukaanmitra.in"
     )
 
-    private val INTERNAL_HTTPS_HOSTS = TRUSTED_MEDIA_HOSTS + ASSET_LOADER_HOST
-
     private val ALLOWLISTED_APP_SCHEMES = setOf(
         "whatsapp",
         "upi",
@@ -39,7 +38,7 @@ object WebViewSecurityPolicy {
 
     private val SCHEME_REGEX = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):.*")
 
-    fun classifyNavigationUrl(url: String?): UrlNavigationDecision {
+    fun classifyNavigationUrl(url: String?, targetUrl: String = DEFAULT_TARGET_URL): UrlNavigationDecision {
         val trimmed = url?.trim().orEmpty()
         if (trimmed.isEmpty()) {
             return UrlNavigationDecision.BLOCK
@@ -65,10 +64,11 @@ object WebViewSecurityPolicy {
 
             val isDefaultHttpsPort = parsedOrigin.port == -1 || parsedOrigin.port == 443
             val hasNoUserInfo = parsedOrigin.rawUserInfo == null
+            val allowedHosts = trustedHostsForTarget(targetUrl) + ASSET_LOADER_HOST
 
             return if (
                 scheme == "https" &&
-                host in INTERNAL_HTTPS_HOSTS &&
+                host in allowedHosts &&
                 isDefaultHttpsPort &&
                 hasNoUserInfo
             ) {
@@ -85,7 +85,7 @@ object WebViewSecurityPolicy {
         }
     }
 
-    fun isTrustedMediaOrigin(origin: String?): Boolean {
+    fun isTrustedMediaOrigin(origin: String?, targetUrl: String = DEFAULT_TARGET_URL): Boolean {
         val trimmed = origin?.trim().orEmpty()
         if (trimmed.isEmpty() || trimmed.contains('\\')) {
             return false
@@ -103,12 +103,30 @@ object WebViewSecurityPolicy {
         val isOriginPath = uri.rawPath.isNullOrEmpty() || uri.rawPath == "/"
 
         return scheme == "https" &&
-            host in TRUSTED_MEDIA_HOSTS &&
+            host in trustedHostsForTarget(targetUrl) &&
             isDefaultHttpsPort &&
             uri.rawUserInfo == null &&
             isOriginPath &&
             uri.rawQuery == null &&
             uri.rawFragment == null
+    }
+
+    private fun trustedHostsForTarget(targetUrl: String): Set<String> {
+        val parsed = try {
+            URI(targetUrl.trim())
+        } catch (_: URISyntaxException) {
+            null
+        }
+        val scheme = parsed?.scheme?.lowercase()
+        val host = parsed?.host?.lowercase()?.takeIf { it.isNotEmpty() }
+        if (scheme != "https" || host == null) {
+            return TRUSTED_MEDIA_HOSTS
+        }
+        return if (host.startsWith("www.")) {
+            setOf(host)
+        } else {
+            setOf(host, "www.$host")
+        }
     }
 
     fun supportedMediaResources(requestedResources: Collection<String>): List<String> {

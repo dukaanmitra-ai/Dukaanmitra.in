@@ -780,18 +780,19 @@ class WhatsAppAdminDevConsoleService:
 
     @staticmethod
     def get_telemetry(conn: sqlite3.Connection, limit: int = 30) -> Dict[str, Any]:
+        clamped_limit = min(max(limit, 1), 200)
         cur = conn.cursor()
         audit_rows = cur.execute("""
             SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
             FROM audit_log
             ORDER BY created_at DESC LIMIT ?
-        """, (limit,)).fetchall()
+        """, (clamped_limit,)).fetchall()
 
         proposals_rows = cur.execute("""
             SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
             FROM proposals
             ORDER BY created_at DESC LIMIT ?
-        """, (limit,)).fetchall()
+        """, (clamped_limit,)).fetchall()
 
         proposals_list = []
         for r in proposals_rows:
@@ -1075,8 +1076,9 @@ def register_platform_integration_routes(app, db_path: str):
 
     @app.get("/api/v1/whatsapp/admin/telemetry")
     def api_admin_whatsapp_telemetry(limit: int = 30):
+        clamped_limit = min(max(limit, 1), 200)
         with _connect_db(db_path) as conn:
-            return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit)
+            return WhatsAppAdminDevConsoleService.get_telemetry(conn, clamped_limit)
 
     @app.post("/api/v1/whatsapp/admin/simulate")
     def api_admin_whatsapp_simulate(body: Dict[str, Any] = Body(...)):

@@ -13,6 +13,14 @@ from typing import Optional, List, Dict, Any, Callable
 from fastapi import FastAPI, HTTPException, Header
 from pydantic import BaseModel, Field
 
+from sandbox.config import config as sandbox_config
+from sandbox.providers.factory import get_model
+from sandbox.feedback import feedback_store
+from sandbox.security.rbac import (
+    can_approve_financial_proposal,
+    normalize_role,
+    audit_store,
+)
 from hinglish_parser import parse_hinglish_command
 
 def utc_now() -> str:
@@ -135,12 +143,85 @@ def compute_proposal_fingerprint(action_type: str, payload: Dict[str, Any]) -> s
 
 
 def verify_webhook_signature(raw_body: bytes, signature_header: Optional[str], app_secret: str) -> bool:
-    """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API)."""
+    """Verifies HMAC-SHA256 signature for incoming webhooks (e.g. Meta WhatsApp Cloud API or n8n)."""
     if not signature_header or not signature_header.startswith("sha256="):
         return False
     expected_sig = signature_header.split("sha256=", 1)[1].strip()
     computed = hmac.new(app_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected_sig, computed)
+
+
+def sign_n8n_payload(raw_body: bytes, secret: str) -> str:
+    """Computes HMAC-SHA256 signature header value for outbound n8n/core-engine events."""
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
+def dispatch_signed_n8n_event(
+    event_type: str,
+    tenant_id: str,
+    role: str,
+    payload: Dict[str, Any],
+    workflow_node: str = "proposal_engine",
+    correlation_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Constructs and dispatches a signed event to core-engine's n8n_dispatcher bridge.
+    Never leaks secrets in the returned metadata; returns dispatch status + signature envelope.
+    """
+    corr_id = correlation_id or f"corr_{uuid.uuid4().hex[:12]}"
+    event_body = {
+        "type": event_type,
+        "source": "SYSTEM",
+        "payload": {
+            **payload,
+            "tenantId": tenant_id,
+            "scope": "finance",
+        },
+        "metadata": {
+            "correlationId": corr_id,
+            "recursionDepth": 1,
+            "visitedNodes": [workflow_node],
+            "workflowNode": workflow_node,
+            "tenantId": tenant_id,
+            "role": normalize_role(role),
+        },
+    }
+    raw_bytes = json.dumps(event_body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    secret = sandbox_config.get_n8n_webhook_secret() or "dev-n8n-webhook-secret"
+    signature = sign_n8n_payload(raw_bytes, secret)
+
+    dispatch_result: Dict[str, Any] = {
+        "queued": False,
+        "event_type": event_type,
+        "correlation_id": corr_id,
+        "signature": signature,
+        "target_url": f"{sandbox_config.get_core_engine_url()}/api/integration/events",
+    }
+
+    if os.getenv("DISABLE_LIVE_N8N_DISPATCH", "false").lower() == "true":
+        return dispatch_result
+
+    try:
+        req = urllib.request.Request(
+            dispatch_result["target_url"],
+            data=raw_bytes,
+            headers={
+                "Content-Type": "application/json",
+                "X-DukaanMitra-Signature": signature,
+                "X-Correlation-Id": corr_id,
+                "X-User-Role": normalize_role(role),
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            dispatch_result["queued"] = 200 <= resp.status < 300
+            dispatch_result["http_status"] = resp.status
+    except Exception as exc:
+        dispatch_result["queued"] = False
+        dispatch_result["error"] = str(exc)
+
+    return dispatch_result
 
 class AuthContext:
     def __init__(self, user_id: str, business_id: str, role: str):
@@ -196,7 +277,7 @@ COPILOT_RBAC_PERMISSIONS: Dict[str, set] = {
     "pending_approvals": {"owner", "manager", "merchant", "finance", "ops", "super_admin"},
     "sales_query": {"owner", "manager", "staff", "merchant", "finance", "ops", "growth", "super_admin"},
     "customer_balance": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
-    "create_proposal": {"owner", "manager", "staff", "merchant", "ops", "super_admin"},
+    "create_proposal": {"owner", "manager", "staff", "merchant", "finance", "ops", "super_admin"},
     "approve_proposal": {"owner", "manager", "merchant", "finance", "super_admin"},
 }
 
@@ -1084,6 +1165,144 @@ class SharedAIBrain:
         return None
 
     @staticmethod
+    def _create_ledger_proposal(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        cust: Dict[str, Any],
+        amount: float,
+        message: str,
+        locale: str,
+        entry_type: str = "debit",
+        parsed_via: str = "regex",
+    ) -> Dict[str, Any]:
+        proposal_id = "prop_" + str(uuid.uuid4())
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        payload = {
+            "action": "record_ledger_entry",
+            "customer_id": cust["id"],
+            "customer_name": cust["name"],
+            "entry_type": entry_type if entry_type in ("debit", "credit") else "debit",
+            "amount": amount,
+            "notes": f"AI command ({parsed_via}): {message}",
+            "original_message": message,
+            "parsed_via": parsed_via,
+        }
+
+        conn.execute(
+            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (proposal_id, business_id, actor_id, f"ledger.{payload['entry_type']}", json.dumps(payload),
+             "pending_approval", expires_at, ts, None, None)
+        )
+
+        delta = amount if payload["entry_type"] == "debit" else -amount
+        return {
+            "type": "proposal_created",
+            "proposal_id": proposal_id,
+            "requires_approval": True,
+            "parsed_via": parsed_via,
+            "message": f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{amount:.2f} {payload['entry_type']} darj karne ke liye approval chahiye.",
+            "proposal": {
+                "id": proposal_id,
+                "customer_name": cust["name"],
+                "amount": amount,
+                "entry_type": payload["entry_type"],
+                "current_balance": cust["current_balance"],
+                "new_balance": round(cust["current_balance"] + delta, 2),
+                "expires_at": expires_at
+            },
+            "locale": locale
+        }
+
+    @staticmethod
+    def _parse_via_groq_gateway(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        message: str,
+        locale: str,
+        role: str = "finance",
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Routes Hinglish khata commands that fail regex matching through the
+        shared Groq gateway with tenant- and role-isolated feedback context.
+        """
+        provider = sandbox_config.get_model_provider()
+        if provider == "mock":
+            return None
+
+        feedback_examples = feedback_store.query_feedback(
+            tenant_id=business_id,
+            role=role,
+            categories=["hinglish_khata", "mrr_variance", "approval_outcome"],
+            limit=5,
+        )
+        customers = [
+            dict(r)["name"]
+            for r in conn.execute("SELECT name FROM customers WHERE business_id=?", (business_id,)).fetchall()
+        ]
+        evidence = [
+            {"source": "hinglish_command", "key": "message", "value": message, "confidence": 1.0},
+            {"source": "tenant_customers", "key": "known_customers", "value": customers, "confidence": 1.0},
+        ]
+        context = {
+            "tenant_id": business_id,
+            "role": normalize_role(role),
+            "locale": locale,
+            "feedback_examples": feedback_examples,
+        }
+
+        try:
+            model = get_model(provider)
+            raw_rec = model.generate_recommendation("credit_recovery", message, evidence, context)
+        except Exception:
+            return None
+
+        structured = raw_rec.get("structured_payload") or {}
+        action = structured.get("action")
+        cname = structured.get("customer_name")
+        amount_val = structured.get("amount")
+        entry_type = structured.get("entry_type", "debit")
+
+        if action == "record_ledger_entry" and cname and amount_val is not None:
+            try:
+                amount = float(amount_val)
+            except (TypeError, ValueError):
+                return None
+            if amount <= 0:
+                return None
+            cust = SharedAIBrain.find_customer_live(conn, business_id, str(cname))
+            if not cust:
+                return {
+                    "type": "customer_not_found",
+                    "message": f"Grahak '{cname}' records mein nahi mila. Naya customer add karein ya exact naam check karein.",
+                    "parsed_via": "groq_gateway",
+                    "locale": locale,
+                }
+            return SharedAIBrain._create_ledger_proposal(
+                conn=conn,
+                business_id=business_id,
+                actor_id=actor_id,
+                cust=cust,
+                amount=amount,
+                message=message,
+                locale=locale,
+                entry_type=str(entry_type),
+                parsed_via="groq_gateway",
+            )
+
+        if raw_rec.get("recommendation"):
+            return {
+                "type": "answer",
+                "message": raw_rec["recommendation"],
+                "data": structured,
+                "parsed_via": "groq_gateway",
+                "locale": locale,
+            }
+        return None
+
+    @staticmethod
     def _is_mrr_forecast_query(low: str) -> bool:
         mrr_keywords = [
             "mrr forecast", "forecast mrr", "mrr projection", "projected mrr",
@@ -1112,9 +1331,11 @@ class SharedAIBrain:
         message: str,
         locale: str = "hi-IN",
         channel: str = "web",
-        actor_role: str = "owner",
+        actor_role: Optional[str] = None,
+        role: Optional[str] = None,
         formatter_transport: Optional[Callable[[Dict[str, Any], str, str], Optional[str]]] = None,
     ) -> Dict[str, Any]:
+        effective_role = actor_role or role or "owner"
         Guardrails.check_prompt_injection(message)
         recent_feedback = SharedAIBrain.load_recent_feedback(conn, business_id, limit=MAX_FEEDBACK_CONTEXT_ITEMS)
 
@@ -1123,7 +1344,7 @@ class SharedAIBrain:
 
         # 0A. Deterministic MRR Forecast Query (English & Hinglish)
         if SharedAIBrain._is_mrr_forecast_query(low):
-            require_copilot_permission(actor_role, "mrr_forecast")
+            require_copilot_permission(effective_role, "mrr_forecast")
             forecast = compute_mrr_forecast(conn, business_id)
             formatted = GroqResponseFormatter.format(
                 forecast, locale=locale, transport=formatter_transport
@@ -1139,7 +1360,7 @@ class SharedAIBrain:
 
         # 0B. Pending Approvals Query (English & Hinglish, read-only, shop-isolated)
         if SharedAIBrain._is_pending_approvals_query(low):
-            require_copilot_permission(actor_role, "pending_approvals")
+            require_copilot_permission(effective_role, "pending_approvals")
             pending = query_pending_approvals(conn, business_id)
             formatted = GroqResponseFormatter.format(
                 pending, locale=locale, transport=formatter_transport
@@ -1166,7 +1387,7 @@ class SharedAIBrain:
 
         # 1. Total Sales Query ("Aaj ki total sales batao", "today sales", "sales report")
         if parsed.intent == "total_sales_query":
-            require_copilot_permission(actor_role, "sales_query")
+            require_copilot_permission(effective_role, "sales_query")
             rows = conn.execute("SELECT SUM(total_amount) as total, COUNT(*) as count FROM sales WHERE business_id=?", (business_id,)).fetchone()
             total = rows["total"] or 0.0
             count = rows["count"] or 0
@@ -1203,7 +1424,7 @@ class SharedAIBrain:
                         "locale": locale
                     }
             else:
-                require_copilot_permission(actor_role, "create_proposal")
+                require_copilot_permission(effective_role, "create_proposal")
                 entry_type = "credit" if has_payment else "debit"
                 amount = round(sum(amounts), 2)
                 candidates = SharedAIBrain._extract_customer_candidates(low)
@@ -1272,10 +1493,9 @@ class SharedAIBrain:
                 )
                 proposal_resp["feedback_context"] = recent_feedback
                 return proposal_resp
-
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
         if parsed.intent == "balance_query" and parsed.customer_name:
-            require_copilot_permission(actor_role, "customer_balance")
+            require_copilot_permission(effective_role, "customer_balance")
             cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.customer_name)
             if cust:
                 return {
@@ -1287,7 +1507,7 @@ class SharedAIBrain:
                 }
 
         if any(w in low for w in ["balance", "khata", "hisab", "बैलेंस", "खाता", "हिसाब"]):
-            require_copilot_permission(actor_role, "customer_balance")
+            require_copilot_permission(effective_role, "customer_balance")
             words = re.sub(
                 r"\b(?:ka|ki|ke|balance|khata|hisab|kitna|hai|batao|how|much|does|have|what|is|the|of)\b|"
                 r"(?<![\u0900-\u097F])(?:का|की|के|बैलेंस|खाता|हिसाब|कितना|है|बताओ)(?![\u0900-\u097F])",
@@ -1305,6 +1525,18 @@ class SharedAIBrain:
                         "data": cust,
                         "locale": locale
                     }
+
+        # 4. Shared Groq Gateway fallback for natural Hinglish khata & copilot queries
+        gateway_res = SharedAIBrain._parse_via_groq_gateway(
+            conn=conn,
+            business_id=business_id,
+            actor_id=actor_id,
+            message=message,
+            locale=locale,
+            role=effective_role,
+        )
+        if gateway_res is not None:
+            return gateway_res
 
         return {
             "type": "fallback",
@@ -1463,10 +1695,40 @@ class ProposalEngine:
         reason: str = "Approved by authorized reviewer",
         channel: str = "web",
     ) -> Dict[str, Any]:
-        # AI/system cannot self-approve high-risk actions
-        if approver_ctx.role in NON_HUMAN_ROLES:
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to approve proposals")
-        require_role(approver_ctx, COPILOT_RBAC_PERMISSIONS["approve_proposal"])
+        # Enforce 5-tier RBAC + zero autonomous/bot self-approval (MAX_UNAPPROVED_SPENDING = 0)
+        if approver_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(approver_ctx.role):
+            ts = utc_now()
+            details = {
+                "proposal_id": proposal_id,
+                "role": approver_ctx.role,
+                "reason": "Role not authorized to approve financial proposals (requires super_admin, finance, merchant, owner, or manager)",
+            }
+            conn.execute(
+                "INSERT INTO audit_log VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    str(uuid.uuid4()),
+                    approver_ctx.business_id,
+                    approver_ctx.user_id,
+                    "proposal.approval_denied",
+                    "proposal",
+                    proposal_id,
+                    json.dumps(details, ensure_ascii=False),
+                    ts,
+                ),
+            )
+            conn.commit()
+            audit_store.record(
+                tenant_id=approver_ctx.business_id,
+                actor_id=approver_ctx.user_id,
+                role=normalize_role(approver_ctx.role),
+                action="proposal.approve",
+                outcome="DENIED",
+                details=details,
+            )
+            raise SecurityPolicyException(
+                403,
+                f"Security Policy Violation: Role '{approver_ctx.role}' is not authorized to approve financial proposals. Required: super_admin or finance",
+            )
 
         # Fetch proposal
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
@@ -1549,13 +1811,62 @@ class ProposalEngine:
                     idempotency_key=payload.get("sale_idempotency_key") or f"sale_prop_{proposal_id}",
                 )
 
+            # Capture verified Hinglish khata correction & cleared approval outcome for recursive prompts
+            original_msg = payload.get("original_message") or payload.get("notes", "")
+            verified_summary = (
+                f"customer={customer_name or customer_id}, "
+                f"entry_type={payload['entry_type']}, amount={payload['amount']}"
+            )
+            feedback_entry = feedback_store.record_feedback(
+                tenant_id=p["business_id"],
+                category="hinglish_khata",
+                input_text=original_msg,
+                correction_text=verified_summary,
+                created_by=approver_ctx.user_id,
+                created_role=approver_ctx.role,
+                metadata={
+                    "proposal_id": proposal_id,
+                    "entry_id": result["entry_id"],
+                    "customer_name": customer_name,
+                    "amount": payload["amount"],
+                    "entry_type": payload["entry_type"],
+                },
+            )
+            feedback_store.record_feedback(
+                tenant_id=p["business_id"],
+                category="approval_outcome",
+                input_text=f"proposal:{proposal_id}",
+                correction_text=f"approved by {approver_ctx.role}: {verified_summary}",
+                created_by=approver_ctx.user_id,
+                created_role=approver_ctx.role,
+                metadata={"proposal_id": proposal_id, "status": "approved"},
+            )
+
+            # Enqueue signed n8n accounting sync event via core-engine
+            n8n_dispatch = dispatch_signed_n8n_event(
+                event_type="LEDGER_PROPOSAL_APPROVED",
+                tenant_id=p["business_id"],
+                role=approver_ctx.role,
+                payload={
+                    "proposal_id": proposal_id,
+                    "entry_id": result["entry_id"],
+                    "customer_id": customer_id,
+                    "customer_name": customer_name,
+                    "entry_type": payload["entry_type"],
+                    "amount": payload["amount"],
+                    "current_balance": result["current_balance"],
+                },
+            )
+
             response: Dict[str, Any] = {
                 "success": True,
                 "proposal_id": proposal_id,
                 "status": "approved",
                 "feedback_id": feedback_id,
+                "sandbox_feedback_id": feedback_entry["id"],
                 "action_type": p["action_type"],
-                "execution_result": result
+                "execution_result": result,
+                "n8n_dispatch": n8n_dispatch,
             }
             if sale_result is not None:
                 response["sale_result"] = sale_result
@@ -1571,9 +1882,11 @@ class ProposalEngine:
         reason: str = "User rejected",
         channel: str = "web",
     ) -> Dict[str, Any]:
-        if actor_ctx.role in NON_HUMAN_ROLES:
-            raise SecurityPolicyException(403, "Security Policy Violation: System or AI bot role is not authorized to reject proposals")
-        require_role(actor_ctx, COPILOT_RBAC_PERMISSIONS["approve_proposal"])
+        if actor_ctx.role in NON_HUMAN_ROLES or not can_approve_financial_proposal(actor_ctx.role):
+            raise SecurityPolicyException(
+                403,
+                f"Security Policy Violation: Role '{actor_ctx.role}' is not authorized to reject financial proposals. Required: super_admin or finance",
+            )
 
         p = conn.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
         if not p:
