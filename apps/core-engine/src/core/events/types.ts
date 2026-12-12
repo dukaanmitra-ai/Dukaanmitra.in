@@ -20,8 +20,12 @@ export enum EventType {
 
   // Onboarding (UPI-simple) & store knowledge base
   ONBOARD_START = 'ONBOARD_START',
+  ONBOARD_TEMPLATE_SELECTED = 'ONBOARD_TEMPLATE_SELECTED',
   STORE_ONBOARDED = 'STORE_ONBOARDED',
   KNOWLEDGE_CAPTURED = 'KNOWLEDGE_CAPTURED',
+
+  // ONDC Delivery tracking & fulfillment lifecycle
+  DELIVERY_STATUS_UPDATED = 'DELIVERY_STATUS_UPDATED',
 }
 
 export enum EventSource {
@@ -247,6 +251,47 @@ export const StoreOnboardedSchema = BaseEventSchema.extend({
   }),
 });
 export type StoreOnboarded = z.infer<typeof StoreOnboardedSchema>;
+
+export const OnboardTemplateSelectedSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.ONBOARD_TEMPLATE_SELECTED),
+  payload: z.object({
+    phone: z.string(),
+    selection: z.string(), // 1-based template number, key, or name
+    storeName: z.string().optional(),
+    message_id: z.string().optional(),
+  }),
+});
+export type OnboardTemplateSelected = z.infer<typeof OnboardTemplateSelectedSchema>;
+
+export const DeliveryStatusUpdatedSchema = BaseEventSchema.extend({
+  type: z.literal(EventType.DELIVERY_STATUS_UPDATED),
+  payload: z.object({
+    orderId: z.string(),
+    storeId: z.string().optional(),
+    providerId: z.string().optional(),
+    orderState: z.string(),
+    previousState: z.string().optional(),
+    fulfillmentId: z.string().optional(),
+    fulfillmentType: z.string().optional(),
+    fulfillmentCode: z.string(),
+    fulfillmentDesc: z.string().optional(),
+    tracking: z.boolean().optional(),
+    agentName: z.string().optional(),
+    agentPhone: z.string().optional(),
+    gps: z.string().optional(),
+    buyerName: z.string().optional(),
+    buyerPhone: z.string().optional(),
+    amount: z.number().optional(),
+    currency: z.string().optional(),
+    paymentType: z.string().optional(),
+    paymentStatus: z.string().optional(),
+    codSettlement: z.boolean().optional(),
+    updatedByRole: z.string().optional(),
+    updatedBy: z.string().optional(),
+    updatedAt: z.string(),
+  }),
+});
+export type DeliveryStatusUpdated = z.infer<typeof DeliveryStatusUpdatedSchema>;
 
 export const KnowledgeCapturedSchema = BaseEventSchema.extend({
   type: z.literal(EventType.KNOWLEDGE_CAPTURED),

@@ -10,6 +10,7 @@ Implements full eCommerce Beckn Protocol lifecycle for local Bharat Kirana merch
 - /catalog/sync: Real-time inventory sync from DukaanMitra DB to ONDC BPP registry.
 """
 import os, sys, sqlite3, uuid, json, re
+import urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
@@ -340,32 +341,38 @@ class OndcBecknService:
 
     @classmethod
     def status(cls, conn: sqlite3.Connection, req: OndcStatusIn) -> Dict[str, Any]:
-        """Order Status Flow: returns live fulfillment status."""
-        order_id = req.message.get("order_id", "ONDC-DEFAULT")
-        ctx = req.context.model_dump()
-        ctx["action"] = "on_status"
-        ctx["bpp_id"] = cls.BPP_ID
-        ctx["bpp_uri"] = cls.BPP_URI
-        ctx["timestamp"] = utc_now()
+        """Order Status Flow: forwards status lookup to core-engine for live persisted fulfillment state."""
+        core_engine_url = os.getenv("CORE_ENGINE_URL", "http://localhost:3000").rstrip("/")
+        target_url = f"{core_engine_url}/ondc/status"
+        payload = json.dumps({
+            "context": req.context.model_dump(),
+            "message": req.message,
+        }).encode("utf-8")
 
-        return {
-            "context": ctx,
-            "message": {
-                "order": {
-                    "id": order_id,
-                    "state": "In-Transit",
-                    "fulfillments": [
-                        {
-                            "id": "ful_ondc_express",
-                            "type": "Delivery",
-                            "state": {"descriptor": {"code": "Out-for-delivery", "name": "Rider out for delivery"}},
-                            "tracking": True,
-                            "agent": {"name": "DukaanMitra Delivery Partner", "phone": "+919811122233"}
-                        }
-                    ]
-                }
-            }
-        }
+        http_req = urllib.request.Request(
+            target_url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(http_req, timeout=5) as resp:
+                body = resp.read().decode("utf-8")
+                return json.loads(body)
+        except urllib.error.HTTPError as exc:
+            detail_raw = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail_json = json.loads(detail_raw)
+                detail = detail_json.get("error", detail_raw)
+            except Exception:
+                detail = detail_raw or str(exc)
+            raise HTTPException(status_code=exc.code, detail=detail)
+        except urllib.error.URLError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Core engine unreachable for ONDC status lookup: {exc.reason}",
+            )
 
     @classmethod
     def cancel(cls, conn: sqlite3.Connection, req: OndcCancelIn) -> Dict[str, Any]:

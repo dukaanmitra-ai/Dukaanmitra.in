@@ -181,20 +181,96 @@ class TestOndcAndWhatsAppMunim(unittest.TestCase):
         self.assertTrue(order["id"].startswith("ONDC-ORD-"))
 
     # ─────────────────────────────────────────────────────────────────────────
-    # 5. ONDC Tracking & Cancellation (status, cancel)
+    # 5. ONDC Tracking & Cancellation (status forwarded to core-engine, cancel)
     # ─────────────────────────────────────────────────────────────────────────
     def test_06_ondc_status_tracking_and_cancel(self):
-        status_req = OndcStatusIn(
-            context=self._get_base_context("status"),
-            message={"order_id": "ONDC-ORD-TEST123"}
-        )
-        stat_res = OndcBecknService.status(self.conn, status_req)
-        self.assertEqual(stat_res["context"]["action"], "on_status")
-        self.assertEqual(stat_res["message"]["order"]["state"], "In-Transit")
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        received_requests = []
+
+        class StubCoreEngineHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length).decode("utf-8")
+                body = json.loads(raw)
+                received_requests.append((self.path, body))
+                order_id = body.get("message", {}).get("order_id")
+                if order_id == "ONDC-ORD-LIVE-001":
+                    resp = {
+                        "context": {**body["context"], "action": "on_status", "bpp_id": "bpp.dukaanmitra.in"},
+                        "message": {
+                            "order": {
+                                "id": order_id,
+                                "state": "In-Transit",
+                                "fulfillments": [
+                                    {
+                                        "id": "ful_live_1",
+                                        "type": "Delivery",
+                                        "state": {"descriptor": {"code": "Out-for-delivery", "name": "Live rider assigned"}},
+                                        "tracking": True,
+                                        "agent": {"name": "Vikram Live Rider", "phone": "+919822233344"},
+                                    }
+                                ],
+                            }
+                        },
+                    }
+                    encoded = json.dumps(resp).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(encoded)))
+                    self.end_headers()
+                    self.wfile.write(encoded)
+                else:
+                    encoded = json.dumps({"error": f"Order fulfillment not found: {order_id}"}).encode("utf-8")
+                    self.send_response(404)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(encoded)))
+                    self.end_headers()
+                    self.wfile.write(encoded)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), StubCoreEngineHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        prev_url = os.environ.get("CORE_ENGINE_URL")
+        os.environ["CORE_ENGINE_URL"] = f"http://127.0.0.1:{port}"
+        try:
+            status_req = OndcStatusIn(
+                context=self._get_base_context("status"),
+                message={"order_id": "ONDC-ORD-LIVE-001"}
+            )
+            stat_res = OndcBecknService.status(self.conn, status_req)
+            self.assertEqual(stat_res["context"]["action"], "on_status")
+            self.assertEqual(stat_res["message"]["order"]["state"], "In-Transit")
+            self.assertEqual(stat_res["message"]["order"]["fulfillments"][0]["agent"]["name"], "Vikram Live Rider")
+            self.assertEqual(len(received_requests), 1)
+            self.assertEqual(received_requests[0][0], "/ondc/status")
+
+            # Unknown order propagates 404 from core-engine
+            from fastapi import HTTPException
+            missing_req = OndcStatusIn(
+                context=self._get_base_context("status"),
+                message={"order_id": "ONDC-ORD-MISSING"}
+            )
+            with self.assertRaises(HTTPException) as ctx_err:
+                OndcBecknService.status(self.conn, missing_req)
+            self.assertEqual(ctx_err.exception.status_code, 404)
+        finally:
+            server.shutdown()
+            server.server_close()
+            if prev_url is None:
+                os.environ.pop("CORE_ENGINE_URL", None)
+            else:
+                os.environ["CORE_ENGINE_URL"] = prev_url
 
         cancel_req = OndcCancelIn(
             context=self._get_base_context("cancel"),
-            message={"order_id": "ONDC-ORD-TEST123", "cancellation_reason_id": "001"}
+            message={"order_id": "ONDC-ORD-LIVE-001", "cancellation_reason_id": "001"}
         )
         canc_res = OndcBecknService.cancel(self.conn, cancel_req)
         self.assertEqual(canc_res["context"]["action"], "on_cancel")

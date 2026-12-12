@@ -3,11 +3,24 @@ import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
+import { resolveTemplateSelection } from '../../core/agents/onboarding.agent';
+import { WebhookDispatcherAgent } from '../../core/agents/webhook-dispatcher.agent';
+import { AuthenticatedRequest, requireRoles } from '../../core/auth/rbac';
 import {
-  EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
+  EventType,
+  EventSource,
+  SaleAddSchema,
+  InventoryIntentSchema,
+  OnboardStartSchema,
+  OnboardTemplateSelectedSchema,
+  KnowledgeCapturedSchema,
 } from '../../core/events/types';
 
-export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
+export function createAppRoutes(
+  eventRouter: EventRouter,
+  prisma: PrismaClient,
+  webhookDispatcher?: WebhookDispatcherAgent
+): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
 
@@ -61,6 +74,106 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }
   });
+
+  /** Confirm a template choice (by number, key, or name) for a pending onboarding session. */
+  router.post('/onboard/confirm', async (req: Request, res: Response) => {
+    try {
+      const selectionInput = req.body.selection ?? req.body.templateKey;
+      if (!selectionInput || typeof selectionInput !== 'string') {
+        return res.status(400).json({
+          success: false,
+          error: 'Either selection or templateKey is required',
+        });
+      }
+
+      const resolved = resolveTemplateSelection(selectionInput);
+      if (!resolved) {
+        return res.status(400).json({
+          success: false,
+          error: `Unknown template selection: ${selectionInput}`,
+        });
+      }
+
+      const event = OnboardTemplateSelectedSchema.parse({
+        type: EventType.ONBOARD_TEMPLATE_SELECTED,
+        source: EventSource.APP,
+        payload: {
+          phone: req.body.phone,
+          selection: resolved.key,
+          storeName: req.body.storeName,
+        },
+      });
+      await eventRouter.route(event);
+      res.status(202).json({
+        success: true,
+        message: 'Onboarding template confirmed',
+        templateKey: resolved.key,
+      });
+    } catch (error) {
+      res.status(400).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
+    }
+  });
+
+  // ─── High-Risk Financial Approval Queue (super_admin only) ─────────────────
+
+  router.get(
+    '/approvals/pending',
+    requireRoles('super_admin'),
+    async (_req: AuthenticatedRequest, res: Response) => {
+      if (!webhookDispatcher) {
+        return res.status(503).json({ success: false, error: 'Webhook dispatcher not configured' });
+      }
+      const approvals = await webhookDispatcher.listPendingApprovals();
+      res.json({ success: true, approvals });
+    }
+  );
+
+  router.post(
+    '/approvals/:id/approve',
+    requireRoles('super_admin'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!webhookDispatcher) {
+        return res.status(503).json({ success: false, error: 'Webhook dispatcher not configured' });
+      }
+      try {
+        const result = await webhookDispatcher.approveAndRelease(
+          req.params.id,
+          req.actorId || 'super_admin'
+        );
+        res.status(200).json({ success: true, ...result });
+      } catch (error: any) {
+        const statusCode = error?.statusCode || 400;
+        res.status(statusCode).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
+
+  router.post(
+    '/approvals/:id/reject',
+    requireRoles('super_admin'),
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!webhookDispatcher) {
+        return res.status(503).json({ success: false, error: 'Webhook dispatcher not configured' });
+      }
+      try {
+        const approval = await webhookDispatcher.rejectApproval(
+          req.params.id,
+          req.actorId || 'super_admin',
+          req.body?.note
+        );
+        res.status(200).json({ success: true, approval });
+      } catch (error: any) {
+        const statusCode = error?.statusCode || 400;
+        res.status(statusCode).json({
+          success: false,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    }
+  );
 
   // ─── Inventory: pre-generated + fully editable via API or any AI channel ──
 

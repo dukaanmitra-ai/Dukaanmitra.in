@@ -2,16 +2,24 @@ import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { EventType, EventSource } from '../../core/events/types';
+import { OnboardingSessionStore } from '../../core/services/onboarding-session.store';
 
 export class WhatsAppWebhookHandler {
   private prisma: PrismaClient;
   private eventRouter: EventRouter;
   private verifyToken: string;
+  private sessionStore: OnboardingSessionStore;
 
-  constructor(prisma: PrismaClient, eventRouter: EventRouter, verifyToken: string) {
+  constructor(
+    prisma: PrismaClient,
+    eventRouter: EventRouter,
+    verifyToken: string,
+    sessionStore?: OnboardingSessionStore
+  ) {
     this.prisma = prisma;
     this.eventRouter = eventRouter;
     this.verifyToken = verifyToken;
+    this.sessionStore = sessionStore ?? new OnboardingSessionStore(prisma);
   }
 
   async handleVerification(req: Request, res: Response): Promise<void> {
@@ -99,12 +107,31 @@ export class WhatsAppWebhookHandler {
       return;
     }
 
+    const textContent = this.extractContent(message, messageType);
+
+    if (messageType === 'text') {
+      const pendingSession = await this.sessionStore.getPending(phone);
+      if (pendingSession) {
+        await this.eventRouter.route({
+          type: EventType.ONBOARD_TEMPLATE_SELECTED,
+          source: EventSource.WHATSAPP,
+          payload: {
+            phone,
+            selection: textContent.trim(),
+            storeName: pendingSession.storeName ?? undefined,
+            message_id: messageId,
+          },
+        });
+        return;
+      }
+    }
+
     await this.eventRouter.route({
       type: EventType.WHATSAPP_MESSAGE_RECEIVED,
       source: EventSource.WHATSAPP,
       payload: {
         phone,
-        message: this.extractContent(message, messageType),
+        message: textContent,
         image: messageType === 'image' ? message.image?.id : undefined,
         message_id: messageId,
       },

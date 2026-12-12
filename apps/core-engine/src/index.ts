@@ -14,6 +14,7 @@ import { VoiceAgent } from './core/agents/voice.agent';
 import { OcrAgent } from './core/agents/ocr.agent';
 import { VisionAgent } from './core/agents/vision.agent';
 import { KnowledgeAgent } from './core/agents/knowledge.agent';
+import { WebhookDispatcherAgent } from './core/agents/webhook-dispatcher.agent';
 import { WhatsAppWebhookHandler } from './channels/whatsapp/webhook.handler';
 import { WhatsAppSender } from './channels/whatsapp/sender';
 import { createWhatsAppRoutes } from './api/routes/whatsapp.routes';
@@ -43,6 +44,7 @@ const replyGeneratorAgent = new ReplyGeneratorAgent(prisma, eventRouter);
 const inventoryAgent = new InventoryAgent(prisma, eventRouter);
 const onboardingAgent = new OnboardingAgent(prisma, eventRouter);
 const knowledgeAgent = new KnowledgeAgent(prisma, eventRouter);
+const webhookDispatcherAgent = new WebhookDispatcherAgent(prisma);
 
 // Multi-modal providers are injected adapters; null = "not configured yet"
 // and each agent degrades gracefully with a clear log line.
@@ -127,8 +129,13 @@ if (knowledgeQueue) {
   knowledgeQueue.process(async (job) => { await knowledgeAgent.process(job); });
 }
 
+const n8nDispatcherQueue = eventRouter.getQueue('n8n_dispatcher');
+if (n8nDispatcherQueue) {
+  n8nDispatcherQueue.process(async (job) => { await webhookDispatcherAgent.process(job); });
+}
+
 app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, prisma, eventRouter));
-app.use('/api', createAppRoutes(eventRouter, prisma));
+app.use('/api', createAppRoutes(eventRouter, prisma, webhookDispatcherAgent));
 app.use('/ondc', createOndcRoutes(prisma, eventRouter));
 
 app.get('/api/info', (req, res) => {

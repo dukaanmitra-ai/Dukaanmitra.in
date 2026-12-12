@@ -231,16 +231,35 @@ async function runTestSuite() {
   assert(createdOrderId.startsWith('ONDC-ORD-'), 'Order ID must have ONDC-ORD prefix');
   console.log(`   ✓ ONDC on_confirm created order: ${createdOrderId} (State: Accepted)`);
 
-  // Step E: Status / Tracking
-  const statusRes = ondcService.handleStatus({ ...baseContext, action: 'status' }, createdOrderId);
+  // Step E: Status / Tracking (reads live persisted state, not static mock)
+  const initialStatusRes = await ondcService.handleStatus({ ...baseContext, action: 'status' }, createdOrderId);
+  assert.strictEqual(initialStatusRes.context.action, 'on_status');
+  assert.strictEqual(initialStatusRes.message.order.state, 'Accepted');
+
+  // Advance order to Out-for-delivery as delivery_lead
+  await ondcService.updateDeliveryStatus(
+    createdOrderId,
+    {
+      fulfillmentCode: 'Out-for-delivery',
+      fulfillmentDesc: 'Rider Rahul is on the way',
+      agent: { name: 'Rahul Rider', phone: '+919800011122' },
+    },
+    'delivery_lead',
+    'lead_01'
+  );
+
+  const statusRes = await ondcService.handleStatus({ ...baseContext, action: 'status' }, createdOrderId);
   assert.strictEqual(statusRes.context.action, 'on_status');
   assert.strictEqual(statusRes.message.order.state, 'In-Transit');
+  assert.strictEqual(statusRes.message.order.fulfillments[0].agent.name, 'Rahul Rider');
   console.log(`   ✓ ONDC on_status live tracking: ${statusRes.message.order.state}`);
 
   // Step F: Cancel
-  const cancelRes = ondcService.handleCancel({ ...baseContext, action: 'cancel' }, createdOrderId, '002');
+  const cancelRes = await ondcService.handleCancel({ ...baseContext, action: 'cancel' }, createdOrderId, '002');
   assert.strictEqual(cancelRes.context.action, 'on_cancel');
   assert.strictEqual(cancelRes.message.order.state, 'Cancelled');
+  const postCancelStatus = await ondcService.handleStatus({ ...baseContext, action: 'status' }, createdOrderId);
+  assert.strictEqual(postCancelStatus.message.order.state, 'Cancelled');
   console.log('   ✓ ONDC on_cancel processed cancellation cleanly.');
 
   // Step G: Catalog Sync

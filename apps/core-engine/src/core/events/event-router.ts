@@ -63,9 +63,18 @@ export class EventRouter {
       'inventory_agent',
       'onboarding_agent',
       'knowledge_agent',
+      // Cross-team n8n webhook automation dispatcher
+      'n8n_dispatcher',
     ];
 
+    const isProd = process.env.NODE_ENV === 'production';
     const useMemory = !this.redisUrl || this.redisUrl === 'memory' || process.env.QUEUE_MODE === 'memory';
+
+    if (isProd && useMemory) {
+      throw new Error(
+        'Production deployments require Redis-backed Bull queues: set REDIS_URL to a valid Redis instance and do not set QUEUE_MODE=memory'
+      );
+    }
 
     for (const name of queueNames) {
       if (useMemory) {
@@ -87,7 +96,10 @@ export class EventRouter {
             // Quietly absorb Redis connection retry errors when Redis is not running
           });
           this.queues.set(name, queue as unknown as IQueue);
-        } catch {
+        } catch (err) {
+          if (isProd) {
+            throw err;
+          }
           this.queues.set(name, new InMemoryQueue(name));
         }
       }
@@ -150,9 +162,18 @@ export class EventRouter {
         await this.enqueue('onboarding_agent', savedEvent);
         break;
 
+      case EventType.ONBOARD_TEMPLATE_SELECTED:
+        await this.enqueue('onboarding_agent', savedEvent);
+        break;
+
       case EventType.STORE_ONBOARDED:
         await this.enqueue('inventory_agent', savedEvent); // seed template inventory
         await this.enqueue('reply_generator', savedEvent);
+        await this.enqueue('n8n_dispatcher', savedEvent); // cross-team onboarding handoffs
+        break;
+
+      case EventType.DELIVERY_STATUS_UPDATED:
+        await this.enqueue('n8n_dispatcher', savedEvent); // delivery tracking & surface sync
         break;
 
       case EventType.KNOWLEDGE_CAPTURED:

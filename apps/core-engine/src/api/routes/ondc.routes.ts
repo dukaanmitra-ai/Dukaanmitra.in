@@ -1,7 +1,25 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { z } from 'zod';
 import { EventRouter } from '../../core/events/event-router';
 import { OndcService } from '../../core/integration/ondc.service';
+import { AuthenticatedRequest, requireRoles } from '../../core/auth/rbac';
+
+const StatusUpdateBodySchema = z.object({
+  orderId: z.string().min(1).optional(),
+  state: z.enum(['Accepted', 'In-Transit', 'Completed', 'Cancelled']).optional(),
+  fulfillmentCode: z.string().min(1),
+  fulfillmentDesc: z.string().optional(),
+  agent: z
+    .object({
+      name: z.string().optional(),
+      phone: z.string().optional(),
+    })
+    .optional(),
+  gps: z.string().optional(),
+  paymentStatus: z.enum(['PAID', 'NOT-PAID']).optional(),
+  codSettlement: z.boolean().optional(),
+});
 
 export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter): Router {
   const router = Router();
@@ -47,25 +65,80 @@ export function createOndcRoutes(prisma: PrismaClient, eventRouter?: EventRouter
     }
   });
 
-  // 5. ONDC Order Status
-  router.post('/status', (req: Request, res: Response) => {
+  // 5. ONDC Order Status (reads live persisted fulfillment state)
+  router.post('/status', async (req: Request, res: Response) => {
     try {
       const { context, message } = req.body;
-      const orderId = message?.order_id || 'ONDC-DEFAULT';
-      const response = ondcService.handleStatus(context, orderId);
+      const orderId = message?.order_id;
+      if (!orderId) {
+        return res.status(400).json({ error: 'message.order_id is required' });
+      }
+      const response = await ondcService.handleStatus(context, orderId);
       res.status(200).json(response);
     } catch (err: any) {
-      res.status(400).json({ error: err.message || 'Error processing status' });
+      const statusCode = err?.statusCode || 400;
+      res.status(statusCode).json({ error: err.message || 'Error processing status' });
     }
   });
 
+  // 5b. RBAC-protected delivery status transition (delivery_lead & super_admin only)
+  const handleStatusTransition = async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const parsed = StatusUpdateBodySchema.parse(req.body);
+      const orderId = req.params.orderId || parsed.orderId;
+      if (!orderId) {
+        return res.status(400).json({ success: false, error: 'orderId is required' });
+      }
+
+      const updated = await ondcService.updateDeliveryStatus(
+        orderId,
+        parsed,
+        req.actorRole!,
+        req.actorId || req.actorRole!
+      );
+
+      res.status(200).json({
+        success: true,
+        order: {
+          id: updated.orderId,
+          state: updated.orderState,
+          fulfillmentCode: updated.fulfillmentCode,
+          fulfillmentDesc: updated.fulfillmentDesc,
+          agent:
+            updated.agentName || updated.agentPhone
+              ? { name: updated.agentName, phone: updated.agentPhone }
+              : undefined,
+          gps: updated.gps,
+          paymentType: updated.paymentType,
+          paymentStatus: updated.paymentStatus,
+          updatedAt: updated.updatedAt.toISOString(),
+        },
+      });
+    } catch (err: any) {
+      const statusCode = err?.statusCode || 400;
+      res.status(statusCode).json({ success: false, error: err.message || 'Error updating delivery status' });
+    }
+  };
+
+  router.patch(
+    '/orders/:orderId/status',
+    requireRoles('delivery_lead', 'super_admin'),
+    handleStatusTransition
+  );
+
+  router.post(
+    '/status/update',
+    requireRoles('delivery_lead', 'super_admin'),
+    handleStatusTransition
+  );
+
   // 6. ONDC Order Cancellation
-  router.post('/cancel', (req: Request, res: Response) => {
+  router.post('/cancel', async (req: Request, res: Response) => {
     try {
       const { context, message } = req.body;
       const orderId = message?.order_id || 'ONDC-DEFAULT';
       const reasonCode = message?.cancellation_reason_id || '001';
-      const response = ondcService.handleCancel(context, orderId, reasonCode);
+      const response = await ondcService.handleCancel(context, orderId, reasonCode);
       res.status(200).json(response);
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Error processing cancel' });

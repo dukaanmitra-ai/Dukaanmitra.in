@@ -1,6 +1,52 @@
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
 import { EventType, EventSource } from '../events/types';
+import { UserRole } from '../auth/rbac';
+
+export interface PersistedFulfillment {
+  id: string;
+  orderId: string;
+  storeId?: string | null;
+  providerId: string;
+  transactionId?: string | null;
+  buyerName?: string | null;
+  buyerPhone: string;
+  orderState: string;
+  fulfillmentId: string;
+  fulfillmentType: string;
+  fulfillmentCode: string;
+  fulfillmentDesc?: string | null;
+  tracking: boolean;
+  agentName?: string | null;
+  agentPhone?: string | null;
+  gps?: string | null;
+  amount: number;
+  paymentType: string;
+  paymentStatus: string;
+  metadata?: Record<string, any> | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface DeliveryStatusUpdateInput {
+  state?: 'Accepted' | 'In-Transit' | 'Completed' | 'Cancelled';
+  fulfillmentCode: string;
+  fulfillmentDesc?: string;
+  agent?: { name?: string; phone?: string };
+  gps?: string;
+  paymentStatus?: 'PAID' | 'NOT-PAID';
+  codSettlement?: boolean;
+}
+
+const FULFILLMENT_CODE_TO_ORDER_STATE: Record<string, string> = {
+  'Order-Accepted': 'Accepted',
+  'Packed': 'Accepted',
+  'Agent-assigned': 'In-Transit',
+  'Order-picked-up': 'In-Transit',
+  'Out-for-delivery': 'In-Transit',
+  'Order-delivered': 'Completed',
+  'Cancelled': 'Cancelled',
+};
 
 export interface BecknContext {
   domain: string; // e.g. "nic2004:52110" for grocery / retail
@@ -93,11 +139,89 @@ export interface OndcConfirmRequest {
 export class OndcService {
   private readonly bppId = 'bpp.dukaanmitra.in';
   private readonly bppUri = 'https://api.dukaanmitra.in/ondc';
+  private readonly memoryFulfillments: Map<string, PersistedFulfillment> = new Map();
 
   constructor(
     private readonly prisma: PrismaClient,
     private readonly eventRouter?: EventRouter
   ) {}
+
+  private canUsePrismaFulfillment(): boolean {
+    return Boolean(
+      this.prisma &&
+      (this.prisma as any).deliveryFulfillment &&
+      process.env.DB_MODE !== 'memory'
+    );
+  }
+
+  private async saveFulfillment(record: Omit<PersistedFulfillment, 'id' | 'createdAt' | 'updatedAt'>): Promise<PersistedFulfillment> {
+    if (this.canUsePrismaFulfillment()) {
+      try {
+        const saved = await this.prisma.deliveryFulfillment.upsert({
+          where: { orderId: record.orderId },
+          create: {
+            orderId: record.orderId,
+            storeId: record.storeId ?? null,
+            providerId: record.providerId,
+            transactionId: record.transactionId ?? null,
+            buyerName: record.buyerName ?? null,
+            buyerPhone: record.buyerPhone,
+            orderState: record.orderState,
+            fulfillmentId: record.fulfillmentId,
+            fulfillmentType: record.fulfillmentType,
+            fulfillmentCode: record.fulfillmentCode,
+            fulfillmentDesc: record.fulfillmentDesc ?? null,
+            tracking: record.tracking,
+            agentName: record.agentName ?? null,
+            agentPhone: record.agentPhone ?? null,
+            gps: record.gps ?? null,
+            amount: record.amount,
+            paymentType: record.paymentType,
+            paymentStatus: record.paymentStatus,
+            metadata: (record.metadata ?? {}) as any,
+          },
+          update: {
+            orderState: record.orderState,
+            fulfillmentCode: record.fulfillmentCode,
+            fulfillmentDesc: record.fulfillmentDesc ?? null,
+            agentName: record.agentName ?? null,
+            agentPhone: record.agentPhone ?? null,
+            gps: record.gps ?? null,
+            paymentStatus: record.paymentStatus,
+            metadata: (record.metadata ?? {}) as any,
+          },
+        });
+        return saved as unknown as PersistedFulfillment;
+      } catch (_err) {
+        // Fall back to in-memory store when DB is unavailable
+      }
+    }
+
+    const existing = this.memoryFulfillments.get(record.orderId);
+    const now = new Date();
+    const persisted: PersistedFulfillment = {
+      id: existing?.id || `ful_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      ...record,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    this.memoryFulfillments.set(record.orderId, persisted);
+    return persisted;
+  }
+
+  public async getFulfillment(orderId: string): Promise<PersistedFulfillment | null> {
+    if (this.canUsePrismaFulfillment()) {
+      try {
+        const found = await this.prisma.deliveryFulfillment.findUnique({
+          where: { orderId },
+        });
+        if (found) return found as unknown as PersistedFulfillment;
+      } catch (_err) {
+        // Fall back to in-memory store
+      }
+    }
+    return this.memoryFulfillments.get(orderId) ?? null;
+  }
 
   /**
    * ONDC Discovery Flow: `search` -> returns `on_search` with compliant Beckn catalog.
@@ -315,10 +439,39 @@ export class OndcService {
       },
     });
 
-    const orderId = `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderId = req.message.order.id || `ONDC-ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const grandTotal = parseFloat(initRes.message.order.quote.price.value);
     const buyerPhone = req.message.order.billing.phone || '+919999988888';
     const buyerName = req.message.order.billing.name || 'ONDC Buyer';
+    const primaryFulfillment = req.message.order.fulfillments?.[0];
+    const paymentType = req.message.order.payment?.type || 'ON-ORDER';
+    const paymentStatus = req.message.order.payment?.status || 'NOT-PAID';
+
+    // Persist live delivery fulfillment record
+    const fulfillment = await this.saveFulfillment({
+      orderId,
+      storeId: null,
+      providerId: req.message.order.provider?.id || 'dm_kirana_central_01',
+      transactionId: req.context.transaction_id,
+      buyerName,
+      buyerPhone,
+      orderState: 'Accepted',
+      fulfillmentId: primaryFulfillment?.id || 'ful_standard_delivery',
+      fulfillmentType: primaryFulfillment?.type || 'Delivery',
+      fulfillmentCode: 'Order-Accepted',
+      fulfillmentDesc: 'Store accepted ONDC order',
+      tracking: true,
+      agentName: null,
+      agentPhone: null,
+      gps: primaryFulfillment?.end?.location?.gps || null,
+      amount: grandTotal,
+      paymentType,
+      paymentStatus,
+      metadata: {
+        items: req.message.order.items,
+        billing: req.message.order.billing,
+      },
+    });
 
     // Record sale in Prisma
     try {
@@ -330,7 +483,7 @@ export class OndcService {
             name: buyerName,
             totalSales: grandTotal,
             totalOrders: 1,
-            preferredMode: 'UPI',
+            preferredMode: paymentType === 'ON-ORDER' ? 'UPI' : 'CASH',
           },
         });
       } else {
@@ -347,12 +500,13 @@ export class OndcService {
         data: {
           customerId: customer.id,
           amount: grandTotal,
-          mode: req.message.order.payment?.type === 'ON-ORDER' ? 'UPI' : 'CASH',
+          mode: paymentType === 'ON-ORDER' ? 'UPI' : 'CASH',
           source: 'ONDC',
           confidence: 1.0,
           metadata: {
             ondc_order_id: orderId,
             transaction_id: req.context.transaction_id,
+            fulfillment_id: fulfillment.id,
             items: req.message.order.items,
           },
         },
@@ -364,7 +518,7 @@ export class OndcService {
           source: EventSource.APP,
           payload: {
             amount: grandTotal,
-            mode: 'UPI',
+            mode: paymentType === 'ON-ORDER' ? 'UPI' : 'CASH',
             phone: buyerPhone,
             source: 'ONDC',
             orderId,
@@ -386,28 +540,60 @@ export class OndcService {
       message: {
         order: {
           id: orderId,
-          state: 'Accepted',
+          state: fulfillment.orderState,
           provider: req.message.order.provider,
           items: req.message.order.items,
           billing: req.message.order.billing,
           fulfillments: req.message.order.fulfillments.map(f => ({
             ...f,
-            state: { descriptor: { code: 'Order-Accepted' } },
-            tracking: true,
+            state: { descriptor: { code: fulfillment.fulfillmentCode, name: fulfillment.fulfillmentDesc } },
+            tracking: fulfillment.tracking,
           })),
           quote: initRes.message.order.quote,
           payment: req.message.order.payment,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          created_at: fulfillment.createdAt.toISOString(),
+          updated_at: fulfillment.updatedAt.toISOString(),
         },
       },
     };
   }
 
   /**
-   * ONDC Order Tracking Flow: `status` -> returns `on_status`.
+   * ONDC Order Tracking Flow: `status` -> reads live persisted fulfillment state and returns `on_status`.
    */
-  public handleStatus(context: BecknContext, orderId: string): any {
+  public async handleStatus(context: BecknContext, orderId: string): Promise<any> {
+    const fulfillment = await this.getFulfillment(orderId);
+    if (!fulfillment) {
+      const err: any = new Error(`Order fulfillment not found: ${orderId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const fulfillmentObj: Record<string, any> = {
+      id: fulfillment.fulfillmentId,
+      type: fulfillment.fulfillmentType,
+      state: {
+        descriptor: {
+          code: fulfillment.fulfillmentCode,
+          name: fulfillment.fulfillmentDesc || fulfillment.fulfillmentCode,
+        },
+      },
+      tracking: fulfillment.tracking,
+    };
+
+    if (fulfillment.agentName || fulfillment.agentPhone) {
+      fulfillmentObj.agent = {
+        ...(fulfillment.agentName ? { name: fulfillment.agentName } : {}),
+        ...(fulfillment.agentPhone ? { phone: fulfillment.agentPhone } : {}),
+      };
+    }
+
+    if (fulfillment.gps) {
+      fulfillmentObj.end = {
+        location: { gps: fulfillment.gps },
+      };
+    }
+
     return {
       context: {
         ...context,
@@ -418,26 +604,108 @@ export class OndcService {
       },
       message: {
         order: {
-          id: orderId,
-          state: 'In-Transit',
-          fulfillments: [
-            {
-              id: 'ful_standard_delivery',
-              type: 'Delivery',
-              state: { descriptor: { code: 'Out-for-delivery', name: 'Rider is on the way' } },
-              tracking: true,
-              agent: { name: 'DukaanMitra Express Rider', phone: '+919811122233' },
-            },
-          ],
+          id: fulfillment.orderId,
+          state: fulfillment.orderState,
+          provider: { id: fulfillment.providerId },
+          payment: {
+            type: fulfillment.paymentType,
+            status: fulfillment.paymentStatus,
+          },
+          fulfillments: [fulfillmentObj],
+          updated_at: fulfillment.updatedAt.toISOString(),
         },
       },
     };
   }
 
   /**
-   * ONDC Order Cancellation Flow: `cancel` -> returns `on_cancel`.
+   * Advances a persisted ONDC order's fulfillment state and emits DELIVERY_STATUS_UPDATED.
+   * Caller must be authorized via RBAC (`delivery_lead` or `super_admin`).
    */
-  public handleCancel(context: BecknContext, orderId: string, reasonCode: string = '001'): any {
+  public async updateDeliveryStatus(
+    orderId: string,
+    input: DeliveryStatusUpdateInput,
+    actorRole: UserRole,
+    actorId: string
+  ): Promise<PersistedFulfillment> {
+    const existing = await this.getFulfillment(orderId);
+    if (!existing) {
+      const err: any = new Error(`Order fulfillment not found: ${orderId}`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const previousState = existing.orderState;
+    const nextOrderState =
+      input.state ||
+      FULFILLMENT_CODE_TO_ORDER_STATE[input.fulfillmentCode] ||
+      existing.orderState;
+
+    const updated = await this.saveFulfillment({
+      ...existing,
+      orderState: nextOrderState,
+      fulfillmentCode: input.fulfillmentCode,
+      fulfillmentDesc: input.fulfillmentDesc ?? existing.fulfillmentDesc ?? input.fulfillmentCode,
+      agentName: input.agent?.name ?? existing.agentName ?? null,
+      agentPhone: input.agent?.phone ?? existing.agentPhone ?? null,
+      gps: input.gps ?? existing.gps ?? null,
+      paymentStatus: input.paymentStatus ?? existing.paymentStatus,
+    });
+
+    const isCodSettlement =
+      input.codSettlement === true ||
+      (updated.paymentType === 'ON-FULFILLMENT' &&
+        (updated.fulfillmentCode === 'Order-delivered' || updated.orderState === 'Completed'));
+
+    if (this.eventRouter) {
+      await this.eventRouter.route({
+        type: EventType.DELIVERY_STATUS_UPDATED,
+        source: EventSource.APP,
+        payload: {
+          orderId: updated.orderId,
+          storeId: updated.storeId ?? undefined,
+          providerId: updated.providerId,
+          orderState: updated.orderState,
+          previousState,
+          fulfillmentId: updated.fulfillmentId,
+          fulfillmentType: updated.fulfillmentType,
+          fulfillmentCode: updated.fulfillmentCode,
+          fulfillmentDesc: updated.fulfillmentDesc ?? undefined,
+          tracking: updated.tracking,
+          agentName: updated.agentName ?? undefined,
+          agentPhone: updated.agentPhone ?? undefined,
+          gps: updated.gps ?? undefined,
+          buyerName: updated.buyerName ?? undefined,
+          buyerPhone: updated.buyerPhone,
+          amount: updated.amount,
+          currency: 'INR',
+          paymentType: updated.paymentType,
+          paymentStatus: updated.paymentStatus,
+          codSettlement: isCodSettlement,
+          updatedByRole: actorRole,
+          updatedBy: actorId,
+          updatedAt: updated.updatedAt.toISOString(),
+        },
+      });
+    }
+
+    return updated;
+  }
+
+  /**
+   * ONDC Order Cancellation Flow: `cancel` -> returns `on_cancel` and persists Cancelled state.
+   */
+  public async handleCancel(context: BecknContext, orderId: string, reasonCode: string = '001'): Promise<any> {
+    const existing = await this.getFulfillment(orderId);
+    if (existing) {
+      await this.saveFulfillment({
+        ...existing,
+        orderState: 'Cancelled',
+        fulfillmentCode: 'Cancelled',
+        fulfillmentDesc: `Buyer cancelled the order (reason ${reasonCode})`,
+      });
+    }
+
     return {
       context: {
         ...context,
