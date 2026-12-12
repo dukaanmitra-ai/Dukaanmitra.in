@@ -2,7 +2,10 @@ import assert from 'assert';
 import { classifyVoiceCommand } from '../src/core/agents/voice.agent';
 import { classifyDocType, parseLineItems } from '../src/core/agents/ocr.agent';
 import { BillParserAgent } from '../src/core/agents/bill-parser.agent';
-import { EventType, EventSource, BaseEventSchema } from '../src/core/events/types';
+import { EventType, EventSource, BaseEventSchema, BillParsedSchema } from '../src/core/events/types';
+import { EventRouter } from '../src/core/events/event-router';
+import { EventStore } from '../src/core/events/event-store';
+import { createMediaProviders, HttpSttProvider, HttpOcrProvider } from '../src/core/providers/media-providers';
 import { BUSINESS_TEMPLATES, getTemplate } from '../src/core/templates/business-templates';
 
 console.log('🚀 Starting DukaanMitra Multi-Modal & WhatsApp Pipeline Test Suite...\n');
@@ -126,4 +129,106 @@ const mediaEvent = BaseEventSchema.parse({
 assert.strictEqual(mediaEvent.type, EventType.MEDIA_RECEIVED);
 console.log('   ✓ Media event validated for Vision & OCR Agent dispatch');
 
-console.log('\n🎉 ALL MULTI-MODAL PIPELINE & WHATSAPP WEBHOOK TESTS PASSED SUCCESSFULLY!\n');
+async function runAsyncPipelineRegressions() {
+  // 6. Configurable Media Provider Factory
+  console.log('\n6️⃣ Testing Environment-Driven STT & OCR Provider Factory...');
+  const unsetProviders = createMediaProviders({});
+  assert.strictEqual(unsetProviders.sttProvider, null, 'STT provider must default to null when env is unset');
+  assert.strictEqual(unsetProviders.ocrProvider, null, 'OCR provider must default to null when env is unset');
+
+  const configuredProviders = createMediaProviders({
+    STT_API_URL: 'http://localhost:8000/api/v1/voice/transcribe',
+    STT_API_KEY: 'test-stt-key',
+    OCR_API_URL: 'http://localhost:8000/api/v1/ocr/parse-bill',
+    OCR_API_KEY: 'test-ocr-key',
+  });
+  assert(configuredProviders.sttProvider instanceof HttpSttProvider, 'STT provider must be instantiated when STT_API_URL is set');
+  assert(configuredProviders.ocrProvider instanceof HttpOcrProvider, 'OCR provider must be instantiated when OCR_API_URL is set');
+  console.log('   ✓ Media provider factory falls back to null when unset and instantiates HTTP adapters when configured');
+
+  // 7. Audio vs Image MEDIA_RECEIVED Routing
+  console.log('\n7️⃣ Testing EventRouter Audio vs Image MEDIA_RECEIVED Routing...');
+  const eventStore = new EventStore(undefined, { allowMemory: true });
+  const router = new EventRouter(eventStore, 'memory');
+  const receivedQueues: Record<string, any[]> = {
+    voice_agent: [],
+    ocr_agent: [],
+    vision_agent: [],
+  };
+
+  router.getQueue('voice_agent')?.process(async (job) => { receivedQueues.voice_agent.push(job.data); });
+  router.getQueue('ocr_agent')?.process(async (job) => { receivedQueues.ocr_agent.push(job.data); });
+  router.getQueue('vision_agent')?.process(async (job) => { receivedQueues.vision_agent.push(job.data); });
+
+  await router.route({
+    type: EventType.MEDIA_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: {
+      phone: '+919876543210',
+      kind: 'audio',
+      url: 'https://storage.googleapis.com/dukaanmitra-assets/voice-note.ogg',
+      mimeType: 'audio/ogg',
+    },
+  });
+
+  await router.route({
+    type: EventType.MEDIA_RECEIVED,
+    source: EventSource.WHATSAPP,
+    payload: {
+      phone: '+919876543210',
+      kind: 'image',
+      url: 'https://storage.googleapis.com/dukaanmitra-assets/bill-photo.jpg',
+      mimeType: 'image/jpeg',
+    },
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.strictEqual(receivedQueues.voice_agent.length, 1, 'Audio MEDIA_RECEIVED must route to voice_agent');
+  assert.strictEqual(receivedQueues.voice_agent[0].payload.kind, 'audio');
+  assert.strictEqual(receivedQueues.ocr_agent.length, 1, 'Only image MEDIA_RECEIVED should route to ocr_agent');
+  assert.strictEqual(receivedQueues.ocr_agent[0].payload.kind, 'image');
+  assert.strictEqual(receivedQueues.vision_agent.length, 1, 'Only image MEDIA_RECEIVED should route to vision_agent');
+  assert.strictEqual(receivedQueues.vision_agent[0].payload.kind, 'image');
+  await router.close();
+  console.log('   ✓ Audio MEDIA_RECEIVED routed exclusively to voice_agent; image routed to ocr_agent + vision_agent');
+
+  // 8. VOICE_TRANSCRIBED Parsing in BillParserAgent
+  console.log('\n8️⃣ Testing VOICE_TRANSCRIBED Parsing & Metadata Preservation in BillParserAgent...');
+  const routedEvents: any[] = [];
+  const fakeRouter = {
+    route: async (evt: any) => { routedEvents.push(evt); },
+  } as any;
+  const voiceBillParser = new BillParserAgent(null as any, fakeRouter);
+
+  await voiceBillParser.process({
+    id: 'job_voice_1',
+    data: {
+      id: 'evt_voice_1',
+      type: EventType.VOICE_TRANSCRIBED,
+      source: EventSource.VOICE,
+      payload: {
+        phone: '+919876543210',
+        transcript: 'Sunil ko 1200 udhaar diya',
+        assetId: 'asset_voice_01',
+      },
+    },
+  } as any);
+
+  assert.strictEqual(routedEvents.length, 1, 'BillParserAgent must emit BILL_PARSED for VOICE_TRANSCRIBED');
+  const parsedVoiceBill = BillParsedSchema.parse(routedEvents[0]);
+  assert.strictEqual(parsedVoiceBill.source, EventSource.VOICE, 'BillParserAgent must preserve EventSource.VOICE');
+  assert.strictEqual(parsedVoiceBill.payload.amount, 1200);
+  assert.strictEqual(parsedVoiceBill.payload.intent, 'UDHAAR_ENTRY');
+  assert.strictEqual(parsedVoiceBill.payload.requiresConfirmation, true);
+  assert.strictEqual(parsedVoiceBill.payload.customerName, 'Sunil');
+  console.log('   ✓ BillParserAgent parsed VOICE_TRANSCRIBED with intent, requiresConfirmation, and EventSource.VOICE intact');
+
+  console.log('\n🎉 ALL MULTI-MODAL PIPELINE & WHATSAPP WEBHOOK TESTS PASSED SUCCESSFULLY!\n');
+}
+
+runAsyncPipelineRegressions().catch((err) => {
+  console.error('❌ Pipeline regression test failed:', err);
+  process.exit(1);
+});

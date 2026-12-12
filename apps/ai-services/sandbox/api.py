@@ -3,6 +3,7 @@ DukaanMitra AI Engineering Sandbox - Fast-API Router
 Exposes the controlled 7-step Agent Execution Lifecycle and Policy Gates.
 """
 
+import os
 import sqlite3
 import uuid
 from typing import Optional
@@ -27,6 +28,7 @@ from .agents.registry import AGENTS, list_registered_agents
 from .security.policy import APPROVER_ROLES, evaluate_request
 from .providers.factory import get_model
 from . import store
+from .webhooks import emit_n8n_recommendation_webhook
 
 router = APIRouter()
 
@@ -47,10 +49,11 @@ def get_sandbox_auth(authorization: Optional[str] = Header(default=None)) -> Aut
 @router.get("/health", response_model=HealthStatus)
 def sandbox_health():
     """Returns sandbox runtime environment health and active provider."""
+    active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
     return HealthStatus(
         status="ok",
         execution_mode=config.EXECUTION_MODE,
-        provider=config.MODEL_PROVIDER,
+        provider=active_provider,
         registered_agents=list_registered_agents()
     )
 
@@ -231,6 +234,18 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
                 detail="Failed to persist sandbox audit or approval record",
             )
 
+        active_provider = os.getenv("MODEL_PROVIDER", config.MODEL_PROVIDER).lower()
+        webhook_dispatched = False
+        if status_str == "COMPLETED" and not is_approval_needed:
+            webhook_dispatched, _ = emit_n8n_recommendation_webhook(
+                run_id=run_id,
+                tenant_id=tenant_id,
+                agent=agent_id,
+                model_provider=active_provider,
+                policy=policy_result,
+                recommendation=recommendation,
+            )
+
         return AgentRunResponse(
             run_id=run_id,
             agent=agent_id,
@@ -240,6 +255,7 @@ def run_agent(req: AgentRunRequest, auth_ctx: AuthContext = Depends(get_sandbox_
             recommendation=recommendation,
             approval_ticket_id=approval_ticket,
             simulated_action_taken=not is_approval_needed,
+            webhook_dispatched=webhook_dispatched,
             audit_logged=audit_logged,
         )
     finally:
