@@ -1,0 +1,61 @@
+{
+  "name": "DukaanMitra Groq Inventory Restock Alert (v1)",
+  "active": false,
+  "versionId": "1.0.0",
+  "meta": {
+    "contractVersion": "1.0.0",
+    "schemaPath": "../schemas/ai-recommendation-webhook.v1.schema.json",
+    "owner": "dukaanmitra-ai-ops",
+    "modelProvider": "groq",
+    "modelName": "llama-3.3-70b-versatile"
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "node-inventory-webhook",
+      "name": "Groq Inventory Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dukaanmitra/v1/inventory-alerts",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-check-agent",
+      "name": "Filter Inventory Recommendations",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [520, 300],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.agent}}",
+              "operation": "equals",
+              "value2": "inventory"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Groq Inventory Webhook": {
+      "main": [
+        [
+          {
+            "node": "Filter Inventory Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
