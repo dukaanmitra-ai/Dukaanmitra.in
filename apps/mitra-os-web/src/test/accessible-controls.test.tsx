@@ -257,7 +257,9 @@ describe("Migrated icon controls across Mitra OS Web", () => {
   it("exposes accessible names for AiEngineeringEcosystem copy and QR close buttons", () => {
     render(
       <HelmetProvider>
-        <AiEngineeringEcosystem />
+        <MemoryRouter>
+          <AiEngineeringEcosystem />
+        </MemoryRouter>
       </HelmetProvider>,
     );
 
