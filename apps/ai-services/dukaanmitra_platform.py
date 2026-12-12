@@ -13,6 +13,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel
 from fastapi import Body, HTTPException, Request, Response, Query
+from shared_runtime import open_db, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -173,15 +174,12 @@ def _normalize_phone(phone: str) -> str:
         raise HTTPException(400, "Valid phone number is required")
     return clean_phone
 
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
 def hash_sha256(data: str) -> str:
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 def init_platform_db(db_path: str):
     """Initializes platform tables for OTPs, merchant access keys, and WhatsApp conversations."""
-    conn = sqlite3.connect(db_path)
+    conn = open_db(db_path)
     cur = conn.cursor()
     cur.executescript("""
     CREATE TABLE IF NOT EXISTS otp_verifications (
@@ -927,10 +925,7 @@ class WhatsAppAdminDevConsoleService:
 # -----------------------------------------------------------------------------
 @contextmanager
 def _connect_db(db_path: str):
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA busy_timeout=5000")
+    conn = open_db(db_path)
     try:
         with conn:
             yield conn
