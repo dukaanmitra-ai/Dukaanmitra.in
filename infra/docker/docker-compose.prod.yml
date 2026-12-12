@@ -41,8 +41,8 @@ services:
   # 3. Node.js Core Event Engine
   core-engine:
     build:
-      context: ../../apps/core-engine
-      dockerfile: Dockerfile
+      context: ../..
+      dockerfile: apps/core-engine/Dockerfile
     container_name: dukaanmitra_prod_core
     restart: always
     environment:

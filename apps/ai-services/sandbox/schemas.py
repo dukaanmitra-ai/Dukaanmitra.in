@@ -12,7 +12,18 @@ class AgentRunRequest(BaseModel):
     question: str = Field(..., description="User query or business problem to solve")
     tenant_id: Optional[str] = Field(None, description="Optional multi-tenant shop identifier (must match authenticated tenant)")
     user_id: Optional[str] = Field(None, description="Ignored client field; derived from authenticated Bearer token")
+    role: Optional[str] = Field(None, description="Optional 5-tier RBAC role hint (authoritative role derived from Bearer token)")
+    feedback_categories: Optional[List[str]] = Field(None, description="Optional feedback categories to retrieve for prompt assembly")
     context: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Optional tenant or runtime context")
+
+class FeedbackRecordRequest(BaseModel):
+    tenant_id: str = Field(..., min_length=1)
+    category: str = Field(..., description="hinglish_khata | mrr_variance | approval_outcome | sales_ops | fulfillment_ops")
+    input_text: str = Field(..., min_length=1)
+    correction_text: str = Field(..., min_length=1)
+    user_id: str = Field("user_sandbox_operator")
+    role: str = Field(..., description="5-tier RBAC role")
+    metadata: Optional[Dict[str, Any]] = Field(default_factory=dict)
 
 class PolicyEvaluationResult(BaseModel):
     allowed: bool

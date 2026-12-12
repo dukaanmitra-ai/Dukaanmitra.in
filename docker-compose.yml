@@ -35,8 +35,8 @@ services:
   # 2. DukaanMitra Mitra-OS Web Storefront Console
   mitra-os-web:
     build:
-      context: ./apps/mitra-os-web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/mitra-os-web/Dockerfile
       args:
         VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
     container_name: dukaanmitra-mitraos-web
@@ -54,8 +54,8 @@ services:
   # 3. Commercial Next.js Portal
   dukaan-in-next:
     build:
-      context: ./apps/dukaan-in-next
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/dukaan-in-next/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
     container_name: dukaanmitra-dukaanin-next

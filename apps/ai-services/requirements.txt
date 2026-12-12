@@ -2,6 +2,7 @@ fastapi==0.115.12
 uvicorn[standard]==0.34.0
 python-multipart==0.0.20
 pydantic==2.10.6
+groq==0.24.0
 httpx==0.28.1
 # Optional extraction dependencies:
 pypdf==5.4.0

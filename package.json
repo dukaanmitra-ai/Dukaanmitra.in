@@ -15,9 +15,9 @@
     "dev:mitraos": "npm --prefix apps/mitra-os-web run dev",
     "dev:dukaanin": "npm --prefix apps/dukaan-in-next run dev",
     "dev:whatsapp": "npm --prefix apps/whatsapp-gateway run dev",
-    "build": "npm --prefix apps/mitra-os-web install && npm --prefix apps/mitra-os-web run build",
+    "build": "npm --prefix apps/mitra-os-web run build",
     "build:all": "npm --prefix apps/core-engine run build && npm --prefix apps/mitra-os-web run build",
-    "build:mitraos": "npm --prefix apps/mitra-os-web install && npm --prefix apps/mitra-os-web run build",
+    "build:mitraos": "npm --prefix apps/mitra-os-web run build",
     "build:dukaanin": "npm --prefix apps/dukaan-in-next run build",
     "build:whatsapp": "npm --prefix apps/whatsapp-gateway run build",
     "build:stitch": "node scripts/optimize-stitch-fonts.js",
@@ -29,6 +29,7 @@
     "test:mitraos": "npm --prefix apps/mitra-os-web run build && npx --prefix apps/mitra-os-web vitest run",
     "test:ondc-munim": "tsx apps/core-engine/test/ondc-munim.test.ts && python apps/ai-services/tests/test_ondc_and_whatsapp_munim.py",
     "test:stitch-fonts": "node scripts/test-stitch-fonts.js",
+    "test:stitch-a11y": "npm --prefix apps/stitch-site run test:a11y",
     "validate:deploy": "node scripts/validate-deployments.js",
     "validate:domain": "node scripts/validate-domain-routing.js",
     "validate:brand": "node scripts/validate-brand-and-pricing.js",
@@ -59,6 +60,8 @@
   "workspaces": [
     "apps/mitra-os-web",
     "apps/core-engine",
+    "apps/dukaan-in-next",
+    "apps/whatsapp-gateway",
     "packages/*",
     "sdks/*"
   ],
