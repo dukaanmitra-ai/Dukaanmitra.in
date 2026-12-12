@@ -1,8 +1,18 @@
 import { Job } from 'bull';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../events/event-router';
-import { BaseEvent, EventType, EventSource } from '../events/types';
+import { BaseEvent, EventType, EventSource, KhataEntryIntent } from '../events/types';
 import { WhatsAppMunimService } from './whatsapp-munim.agent';
+
+export interface ParsedBillTextResult {
+  amount: number;
+  mode: string;
+  confidence: number;
+  customerName?: string;
+  entryIntent?: KhataEntryIntent;
+  entryType?: 'debit' | 'credit';
+  requiresApproval?: boolean;
+}
 
 export class BillParserAgent {
   private prisma: PrismaClient;
@@ -26,7 +36,7 @@ export class BillParserAgent {
 
     const parsedBill = this.parseBillFromText(message);
 
-    if (parsedBill) {
+    if (parsedBill && parsedBill.amount > 0 && parsedBill.confidence >= 0.7) {
       await this.eventRouter.route({
         type: EventType.BILL_PARSED,
         source: EventSource.WHATSAPP,
@@ -36,6 +46,9 @@ export class BillParserAgent {
           confidence: parsedBill.confidence,
           phone: phone,
           customerName: parsedBill.customerName,
+          entryIntent: parsedBill.entryIntent,
+          entryType: parsedBill.entryType,
+          requiresApproval: parsedBill.requiresApproval,
           originalMessageId: message_id,
         },
         metadata: {
@@ -47,15 +60,26 @@ export class BillParserAgent {
     }
   }
 
-  public parseBillFromText(text: string): { amount: number; mode: string; confidence: number; customerName?: string } | null {
+  public parseBillFromText(text: string): ParsedBillTextResult | null {
     // First, check with comprehensive WhatsApp Munim parser (handles Udhaar, Jama, Cash, UPI, Hindi/Hinglish)
     const munimIntent = this.munimService.parseMunimMessage(text);
-    if (munimIntent.amount && munimIntent.amount > 0 && munimIntent.intent !== 'UNKNOWN') {
+    if (
+      munimIntent.amount &&
+      munimIntent.amount > 0 &&
+      (munimIntent.intent === 'UDHAAR_ENTRY' ||
+        munimIntent.intent === 'JAMA_ENTRY' ||
+        munimIntent.intent === 'INSTANT_SALE')
+    ) {
+      const entryIntent: KhataEntryIntent = munimIntent.intent;
+      const entryType: 'debit' | 'credit' = entryIntent === 'UDHAAR_ENTRY' ? 'debit' : 'credit';
       return {
         amount: munimIntent.amount,
         mode: munimIntent.mode,
         confidence: munimIntent.confidence,
         customerName: munimIntent.customerName,
+        entryIntent,
+        entryType,
+        requiresApproval: entryIntent === 'UDHAAR_ENTRY' || entryIntent === 'JAMA_ENTRY',
       };
     }
 
@@ -65,7 +89,7 @@ export class BillParserAgent {
 
     if (match) {
       const amount = parseFloat(match[1].replace(/,/g, ''));
-      
+
       let mode = 'UNKNOWN';
       let confidence = 0.7;
 
@@ -89,6 +113,8 @@ export class BillParserAgent {
         amount,
         mode,
         confidence: Math.min(confidence, 0.95),
+        entryIntent: 'INSTANT_SALE',
+        entryType: 'credit',
       };
     }
 

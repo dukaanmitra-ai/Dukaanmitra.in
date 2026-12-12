@@ -23,7 +23,25 @@ export class CustomerIntelligenceAgent {
   }
 
   private async handleBillParsed(event: BaseEvent): Promise<void> {
-    const { amount, mode, confidence, phone } = event.payload;
+    const {
+      amount,
+      mode,
+      confidence,
+      phone,
+      customerName,
+      entryIntent,
+      entryType,
+    } = event.payload;
+
+    if (typeof amount !== 'number' || amount <= 0 || (typeof confidence === 'number' && confidence < 0.7)) {
+      console.warn('Skipping invalid or low-confidence BILL_PARSED event:', { amount, confidence, entryIntent });
+      return;
+    }
+
+    const effectiveIntent = entryIntent || (mode === 'UDHAAR' ? 'UDHAAR_ENTRY' : 'INSTANT_SALE');
+    const effectiveEntryType = entryType || (effectiveIntent === 'UDHAAR_ENTRY' ? 'debit' : 'credit');
+    const isJamaRepayment = effectiveIntent === 'JAMA_ENTRY';
+    const isUdhaarDebit = effectiveIntent === 'UDHAAR_ENTRY';
 
     let customer = await this.prisma.customer.findUnique({
       where: { phone },
@@ -33,11 +51,21 @@ export class CustomerIntelligenceAgent {
       customer = await this.prisma.customer.create({
         data: {
           phone,
+          name: customerName || undefined,
           totalSales: 0,
           totalOrders: 0,
+          metadata: { udhaarBalance: 0 },
         },
       });
     }
+
+    const existingMeta =
+      customer.metadata && typeof customer.metadata === 'object' && !Array.isArray(customer.metadata)
+        ? (customer.metadata as Record<string, any>)
+        : {};
+    const prevUdhaarBalance = typeof existingMeta.udhaarBalance === 'number' ? existingMeta.udhaarBalance : 0;
+    const balanceDelta = isUdhaarDebit ? amount : isJamaRepayment ? -amount : 0;
+    const nextUdhaarBalance = Math.round((prevUdhaarBalance + balanceDelta) * 100) / 100;
 
     const sale = await this.prisma.sale.create({
       data: {
@@ -47,17 +75,39 @@ export class CustomerIntelligenceAgent {
         source: EventSource.WHATSAPP,
         confidence,
         eventId: event.id,
+        metadata: {
+          entryIntent: effectiveIntent,
+          entryType: effectiveEntryType,
+          customerName: customerName || customer.name,
+          udhaarBalanceAfter: nextUdhaarBalance,
+        },
       },
     });
 
+    const customerUpdateData: Record<string, any> = {
+      lastOrderAt: new Date(),
+      preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
+      metadata: {
+        ...existingMeta,
+        udhaarBalance: nextUdhaarBalance,
+        lastEntryIntent: effectiveIntent,
+        lastEntryType: effectiveEntryType,
+      },
+    };
+
+    if (customerName && !customer.name) {
+      customerUpdateData.name = customerName;
+    }
+
+    // JAMA_ENTRY is a repayment/credit settlement, not a new sale or debt addition
+    if (!isJamaRepayment) {
+      customerUpdateData.totalSales = { increment: amount };
+      customerUpdateData.totalOrders = { increment: 1 };
+    }
+
     const updatedCustomer = await this.prisma.customer.update({
       where: { id: customer.id },
-      data: {
-        totalSales: { increment: amount },
-        totalOrders: { increment: 1 },
-        lastOrderAt: new Date(),
-        preferredMode: mode !== 'UNKNOWN' ? mode : customer.preferredMode,
-      },
+      data: customerUpdateData,
     });
 
     const averageOrderValue = updatedCustomer.totalOrders > 0
@@ -82,6 +132,9 @@ export class CustomerIntelligenceAgent {
       metadata: {
         parentEventId: event.id,
         saleId: sale.id,
+        entryIntent: effectiveIntent,
+        entryType: effectiveEntryType,
+        udhaarBalance: nextUdhaarBalance,
       },
     });
   }

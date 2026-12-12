@@ -150,22 +150,104 @@ export class OpenWABridge {
       return { handled: true, reply: catalogReply };
     }
 
-    // 2. Kirana Khata / Udhar entry (e.g., "Rahul 500 chini")
-    const khataMatch = text.match(/^([a-zA-Z]+)\s+(\d+)\s*(.*)$/);
-    if (khataMatch && (lower.includes('udhar') || lower.includes('jama') || khataMatch[1].length > 2)) {
-      const person = khataMatch[1];
-      const amount = parseFloat(khataMatch[2]);
-      const note = khataMatch[3] || 'General items';
+    // 2. Canonical Hinglish Khata Parsing via ai-services (Groq Llama-3.3-70b + deterministic fallback)
+    try {
+      const khataRes = await axios.post(
+        `${this.aiServicesUrl}/api/v1/ai/khata/parse`,
+        {
+          message: text,
+          channel: 'WHATSAPP_OPENWA',
+          phone: fromPhone,
+        },
+        { timeout: 2000 }
+      );
 
-      const khataReply = `✅ *Khata Entry Recorded!*\n\n` +
-        `👤 Customer: *${person}*\n` +
-        `💰 Amount: *₹${amount}*\n` +
-        `📝 Note: ${note}\n` +
-        `🕒 Date: ${new Date().toLocaleDateString('en-IN')}\n\n` +
-        `Digital receipt & payment link generated automatically.`;
+      const parsed = khataRes.data;
+      const isKhataWrite =
+        parsed &&
+        (parsed.intent === 'UDHAAR_ENTRY' || parsed.intent === 'JAMA_ENTRY' || parsed.intent === 'INSTANT_SALE') &&
+        typeof parsed.amount === 'number' &&
+        parsed.amount > 0 &&
+        typeof parsed.confidence === 'number' &&
+        parsed.confidence >= 0.7;
 
-      await this.sendText(fromPhone, khataReply, session);
-      return { handled: true, reply: khataReply };
+      if (isKhataWrite) {
+        const entryIntent = parsed.intent as 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE';
+        const entryType = parsed.entry_type || (entryIntent === 'UDHAAR_ENTRY' ? 'debit' : 'credit');
+        const resolvedCustomer = parsed.customer_name || customerName;
+        const resolvedPhone = parsed.phone || fromPhone;
+        const itemsList: string[] = Array.isArray(parsed.items) ? parsed.items : [];
+
+        // Persist and route the event BEFORE sending any WhatsApp confirmation
+        await this.eventRouter.route({
+          type: EventType.BILL_PARSED,
+          source: EventSource.WHATSAPP,
+          payload: {
+            amount: parsed.amount,
+            mode: parsed.mode || (entryIntent === 'UDHAAR_ENTRY' ? 'UDHAAR' : 'CASH'),
+            confidence: parsed.confidence,
+            phone: resolvedPhone,
+            customerName: resolvedCustomer,
+            entryIntent,
+            entryType,
+            items: itemsList,
+            requiresApproval: Boolean(parsed.requires_approval),
+          },
+          metadata: {
+            channel: 'WHATSAPP_OPENWA',
+            session,
+            rawText: text,
+          },
+        });
+
+        const entryLabel =
+          entryIntent === 'JAMA_ENTRY'
+            ? 'Jama (Credit / Payment Received)'
+            : entryIntent === 'UDHAAR_ENTRY'
+            ? 'Udhaar (Debit)'
+            : 'Instant Sale';
+        const statusLine = parsed.requires_approval
+          ? '⏳ *Pending owner approval*'
+          : '✅ *Persisted to ledger*';
+        const note = itemsList.length > 0 ? itemsList.join(', ') : 'General items';
+
+        const khataReply =
+          `✅ *Khata Entry Recorded!*\n\n` +
+          `👤 Customer: *${resolvedCustomer}*\n` +
+          `📌 Type: *${entryLabel}*\n` +
+          `💰 Amount: *₹${parsed.amount}*\n` +
+          `📝 Items/Note: ${note}\n` +
+          `🕒 Date: ${new Date().toLocaleDateString('en-IN')}\n` +
+          `${statusLine}`;
+
+        await this.sendText(fromPhone, khataReply, session);
+        return { handled: true, reply: khataReply };
+      }
+
+      if (parsed?.intent === 'CLARIFICATION_REQUIRED') {
+        const clarifyReply =
+          parsed.message ||
+          '❓ Kripya customer ka naam, exact rupee amount, aur udhaar/jama spasht likhein (e.g., "Rahul 500 chini udhaar").';
+        await this.sendText(fromPhone, clarifyReply, session);
+        return { handled: true, reply: clarifyReply };
+      }
+
+      if (parsed?.intent === 'BALANCE_INQUIRY') {
+        const balanceReply =
+          parsed.message ||
+          `📊 ${parsed.customer_name || customerName} ka khata balance check kiya ja raha hai.`;
+        await this.sendText(fromPhone, balanceReply, session);
+        return { handled: true, reply: balanceReply };
+      }
+    } catch (err: any) {
+      console.error(`[OpenWABridge] Canonical khata parse/persistence failed:`, err?.message || err);
+      const isLikelyKhataCommand = /\b(udhaar|udhari|udhaari|udhar|jama|vasooli|baaki|baki|khata)\b/i.test(text);
+      if (isLikelyKhataCommand) {
+        const errorReply =
+          '⚠️ Khata entry abhi save nahi ho paayi. Kripya thodi der baad dobara bhejein — koi galat confirmation nahi bheja gaya hai.';
+        await this.sendText(fromPhone, errorReply, session);
+        return { handled: false, reply: errorReply };
+      }
     }
 
     // 3. Query AI Services NLP engine for natural language order extraction

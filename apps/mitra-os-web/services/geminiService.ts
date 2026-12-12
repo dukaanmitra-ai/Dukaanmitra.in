@@ -112,35 +112,125 @@ const extractMemories = async (storeId: string, customer: string, input: string,
   }
 };
 
+interface CanonicalKhataParseResponse {
+  intent: 'UDHAAR_ENTRY' | 'JAMA_ENTRY' | 'INSTANT_SALE' | 'BALANCE_INQUIRY' | 'CLARIFICATION_REQUIRED';
+  entry_type: 'debit' | 'credit' | null;
+  customer_name?: string | null;
+  phone?: string | null;
+  amount?: number | null;
+  items?: string[];
+  mode?: string;
+  confidence: number;
+  requires_approval: boolean;
+  message?: string | null;
+  parser_source?: string;
+}
+
+const getAiServicesBaseUrl = (): string => {
+  const viteEnv = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env;
+  const nodeEnv = typeof process !== 'undefined' ? process.env : undefined;
+  return (viteEnv?.VITE_AI_SERVICES_URL || nodeEnv?.AI_SERVICES_URL || 'http://localhost:8000').replace(/\/$/, '');
+};
+
 export const parseMessage = async (text: string, context?: string, retries = 2): Promise<ParsedBill & { logic_trace: string[] }> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  const aiServicesUrl = getAiServicesBaseUrl();
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-3-pro-preview",
-      contents: [{ parts: [{ text: `[STATE]: ${context || 'Initial'}\n[INGRESS]: ${text}` }] }],
-      config: {
-        systemInstruction: "[SYSTEM_PROTOCOL: MUNIM_INTELLIGENCE_v1M] STRICT JSON OUTPUT.",
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            action: { type: Type.STRING },
-            customer_name: { type: Type.STRING },
-            amount: { type: Type.NUMBER },
-            items: { type: Type.STRING },
-            confidence: { type: Type.NUMBER },
-            user_message: { type: Type.STRING },
-            strategic_intent: { type: Type.STRING },
-            logic_trace: { type: Type.ARRAY, items: { type: Type.STRING } }
-          },
-          required: ["action", "confidence", "user_message", "strategic_intent", "logic_trace"]
-        }
-      }
-    });
-    return JSON.parse(response.text || '{}');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 2000);
+    let response: Response;
+    try {
+      response = await fetch(`${aiServicesUrl}/api/v1/ai/khata/parse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          context: context || 'Initial',
+          channel: 'mitra-os-web',
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (!response.ok) {
+      throw new Error(`Canonical khata parser failed with HTTP ${response.status}`);
+    }
+
+    const canonical = (await response.json()) as CanonicalKhataParseResponse;
+    const itemsStr = Array.isArray(canonical.items) ? canonical.items.join(', ') : '';
+
+    const isLowConfidenceOrClarify =
+      canonical.intent === 'CLARIFICATION_REQUIRED' ||
+      ((canonical.intent === 'UDHAAR_ENTRY' || canonical.intent === 'JAMA_ENTRY') &&
+        (typeof canonical.amount !== 'number' || canonical.amount <= 0 || canonical.confidence < 0.7));
+
+    if (isLowConfidenceOrClarify) {
+      return {
+        action: 'clarification_required',
+        customer_name: canonical.customer_name || undefined,
+        items: itemsStr || undefined,
+        confidence: canonical.confidence ?? 0.1,
+        user_message: canonical.message || 'Kripya customer ka naam aur exact rupee amount batayein.',
+        intent: 'SKIP',
+        strategic_intent: 'CLARIFICATION_REQUIRED',
+        logic_trace: [
+          `parser:${canonical.parser_source || 'canonical'}`,
+          `intent:${canonical.intent}`,
+          'guardrail:clarification_required',
+        ],
+      };
+    }
+
+    if (canonical.intent === 'BALANCE_INQUIRY') {
+      return {
+        action: 'get_summary',
+        customer_name: canonical.customer_name || undefined,
+        confidence: canonical.confidence,
+        user_message: canonical.message || `${canonical.customer_name || 'Customer'} ka khata balance check kiya ja raha hai.`,
+        intent: 'SKIP',
+        strategic_intent: 'BALANCE_INQUIRY',
+        logic_trace: [
+          `parser:${canonical.parser_source || 'canonical'}`,
+          'intent:BALANCE_INQUIRY',
+        ],
+      };
+    }
+
+    const mappedIntent: ParsedBill['intent'] =
+      canonical.intent === 'JAMA_ENTRY' ? 'PAYMENT_RECEIVED' : 'NEW_BILL';
+
+    return {
+      action: 'add_entry',
+      customer_name: canonical.customer_name || undefined,
+      amount: typeof canonical.amount === 'number' ? canonical.amount : undefined,
+      items: itemsStr || undefined,
+      confidence: canonical.confidence,
+      user_message:
+        canonical.message ||
+        `${canonical.customer_name || 'Customer'} - ₹${canonical.amount} (${canonical.intent})`,
+      intent: mappedIntent,
+      strategic_intent: canonical.intent,
+      logic_trace: [
+        `parser:${canonical.parser_source || 'canonical'}`,
+        `intent:${canonical.intent}`,
+        `entry_type:${canonical.entry_type || 'none'}`,
+        `requires_approval:${String(canonical.requires_approval)}`,
+      ],
+    };
   } catch {
-    if (retries > 0) { await delay(1000); return parseMessage(text, context, retries - 1); }
-    return { action: 'clarification_required', user_message: "Error.", confidence: 0.1, strategic_intent: "Fail.", logic_trace: ["FAIL"] };
+    if (retries > 0) {
+      await delay(250);
+      return parseMessage(text, context, retries - 1);
+    }
+    return {
+      action: 'clarification_required',
+      user_message: 'Khata parser se sampark nahi ho paya. Kripya thodi der baad dobara koshish karein.',
+      confidence: 0.1,
+      intent: 'SKIP',
+      strategic_intent: 'CLARIFICATION_REQUIRED',
+      logic_trace: ['FAIL'],
+    };
   }
 };
 

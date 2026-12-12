@@ -1,4 +1,4 @@
-﻿"""
+"""
 DukaanMitra Superintelligence � Shared AI Brain & Secure Business Backend
 Implements:
 1. Shared AI Brain: Intent Detection, Context Loading, Multilingual Parsing (Hindi, Hinglish, English), Guardrails.
@@ -7,9 +7,9 @@ Implements:
 4. Proposal Lifecycle (Level 3 Maker-Checker): Expiry, atomic lock, approval/rejection.
 5. Production Endpoints (/api/v1/ai/* and /api/v1/health).
 """
-import os, json, re, sqlite3, uuid, hmac, hashlib
+import os, json, re, sqlite3, uuid, hmac, hashlib, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 from fastapi import FastAPI, Request, HTTPException, Header, Depends
 from pydantic import BaseModel, Field
 
@@ -229,6 +229,523 @@ class Guardrails:
         # If words like "kuch paise" are used without explicit digits -> ambiguous
         return has_amount_word and not has_digits
 
+class KhataParseResult(BaseModel):
+    intent: Literal[
+        "UDHAAR_ENTRY",
+        "JAMA_ENTRY",
+        "INSTANT_SALE",
+        "BALANCE_INQUIRY",
+        "CLARIFICATION_REQUIRED",
+    ]
+    entry_type: Optional[Literal["debit", "credit"]] = None
+    customer_name: Optional[str] = None
+    phone: Optional[str] = None
+    amount: Optional[float] = None
+    items: List[str] = Field(default_factory=list)
+    mode: str = "UNKNOWN"
+    confidence: float = Field(ge=0.0, le=1.0)
+    requires_approval: bool = False
+    message: Optional[str] = None
+    parser_source: str = "deterministic"
+
+
+class KhataParseIn(BaseModel):
+    message: Optional[str] = None
+    query: Optional[str] = None
+    locale: str = "hi-IN"
+    channel: str = "web"
+    context: Optional[str] = None
+    phone: Optional[str] = None
+
+
+class CanonicalKhataParser:
+    """
+    Canonical Hinglish/Hindi/English khata parser backed by Groq Llama-3.3-70b
+    with deterministic Hinglish regex fallback and strict guardrails.
+    """
+    GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+    DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+    MAX_TIMEOUT_SECONDS = 1.8
+    MIN_WRITE_CONFIDENCE = 0.7
+
+    QUANTITY_UNITS = (
+        "kg", "kilo", "kilos", "g", "gm", "gms", "gram", "grams",
+        "l", "ltr", "liter", "liters", "litre", "litres", "ml",
+        "pkt", "pkts", "packet", "packets", "pcs", "pc", "piece", "pieces",
+        "bag", "bags", "box", "boxes", "dozen", "bottle", "bottles", "crate", "crates"
+    )
+
+    STOPWORDS = {
+        "udhaar", "udhari", "udhaari", "udhar", "baaki", "baki", "debt", "credit",
+        "jama", "vasooli", "paid", "received", "payment", "chukaaye", "chukaye",
+        "settle", "settled", "sale", "sales", "bikri", "cash", "upi", "online",
+        "phonepe", "gpay", "paytm", "card", "khata", "khate", "hisab", "balance",
+        "likho", "likh", "likhlena", "chadhao", "darj", "karo", "kar", "karwaye",
+        "kiya", "kiye", "diya", "diye", "li", "liya", "le", "gaye", "gaya", "mila",
+        "aaya", "batao", "dikhao", "check", "kitna", "hai", "hain", "ka", "ki",
+        "ke", "ko", "ne", "se", "me", "mein", "for", "to", "from", "of", "by",
+        "via", "add", "record", "rs", "inr", "rupee", "rupees", "rupaye", "rupaiya",
+        "ji", "back", "aaj", "today", "total", "summary"
+    }
+
+    SYSTEM_PROMPT = (
+        "You are DukaanMitra's canonical Indian Kirana Hinglish khata parser. "
+        "Extract structured JSON from a merchant's Hindi, Hinglish, or English message. "
+        "Return ONLY valid JSON with keys: "
+        "intent (one of UDHAAR_ENTRY, JAMA_ENTRY, INSTANT_SALE, BALANCE_INQUIRY, CLARIFICATION_REQUIRED), "
+        "entry_type ('debit' for UDHAAR_ENTRY, 'credit' for JAMA_ENTRY or INSTANT_SALE, null otherwise), "
+        "customer_name (string or null), phone (10-digit string or null), "
+        "amount (positive number in INR or null — NEVER invent or default an amount and NEVER treat weight/quantity like 5kg as rupees), "
+        "items (array of item strings), mode ('UDHAAR', 'CASH', 'UPI', 'ONLINE', or 'UNKNOWN'), "
+        "confidence (float 0.0 to 1.0), requires_approval (boolean, true for UDHAAR_ENTRY and JAMA_ENTRY), "
+        "message (short Hinglish confirmation or clarification prompt). "
+        "Classification rules: "
+        "- udhaar/udhari/udhar/baaki/baki/debt/credit -> UDHAAR_ENTRY with entry_type='debit'. "
+        "- jama/vasooli/paid/received/chukaaye/settle/payment -> JAMA_ENTRY with entry_type='credit'. "
+        "- cash/upi instant sale without udhaar/jama -> INSTANT_SALE with entry_type='credit'. "
+        "- balance/hisab/kitna baki -> BALANCE_INQUIRY with entry_type=null. "
+        "- If amount is missing or ambiguous for a khata entry -> CLARIFICATION_REQUIRED with amount=null."
+    )
+
+    @classmethod
+    def _extract_phone(cls, text: str) -> Optional[str]:
+        m = re.search(r"(?:\+?91[\s-]?)?([6-9]\d{9})\b", text)
+        return m.group(1) if m else None
+
+    @classmethod
+    def _extract_rupee_amount(cls, text: str, phone: Optional[str]) -> Optional[float]:
+        cleaned = text
+        if phone:
+            cleaned = re.sub(rf"(?:\+?91[\s-]?)?{re.escape(phone)}\b", " ", cleaned)
+
+        # Strip quantity expressions like "5kg", "2.5 kilo", "3 packet", "1L"
+        unit_pat = "|".join(cls.QUANTITY_UNITS)
+        cleaned_no_qty = re.sub(
+            rf"\b\d+(?:\.\d+)?\s*(?:{unit_pat})\b",
+            " ",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+
+        # Prefer explicit currency-prefixed or suffixed amounts first
+        currency_match = re.search(
+            r"(?:₹|rs\.?|inr|rupees?|rupaye)\s*(\d+(?:,\d+)*(?:\.\d{1,2})?)|(\d+(?:,\d+)*(?:\.\d{1,2})?)\s*(?:₹|rs\.?|inr|rupees?|rupaye)\b",
+            cleaned_no_qty,
+            flags=re.IGNORECASE,
+        )
+        if currency_match:
+            val_str = currency_match.group(1) or currency_match.group(2)
+            val = float(val_str.replace(",", ""))
+            return val if val > 0 else None
+
+        # Fallback to standalone numeric token
+        num_match = re.search(r"\b(\d+(?:,\d+)*(?:\.\d{1,2})?)\b", cleaned_no_qty)
+        if num_match:
+            val = float(num_match.group(1).replace(",", ""))
+            return val if val > 0 else None
+
+        return None
+
+    @classmethod
+    def _detect_mode(cls, low: str, intent: str) -> str:
+        if intent == "UDHAAR_ENTRY":
+            return "UDHAAR"
+        if any(k in low for k in ("upi", "online", "phonepe", "gpay", "paytm")):
+            return "UPI"
+        if "card" in low:
+            return "CARD"
+        if "cash" in low or intent in ("JAMA_ENTRY", "INSTANT_SALE"):
+            return "CASH"
+        return "UNKNOWN"
+
+    @classmethod
+    def _extract_customer_and_items(cls, raw_text: str, phone: Optional[str]) -> tuple[Optional[str], List[str]]:
+        text_wo_phone = raw_text
+        if phone:
+            text_wo_phone = re.sub(rf"(?:\+?91[\s-]?)?{re.escape(phone)}\b", " ", text_wo_phone)
+
+        # Preserve quantity+item phrases for items list (e.g., "5kg daal")
+        unit_pat = "|".join(cls.QUANTITY_UNITS)
+        qty_items = [
+            m.group(0).strip()
+            for m in re.finditer(
+                rf"\b\d+(?:\.\d+)?\s*(?:{unit_pat})\s+[a-zA-Z\u0900-\u097F]+\b",
+                text_wo_phone,
+                flags=re.IGNORECASE,
+            )
+        ]
+
+        customer_name: Optional[str] = None
+
+        # Pattern 1: "... for/to/from <Name>"
+        m_prep = re.search(r"\b(?:for|to|from)\s+([a-zA-Z\u0900-\u097F]+(?:\s+[a-zA-Z\u0900-\u097F]+)?)", text_wo_phone, flags=re.IGNORECASE)
+        if m_prep:
+            cand_tokens = [
+                t for t in m_prep.group(1).split()
+                if t.lower() not in cls.STOPWORDS and not t.isdigit()
+            ]
+            if cand_tokens:
+                customer_name = " ".join(cand_tokens)
+
+        # Pattern 2: Leading name before Hinglish postposition (ne/ko/ka/ki) or amount
+        if not customer_name:
+            m_lead = re.match(
+                r"^\s*([a-zA-Z\u0900-\u097F]+(?:\s+ji)?)(?=\s+(?:ne|ko|ka|ki|ji|paid|udhaar|udhari|udhaari|udhar|jama|balance|hisab|\d|₹|rs\b))",
+                text_wo_phone,
+                flags=re.IGNORECASE,
+            )
+            if m_lead:
+                cand = m_lead.group(1).strip()
+                first_tok = cand.split()[0].lower()
+                if first_tok not in cls.STOPWORDS:
+                    customer_name = cand
+
+        # Pattern 3: First non-stopword alphabetic token
+        tokens = re.findall(r"[a-zA-Z\u0900-\u097F]+", text_wo_phone)
+        if not customer_name:
+            for tok in tokens:
+                if tok.lower() not in cls.STOPWORDS and tok.lower() not in cls.QUANTITY_UNITS:
+                    customer_name = tok
+                    break
+
+        # Extract remaining content tokens as items
+        items: List[str] = list(qty_items)
+        qty_item_words = {w.lower() for qi in qty_items for w in re.findall(r"[a-zA-Z\u0900-\u097F]+", qi)}
+        cust_words = {w.lower() for w in (customer_name or "").split()}
+        for tok in tokens:
+            tl = tok.lower()
+            if (
+                tl not in cls.STOPWORDS
+                and tl not in cls.QUANTITY_UNITS
+                and tl not in cust_words
+                and tl not in qty_item_words
+            ):
+                if tok not in items:
+                    items.append(tok)
+
+        return customer_name, items
+
+    @classmethod
+    def _enforce_contract(cls, result: KhataParseResult) -> KhataParseResult:
+        """Enforces canonical invariants: entry_type mapping, positive amount, and >= 0.7 confidence."""
+        if result.intent == "UDHAAR_ENTRY":
+            if result.amount is None or result.amount <= 0 or result.confidence < cls.MIN_WRITE_CONFIDENCE:
+                return KhataParseResult(
+                    intent="CLARIFICATION_REQUIRED",
+                    entry_type=None,
+                    customer_name=result.customer_name,
+                    phone=result.phone,
+                    amount=None,
+                    items=result.items,
+                    mode="UNKNOWN",
+                    confidence=min(result.confidence, 0.5),
+                    requires_approval=False,
+                    message="Kripya nishchit rashi (exact rupee amount) batayein. Udhaaran: 'Mishra ji ne 500 udhaar li'.",
+                    parser_source=result.parser_source,
+                )
+            return result.model_copy(update={"entry_type": "debit", "requires_approval": True, "mode": "UDHAAR"})
+
+        if result.intent == "JAMA_ENTRY":
+            if result.amount is None or result.amount <= 0 or result.confidence < cls.MIN_WRITE_CONFIDENCE:
+                return KhataParseResult(
+                    intent="CLARIFICATION_REQUIRED",
+                    entry_type=None,
+                    customer_name=result.customer_name,
+                    phone=result.phone,
+                    amount=None,
+                    items=result.items,
+                    mode="UNKNOWN",
+                    confidence=min(result.confidence, 0.5),
+                    requires_approval=False,
+                    message="Kripya nishchit jama rashi (exact rupee amount) batayein. Udhaaran: 'Ramesh ne 200 jama kiye'.",
+                    parser_source=result.parser_source,
+                )
+            mode = result.mode if result.mode in ("CASH", "UPI", "ONLINE", "CARD") else "CASH"
+            return result.model_copy(update={"entry_type": "credit", "requires_approval": True, "mode": mode})
+
+        if result.intent == "INSTANT_SALE":
+            if result.amount is None or result.amount <= 0 or result.confidence < cls.MIN_WRITE_CONFIDENCE:
+                return KhataParseResult(
+                    intent="CLARIFICATION_REQUIRED",
+                    entry_type=None,
+                    customer_name=result.customer_name,
+                    phone=result.phone,
+                    amount=None,
+                    items=result.items,
+                    mode="UNKNOWN",
+                    confidence=min(result.confidence, 0.5),
+                    requires_approval=False,
+                    message="Kripya bikri ki sahi rashi batayein.",
+                    parser_source=result.parser_source,
+                )
+            mode = result.mode if result.mode in ("CASH", "UPI", "ONLINE", "CARD") else "CASH"
+            return result.model_copy(update={"entry_type": "credit", "requires_approval": False, "mode": mode})
+
+        if result.intent == "BALANCE_INQUIRY":
+            return result.model_copy(update={"entry_type": None, "amount": None, "requires_approval": False, "mode": "UNKNOWN"})
+
+        return result.model_copy(update={"entry_type": None, "amount": None, "requires_approval": False})
+
+    @classmethod
+    def parse_deterministic(cls, text: str, default_phone: Optional[str] = None) -> KhataParseResult:
+        raw = text.strip()
+        low = raw.lower()
+        phone = cls._extract_phone(raw) or default_phone
+        amount = cls._extract_rupee_amount(raw, phone)
+        customer_name, items = cls._extract_customer_and_items(raw, phone)
+
+        has_jama = bool(re.search(r"\b(jama|vasooli|chukaaye|chukaye|settle|settled|payment)\b", low))
+        has_udhaar = bool(re.search(r"\b(udhaar|udhari|udhaari|udhar|baaki|baki|debt|credit)\b", low))
+        has_paid_received = bool(re.search(r"\b(paid|received)\b", low)) or bool(re.search(r"\bne\b.*\b(diye|diya)\b", low))
+        has_sale = bool(re.search(r"\b(sale|sales|bikri)\b", low)) or (
+            any(k in low for k in ("phonepe", "gpay", "paytm", "upi", "online", "cash"))
+            and any(k in low for k in ("mila", "aaya", "sale", "bikri"))
+        )
+        has_balance = bool(re.search(r"\b(balance|hisab|khata\s+check|khata\s+dikhao|kitna\s+baki)\b", low))
+
+        # 1. Explicit Jama / Repayment
+        if has_jama:
+            if amount is None:
+                return cls._enforce_contract(KhataParseResult(
+                    intent="CLARIFICATION_REQUIRED",
+                    entry_type=None,
+                    customer_name=customer_name,
+                    phone=phone,
+                    amount=None,
+                    items=items,
+                    mode="UNKNOWN",
+                    confidence=0.4,
+                    requires_approval=False,
+                    message="Kripya nishchit jama rashi (exact rupee amount) batayein.",
+                    parser_source="deterministic",
+                ))
+            return cls._enforce_contract(KhataParseResult(
+                intent="JAMA_ENTRY",
+                entry_type="credit",
+                customer_name=customer_name,
+                phone=phone,
+                amount=amount,
+                items=items,
+                mode=cls._detect_mode(low, "JAMA_ENTRY"),
+                confidence=0.94,
+                requires_approval=True,
+                message=f"{customer_name or 'Customer'} se ₹{amount:g} jama (credit) darj karne ke liye tayyar hai.",
+                parser_source="deterministic",
+            ))
+
+        # 2. Explicit Udhaar / Debt
+        if has_udhaar and not (has_balance and amount is None):
+            if amount is None:
+                return cls._enforce_contract(KhataParseResult(
+                    intent="CLARIFICATION_REQUIRED",
+                    entry_type=None,
+                    customer_name=customer_name,
+                    phone=phone,
+                    amount=None,
+                    items=items,
+                    mode="UNKNOWN",
+                    confidence=0.4,
+                    requires_approval=False,
+                    message="Kripya nishchit udhaar rashi (exact rupee amount) batayein.",
+                    parser_source="deterministic",
+                ))
+            return cls._enforce_contract(KhataParseResult(
+                intent="UDHAAR_ENTRY",
+                entry_type="debit",
+                customer_name=customer_name,
+                phone=phone,
+                amount=amount,
+                items=items,
+                mode="UDHAAR",
+                confidence=0.92,
+                requires_approval=True,
+                message=f"{customer_name or 'Customer'} ke khate mein ₹{amount:g} udhaar (debit) darj karne ke liye tayyar hai.",
+                parser_source="deterministic",
+            ))
+
+        # 3. Instant Sale (Cash / UPI) — check before generic "paid" so "Sale ₹450 paid via cash" is INSTANT_SALE
+        if has_sale and amount is not None:
+            return cls._enforce_contract(KhataParseResult(
+                intent="INSTANT_SALE",
+                entry_type="credit",
+                customer_name=customer_name,
+                phone=phone,
+                amount=amount,
+                items=items,
+                mode=cls._detect_mode(low, "INSTANT_SALE"),
+                confidence=0.90,
+                requires_approval=False,
+                message=f"₹{amount:g} ki bikri ({cls._detect_mode(low, 'INSTANT_SALE')}) darj karne ke liye tayyar hai.",
+                parser_source="deterministic",
+            ))
+
+        # 4. Paid / Received repayment ("Sunita paid 500", "Received 500 cash from Suresh", "Ramesh ne 500 diye")
+        if has_paid_received:
+            if amount is None:
+                return cls._enforce_contract(KhataParseResult(
+                    intent="CLARIFICATION_REQUIRED",
+                    entry_type=None,
+                    customer_name=customer_name,
+                    phone=phone,
+                    amount=None,
+                    items=items,
+                    mode="UNKNOWN",
+                    confidence=0.4,
+                    requires_approval=False,
+                    message="Kripya nishchit rashi (exact rupee amount) batayein.",
+                    parser_source="deterministic",
+                ))
+            return cls._enforce_contract(KhataParseResult(
+                intent="JAMA_ENTRY",
+                entry_type="credit",
+                customer_name=customer_name,
+                phone=phone,
+                amount=amount,
+                items=items,
+                mode=cls._detect_mode(low, "JAMA_ENTRY"),
+                confidence=0.92,
+                requires_approval=True,
+                message=f"{customer_name or 'Customer'} se ₹{amount:g} jama (credit) darj karne ke liye tayyar hai.",
+                parser_source="deterministic",
+            ))
+
+        # 5. Balance / Hisab Inquiry
+        if has_balance:
+            return cls._enforce_contract(KhataParseResult(
+                intent="BALANCE_INQUIRY",
+                entry_type=None,
+                customer_name=customer_name,
+                phone=phone,
+                amount=None,
+                items=[],
+                mode="UNKNOWN",
+                confidence=0.88,
+                requires_approval=False,
+                message=f"{customer_name or 'Customer'} ka khata balance check kiya ja raha hai.",
+                parser_source="deterministic",
+            ))
+
+        # 6. Implicit khata entry with customer + amount + khata/likho/liya
+        if amount is not None and customer_name and any(k in low for k in ("khata", "khate", "likho", "likh", "liya", "li")):
+            return cls._enforce_contract(KhataParseResult(
+                intent="UDHAAR_ENTRY",
+                entry_type="debit",
+                customer_name=customer_name,
+                phone=phone,
+                amount=amount,
+                items=items,
+                mode="UDHAAR",
+                confidence=0.85,
+                requires_approval=True,
+                message=f"{customer_name} ke khate mein ₹{amount:g} udhaar (debit) darj karne ke liye tayyar hai.",
+                parser_source="deterministic",
+            ))
+
+        return KhataParseResult(
+            intent="CLARIFICATION_REQUIRED",
+            entry_type=None,
+            customer_name=customer_name,
+            phone=phone,
+            amount=None,
+            items=items,
+            mode="UNKNOWN",
+            confidence=0.35,
+            requires_approval=False,
+            message="Kripya spasht karein: customer ka naam, exact rupee amount, aur udhaar ya jama batayein.",
+            parser_source="deterministic",
+        )
+
+    @classmethod
+    def _parse_with_groq(cls, text: str, context: Optional[str] = None, default_phone: Optional[str] = None) -> Optional[KhataParseResult]:
+        api_key = os.environ.get("GROQ_API_KEY", "").strip()
+        if not api_key:
+            return None
+
+        model = os.environ.get("GROQ_MODEL", cls.DEFAULT_GROQ_MODEL)
+        try:
+            configured_timeout = float(os.environ.get("GROQ_TIMEOUT_SECONDS", str(cls.MAX_TIMEOUT_SECONDS)))
+        except ValueError:
+            configured_timeout = cls.MAX_TIMEOUT_SECONDS
+        timeout = max(0.1, min(configured_timeout, cls.MAX_TIMEOUT_SECONDS))
+
+        user_prompt = text if not context else f"Context: {context}\nMessage: {text}"
+        payload = json.dumps({
+            "model": model,
+            "temperature": 0.0,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": cls.SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            cls.GROQ_API_URL,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {api_key}",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            content = body["choices"][0]["message"]["content"]
+            raw_parsed = json.loads(content)
+            items_val = raw_parsed.get("items") or []
+            if isinstance(items_val, str):
+                items_val = [i.strip() for i in items_val.split(",") if i.strip()]
+            result = KhataParseResult(
+                intent=raw_parsed.get("intent", "CLARIFICATION_REQUIRED"),
+                entry_type=raw_parsed.get("entry_type"),
+                customer_name=raw_parsed.get("customer_name"),
+                phone=raw_parsed.get("phone") or cls._extract_phone(text) or default_phone,
+                amount=raw_parsed.get("amount"),
+                items=items_val,
+                mode=str(raw_parsed.get("mode") or "UNKNOWN").upper(),
+                confidence=float(raw_parsed.get("confidence", 0.0)),
+                requires_approval=bool(raw_parsed.get("requires_approval", False)),
+                message=raw_parsed.get("message"),
+                parser_source="groq",
+            )
+            return cls._enforce_contract(result)
+        except Exception:
+            return None
+
+    @classmethod
+    def parse(cls, text: str, context: Optional[str] = None, default_phone: Optional[str] = None) -> KhataParseResult:
+        """
+        Canonical parse entry point:
+        1. Guardrails (prompt injection & ambiguous amount) run BEFORE LLM invocation.
+        2. Attempts Groq Llama-3.3-70b structured extraction within <2s timeout.
+        3. Falls back deterministically when Groq is unavailable, slow, or invalid.
+        """
+        Guardrails.check_prompt_injection(text)
+
+        if Guardrails.check_ambiguous_amount(text):
+            return KhataParseResult(
+                intent="CLARIFICATION_REQUIRED",
+                entry_type=None,
+                customer_name=None,
+                phone=cls._extract_phone(text) or default_phone,
+                amount=None,
+                items=[],
+                mode="UNKNOWN",
+                confidence=0.0,
+                requires_approval=False,
+                message="Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
+                parser_source="deterministic",
+            )
+
+        groq_result = cls._parse_with_groq(text, context=context, default_phone=default_phone)
+        if groq_result is not None:
+            return groq_result
+
+        return cls.parse_deterministic(text, default_phone=default_phone)
+
+
 class SharedAIBrain:
     """
     Multi-channel intelligence brain handling Hindi, Hinglish and English commands.
@@ -237,7 +754,9 @@ class SharedAIBrain:
     @staticmethod
     def find_customer_live(conn: sqlite3.Connection, business_id: str, query: str) -> Optional[Dict[str, Any]]:
         rows = conn.execute("SELECT * FROM customers WHERE business_id=?", (business_id,)).fetchall()
-        q = query.lower().strip()
+        q = re.sub(r"\bji\b", "", query.lower()).strip()
+        if not q:
+            return None
         for r in rows:
             if r["name"].lower() == q or (r["phone"] and r["phone"].strip() == q):
                 return dict(r)
@@ -259,7 +778,7 @@ class SharedAIBrain:
         if Guardrails.check_ambiguous_amount(message):
             return {
                 "type": "clarification_needed",
-                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ?500 udhaari likho'.",
+                "message": "Kripya nishchit rashi (exact amount) batayein. Udhaaran ke liye: 'Ramesh ka ₹500 udhaari likho'.",
                 "locale": locale
             }
 
@@ -277,24 +796,14 @@ class SharedAIBrain:
                 "locale": locale
             }
 
-        # 2. Financial Proposal: Credit / Udhaari ("Ramesh ki 500 udhaari likho", "Add 500 debt for Ramesh", "Ramesh udhari 500")
-        m_debit = re.search(r"([\w\s]+?)(?:\s+ki|\s+ka|\s+ko)?\s+(?:rs\.?|inr|\u20b9|rs\.?|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:rs\.?|inr|\u20b9|rupees)?\s*(?:udhaari|udhari|debt|baaki|likho|jama)", low)
-        if not m_debit:
-            m_debit = re.search(r"(?:udhaari|udhari|debt)\s+(?:of\s+)?(?:rs\.?|inr|\u20b9|rs\.?|rupees)?\s*(\d+(?:\.\d+)?)\s*(?:for|to|ka)?\s*([\w\s]+)", low)
-            if m_debit:
-                # swapped
-                amount_str = m_debit.group(1)
-                cname = m_debit.group(2).strip()
-            else:
-                cname = None
-                amount_str = None
-        else:
-            cname = m_debit.group(1).strip()
-            amount_str = m_debit.group(2)
+        # 2. Canonical Hinglish Khata Parsing (Udhaar -> debit, Jama -> credit)
+        parsed = CanonicalKhataParser.parse(message)
 
-        if cname and amount_str:
-            amount = float(amount_str)
+        if parsed.intent in ("UDHAAR_ENTRY", "JAMA_ENTRY") and parsed.amount and parsed.amount > 0:
+            cname = parsed.customer_name or ""
             cust = SharedAIBrain.find_customer_live(conn, business_id, cname)
+            if not cust and parsed.phone:
+                cust = SharedAIBrain.find_customer_live(conn, business_id, parsed.phone)
             if not cust:
                 return {
                     "type": "customer_not_found",
@@ -302,46 +811,35 @@ class SharedAIBrain:
                     "locale": locale
                 }
 
-            # Level 3: AI creates a structured proposal requiring Owner/Manager approval
-            proposal_id = "prop_" + str(uuid.uuid4())
-            ts = utc_now()
-            expires_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-            payload = {
-                "action": "record_ledger_entry",
-                "customer_id": cust["id"],
-                "customer_name": cust["name"],
-                "entry_type": "debit",
-                "amount": amount,
-                "notes": f"AI command: {message}"
-            }
-
-            conn.execute(
-                "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (proposal_id, business_id, actor_id, "ledger.debit", json.dumps(payload),
-                 "pending_approval", expires_at, ts, None, None)
+            entry_type = "credit" if parsed.intent == "JAMA_ENTRY" else "debit"
+            proposal_info = ProposalEngine.create_ledger_proposal(
+                conn=conn,
+                business_id=business_id,
+                actor_id=actor_id,
+                customer_id=cust["id"],
+                customer_name=cust["name"],
+                entry_type=entry_type,
+                amount=parsed.amount,
+                notes=f"AI command: {message}",
+                current_balance=cust["current_balance"],
             )
 
+            label = "jama (payment)" if entry_type == "credit" else "udhaari"
             return {
                 "type": "proposal_created",
-                "proposal_id": proposal_id,
+                "proposal_id": proposal_info["id"],
                 "requires_approval": True,
-                "message": f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{amount:.2f} udhaari darj karne ke liye approval chahiye.",
-                "proposal": {
-                    "id": proposal_id,
-                    "customer_name": cust["name"],
-                    "amount": amount,
-                    "current_balance": cust["current_balance"],
-                    "new_balance": cust["current_balance"] + amount,
-                    "expires_at": expires_at
-                },
+                "message": f"Prastav tayyar hai: {cust['name']} ke khate mein ₹{parsed.amount:.2f} {label} darj karne ke liye approval chahiye.",
+                "proposal": proposal_info,
+                "parsed": parsed.model_dump(),
                 "locale": locale
             }
 
         # 3. Customer Balance Check ("Ramesh ka balance kitna hai", "how much balance does Ramesh have")
-        if any(w in low for w in ["balance", "khata", "hisab"]):
-            words = low.replace("ka", "").replace("balance", "").replace("kitna", "").replace("hai", "").replace("batao", "").strip()
-            if words:
-                cust = SharedAIBrain.find_customer_live(conn, business_id, words)
+        if parsed.intent == "BALANCE_INQUIRY" or any(w in low for w in ["balance", "khata", "hisab"]):
+            query_name = parsed.customer_name or low.replace("ka", "").replace("balance", "").replace("kitna", "").replace("hai", "").replace("batao", "").strip()
+            if query_name:
+                cust = SharedAIBrain.find_customer_live(conn, business_id, query_name)
                 if cust:
                     return {
                         "type": "answer",
@@ -349,6 +847,15 @@ class SharedAIBrain:
                         "data": cust,
                         "locale": locale
                     }
+
+        if parsed.intent == "CLARIFICATION_REQUIRED" and any(
+            k in low for k in ("udhaar", "udhari", "udhaari", "udhar", "baaki", "debt", "jama", "vasooli", "paid", "received")
+        ):
+            return {
+                "type": "clarification_needed",
+                "message": parsed.message or "Kripya nishchit rashi (exact amount) batayein.",
+                "locale": locale
+            }
 
         return {
             "type": "fallback",
@@ -361,6 +868,67 @@ class SharedAIBrain:
 # ==============================================================================
 
 class ProposalEngine:
+    @staticmethod
+    def create_ledger_proposal(
+        conn: sqlite3.Connection,
+        business_id: str,
+        actor_id: str,
+        customer_id: str,
+        customer_name: str,
+        entry_type: str,
+        amount: float,
+        notes: str,
+        current_balance: float = 0.0,
+        expires_in_hours: int = 1,
+    ) -> Dict[str, Any]:
+        if amount <= 0:
+            raise ValueError("Amount must be greater than zero")
+        if entry_type not in ("debit", "credit"):
+            raise ValueError("entry_type must be 'debit' or 'credit'")
+
+        proposal_id = "prop_" + str(uuid.uuid4())
+        ts = utc_now()
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=expires_in_hours)).isoformat()
+        action_type = f"ledger.{entry_type}"
+        payload = {
+            "action": "record_ledger_entry",
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "entry_type": entry_type,
+            "amount": amount,
+            "notes": notes,
+        }
+
+        conn.execute(
+            "INSERT INTO proposals VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                proposal_id,
+                business_id,
+                actor_id,
+                action_type,
+                json.dumps(payload),
+                "pending_approval",
+                expires_at,
+                ts,
+                None,
+                None,
+            ),
+        )
+
+        delta = amount if entry_type == "debit" else -amount
+        return {
+            "id": proposal_id,
+            "action_type": action_type,
+            "entry_type": entry_type,
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "amount": amount,
+            "current_balance": current_balance,
+            "new_balance": round(current_balance + delta, 2),
+            "status": "pending_approval",
+            "expires_at": expires_at,
+        }
+
     @staticmethod
     def approve(conn: sqlite3.Connection, proposal_id: str, approver_ctx: AuthContext) -> Dict[str, Any]:
         require_role(approver_ctx, {"owner", "manager"})
@@ -471,6 +1039,17 @@ def register_superintelligence_routes(app: FastAPI, db_path: str):
             "version": "1.0.0",
             "timestamp": utc_now()
         }
+
+    # 1b. Canonical Hinglish Khata Parse Endpoint
+    @app.post("/api/v1/ai/khata/parse", response_model=KhataParseResult)
+    def parse_khata(body: KhataParseIn):
+        text = (body.message or body.query or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="message is required")
+        try:
+            return CanonicalKhataParser.parse(text, context=body.context, default_phone=body.phone)
+        except SecurityPolicyException as spe:
+            raise HTTPException(status_code=spe.code, detail=spe.message)
 
     # 2. Shared AI Command Endpoint
     @app.post("/api/v1/ai/command")

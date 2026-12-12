@@ -14,7 +14,19 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { parseTransaction } from "@/ai/flows/transaction-parser-flow";
+
+interface ParsedTransactionResponse {
+  intent?: string;
+  entry_type?: "debit" | "credit" | null;
+  phone?: string;
+  customer_name: string;
+  amount: number;
+  items: string;
+  type: "credit" | "payment";
+  confidence_score: number;
+  requires_approval?: boolean;
+  message?: string | null;
+}
 
 const formSchema = z.object({
   query: z.string().min(3, "Please enter a transaction, e.g., '98... Ravi 500 udhaar'"),
@@ -40,13 +52,31 @@ export default function QuickAddLedger({ shopId, onEntryAdded }: QuickAddLedgerP
   const onSubmit = (values: FormValues) => {
     startTransition(async () => {
       try {
-        // 1. Parse the natural language query
-        const parsed = await parseTransaction({ query: values.query });
-        
-        if (parsed.confidence_score < 0.7) {
+        // 1. Parse the natural language query via server API route (proxies to canonical ai-services parser)
+        const response = await fetch("/api/parse-transaction", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: values.query, shopId }),
+        });
+
+        if (!response.ok) {
+          const errPayload = await response.json().catch(() => ({}));
+          throw new Error(errPayload?.error || "Failed to parse transaction");
+        }
+
+        const parsed = (await response.json()) as ParsedTransactionResponse;
+
+        if (
+          parsed.intent === "CLARIFICATION_REQUIRED" ||
+          !parsed.amount ||
+          parsed.amount <= 0 ||
+          parsed.confidence_score < 0.7
+        ) {
             toast({
-                title: "Low Confidence",
-                description: "The AI wasn't sure about that. Please try rephrasing or add the entry manually.",
+                title: "Clarification Required",
+                description:
+                  parsed.message ||
+                  "The AI wasn't sure about that. Please include a positive rupee amount or add the entry manually.",
                 variant: "destructive"
             });
             return;
