@@ -26,7 +26,13 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as express.Request).rawBody = buf;
+    },
+  })
+);
 app.use(express.static(path.join(__dirname, '../public')));
 
 const prisma = new PrismaClient();
@@ -63,10 +69,20 @@ const whatsappSender = new WhatsAppSender(
   process.env.WHATSAPP_PHONE_NUMBER_ID || ''
 );
 
+const whatsappVerifyToken = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+const whatsappAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+if (!whatsappVerifyToken) {
+  console.warn('[Security] WHATSAPP_VERIFY_TOKEN is unset — GET /whatsapp/webhook will fail closed with 403.');
+}
+if (!whatsappAppSecret) {
+  console.warn('[Security] WHATSAPP_APP_SECRET is unset — POST /whatsapp/webhook will fail closed with 401.');
+}
+
 const webhookHandler = new WhatsAppWebhookHandler(
   prisma,
   eventRouter,
-  process.env.WHATSAPP_VERIFY_TOKEN || 'default_verify_token'
+  whatsappVerifyToken,
+  whatsappAppSecret
 );
 
 const billParserQueue = eventRouter.getQueue('bill_parser');

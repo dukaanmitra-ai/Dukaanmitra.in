@@ -1,4 +1,5 @@
 import assert from 'assert';
+import crypto from 'crypto';
 import express from 'express';
 import http from 'http';
 import { EventStore } from '../src/core/events/event-store';
@@ -10,6 +11,8 @@ import { createWhatsAppRoutes } from '../src/api/routes/whatsapp.routes';
 import { OnboardingAgent } from '../src/core/agents/onboarding.agent';
 import { OnboardingSessionStore } from '../src/core/services/onboarding-session.store';
 import { WhatsAppWebhookHandler } from '../src/channels/whatsapp/webhook.handler';
+import { signMerchantToken } from '../src/api/middleware/auth.middleware';
+import { signBecknRequest } from '../src/api/middleware/webhook.middleware';
 import {
   WebhookDispatcherAgent,
   verifyWebhookSignature,
@@ -128,15 +131,49 @@ async function runSuite() {
     outboundMessages.push(job.data);
   });
 
+  const JWT_SECRET = 'test-delivery-dispatcher-jwt-secret!!';
+  const WHATSAPP_APP_SECRET = 'test-delivery-dispatcher-wa-secret!!';
+  const { publicKey: becknPubKey, privateKey: becknPrivKey } = crypto.generateKeyPairSync('ed25519');
+  const becknKeyId = 'buyerapp.ondc.org|key1|ed25519';
+  const becknPubPem = becknPubKey.export({ type: 'spki', format: 'pem' }).toString();
+
+  process.env.JWT_SECRET = JWT_SECRET;
+  process.env.WHATSAPP_APP_SECRET = WHATSAPP_APP_SECRET;
+  process.env.ONDC_PUBLIC_KEYS_JSON = JSON.stringify({ [becknKeyId]: becknPubPem });
+
+  const merchantToken = signMerchantToken({ sub: 'merchant_onboard_test', role: 'merchant' }, JWT_SECRET);
+  const merchantHeaders = { Authorization: `Bearer ${merchantToken}` };
+
+  const signOndc = (payload: any): { raw: string; headers: Record<string, string> } => {
+    const raw = JSON.stringify(payload);
+    return {
+      raw,
+      headers: { Authorization: signBecknRequest(Buffer.from(raw, 'utf8'), becknPrivKey, { keyId: becknKeyId }) },
+    };
+  };
+
+  const signMetaWhatsApp = (payload: any): Record<string, string> => {
+    const raw = JSON.stringify(payload);
+    const sig = crypto.createHmac('sha256', WHATSAPP_APP_SECRET).update(raw, 'utf8').digest('hex');
+    return { 'X-Hub-Signature-256': `sha256=${sig}` };
+  };
+
   const webhookHandler = new WhatsAppWebhookHandler(
     mockPrisma,
     eventRouter,
     'verify_token_test',
+    WHATSAPP_APP_SECRET,
     sessionStore
   );
 
   const app = express();
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        (req as express.Request).rawBody = buf;
+      },
+    })
+  );
   app.use('/ondc', createOndcRoutes(mockPrisma, eventRouter));
   app.use('/api', createAppRoutes(eventRouter, mockPrisma, webhookDispatcher));
   app.use('/whatsapp', createWhatsAppRoutes(webhookHandler, mockPrisma, eventRouter));
@@ -164,7 +201,7 @@ async function runSuite() {
 
     // ─── Test 1: POST /ondc/confirm persists fulfillment & POST /ondc/status returns live state ─
     console.log('1️⃣ Testing live ONDC fulfillment persistence (confirm -> status)...');
-    const confirmRes = await httpJson(baseUrl, 'POST', '/ondc/confirm', {
+    const confirmPayload = {
       context: becknContext,
       message: {
         order: {
@@ -185,25 +222,46 @@ async function runSuite() {
           payment: { type: 'ON-ORDER', status: 'PAID' },
         },
       },
-    });
+    };
+    const confirmRes = await httpJson(
+      baseUrl,
+      'POST',
+      '/ondc/confirm',
+      confirmPayload,
+      signOndc(confirmPayload).headers
+    );
     assert.strictEqual(confirmRes.status, 200);
     const orderId = confirmRes.data.message.order.id;
     assert(orderId.startsWith('ONDC-ORD-'));
 
-    const status1 = await httpJson(baseUrl, 'POST', '/ondc/status', {
+    const status1Payload = {
       context: { ...becknContext, action: 'status' },
       message: { order_id: orderId },
-    });
+    };
+    const status1 = await httpJson(
+      baseUrl,
+      'POST',
+      '/ondc/status',
+      status1Payload,
+      signOndc(status1Payload).headers
+    );
     assert.strictEqual(status1.status, 200);
     assert.strictEqual(status1.data.message.order.state, 'Accepted');
     assert.strictEqual(status1.data.message.order.fulfillments[0].state.descriptor.code, 'Order-Accepted');
     assert.strictEqual(status1.data.message.order.fulfillments[0].agent, undefined, 'Must not return hardcoded mock rider');
 
     // Missing order returns 404
-    const missingStatus = await httpJson(baseUrl, 'POST', '/ondc/status', {
+    const missingStatusPayload = {
       context: { ...becknContext, action: 'status' },
       message: { order_id: 'ONDC-ORD-DOES-NOT-EXIST' },
-    });
+    };
+    const missingStatus = await httpJson(
+      baseUrl,
+      'POST',
+      '/ondc/status',
+      missingStatusPayload,
+      signOndc(missingStatusPayload).headers
+    );
     assert.strictEqual(missingStatus.status, 404);
     console.log('   ✓ Live ONDC fulfillment persisted and queried accurately (404 on unknown order)');
 
@@ -241,10 +299,17 @@ async function runSuite() {
     assert.strictEqual(transientFailures, 1, 'Expected 1 transient failure recovered by retry');
 
     // Verify status endpoint now returns updated live state
-    const status2 = await httpJson(baseUrl, 'POST', '/ondc/status', {
+    const status2Payload = {
       context: { ...becknContext, action: 'status' },
       message: { order_id: orderId },
-    });
+    };
+    const status2 = await httpJson(
+      baseUrl,
+      'POST',
+      '/ondc/status',
+      status2Payload,
+      signOndc(status2Payload).headers
+    );
     assert.strictEqual(status2.status, 200);
     assert.strictEqual(status2.data.message.order.state, 'In-Transit');
     assert.strictEqual(status2.data.message.order.fulfillments[0].agent.name, 'Deepak Kumar');
@@ -306,10 +371,16 @@ async function runSuite() {
     // ─── Test 4: Interactive Onboarding via WhatsApp reply ────────────────────
     console.log('\n4️⃣ Testing interactive onboarding via POST /api/onboard + WhatsApp template reply...');
     const waPhone = '+919900112233';
-    const onboardStartWa = await httpJson(baseUrl, 'POST', '/api/onboard', {
-      phone: waPhone,
-      storeName: 'Sharma Kirana Mart',
-    });
+    const onboardStartWa = await httpJson(
+      baseUrl,
+      'POST',
+      '/api/onboard',
+      {
+        phone: waPhone,
+        storeName: 'Sharma Kirana Mart',
+      },
+      merchantHeaders
+    );
     assert.strictEqual(onboardStartWa.status, 202);
     await waitForQueue(80);
 
@@ -318,7 +389,7 @@ async function runSuite() {
     assert.strictEqual(pendingWa!.storeName, 'Sharma Kirana Mart');
 
     // Merchant replies "1" (Kirana) on WhatsApp
-    const waReplyRes = await httpJson(baseUrl, 'POST', '/whatsapp/webhook', {
+    const waReplyPayload = {
       object: 'whatsapp_business_account',
       entry: [
         {
@@ -339,7 +410,14 @@ async function runSuite() {
           ],
         },
       ],
-    });
+    };
+    const waReplyRes = await httpJson(
+      baseUrl,
+      'POST',
+      '/whatsapp/webhook',
+      waReplyPayload,
+      signMetaWhatsApp(waReplyPayload)
+    );
     assert.strictEqual(waReplyRes.status, 200);
     await waitForQueue(120);
 
@@ -359,18 +437,30 @@ async function runSuite() {
     // ─── Test 5: Interactive Onboarding via REST POST /api/onboard/confirm ────
     console.log('\n5️⃣ Testing interactive onboarding via POST /api/onboard + POST /api/onboard/confirm...');
     const restPhone = '+919900445566';
-    const onboardStartRest = await httpJson(baseUrl, 'POST', '/api/onboard', {
-      phone: restPhone,
-      storeName: 'City Care Pharmacy',
-    });
+    const onboardStartRest = await httpJson(
+      baseUrl,
+      'POST',
+      '/api/onboard',
+      {
+        phone: restPhone,
+        storeName: 'City Care Pharmacy',
+      },
+      merchantHeaders
+    );
     assert.strictEqual(onboardStartRest.status, 202);
     await waitForQueue(80);
     assert(await sessionStore.getPending(restPhone), 'Pending session must exist before confirm');
 
-    const confirmRest = await httpJson(baseUrl, 'POST', '/api/onboard/confirm', {
-      phone: restPhone,
-      selection: '2', // pharmacy
-    });
+    const confirmRest = await httpJson(
+      baseUrl,
+      'POST',
+      '/api/onboard/confirm',
+      {
+        phone: restPhone,
+        selection: '2', // pharmacy
+      },
+      merchantHeaders
+    );
     assert.strictEqual(confirmRest.status, 202);
     assert.strictEqual(confirmRest.data.templateKey, 'pharmacy');
     await waitForQueue(120);
@@ -454,7 +544,7 @@ async function runSuite() {
     assert.strictEqual(capturedWebhooks.length, countAfterApprove, 'Replaying STORE_ONBOARDED must not duplicate webhooks');
 
     // COD settlement delivery event also pauses in pending approval until super_admin approves
-    const codConfirm = await httpJson(baseUrl, 'POST', '/ondc/confirm', {
+    const codConfirmPayload = {
       context: becknContext,
       message: {
         order: {
@@ -467,7 +557,14 @@ async function runSuite() {
           payment: { type: 'ON-FULFILLMENT', status: 'NOT-PAID' },
         },
       },
-    });
+    };
+    const codConfirm = await httpJson(
+      baseUrl,
+      'POST',
+      '/ondc/confirm',
+      codConfirmPayload,
+      signOndc(codConfirmPayload).headers
+    );
     const codOrderId = codConfirm.data.message.order.id;
     await httpJson(
       baseUrl,
