@@ -42,9 +42,10 @@ export type Shop = {
   paid_till?: any;
   created_at?: any;
   updated_at?: any;
-  integrityStatus?: string;
+  integrityStatus?: 'healthy' | 'uninitialized' | 'compromised' | string;
   lastVerifiedAt?: any;
   ledgerRootHash?: string;
+  ledgerEntryCount?: number;
   settings?: {
     language?: "hi" | "en" | "hinglish";
     currency?: string;
@@ -85,6 +86,12 @@ export type LedgerEntry = {
   type: "credit" | "payment";
   source?: "whatsapp" | "app" | "manual" | "app-ai" | "whatsapp-ai";
   createdAt: any;
+  recordedAt?: string;
+  sequenceNumber?: number;
+  previousHash?: string;
+  entryHash?: string;
+  hashAlgorithm?: string;
+  correlationId?: string;
   raw_text?: string;
   source_model_version?: string;
   source_confidence?: number;

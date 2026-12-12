@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition } from "react";
-import { collection, serverTimestamp, doc, writeBatch, increment } from "firebase/firestore";
+import { collection } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +25,8 @@ import {
 } from "@/components/ui/select"
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useCollection, useMemoFirebase, FirestorePermissionError, errorEmitter } from "@/firebase";
+import { useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase";
+import { normalizePhoneNumber } from "@/lib/modules/ledger/phone";
 import type { Customer } from "@/docs/backend-types";
 import { Loader2 } from "lucide-react";
 
@@ -47,6 +48,7 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const firestore = useFirestore();
+  const auth = useAuth();
 
   const customersQuery = useMemoFirebase(() => {
     if (!shopId) return null;
@@ -71,58 +73,48 @@ export default function AddLedgerEntryForm({ shopId, onFinished }: AddLedgerEntr
         toast({ title: "Error", description: "Customer not found.", variant: "destructive" });
         return;
       }
-      
-      const batch = writeBatch(firestore);
-
-      // 1. Create Ledger Entry
-      const ledgerCollection = collection(firestore, "shops", shopId, "ledger");
-      const newLedgerRef = doc(ledgerCollection);
-      const ledgerData = {
-          id: newLedgerRef.id,
-          shop_id: shopId,
-          customerPhone: values.customer_phone,
-          customerName: customer.name,
-          amount: values.amount,
-          item: values.item,
-          type: values.type,
-          createdAt: serverTimestamp(),
-          source: 'app',
-      };
-      batch.set(newLedgerRef, ledgerData);
-
-      // 2. Update Customer Stats
-      const customerRef = doc(firestore, "shops", shopId, "customers", values.customer_phone);
-      const udhaarAmount = values.type === 'credit' ? values.amount : -values.amount;
-      const updatedCustomerData: any = {
-        visit_count: increment(1),
-        total_spent: increment(values.amount),
-        totalUdhaar: increment(udhaarAmount),
-        last_visit: serverTimestamp(),
-        updated_at: serverTimestamp(),
-      };
-      
-      if (values.type === 'payment') {
-          updatedCustomerData.lastPaymentDate = serverTimestamp();
-          updatedCustomerData.reminderCount = 0;
-      }
-
-      batch.update(customerRef, updatedCustomerData);
 
       try {
-        await batch.commit();
+        const normalizedPhone = normalizePhoneNumber(values.customer_phone);
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          toast({ title: "Authentication Required", description: "Please sign in again to record a transaction.", variant: "destructive" });
+          return;
+        }
+
+        const response = await fetch("/api/ledger/entries", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            shopId,
+            customerPhone: normalizedPhone,
+            customerName: customer.name,
+            amount: values.amount,
+            item: values.item,
+            type: values.type,
+            source: "app",
+          }),
+        });
+
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.success) {
+          throw new Error(payload.message || "Could not save entry.");
+        }
+
         toast({
-            title: "Ledger Entry Added!",
-            description: `A new transaction for ${customer.name} has been recorded.`,
+          title: "Ledger Entry Added!",
+          description: `A new hash-chained transaction for ${customer.name} has been recorded.`,
         });
         onFinished();
-      } catch (serverError) {
-        const permissionError = new FirestorePermissionError({
-            path: `shops/${shopId}/ledger (batched write)`,
-            operation: 'write',
-            requestResourceData: { ledger: ledgerData, customerUpdate: updatedCustomerData },
+      } catch (serverError: any) {
+        toast({
+          title: "Error",
+          description: serverError?.message || "Could not save entry.",
+          variant: "destructive",
         });
-        errorEmitter.emit('permission-error', permissionError);
-        toast({ title: "Error", description: "Could not save entry.", variant: "destructive" });
       }
     });
   };

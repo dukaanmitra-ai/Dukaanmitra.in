@@ -4,11 +4,19 @@ import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { adminDb } from '@/lib/firebase-admin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import {
+  LEDGER_SYNC_OUTBOX_COLLECTION,
+  mirrorLedgerEntryToCoreEngine,
+  type LedgerMirrorPayload,
+} from '@/lib/modules/ledger/services/core-engine-sync';
+
+const MAX_LEDGER_SYNC_RETRIES = 5;
 
 /**
  * Autonomous Self-Healing Flow.
  * Recovery Engine for Stage-5 Architecture.
- * Fixes "Stuck" interactions and retries failed messaging ops.
+ * Fixes "Stuck" interactions, retries failed messaging ops, and replays
+ * failed PostgreSQL ledger mirror records.
  */
 const selfHealingFlow = ai.defineFlow(
   {
@@ -17,6 +25,7 @@ const selfHealingFlow = ai.defineFlow(
     outputSchema: z.object({
       healedInteractions: z.number(),
       healedOutbox: z.number(),
+      healedLedgerSync: z.number(),
     }),
   },
   async () => {
@@ -59,7 +68,55 @@ const selfHealingFlow = ai.defineFlow(
         }
     }
 
-    return { healedInteractions, healedOutbox };
+    // 3. Recovery: Failed PostgreSQL Ledger Mirror Outbox (Retry up to 5 times)
+    const failedLedgerSyncs = await adminDb.collection(LEDGER_SYNC_OUTBOX_COLLECTION)
+        .where('status', '==', 'failed')
+        .limit(20)
+        .get();
+
+    let healedLedgerSync = 0;
+    for (const doc of failedLedgerSyncs.docs) {
+        const data = doc.data();
+        const retryCount = typeof data.retryCount === 'number' ? data.retryCount : 0;
+        if (retryCount >= MAX_LEDGER_SYNC_RETRIES) {
+            await doc.ref.update({
+                status: 'dead_letter',
+                updated_at: FieldValue.serverTimestamp(),
+            });
+            continue;
+        }
+
+        const payload = data.payload as LedgerMirrorPayload | undefined;
+        if (!payload) {
+            await doc.ref.update({
+                status: 'dead_letter',
+                lastError: 'Missing mirror payload in outbox record.',
+                updated_at: FieldValue.serverTimestamp(),
+            });
+            continue;
+        }
+
+        const result = await mirrorLedgerEntryToCoreEngine(payload);
+        if (result.mirrored) {
+            await doc.ref.update({
+                status: 'synced',
+                synced_at: FieldValue.serverTimestamp(),
+                updated_at: FieldValue.serverTimestamp(),
+                lastError: null,
+            });
+            healedLedgerSync++;
+        } else {
+            const nextRetry = retryCount + 1;
+            await doc.ref.update({
+                status: nextRetry >= MAX_LEDGER_SYNC_RETRIES ? 'dead_letter' : 'failed',
+                retryCount: FieldValue.increment(1),
+                lastError: result.error || 'Mirror retry failed',
+                updated_at: FieldValue.serverTimestamp(),
+            });
+        }
+    }
+
+    return { healedInteractions, healedOutbox, healedLedgerSync };
   }
 );
 

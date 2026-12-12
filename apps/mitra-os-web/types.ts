@@ -32,6 +32,7 @@ import { Timestamp, FieldValue } from 'firebase/firestore';
 export interface StoreCustomer {
   id?: string;
   storeId: string;
+  phone: string;
   name: string;
   balance: number;
   lastTransactionAt: Timestamp | FieldValue | string;
@@ -41,6 +42,7 @@ export interface StoreTransaction {
   id?: string;
   storeId: string;
   customerId: string;
+  customerPhone?: string;
   type: TransactionType;
   amount: number;
   description: string;
@@ -65,9 +67,9 @@ export interface Transaction {
 }
 
 export type ParsedTransaction =
-  | { type: 'sale'; amount: number; customerName?: string; items?: string; description?: string }
-  | { type: 'udhaar'; amount: number; customerName: string; items?: string; description?: string }
-  | { type: 'payment'; amount: number; customerName: string; description?: string };
+  | { type: 'sale'; amount: number; customerPhone: string; customerName?: string; items?: string; description?: string }
+  | { type: 'udhaar'; amount: number; customerPhone: string; customerName?: string; items?: string; description?: string }
+  | { type: 'payment'; amount: number; customerPhone: string; customerName?: string; description?: string };
 
 export interface ProjectHealthData {
   totalTasks: number;

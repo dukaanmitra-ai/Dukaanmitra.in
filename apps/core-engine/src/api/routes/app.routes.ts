@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { EventRouter } from '../../core/events/event-router';
 import { InventoryService } from '../../core/services/inventory.service';
+import { LedgerMirrorService } from '../../core/services/ledger-mirror.service';
 import { listTemplates, getTemplate } from '../../core/templates/business-templates';
 import {
   EventType, EventSource, SaleAddSchema, InventoryIntentSchema, OnboardStartSchema, KnowledgeCapturedSchema,
@@ -10,6 +11,33 @@ import {
 export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient): Router {
   const router = Router();
   const inventory = new InventoryService(prisma);
+  const ledgerMirror = new LedgerMirrorService(prisma);
+
+  // ─── Ledger Mirror (Idempotent PostgreSQL Sync from Firestore) ────────────
+
+  router.post('/ledger/mirror', async (req: Request, res: Response) => {
+    try {
+      const configuredKey = process.env.CORE_ENGINE_API_KEY;
+      if (configuredKey) {
+        const providedKey = req.header('x-internal-api-key');
+        if (!providedKey || providedKey !== configuredKey) {
+          return res.status(401).json({ success: false, error: 'Unauthorized internal mirror request' });
+        }
+      }
+
+      const result = await ledgerMirror.mirrorEntry(req.body);
+      res.status(result.idempotent ? 200 : 201).json({
+        success: true,
+        ...result,
+      });
+    } catch (error) {
+      console.error('Error mirroring ledger entry:', error);
+      res.status(400).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  });
 
   router.post('/sales', async (req: Request, res: Response) => {
     try {

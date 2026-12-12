@@ -4,12 +4,35 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { LedgerEntry } from '@/docs/backend-types';
 import { AuditService } from '../../audit/services/audit-service';
 import { eventBus } from '@/lib/services/domain-event-bus';
+import {
+  GENESIS_HASH,
+  HASH_ALGORITHM,
+  computeEntryHash,
+} from '../hash-chain';
+import { normalizePhoneNumber } from '../phone';
+import {
+  enqueueLedgerSyncRetry,
+  mirrorLedgerEntryToCoreEngine,
+  type LedgerMirrorPayload,
+} from './core-engine-sync';
 import crypto from 'crypto';
+
+export interface AddLedgerEntryResult {
+  entryId: string;
+  sequenceNumber: number;
+  previousHash: string;
+  entryHash: string;
+  correlationId: string;
+  recordedAt: string;
+  customerPhone: string;
+  mirrored: boolean;
+}
 
 /**
  * LedgerService: The Customer Memory Custodian.
- * 
- * Manages the entire lifecycle of a customer transaction and state.
+ *
+ * Manages the entire lifecycle of a customer transaction and state with
+ * deterministic SHA-256 hash chaining and PostgreSQL mirroring.
  * Transition: NEW -> REGULAR -> LOYAL (VIP).
  */
 export class LedgerService {
@@ -25,106 +48,234 @@ export class LedgerService {
       source: LedgerEntry['source'];
     },
     correlationId: string = crypto.randomUUID()
-  ) {
-    // Permission check
+  ): Promise<AddLedgerEntryResult> {
+    // Permission check (strict tenant isolation)
     if (actor.role !== 'super_admin' && actor.shopId !== shopId && actor.role !== 'system') {
       throw new Error('[LedgerService] Tenant isolation violation.');
     }
+
+    if (typeof payload.amount !== 'number' || !Number.isFinite(payload.amount) || payload.amount <= 0) {
+      throw new Error('[LedgerService] Amount must be a positive finite number.');
+    }
+
+    if (payload.type !== 'credit' && payload.type !== 'payment') {
+      throw new Error('[LedgerService] Transaction type must be credit or payment.');
+    }
+
+    const normalizedPhone = normalizePhoneNumber(payload.customerPhone);
+    const normalizedAmount = Number(payload.amount.toFixed(2));
+    const itemText = (payload.item || 'Saman').trim() || 'Saman';
+    const source = payload.source || 'app';
 
     const shopRef = adminDb.collection('shops').doc(shopId);
     const ledgerRef = shopRef.collection('ledger').doc();
     const entryId = ledgerRef.id;
 
-    return await adminDb.runTransaction(async (transaction) => {
+    const committed = await adminDb.runTransaction(async (transaction) => {
       const shopDoc = await transaction.get(shopRef);
       if (!shopDoc.exists) throw new Error('Shop not found');
-      
+
       const shopData = shopDoc.data()!;
-      // Revenue Gate
-      if (shopData.status === 'locked' || shopData.status === 'suspended') {
-          throw new Error('[LedgerService] Subscription expired or locked.');
+      // Revenue & Integrity Gate
+      if (
+        shopData.status === 'locked' ||
+        shopData.status === 'suspended' ||
+        shopData.status === 'integrity_lock'
+      ) {
+        throw new Error('[LedgerService] Subscription expired or shop locked.');
       }
 
-      const udhaarImpact = payload.type === 'credit' ? payload.amount : -payload.amount;
-      const customerRef = shopRef.collection('customers').doc(payload.customerPhone);
+      const udhaarImpact = payload.type === 'credit' ? normalizedAmount : -normalizedAmount;
+      const customerRef = shopRef.collection('customers').doc(normalizedPhone);
       const customerDoc = await transaction.get(customerRef);
 
-      // 1. Record the Transaction
+      const previousHash =
+        typeof shopData.ledgerRootHash === 'string' && shopData.ledgerRootHash.length > 0
+          ? shopData.ledgerRootHash
+          : GENESIS_HASH;
+      const currentEntryCount =
+        typeof shopData.ledgerEntryCount === 'number' && Number.isInteger(shopData.ledgerEntryCount)
+          ? shopData.ledgerEntryCount
+          : 0;
+      const sequenceNumber = currentEntryCount + 1;
+      const recordedAt = new Date().toISOString();
+
+      const entryHash = computeEntryHash({
+        sequenceNumber,
+        previousHash,
+        shopId,
+        entryId,
+        customerPhone: normalizedPhone,
+        amount: normalizedAmount,
+        type: payload.type,
+        item: itemText,
+        source,
+        correlationId,
+        recordedAt,
+      });
+
+      const resolvedCustomerName =
+        payload.customerName?.trim() ||
+        customerDoc.data()?.name ||
+        `Grahak ${normalizedPhone.slice(-4)}`;
+
+      // 1. Record the hash-chained Transaction
       transaction.set(ledgerRef, {
         id: entryId,
         shop_id: shopId,
         actorId: actor.id,
-        customerPhone: payload.customerPhone,
-        customerName: payload.customerName || 'Grahak',
-        amount: payload.amount,
-        item: payload.item || 'Saman',
+        customerPhone: normalizedPhone,
+        customerName: resolvedCustomerName,
+        amount: normalizedAmount,
+        item: itemText,
         type: payload.type,
-        source: payload.source,
+        source,
         correlationId,
+        sequenceNumber,
+        previousHash,
+        entryHash,
+        hashAlgorithm: HASH_ALGORITHM,
+        recordedAt,
         createdAt: FieldValue.serverTimestamp(),
       });
 
       // 2. Update the "Customer Memory" (Lifecycle Engine)
       if (!customerDoc.exists) {
-          // Arrival: Initial Setup
-          transaction.set(customerRef, {
-              shop_id: shopId,
-              phone: payload.customerPhone,
-              name: payload.customerName || `Grahak ${payload.customerPhone.slice(-4)}`,
-              totalUdhaar: udhaarImpact,
-              total_spent: payload.amount,
-              visit_count: 1,
-              status: 'NEW',
-              first_visit: FieldValue.serverTimestamp(),
-              last_visit: FieldValue.serverTimestamp(),
-              created_at: FieldValue.serverTimestamp(),
-              updated_at: FieldValue.serverTimestamp(),
-          });
+        transaction.set(customerRef, {
+          shop_id: shopId,
+          phone: normalizedPhone,
+          name: resolvedCustomerName,
+          totalUdhaar: udhaarImpact,
+          total_spent: normalizedAmount,
+          visit_count: 1,
+          status: 'NEW',
+          first_visit: FieldValue.serverTimestamp(),
+          last_visit: FieldValue.serverTimestamp(),
+          lastPaymentDate: payload.type === 'payment' ? FieldValue.serverTimestamp() : null,
+          reminderCount: 0,
+          created_at: FieldValue.serverTimestamp(),
+          updated_at: FieldValue.serverTimestamp(),
+        });
       } else {
-          // Retention: Updating patterns
-          const currentVisits = (customerDoc.data()?.visit_count || 0) + 1;
-          let newStatus = 'REGULAR';
-          if (currentVisits >= 5) newStatus = 'LOYAL'; // VIP Threshold
+        const currentVisits = (customerDoc.data()?.visit_count || 0) + 1;
+        let newStatus = 'REGULAR';
+        if (currentVisits >= 5) newStatus = 'LOYAL'; // VIP Threshold
 
-          transaction.update(customerRef, {
-              totalUdhaar: FieldValue.increment(udhaarImpact),
-              total_spent: FieldValue.increment(payload.amount),
-              visit_count: FieldValue.increment(1),
-              status: newStatus,
-              last_visit: FieldValue.serverTimestamp(),
-              updated_at: FieldValue.serverTimestamp(),
-          });
+        const customerUpdate: Record<string, unknown> = {
+          totalUdhaar: FieldValue.increment(udhaarImpact),
+          total_spent: FieldValue.increment(normalizedAmount),
+          visit_count: FieldValue.increment(1),
+          status: newStatus,
+          last_visit: FieldValue.serverTimestamp(),
+          updated_at: FieldValue.serverTimestamp(),
+        };
+
+        if (payload.type === 'payment') {
+          customerUpdate.lastPaymentDate = FieldValue.serverTimestamp();
+          customerUpdate.reminderCount = 0;
+        }
+
+        transaction.update(customerRef, customerUpdate);
       }
 
-      // 3. Update Shop-level Impact Metrics
+      // 3. Atomically advance Shop integrity metadata and impact metrics
       transaction.update(shopRef, {
+        ledgerRootHash: entryHash,
+        integrityStatus: 'healthy',
+        lastVerifiedAt: FieldValue.serverTimestamp(),
+        ledgerEntryCount: sequenceNumber,
         lastActive: FieldValue.serverTimestamp(),
-        "impact_metrics.total_entries": FieldValue.increment(1),
-        "impact_metrics.total_recovery_inr": payload.type === 'payment' ? FieldValue.increment(payload.amount) : FieldValue.increment(0)
+        'impact_metrics.total_entries': FieldValue.increment(1),
+        'impact_metrics.total_recovery_inr':
+          payload.type === 'payment'
+            ? FieldValue.increment(normalizedAmount)
+            : FieldValue.increment(0),
       });
 
-      return { entryId };
-    }).then(async (result) => {
-        // Log for Audit
-        await AuditService.log({
-          actorId: actor.id,
-          actorRole: actor.role,
-          action: 'ledger:entry:create',
-          targetType: 'ledger',
-          targetId: result.entryId,
-          shopId: shopId,
-          correlationId,
-          after: payload
-        });
-
-        // Trigger side-effects (e.g. Daily Summaries)
-        eventBus.emit('ledger.entry.created', 'ledger', { 
-            shopId, 
-            entryId: result.entryId, 
-            payload 
-        }, correlationId);
-
-        return result.entryId;
+      return {
+        entryId,
+        sequenceNumber,
+        previousHash,
+        entryHash,
+        recordedAt,
+        customerName: resolvedCustomerName,
+      };
     });
+
+    // Log for Audit
+    await AuditService.log({
+      actorId: actor.id,
+      actorRole: actor.role,
+      action: 'ledger:entry:create',
+      targetType: 'ledger',
+      targetId: committed.entryId,
+      shopId,
+      correlationId,
+      after: {
+        ...payload,
+        customerPhone: normalizedPhone,
+        amount: normalizedAmount,
+        sequenceNumber: committed.sequenceNumber,
+        entryHash: committed.entryHash,
+      },
+    });
+
+    // Trigger side-effects (e.g. Daily Summaries)
+    eventBus.emit(
+      'ledger.entry.created',
+      'ledger',
+      {
+        shopId,
+        entryId: committed.entryId,
+        payload: {
+          ...payload,
+          customerPhone: normalizedPhone,
+          amount: normalizedAmount,
+        },
+        sequenceNumber: committed.sequenceNumber,
+        entryHash: committed.entryHash,
+      },
+      correlationId
+    );
+
+    // Mirror committed entry idempotently to core-engine PostgreSQL; enqueue retry on failure
+    const mirrorPayload: LedgerMirrorPayload = {
+      correlationId,
+      firestoreEntryId: committed.entryId,
+      shopId,
+      customerPhone: normalizedPhone,
+      customerName: committed.customerName,
+      amount: normalizedAmount,
+      type: payload.type,
+      item: itemText,
+      source,
+      sequenceNumber: committed.sequenceNumber,
+      previousHash: committed.previousHash,
+      entryHash: committed.entryHash,
+      recordedAt: committed.recordedAt,
+    };
+
+    const mirrorResult = await mirrorLedgerEntryToCoreEngine(mirrorPayload);
+    if (!mirrorResult.mirrored) {
+      try {
+        await enqueueLedgerSyncRetry(
+          mirrorPayload,
+          mirrorResult.error || 'Unknown mirror error'
+        );
+      } catch (outboxError) {
+        console.error('[LedgerService] Failed to enqueue ledger sync retry:', outboxError);
+      }
+    }
+
+    return {
+      entryId: committed.entryId,
+      sequenceNumber: committed.sequenceNumber,
+      previousHash: committed.previousHash,
+      entryHash: committed.entryHash,
+      correlationId,
+      recordedAt: committed.recordedAt,
+      customerPhone: normalizedPhone,
+      mirrored: mirrorResult.mirrored,
+    };
   }
 }

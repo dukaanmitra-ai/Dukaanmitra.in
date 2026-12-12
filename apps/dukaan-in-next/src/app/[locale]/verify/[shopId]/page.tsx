@@ -1,27 +1,81 @@
 
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { doc } from 'firebase/firestore';
-import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ShieldCheck, ShieldAlert, History, CheckCircle2, Lock, BadgeCheck, Globe } from "lucide-react";
+import { ShieldCheck, ShieldAlert, History, CheckCircle2, Lock, BadgeCheck, Globe, Clock, Loader2 } from "lucide-react";
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
-import type { Shop } from '@/docs/backend-types';
-import { Loader2 } from 'lucide-react';
+
+type IntegrityStatus = 'healthy' | 'uninitialized' | 'compromised';
+
+interface VerificationReport {
+  shopId: string;
+  shopName: string;
+  status: IntegrityStatus;
+  rootHash: string | null;
+  entryCount: number;
+  lastVerifiedAt: string | null;
+  verifiedAt: string;
+  reason?: string;
+}
 
 export default function PublicVerificationPage() {
   const params = useParams();
   const shopId = params?.shopId as string;
-  const firestore = useFirestore();
 
-  const shopRef = useMemoFirebase(() => {
-    if (!shopId) return null;
-    return doc(firestore!, "shops", shopId);
-  }, [firestore, shopId]);
+  const [report, setReport] = useState<VerificationReport | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
-  const { data: shop, isLoading } = useDoc<Shop>(shopRef);
+  useEffect(() => {
+    if (!shopId) {
+      setIsLoading(false);
+      setNotFound(true);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function fetchVerification() {
+      setIsLoading(true);
+      setNotFound(false);
+      try {
+        const res = await fetch(`/api/verify/${encodeURIComponent(shopId)}`, {
+          cache: 'no-store',
+        });
+        if (res.status === 404) {
+          if (!cancelled) {
+            setReport(null);
+            setNotFound(true);
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error('Verification request failed');
+        }
+        const data = (await res.json()) as VerificationReport;
+        if (!cancelled) {
+          setReport(data);
+        }
+      } catch {
+        if (!cancelled) {
+          setReport(null);
+          setNotFound(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    fetchVerification();
+    return () => {
+      cancelled = true;
+    };
+  }, [shopId]);
 
   if (isLoading) {
     return (
@@ -31,7 +85,7 @@ export default function PublicVerificationPage() {
     );
   }
 
-  if (!shop) {
+  if (notFound || !report) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
         <Card className="max-w-md w-full border-destructive/50">
@@ -45,7 +99,37 @@ export default function PublicVerificationPage() {
     );
   }
 
-  const isHealthy = shop.integrityStatus === 'healthy';
+  const isHealthy = report.status === 'healthy';
+  const isUninitialized = report.status === 'uninitialized';
+
+  const cardBorderClass = isHealthy
+    ? 'border-success/50 shadow-lg shadow-success/10'
+    : isUninitialized
+      ? 'border-muted-foreground/30 shadow-sm'
+      : 'border-destructive/50';
+
+  const iconContainerClass = isHealthy
+    ? 'bg-success/10 text-success'
+    : isUninitialized
+      ? 'bg-muted text-muted-foreground'
+      : 'bg-destructive/10 text-destructive';
+
+  const badgeVariant = isHealthy ? 'default' : isUninitialized ? 'secondary' : 'destructive';
+  const badgeLabel = isHealthy
+    ? 'CRYPTOGRAPHICALLY VERIFIED'
+    : isUninitialized
+      ? 'Unverified (No Entries)'
+      : 'INTEGRITY LOCK';
+
+  const stateLabel = isHealthy
+    ? 'Healthy'
+    : isUninitialized
+      ? 'Unverified (No Entries)'
+      : 'Compromised';
+
+  const verifiedDate = report.lastVerifiedAt
+    ? new Date(report.lastVerifiedAt)
+    : new Date(report.verifiedAt);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-12 px-6">
@@ -58,18 +142,18 @@ export default function PublicVerificationPage() {
             <p className="text-muted-foreground italic font-medium">"Deterministic Proof of Financial Sovereignty"</p>
         </div>
 
-        <Card className={`border-2 ${isHealthy ? 'border-success/50 shadow-lg shadow-success/10' : 'border-destructive/50'}`}>
+        <Card className={`border-2 ${cardBorderClass}`}>
           <CardHeader className="flex flex-row items-center gap-4">
-            <div className={`p-3 rounded-2xl ${isHealthy ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}>
-                {isHealthy ? <BadgeCheck size={32}/> : <Lock size={32}/>}
+            <div className={`p-3 rounded-2xl ${iconContainerClass}`}>
+                {isHealthy ? <BadgeCheck size={32}/> : isUninitialized ? <Clock size={32}/> : <Lock size={32}/>}
             </div>
             <div>
-                <CardTitle className="text-2xl font-black uppercase tracking-tight">{shop.name}</CardTitle>
+                <CardTitle className="text-2xl font-black uppercase tracking-tight">{report.shopName}</CardTitle>
                 <div className="flex items-center gap-2 mt-1">
-                    <Badge variant={isHealthy ? "default" : "destructive"}>
-                        {isHealthy ? 'CRYPTOGRAPHICALLY VERIFIED' : 'INTEGRITY LOCK'}
+                    <Badge variant={badgeVariant}>
+                        {badgeLabel}
                     </Badge>
-                    <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">ID: {shop.id}</span>
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">ID: {report.shopId}</span>
                 </div>
             </div>
           </CardHeader>
@@ -78,23 +162,31 @@ export default function PublicVerificationPage() {
                 <div className="space-y-1">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Ledger State</p>
                     <p className="font-black text-lg flex items-center gap-2">
-                        {isHealthy ? <CheckCircle2 className="text-success h-5 w-5" /> : <ShieldAlert className="text-destructive h-5 w-5" />}
-                        {isHealthy ? 'Healthy' : 'Compromised'}
+                        {isHealthy ? (
+                          <CheckCircle2 className="text-success h-5 w-5" />
+                        ) : isUninitialized ? (
+                          <Clock className="text-muted-foreground h-5 w-5" />
+                        ) : (
+                          <ShieldAlert className="text-destructive h-5 w-5" />
+                        )}
+                        {stateLabel}
                     </p>
                 </div>
                 <div className="space-y-1">
                     <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Last Verified</p>
-                    <p className="font-black text-lg">{format(shop.lastVerifiedAt?.toDate?.() || new Date(), "HH:mm, PP")}</p>
+                    <p className="font-black text-lg">
+                      {isUninitialized ? 'No entries yet' : format(verifiedDate, "HH:mm, PP")}
+                    </p>
                 </div>
             </div>
 
             <div className="p-4 bg-muted/50 rounded-xl space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                    <span>Root Hash (SHA-256)</span>
+                    <span>Root Hash (SHA-256) • {report.entryCount} {report.entryCount === 1 ? 'Entry' : 'Entries'}</span>
                     <History size={12}/>
                 </div>
                 <p className="font-mono text-xs break-all leading-relaxed p-3 bg-background rounded-lg border">
-                    {shop.ledgerRootHash || 'NO_ENTRIES_RECORDED'}
+                    {report.rootHash || 'NO_ENTRIES_RECORDED'}
                 </p>
             </div>
 

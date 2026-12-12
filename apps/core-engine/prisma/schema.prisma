@@ -28,6 +28,7 @@ model Customer {
   phone             String    @unique
   name              String?
   totalSales        Float     @default(0)
+  totalUdhaar       Float     @default(0)
   totalOrders       Int       @default(0)
   lastOrderAt       DateTime?
   preferredMode     String?
@@ -36,9 +37,35 @@ model Customer {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  sales Sale[]
+  sales         Sale[]
+  ledgerEntries LedgerEntry[]
 
   @@index([phone])
+}
+
+model LedgerEntry {
+  id               String   @id @default(cuid())
+  correlationId    String   @unique
+  firestoreEntryId String?  @unique
+  shopId           String
+  customerId       String
+  customer         Customer @relation(fields: [customerId], references: [id])
+  customerPhone    String
+  customerName     String?
+  amount           Float
+  type             String // credit | payment
+  item             String?
+  source           String   @default("app")
+  sequenceNumber   Int
+  previousHash     String
+  entryHash        String
+  recordedAt       DateTime
+  createdAt        DateTime @default(now())
+
+  @@index([shopId, sequenceNumber])
+  @@index([customerId])
+  @@index([customerPhone])
+  @@index([correlationId])
 }
 
 model Sale {
