@@ -5,6 +5,7 @@ import {
 } from "../../services/geminiService";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { ErrorBanner } from "../ui/ErrorBanner";
 import { Input } from "../ui/Input";
 import { useStoreDashboard } from "./StoreDashboardContext";
 
@@ -25,6 +26,10 @@ export const MarketingQrModule: React.FC = () => {
   const [generatedPoster, setGeneratedPoster] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPosterGenerating, setIsPosterGenerating] = useState(false);
+  const [marketingError, setMarketingError] = useState<string | null>(null);
+  const [lastMarketingAction, setLastMarketingAction] = useState<
+    "text" | "poster"
+  >("text");
 
   const defaultShopName = useMemo(
     () =>
@@ -36,6 +41,8 @@ export const MarketingQrModule: React.FC = () => {
   const [qrUpi, setQrUpi] = useState("sharmakirana@upi");
 
   const handleGenerateMarketing = async () => {
+    setLastMarketingAction("text");
+    setMarketingError(null);
     setIsGenerating(true);
     try {
       if (isDemoMode) {
@@ -50,12 +57,20 @@ export const MarketingQrModule: React.FC = () => {
         );
         setGeneratedContent(content);
       }
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate marketing copy. Please try again.";
+      setMarketingError(message);
     } finally {
       setIsGenerating(false);
     }
   };
 
   const handleGeneratePoster = async () => {
+    setLastMarketingAction("poster");
+    setMarketingError(null);
     setIsPosterGenerating(true);
     try {
       if (isDemoMode) {
@@ -69,8 +84,13 @@ export const MarketingQrModule: React.FC = () => {
         );
         setGeneratedPoster(poster);
       }
-    } catch (e) {
-      console.error("Poster gen failed", e);
+    } catch (error: unknown) {
+      console.error("Poster gen failed", error);
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Unable to generate promotional poster. Please try again.";
+      setMarketingError(message);
     } finally {
       setIsPosterGenerating(false);
     }
@@ -170,6 +190,23 @@ export const MarketingQrModule: React.FC = () => {
                     Rendering...
                   </p>
                 </div>
+              ) : marketingError ? (
+                <ErrorBanner
+                  variant="dark"
+                  title={
+                    lastMarketingAction === "poster"
+                      ? "Poster generation failed"
+                      : "Marketing copy failed"
+                  }
+                  message={marketingError}
+                  onRetry={
+                    lastMarketingAction === "poster"
+                      ? handleGeneratePoster
+                      : handleGenerateMarketing
+                  }
+                  retryLabel="Try Again"
+                  className="w-full"
+                />
               ) : generatedPoster ? (
                 <img
                   loading="lazy"

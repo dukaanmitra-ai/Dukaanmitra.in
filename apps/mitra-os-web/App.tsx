@@ -7,6 +7,7 @@ import Layout from './components/Layout';
 import { NotFound } from './components/NotFound';
 import ScrollToTop from './components/ScrollToTop';
 import { Helmet } from 'react-helmet-async';
+import { ToastProvider } from './components/ui/ToastProvider';
 import { AuthSessionProvider, useAuthSession } from './contexts/AuthSessionContext';
 import { DEMO_STORE_ID, readDemoSession } from './lib/demoSessionStorage';
 import { LoginPage } from './components/LoginPage';
@@ -126,7 +127,7 @@ function ProtectedRoute({ children, adminOnly = false }: { children: React.React
     return <Navigate to="/login" replace />;
   }
 
-  // Admin routes strictly require a Firebase-authenticated user verified via admins/{uid}
+  // Admin routes strictly require a Firebase-authenticated user verified via unified users/{uid}
   if (adminOnly && !isAdmin) {
     return <Navigate to="/dashboard" replace />;
   }
@@ -185,7 +186,7 @@ function AppContent() {
   const effectiveStoreId = role?.storeId || DEMO_STORE_ID;
 
   return (
-    <>
+    <ToastProvider>
       <Helmet>
         <link rel="canonical" href={`https://dukaanmitra.in${location.pathname}`} />
         <meta property="og:url" content={`https://dukaanmitra.in${location.pathname}`} />
@@ -328,7 +329,7 @@ function AppContent() {
         </Routes>
         </Suspense>
       </Layout>
-    </>
+    </ToastProvider>
   );
 }
 

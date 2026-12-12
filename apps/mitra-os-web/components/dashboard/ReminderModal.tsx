@@ -1,24 +1,29 @@
 import React from "react";
 import { Button } from "../ui/Button";
+import { ErrorBanner } from "../ui/ErrorBanner";
 import { AlertModalTarget } from "./StoreDashboardContext";
 
 interface ReminderModalProps {
   selectedAlert: AlertModalTarget | null;
   alertNudge: string;
+  alertError?: string | null;
   isAlertProcessing: boolean;
   isBlasting: boolean;
   blastProgress: number;
   onClose: () => void;
+  onRetry?: () => void;
   onExecuteBlast: () => void;
 }
 
 export const ReminderModal: React.FC<ReminderModalProps> = ({
   selectedAlert,
   alertNudge,
+  alertError,
   isAlertProcessing,
   isBlasting,
   blastProgress,
   onClose,
+  onRetry,
   onExecuteBlast,
 }) => {
   if (!selectedAlert) return null;
@@ -79,6 +84,14 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
                     Computing Best Outcome...
                   </span>
                 </div>
+              ) : alertError ? (
+                <ErrorBanner
+                  title="Could not generate reminder nudge"
+                  message={alertError}
+                  onRetry={onRetry}
+                  retryLabel="Try Again"
+                  className="w-full"
+                />
               ) : (
                 <div className="space-y-3 text-center animate-in fade-in duration-500">
                   <p className="text-lg sm:text-xl font-black italic text-slate-800 leading-relaxed tracking-tight">
@@ -105,7 +118,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
               type="button"
               onClick={onExecuteBlast}
               isLoading={isBlasting}
-              disabled={isAlertProcessing}
+              disabled={isAlertProcessing || Boolean(alertError)}
               variant="primary"
               className="py-4 relative overflow-hidden"
             >

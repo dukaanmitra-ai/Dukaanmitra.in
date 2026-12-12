@@ -61,7 +61,7 @@ describe("Dedicated merchant routes, inline ledger forms, and Udhaar balances", 
   it("renders dedicated merchant sidebar links with no public marketing routes and Public Website in a new tab", async () => {
     renderAt("/dashboard");
 
-    const mainNav = await screen.findByRole("navigation", { name: "Main Navigation" });
+    const mainNav = await screen.findByRole("navigation", { name: "Primary" });
     const links = within(mainNav).getAllByRole("link");
     const hrefs = links.map((l) => l.getAttribute("href"));
 
@@ -103,7 +103,7 @@ describe("Dedicated merchant routes, inline ledger forms, and Udhaar balances", 
 
     for (const { path, expectedText } of routes) {
       const { unmount } = renderAt(path);
-      expect(await screen.findByRole("navigation", { name: "Main Navigation" })).toBeInTheDocument();
+      expect(await screen.findByRole("navigation", { name: "Primary" })).toBeInTheDocument();
       expect(await screen.findByText(expectedText)).toBeInTheDocument();
       unmount();
     }

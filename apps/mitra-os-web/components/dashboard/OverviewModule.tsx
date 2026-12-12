@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   IndianRupee,
+  FileText,
 } from "lucide-react";
 import {
   BarChart,
@@ -21,6 +22,7 @@ import {
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { EmptyState } from "../ui/EmptyState";
 import { StatWidget } from "../ui/StatWidget";
 import { QuickEntryBar } from "./QuickEntryBar";
 import { useStoreDashboard } from "./StoreDashboardContext";
@@ -125,10 +127,14 @@ export const OverviewModule: React.FC = () => {
           </Card.Header>
           <Card.Content className="space-y-3">
             {transactions.length === 0 ? (
-              <p className="text-sm text-slate-400 text-center py-8">
-                No transactions recorded yet. Use Quick Entry above to log your
-                first entry.
-              </p>
+              <EmptyState
+                icon={<FileText size={22} />}
+                title="No transactions recorded yet"
+                description="Use Quick Entry above or open Live Desk to record your first sale or udhaar entry."
+                actionLabel="Open Live Desk"
+                onAction={() => navigate("/whatsapp")}
+                iconTone="indigo"
+              />
             ) : (
               transactions.slice(0, 6).map((tx, idx) => (
                 <div
@@ -206,9 +212,12 @@ export const OverviewModule: React.FC = () => {
           </Card.Header>
           <Card.Content className="space-y-3">
             {pendingCustomers.length === 0 ? (
-              <p className="text-sm text-slate-400 text-center py-8">
-                All customer Udhaar balances are settled.
-              </p>
+              <EmptyState
+                icon={<Users size={22} />}
+                title="No pending udhaar balances"
+                description="All customer Udhaar balances are settled. New credit entries will appear here automatically."
+                iconTone="emerald"
+              />
             ) : (
               pendingCustomers.map((cust) => (
                 <div

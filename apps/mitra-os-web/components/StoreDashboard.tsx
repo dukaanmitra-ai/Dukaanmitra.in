@@ -1,23 +1,29 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useInRouterContext, useLocation } from "react-router-dom";
 import { db } from "../firebase";
 import {
   collection,
   query,
   where,
   limit,
-  onSnapshot,
   doc,
+  DocumentData,
+  DocumentSnapshot,
+  QuerySnapshot,
 } from "firebase/firestore";
 import { Clock } from "lucide-react";
 import { generateAlertAction } from "../services/geminiService";
 import { logTransaction } from "../services/storeService";
+import { useFirestoreSubscription } from "../hooks/useFirestoreSubscription";
 import {
   Transaction,
   Customer as CustomerType,
   InventoryItem,
   ParsedTransaction,
 } from "../types";
+import { SkeletonCard } from "./ui/SkeletonCard";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { useToast } from "./ui/ToastProvider";
 import {
   StoreDashboardContext,
   StoreData,
@@ -125,32 +131,165 @@ const INITIAL_DEMO_INVENTORY: InventoryItem[] = [
 
 function getTimestampMillis(ts: Transaction["timestamp"]): number {
   if (typeof ts === "number") return ts;
-  if (ts && typeof ts === "object" && "toMillis" in ts && typeof ts.toMillis === "function") {
+  if (
+    ts &&
+    typeof ts === "object" &&
+    "toMillis" in ts &&
+    typeof ts.toMillis === "function"
+  ) {
     return ts.toMillis();
   }
   return 0;
 }
 
-export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+const RouterAwareBasePath: React.FC<{
+  children: (basePath: string) => React.ReactNode;
+}> = ({ children }) => {
   const location = useLocation();
-  const isDemoMode =
-    storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
   const basePath = location.pathname.startsWith("/demo")
     ? "/demo"
     : "/dashboard";
+  return <>{children(basePath)}</>;
+};
 
-  const [store, setStore] = useState<StoreData | null>(null);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [customers, setCustomers] = useState<CustomerType[]>([]);
+const StoreDashboardShell: React.FC<{
+  storeId: string;
+  basePath: string;
+  inRouter: boolean;
+}> = ({ storeId, basePath, inRouter }) => {
+  const isDemoMode =
+    storeId === "demo-mode" || storeId === "sharma-kirana-demo" || !storeId;
+  const { toast, dismissToast } = useToast();
+
+  const [demoStore, setDemoStore] = useState<StoreData>(INITIAL_DEMO_STORE);
+  const [demoTransactions, setDemoTransactions] = useState<Transaction[]>(
+    INITIAL_DEMO_TRANSACTIONS,
+  );
+  const [demoCustomers, setDemoCustomers] = useState<CustomerType[]>(
+    INITIAL_DEMO_CUSTOMERS,
+  );
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(
     INITIAL_DEMO_INVENTORY,
   );
-  const [loading, setLoading] = useState(true);
+
+  const storeSub = useFirestoreSubscription<StoreData | null>(
+    () => doc(db, "stores", storeId),
+    {
+      enabled: !isDemoMode,
+      initialData: null,
+      key: `store:${storeId}`,
+      transform: (snapshot) => {
+        const docSnap = snapshot as DocumentSnapshot<DocumentData>;
+        return docSnap.exists()
+          ? ({ id: docSnap.id, ...docSnap.data() } as StoreData)
+          : null;
+      },
+    },
+  );
+
+  const transactionsSub = useFirestoreSubscription<Transaction[]>(
+    () =>
+      query(collection(doc(db, "stores", storeId), "transactions"), limit(50)),
+    {
+      enabled: !isDemoMode,
+      initialData: [],
+      key: `transactions:${storeId}`,
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        const txs = querySnap.docs.map(
+          (item) => ({ id: item.id, ...item.data() }) as Transaction,
+        );
+        txs.sort(
+          (a, b) =>
+            getTimestampMillis(b.timestamp) - getTimestampMillis(a.timestamp),
+        );
+        return txs;
+      },
+    },
+  );
+
+  const customersSub = useFirestoreSubscription<CustomerType[]>(
+    () =>
+      query(
+        collection(doc(db, "stores", storeId), "customers"),
+        where("balance", ">", 0),
+        limit(50),
+      ),
+    {
+      enabled: !isDemoMode,
+      initialData: [],
+      key: `customers:${storeId}`,
+      transform: (snapshot) => {
+        const querySnap = snapshot as QuerySnapshot<DocumentData>;
+        const custs = querySnap.docs.map(
+          (item) =>
+            ({ id: item.id, ...item.data() }) as unknown as CustomerType,
+        );
+        custs.sort((a, b) => b.balance - a.balance);
+        return custs;
+      },
+    },
+  );
+
+  const store = isDemoMode ? demoStore : storeSub.data;
+  const transactions = isDemoMode ? demoTransactions : transactionsSub.data;
+  const customers = isDemoMode ? demoCustomers : customersSub.data;
+  const storeError = storeSub.error;
+  const transactionsError = transactionsSub.error;
+  const customersError = customersSub.error;
+  const retryStore = storeSub.retry;
+  const retryTransactions = transactionsSub.retry;
+  const retryCustomers = customersSub.retry;
+
+  const syncError = isDemoMode
+    ? null
+    : storeError || transactionsError || customersError;
+  const loading =
+    !isDemoMode && !syncError && (storeSub.loading || transactionsSub.loading);
+
+  const handleRetrySync = useCallback(() => {
+    if (isDemoMode) return;
+    if (storeError) retryStore();
+    if (transactionsError) retryTransactions();
+    if (customersError) retryCustomers();
+    if (!storeError && !transactionsError && !customersError) {
+      retryStore();
+      retryTransactions();
+      retryCustomers();
+    }
+  }, [
+    isDemoMode,
+    storeError,
+    transactionsError,
+    customersError,
+    retryStore,
+    retryTransactions,
+    retryCustomers,
+  ]);
+
+  useEffect(() => {
+    if (syncError) {
+      toast({
+        id: "store-dashboard-sync-error",
+        variant: "warning",
+        title: "Sync delayed for live store data",
+        description: "Your dashboard data is safe. Retry when ready.",
+        action: {
+          label: "Retry Sync",
+          onClick: handleRetrySync,
+        },
+        duration: 0,
+      });
+    } else {
+      dismissToast("store-dashboard-sync-error");
+    }
+  }, [syncError, toast, dismissToast, handleRetrySync]);
 
   const [selectedAlert, setSelectedAlert] = useState<AlertModalTarget | null>(
     null,
   );
   const [alertNudge, setAlertNudge] = useState("");
+  const [alertError, setAlertError] = useState<string | null>(null);
   const [isAlertProcessing, setIsAlertProcessing] = useState(false);
   const [triggeredAlerts, setTriggeredAlerts] = useState<Set<string>>(
     new Set(),
@@ -159,53 +298,6 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const [hiddenAlerts, setHiddenAlerts] = useState<Set<string>>(new Set());
   const [isBlasting, setIsBlasting] = useState(false);
   const [blastProgress, setBlastProgress] = useState(0);
-
-  useEffect(() => {
-    if (isDemoMode) {
-      setStore(INITIAL_DEMO_STORE);
-      setTransactions(INITIAL_DEMO_TRANSACTIONS);
-      setCustomers(INITIAL_DEMO_CUSTOMERS);
-      setLoading(false);
-      return;
-    }
-
-    const storeRef = doc(db, "stores", storeId);
-    const unsubscribeStore = onSnapshot(storeRef, (snapshot) => {
-      if (snapshot.exists()) {
-        setStore({ id: snapshot.id, ...snapshot.data() } as StoreData);
-      }
-    });
-
-    const transactionsRef = collection(storeRef, "transactions");
-    const qTransactions = query(transactionsRef, limit(50));
-    const unsubscribeTransactions = onSnapshot(qTransactions, (snapshot) => {
-      const txs = snapshot.docs.map(
-        (d) => ({ id: d.id, ...d.data() }) as Transaction,
-      );
-      txs.sort(
-        (a, b) =>
-          getTimestampMillis(b.timestamp) - getTimestampMillis(a.timestamp),
-      );
-      setTransactions(txs);
-      setLoading(false);
-    });
-
-    const customersRef = collection(storeRef, "customers");
-    const qCustomers = query(customersRef, where("balance", ">", 0), limit(50));
-    const unsubscribeCustomers = onSnapshot(qCustomers, (snapshot) => {
-      const custs = snapshot.docs.map(
-        (d) => ({ id: d.id, ...d.data() }) as unknown as CustomerType,
-      );
-      custs.sort((a, b) => b.balance - a.balance);
-      setCustomers(custs);
-    });
-
-    return () => {
-      unsubscribeStore();
-      unsubscribeTransactions();
-      unsubscribeCustomers();
-    };
-  }, [storeId, isDemoMode]);
 
   const recordTransaction = useCallback(
     async (parsed: ParsedTransaction) => {
@@ -231,28 +323,25 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         timestamp: Date.now(),
       };
 
-      setTransactions((prev) => [newTx, ...prev]);
+      setDemoTransactions((prev) => [newTx, ...prev]);
 
-      setStore((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          totalSales:
-            prev.totalSales + (parsed.type === "sale" ? parsed.amount : 0),
-          totalUdhaar: Math.max(
-            0,
-            prev.totalUdhaar +
-              (parsed.type === "udhaar"
-                ? parsed.amount
-                : parsed.type === "payment"
-                  ? -parsed.amount
-                  : 0),
-          ),
-        };
-      });
+      setDemoStore((prev) => ({
+        ...prev,
+        totalSales:
+          prev.totalSales + (parsed.type === "sale" ? parsed.amount : 0),
+        totalUdhaar: Math.max(
+          0,
+          prev.totalUdhaar +
+            (parsed.type === "udhaar"
+              ? parsed.amount
+              : parsed.type === "payment"
+                ? -parsed.amount
+                : 0),
+        ),
+      }));
 
       if (customerName) {
-        setCustomers((prev) => {
+        setDemoCustomers((prev) => {
           const idx = prev.findIndex(
             (c) => c.name.trim().toLowerCase() === customerName.toLowerCase(),
           );
@@ -333,6 +422,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       desc: `Pending Udhaar balance of ₹${formattedBalance} for ${customer.name}.`,
       count: 1,
     });
+    setAlertError(null);
     setIsAlertProcessing(false);
     setAlertNudge(
       `Namaste ${customer.name}, aapka ₹${formattedBalance} ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.`,
@@ -348,6 +438,7 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
       desc: `Send reminders to ${pending.length} customers with ₹${totalPending.toLocaleString()} total pending Udhaar.`,
       count: pending.length,
     });
+    setAlertError(null);
     setIsAlertProcessing(false);
     setAlertNudge(
       `Namaste, aapka kirana khata udhaar baki hai (Total ₹${totalPending.toLocaleString()} across ${pending.length} accounts). Kripya jaldi payment karein. — ${store?.name?.replace(/\s*\(Live Demo\)\s*/i, "") || "DukaanMitra"}`,
@@ -357,19 +448,30 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
   const openAlertAction = useCallback(
     async (title: string, desc: string, count: number) => {
       setSelectedAlert({ title, desc, count });
+      setAlertError(null);
+      setAlertNudge("");
       setIsAlertProcessing(true);
-      let nudge = "";
-      if (isDemoMode) {
-        await new Promise((r) => setTimeout(r, 800));
-        const topCust = customers.find((c) => c.balance > 0);
-        nudge = topCust
-          ? `Namaste ${topCust.name}, aapka ₹${topCust.balance.toLocaleString()} ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.`
-          : "Namaste, aapka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
-      } else {
-        nudge = await generateAlertAction(title, desc);
+      try {
+        let nudge = "";
+        if (isDemoMode) {
+          await new Promise((r) => setTimeout(r, 800));
+          const topCust = customers.find((c) => c.balance > 0);
+          nudge = topCust
+            ? `Namaste ${topCust.name}, aapka ₹${topCust.balance.toLocaleString()} ka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.`
+            : "Namaste, aapka udhaar baki hai. Kripya aaj hi payment karein. DukaanMitra dwara bheja gaya sandesh.";
+        } else {
+          nudge = await generateAlertAction(title, desc);
+        }
+        setAlertNudge(nudge);
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : "Unable to generate WhatsApp nudge. Please try again.";
+        setAlertError(message);
+      } finally {
+        setIsAlertProcessing(false);
       }
-      setAlertNudge(nudge);
-      setIsAlertProcessing(false);
     },
     [isDemoMode, customers],
   );
@@ -447,13 +549,50 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-gray-500">Loading your Munim...</div>
+      <div
+        className="p-6 space-y-8 max-w-6xl mx-auto"
+        aria-busy="true"
+        aria-label="Loading Store Dashboard"
+      >
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="space-y-2">
+            <div className="h-8 w-64 rounded-xl bg-slate-200" />
+            <div className="h-4 w-44 rounded-lg bg-slate-100" />
+          </div>
+          <div className="h-10 w-32 rounded-full bg-indigo-50" />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+          <SkeletonCard variant="stat" />
+        </div>
+
+        <SkeletonCard variant="banner" />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <SkeletonCard variant="list" rows={3} />
+          <SkeletonCard variant="list" rows={3} />
+        </div>
+      </div>
     );
   }
 
   return (
     <StoreDashboardContext.Provider value={contextValue}>
       <div className="px-6 py-7 lg:px-10 space-y-6 max-w-6xl mx-auto">
+        {syncError && (
+          <ErrorBanner
+            title="Unable to sync live store data"
+            message={
+              syncError.message ||
+              "We could not connect to Firestore to refresh your store dashboard."
+            }
+            onRetry={handleRetrySync}
+            retryLabel="Retry Sync"
+          />
+        )}
+
         {/* Store Header */}
         <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -471,19 +610,59 @@ export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
         </header>
 
         {/* Dedicated Route Module Content */}
-        <Outlet />
+        {inRouter ? <Outlet /> : null}
 
         {/* Shared Reminder / Smart Alert Modal */}
         <ReminderModal
           selectedAlert={selectedAlert}
           alertNudge={alertNudge}
+          alertError={alertError}
           isAlertProcessing={isAlertProcessing}
           isBlasting={isBlasting}
           blastProgress={blastProgress}
-          onClose={() => setSelectedAlert(null)}
+          onClose={() => {
+            setSelectedAlert(null);
+            setAlertError(null);
+          }}
+          onRetry={
+            selectedAlert
+              ? () =>
+                  openAlertAction(
+                    selectedAlert.title,
+                    selectedAlert.desc,
+                    selectedAlert.count,
+                  )
+              : undefined
+          }
           onExecuteBlast={handleExecuteBlast}
         />
       </div>
     </StoreDashboardContext.Provider>
+  );
+};
+
+export const StoreDashboard: React.FC<{ storeId: string }> = ({ storeId }) => {
+  const inRouter = useInRouterContext();
+
+  if (inRouter) {
+    return (
+      <RouterAwareBasePath>
+        {(basePath) => (
+          <StoreDashboardShell
+            storeId={storeId}
+            basePath={basePath}
+            inRouter={true}
+          />
+        )}
+      </RouterAwareBasePath>
+    );
+  }
+
+  return (
+    <StoreDashboardShell
+      storeId={storeId}
+      basePath="/dashboard"
+      inRouter={false}
+    />
   );
 };
