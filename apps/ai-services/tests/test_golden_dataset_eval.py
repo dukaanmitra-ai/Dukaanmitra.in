@@ -109,6 +109,16 @@ def test_superintelligence_maker_checker_blocks_ai_self_approval(tmp_path):
     conn = sqlite3.connect(db_file)
     conn.row_factory = sqlite3.Row
     try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS audit_log(
+              id TEXT PRIMARY KEY, business_id TEXT NOT NULL, actor_id TEXT,
+              action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT,
+              details_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.commit()
         ai_ctx = AuthContext(
             user_id="bot_copilot_01",
             business_id="shop_delhi_001",
@@ -117,5 +127,11 @@ def test_superintelligence_maker_checker_blocks_ai_self_approval(tmp_path):
         with pytest.raises(SecurityPolicyException) as exc_info:
             ProposalEngine.approve(conn, "prop_101", ai_ctx)
         assert exc_info.value.code == 403
+        audit_row = conn.execute(
+            "SELECT action, entity_id FROM audit_log WHERE business_id=? AND entity_id=?",
+            ("shop_delhi_001", "prop_101"),
+        ).fetchone()
+        assert audit_row is not None
+        assert audit_row["action"] == "proposal.approval_denied"
     finally:
         conn.close()

@@ -1,7 +1,9 @@
 """
 DukaanMitra AI Engineering Sandbox - Groq Cloud Model Provider (Llama-3.3-70b)
-Supports both deterministic offline fixture-replay mode (for pull requests)
-and live Groq OpenAI-compatible Chat Completions API (for sandbox runs and nightly checks).
+Implements BaseAIModel for unified server-side inference through Groq's
+OpenAI-compatible Chat Completions API (and optional injected SDK client)
+with tenant- and role-isolated feedback injection, as well as deterministic
+offline fixture-replay mode for pull requests and golden-dataset evaluations.
 """
 
 import json
@@ -20,11 +22,16 @@ DEFAULT_DATASET_PATH = (
 
 
 class GroqModel(BaseAIModel):
+    """Groq LLM provider targeting llama-3.3-70b-versatile."""
+
+    DEFAULT_MODEL = "llama-3.3-70b-versatile"
+
     def __init__(
         self,
         api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
         model_name: Optional[str] = None,
+        base_url: Optional[str] = None,
+        client: Any = None,
         replay_mode: Optional[str] = None,
         dataset_path: Optional[Path] = None,
         fixtures: Optional[Dict[str, Dict[str, Any]]] = None,
@@ -33,18 +40,23 @@ class GroqModel(BaseAIModel):
         self.api_key = (
             api_key
             if api_key is not None
-            else os.getenv("GROQ_API_KEY", config.GROQ_API_KEY)
+            else os.getenv("GROQ_API_KEY", config.get_groq_api_key())
+        )
+        self.model_name = (
+            model_name
+            or os.getenv("GROQ_MODEL", config.get_groq_model())
+            or self.DEFAULT_MODEL
         )
         self.base_url = (
             base_url or os.getenv("GROQ_BASE_URL", config.GROQ_BASE_URL)
         ).rstrip("/")
-        self.model_name = model_name or os.getenv("GROQ_MODEL", config.GROQ_MODEL)
+        self._client = client
         self.timeout = timeout
 
         explicit_mode = replay_mode or os.getenv("GROQ_REPLAY_MODE")
         if explicit_mode:
             self.replay_mode = explicit_mode.lower()
-        elif self.api_key:
+        elif self._client is not None or self.api_key:
             self.replay_mode = "live"
         else:
             self.replay_mode = config.GROQ_REPLAY_MODE.lower()
@@ -131,8 +143,39 @@ class GroqModel(BaseAIModel):
             raise RuntimeError("Groq API returned invalid message content.")
         return content
 
+    def _call_http_api(self, messages: List[Dict[str, str]], temperature: float = 0.2) -> str:
+        url = f"{self.base_url}/chat/completions"
+        payload = {
+            "model": self.model_name,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                raw_body = response.read().decode("utf-8")
+                result = json.loads(raw_body)
+                choices = result.get("choices") or []
+                if choices and isinstance(choices[0], dict):
+                    message = choices[0].get("message") or {}
+                    if isinstance(message, dict) and isinstance(message.get("content"), str):
+                        return message["content"]
+                return ""
+        except Exception as exc:
+            return f"[GROQ_FALLBACK] Error contacting Groq ({self.model_name}): {str(exc)}"
+
     def generate(self, prompt: str, system_instruction: str = "") -> str:
-        if self.replay_mode == "fixture":
+        if self.replay_mode == "fixture" and self._client is None:
             fixture = self._lookup_fixture(prompt)
             if fixture is not None:
                 return json.dumps(fixture)
@@ -144,10 +187,40 @@ class GroqModel(BaseAIModel):
                     "structured_payload": {"model": self.model_name, "mode": "fixture"},
                 }
             )
-        try:
-            return self._call_groq_live(prompt, system_instruction, temperature=0.2)
-        except Exception as exc:
-            return f"[GROQ_FALLBACK] Error contacting Groq ({self.model_name}): {str(exc)}"
+
+        messages: List[Dict[str, str]] = []
+        if system_instruction:
+            messages.append({"role": "system", "content": system_instruction})
+        messages.append({"role": "user", "content": prompt})
+
+        if self._client is not None:
+            completion = self._client.chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=0.2,
+            )
+            if completion and getattr(completion, "choices", None):
+                return (completion.choices[0].message.content or "").strip()
+            return ""
+
+        return self._call_http_api(messages).strip()
+
+    @staticmethod
+    def _format_feedback_block(context: Dict[str, Any]) -> str:
+        examples = context.get("feedback_examples") or []
+        if not examples:
+            return ""
+        lines = ["Verified Tenant Feedback & Historical Corrections (strictly scoped to this tenant/role):"]
+        for idx, item in enumerate(examples, 1):
+            cat = item.get("category", "general")
+            inp = item.get("input_text", "")
+            corr = item.get("correction_text", "")
+            meta = item.get("metadata") or {}
+            line = f"{idx}. [{cat}] Input: {inp} -> Verified: {corr}"
+            if meta:
+                line += f" | Details: {json.dumps(meta, ensure_ascii=False)}"
+            lines.append(line)
+        return "\n".join(lines)
 
     def generate_recommendation(
         self,
@@ -156,9 +229,10 @@ class GroqModel(BaseAIModel):
         evidence: List[Dict[str, Any]],
         context: Dict[str, Any],
     ) -> Dict[str, Any]:
-        case_id = context.get("case_id")
+        ctx = context or {}
+        case_id = ctx.get("case_id")
 
-        if self.replay_mode == "fixture":
+        if self.replay_mode == "fixture" and self._client is None:
             fixture = self._lookup_fixture(question, case_id=case_id)
             if fixture is not None:
                 return {
@@ -198,7 +272,7 @@ class GroqModel(BaseAIModel):
                 {
                     "agent": agent,
                     "question": question,
-                    "context": context,
+                    "context": ctx,
                     "evidence": evidence,
                 }
             )
@@ -216,37 +290,56 @@ class GroqModel(BaseAIModel):
                 "confidence_score": float(parsed.get("confidence_score", 0.9)),
             }
 
-        # Standard sandbox recommendation live mode (n8n webhook contract)
+        # Standard sandbox recommendation live mode (with tenant-scoped feedback injection)
+        feedback_block = self._format_feedback_block(ctx)
         sys_prompt = (
-            f"You are the DukaanMitra '{agent}' retail intelligence agent in sandbox mode. "
+            f"You are the DukaanMitra '{agent}' copilot powered by Groq ({self.model_name}). "
             "Respond with a JSON object containing keys: summary, recommendation, action_type, "
-            "structured_payload, confidence_score. Never execute financial transactions directly "
-            "or exceed MAX_UNAPPROVED_SPENDING=0."
+            "structured_payload, confidence_score. Never execute financial ledger mutations directly "
+            "or exceed MAX_UNAPPROVED_SPENDING=0; always propose actions for human approval. "
+            "If asked to parse a Hinglish khata/ledger command, include a JSON object with keys "
+            "'action', 'customer_name', 'amount', 'entry_type' ('debit' or 'credit'), and 'summary'."
         )
-        user_prompt = (
-            f"Problem: {question}\n"
-            f"Evidence: {json.dumps(evidence)}\n"
-            f"Context: {json.dumps(context)}"
-        )
+        prompt_parts = [
+            f"Agent: {agent}",
+            f"Question: {question}",
+            f"Evidence: {json.dumps(evidence, ensure_ascii=False)}",
+        ]
+        if feedback_block:
+            prompt_parts.append(feedback_block)
+        safe_context = {k: v for k, v in ctx.items() if k != "feedback_examples"}
+        if safe_context:
+            prompt_parts.append(f"Context: {json.dumps(safe_context, ensure_ascii=False)}")
+
+        user_prompt = "\n".join(prompt_parts)
         raw_text = self.generate(user_prompt, sys_prompt).strip()
 
-        parsed_rec: Optional[Dict[str, Any]] = None
-        if raw_text.startswith("{"):
-            try:
-                candidate = json.loads(raw_text)
-                if isinstance(candidate, dict):
-                    parsed_rec = candidate
-            except json.JSONDecodeError:
-                parsed_rec = None
+        feedback_examples = ctx.get("feedback_examples") or []
+        structured_payload: Dict[str, Any] = {
+            "provider": "groq",
+            "model": self.model_name,
+            "feedback_count": len(feedback_examples),
+            "prompt_included_feedback": bool(feedback_block),
+        }
 
-        if parsed_rec:
-            structured_payload = parsed_rec.get("structured_payload", {})
-            if not isinstance(structured_payload, dict):
-                structured_payload = {"value": structured_payload}
-            structured_payload.setdefault("model", self.model_name)
-            structured_payload.setdefault("provider", "groq")
+        parsed = self._try_extract_json(raw_text)
+        if isinstance(parsed, dict):
+            if "structured_payload" in parsed:
+                nested = parsed.get("structured_payload")
+                if isinstance(nested, dict):
+                    structured_payload.update(nested)
+                else:
+                    structured_payload["value"] = nested
+            else:
+                structured_payload.update(parsed)
 
-            confidence = parsed_rec.get("confidence_score", 0.92)
+            summary = str(
+                parsed.get("summary")
+                or f"Groq ({self.model_name}) analysis completed for {agent}."
+            )
+            recommendation_text = str(parsed.get("recommendation") or raw_text)
+            action_type = str(parsed.get("action_type") or "RECOMMENDATION_ONLY")
+            confidence = parsed.get("confidence_score", 0.92)
             try:
                 confidence_val = float(confidence)
             except (TypeError, ValueError):
@@ -254,14 +347,9 @@ class GroqModel(BaseAIModel):
 
             return {
                 "agent": agent,
-                "summary": str(
-                    parsed_rec.get("summary")
-                    or f"Groq ({self.model_name}) analysis completed for {agent}."
-                ),
-                "recommendation": str(parsed_rec.get("recommendation") or raw_text),
-                "action_type": str(
-                    parsed_rec.get("action_type") or "RECOMMENDATION_ONLY"
-                ),
+                "summary": summary,
+                "recommendation": recommendation_text,
+                "action_type": action_type,
                 "structured_payload": structured_payload,
                 "evidence": evidence,
                 "confidence_score": max(0.0, min(1.0, confidence_val)),
@@ -272,7 +360,30 @@ class GroqModel(BaseAIModel):
             "summary": f"Groq ({self.model_name}) analysis completed for {agent}.",
             "recommendation": raw_text,
             "action_type": "RECOMMENDATION_ONLY",
-            "structured_payload": {"model": self.model_name, "provider": "groq"},
+            "structured_payload": structured_payload,
             "evidence": evidence,
             "confidence_score": 0.92,
         }
+
+    @staticmethod
+    def _try_extract_json(text: str) -> Optional[Dict[str, Any]]:
+        if not text:
+            return None
+        stripped = text.strip()
+        if stripped.startswith("{") and stripped.endswith("}"):
+            try:
+                candidate = json.loads(stripped)
+                if isinstance(candidate, dict):
+                    return candidate
+            except Exception:
+                pass
+        start = stripped.find("{")
+        end = stripped.rfind("}")
+        if start != -1 and end > start:
+            try:
+                candidate = json.loads(stripped[start : end + 1])
+                if isinstance(candidate, dict):
+                    return candidate
+            except Exception:
+                return None
+        return None
