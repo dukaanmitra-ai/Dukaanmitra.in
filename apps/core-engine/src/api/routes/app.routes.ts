@@ -44,6 +44,29 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
   const merchantAuth = requireMerchantAuth();
   const storeOwnership = requireStoreOwnership(prisma, 'storeId');
 
+  // ─── Admin dead-letter event replay (authenticated via ADMIN_API_KEY) ─────
+  router.post(
+    '/admin/events/:id/retry',
+    requireAdminAuth,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const replayed = await eventRouter.replayEvent(req.params.id);
+        res.status(202).json({
+          success: true,
+          message: 'Event queued for replay',
+          event: {
+            id: replayed.id,
+            type: replayed.type,
+            status: replayed.status,
+            metadata: replayed.metadata,
+          },
+        });
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
   // Attach verified RBAC/merchant actor context on all API routes
   router.use(createActorMiddleware(prisma));
 
@@ -639,30 +662,6 @@ export function createAppRoutes(eventRouter: EventRouter, prisma: PrismaClient):
       res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Unknown error' });
     }
   });
-
-  // ─── Admin dead-letter event replay ───────────────────────────────────────
-
-  router.post(
-    '/admin/events/:id/retry',
-    requireAdminAuth,
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const replayed = await eventRouter.replayEvent(req.params.id);
-        res.status(202).json({
-          success: true,
-          message: 'Event queued for replay',
-          event: {
-            id: replayed.id,
-            type: replayed.type,
-            status: replayed.status,
-            metadata: replayed.metadata,
-          },
-        });
-      } catch (error) {
-        next(error);
-      }
-    }
-  );
 
   router.get('/v1/health', async (_req: Request, res: Response) => {
     const aiPort = process.env.AI_BRAIN_PORT || '8000';
