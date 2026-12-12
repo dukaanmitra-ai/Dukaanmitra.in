@@ -179,6 +179,13 @@ def audit(c, business_id, action, entity_type, entity_id=None, actor_id=None, de
     return None
 
 def get_business(c, business_id):
+    if c is not None:
+        try:
+            row = c.execute("SELECT * FROM businesses WHERE id=?", (business_id,)).fetchone()
+            if row:
+                return dict(row)
+        except sqlite3.OperationalError:
+            pass
     return core_api.get_store(business_id)
 
 def role_for(c, business_id, actor_id):
@@ -365,12 +372,25 @@ def find_product(products, query):
     return matches[0] if len(matches) == 1 else None
 
 def interpret_command(bid, command, actor_id, actor_role=None):
-    """Deterministic starter agent backed by canonical core-engine API and unified Hinglish parser."""
+    """Deterministic starter agent backed by canonical core-engine API and unified Hinglish parser.
+    Also accepts legacy signature interpret_command(conn, bid, command, actor_id) for isolated SQLite tests.
+    """
     from hinglish_parser import parse_hinglish_command
+
+    legacy_conn = None
+    if isinstance(bid, sqlite3.Connection):
+        legacy_conn = bid
+        bid = command
+        command = actor_id
+        actor_id = actor_role
+        actor_role = None
 
     text = command.strip()
     parsed = parse_hinglish_command(text)
-    products = [_canonical_product_to_legacy(p) for p in core_api.list_products(bid, actor_id=actor_id, actor_role=actor_role or "VIEWER")]
+    if legacy_conn is not None:
+        products = [dict(r) for r in legacy_conn.execute("SELECT * FROM products WHERE business_id=?", (bid,)).fetchall()]
+    else:
+        products = [_canonical_product_to_legacy(p) for p in core_api.list_products(bid, actor_id=actor_id, actor_role=actor_role or "VIEWER")]
     if parsed.intent == "low_stock_query":
         rows = sorted(
             [r for r in products if r["quantity"] <= r["reorder_level"]],
@@ -387,14 +407,22 @@ def interpret_command(bid, command, actor_id, actor_role=None):
         if not p:
             return {"reply": f'"{pname}" ko uniquely match nahi kar paaya. Product list se select karein ya exact naam/SKU dein.', "type": "clarification"}
         aid = str(uuid.uuid4())
-        PENDING_ACTIONS[aid] = {
-            "id": aid,
-            "business_id": bid,
-            "actor_id": actor_id,
-            "actor_role": actor_role or "STAFF",
-            "status": "pending",
-            "payload": {"product_id": p["id"], "delta": delta, "reason": "AI command: " + text},
-        }
+        payload = {"product_id": p["id"], "delta": delta, "reason": "AI command: " + text}
+        if legacy_conn is not None:
+            legacy_conn.execute(
+                "INSERT INTO pending_actions VALUES(?,?,?,?,?,?,?)",
+                (aid, bid, actor_id, "stock_change", json.dumps(payload), "pending", now()),
+            )
+            legacy_conn.commit()
+        else:
+            PENDING_ACTIONS[aid] = {
+                "id": aid,
+                "business_id": bid,
+                "actor_id": actor_id,
+                "actor_role": actor_role or "STAFF",
+                "status": "pending",
+                "payload": payload,
+            }
         return {"reply": f'Confirm karein: {p["name"]} ka stock {p["quantity"]} se {p["quantity"]+delta} {p["unit"]} karna hai?', "type": "confirmation_required", "pending_action_id": aid}
     if parsed.intent == "stock_query":
         p = find_product(products, text)
@@ -518,6 +546,10 @@ async def whatsapp_send(request: Request):
     except Exception as e:
         raise HTTPException(502,f"WhatsApp provider request failed: {type(e).__name__}")
 
+
+# Initialize legacy SQLite tables needed by extension/core_brain routers on startup
+# (canonical business/product/stock/knowledge/audit endpoints still route to core-engine PostgreSQL).
+init_db()
 
 # Phase 1 Master Blueprint: Connect Extensions (Sales, Outbox, MCP Gateway, Compliance OS)
 try:

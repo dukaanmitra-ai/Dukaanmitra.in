@@ -50,7 +50,7 @@ function buildHeaders(auth?: CoreApiAuthContext): Record<string, string> {
 
 async function apiRequest<T>(
   path: string,
-  options: RequestInit = {},
+  options: { method?: string; body?: string; headers?: Record<string, string> } = {},
   auth?: CoreApiAuthContext
 ): Promise<T> {
   const url = `${getCoreApiBaseUrl()}${path}`;
