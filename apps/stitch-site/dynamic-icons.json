@@ -1,0 +1,15 @@
+{
+  "_comment": "Allowlist of dynamically script-injected Material Symbols Outlined icon names that may not appear in static DOM markup.",
+  "_global": [],
+  "screens": {
+    "ai_1": ["campaign", "pause"],
+    "customer_lifetime_bahi_khata_passbook": ["send"],
+    "merchant_admin_login_portal": ["check", "visibility", "visibility_off"],
+    "pdf_tax_invoice_gst_bill": ["check_circle"],
+    "printer_soundbox_hardware_settings": ["play_circle", "volume_up"],
+    "stock_gst_invoicing": ["check_circle", "info"],
+    "tally_excel_gstr_1_tax_export": ["cloud_done", "send"],
+    "udhar_khata_recovery": ["forward_to_inbox", "verified"],
+    "whatsapp_onboarding_staff_access_management": ["forward_to_inbox"]
+  }
+}
