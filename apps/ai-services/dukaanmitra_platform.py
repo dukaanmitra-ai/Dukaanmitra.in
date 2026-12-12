@@ -846,6 +846,7 @@ class WhatsAppAdminDevConsoleService:
 
     @staticmethod
     def get_telemetry(conn: sqlite3.Connection, limit: int = 30, business_id: Optional[str] = None) -> Dict[str, Any]:
+        clamped_limit = min(max(limit, 1), 200)
         cur = conn.cursor()
         if business_id:
             audit_rows = cur.execute("""
@@ -853,14 +854,14 @@ class WhatsAppAdminDevConsoleService:
                 FROM audit_log
                 WHERE business_id = ?
                 ORDER BY created_at DESC LIMIT ?
-            """, (business_id, limit)).fetchall()
+            """, (business_id, clamped_limit)).fetchall()
 
             proposals_rows = cur.execute("""
                 SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
                 FROM proposals
                 WHERE business_id = ?
                 ORDER BY created_at DESC LIMIT ?
-            """, (business_id, limit)).fetchall()
+            """, (business_id, clamped_limit)).fetchall()
 
             total_sessions = cur.execute(
                 "SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions WHERE business_id = ?",
@@ -875,13 +876,13 @@ class WhatsAppAdminDevConsoleService:
                 SELECT id, business_id, actor_id, action, entity_type, entity_id, details_json, created_at
                 FROM audit_log
                 ORDER BY created_at DESC LIMIT ?
-            """, (limit,)).fetchall()
+            """, (clamped_limit,)).fetchall()
 
             proposals_rows = cur.execute("""
                 SELECT id, business_id, actor_id, action_type, payload_json, status, created_at, resolved_at
                 FROM proposals
                 ORDER BY created_at DESC LIMIT ?
-            """, (limit,)).fetchall()
+            """, (clamped_limit,)).fetchall()
 
             total_sessions = cur.execute("SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions").fetchone()["cnt"]
             pending_approvals = cur.execute("SELECT COUNT(*) as cnt FROM whatsapp_bot_sessions WHERE pending_proposal_id IS NOT NULL").fetchone()["cnt"]
@@ -1201,8 +1202,9 @@ def register_platform_integration_routes(app, db_path: str):
 
     @app.get("/api/v1/whatsapp/admin/telemetry", dependencies=[Depends(require_whatsapp_admin)])
     def api_admin_whatsapp_telemetry(limit: int = 30, business_id: Optional[str] = Query(default=None)):
+        clamped_limit = min(max(limit, 1), 200)
         with _connect_db(db_path) as conn:
-            return WhatsAppAdminDevConsoleService.get_telemetry(conn, limit, business_id=business_id)
+            return WhatsAppAdminDevConsoleService.get_telemetry(conn, clamped_limit, business_id=business_id)
 
     @app.post(
         "/api/v1/whatsapp/admin/simulate",
