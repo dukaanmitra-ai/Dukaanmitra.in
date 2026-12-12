@@ -87,6 +87,8 @@ def get_connection(db_path: Optional[str] = None):
         target = os.path.join(tempfile.gettempdir(), "dukaanmitra_test_ephemeral.db")
     conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 

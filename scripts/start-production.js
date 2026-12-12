@@ -1,10 +1,9 @@
 /**
  * DukaanMitra AI Technologies Private Limited
- * Daemonized Production Process Supervisor & Launcher
+ * Unified Foreground Production Process Supervisor & Launcher (PID 1)
  */
-const { spawn, execSync } = require('child_process');
+const { spawn, spawnSync, execSync } = require('child_process');
 const path = require('path');
-const http = require('http');
 const fs = require('fs');
 
 const rootDir = path.resolve(__dirname, '..');
@@ -12,13 +11,18 @@ const coreDist = path.join(rootDir, 'apps', 'core-engine', 'dist', 'index.js');
 const coreDir = path.join(rootDir, 'apps', 'core-engine');
 const aiDir = path.join(rootDir, 'apps', 'ai-services');
 
+const corePort = String(process.env.PORT || '3000');
+const aiPort = String(process.env.AI_BRAIN_PORT || '8000');
+const pythonBin = process.env.PYTHON_BIN || 'python';
+const dbPath = process.env.DUKAANMITRA_DB;
+
 console.log('================================================================');
 console.log('  🚀  DukaanMitra AI Technologies Private Limited               ');
-console.log('       Daemonized Enterprise Production Launcher (v1.0.0)      ');
+console.log('       Unified Enterprise Production Supervisor (v1.0.0)       ');
 console.log('================================================================');
 
-// 0. Clean old processes on ports 8000 & 3000 if running
-console.log('[LAUNCHER] Step 0: Freeing production ports (8000, 3000)...');
+// 0. Clean old processes on target ports if running on Windows
+console.log(`[LAUNCHER] Step 0: Freeing production ports (${aiPort}, ${corePort})...`);
 try {
   if (process.platform === 'win32') {
     const findPorts = (port) => {
@@ -28,7 +32,7 @@ try {
         return lines.map(l => l.trim().split(/\s+/).pop()).filter(Boolean);
       } catch (_) { return []; }
     };
-    [8000, 3000].forEach(port => {
+    [aiPort, corePort].forEach(port => {
       const pids = [...new Set(findPorts(port))];
       pids.forEach(pid => {
         try {
@@ -53,6 +57,7 @@ try {
   }
 } catch (err) {
   console.error('[LAUNCHER] Build verification error:', err.message);
+  process.exit(1);
 }
 
 // 2. Verify Unified PostgreSQL Schema (Canonical Relational Store)
@@ -61,48 +66,144 @@ if (!process.env.DATABASE_URL) {
   console.warn('[LAUNCHER] DATABASE_URL is not set; skipping PostgreSQL DDL bootstrap.');
 } else {
   try {
-    execSync('python3 -c "import db_adapter; db_adapter.init_postgres_schema(); print(\'Unified PostgreSQL schema ready.\')"', {
-      cwd: aiDir,
-      stdio: 'inherit'
-    });
+    const initResult = spawnSync(
+      pythonBin,
+      ['-c', "import db_adapter; db_adapter.init_postgres_schema(); print('Unified PostgreSQL schema ready.')"],
+      {
+        cwd: aiDir,
+        stdio: 'inherit',
+        env: { ...process.env, PYTHONUNBUFFERED: '1' }
+      }
+    );
+    if (initResult.error) {
+      throw initResult.error;
+    }
+    if (initResult.status !== 0) {
+      throw new Error(`PostgreSQL schema init exited with code ${initResult.status}`);
+    }
   } catch (err) {
     console.warn('[LAUNCHER] PostgreSQL schema initialization warning:', err.message);
   }
 }
 
-// 3. Launch AI Brain & Micro-Modules Service (FastAPI) as persistent daemon
-console.log('[LAUNCHER] Step 3: Launching AI Superintelligence Brain on :8000 (daemon)...');
-const aiOut = fs.openSync(path.join(rootDir, 'ai-server.log'), 'a');
-const aiErr = fs.openSync(path.join(rootDir, 'ai-server.log'), 'a');
-const aiProcess = spawn('python', ['-m', 'uvicorn', 'app:app', '--port', '8000', '--host', '0.0.0.0'], {
+// 3. Launch AI Brain & Micro-Modules Service (FastAPI) in the foreground
+console.log(`[LAUNCHER] Step 3: Launching AI Superintelligence Brain on :${aiPort}...`);
+const aiProcess = spawn(pythonBin, ['-m', 'uvicorn', 'app:app', '--port', aiPort, '--host', '0.0.0.0'], {
   cwd: aiDir,
-  detached: true,
-  stdio: ['ignore', aiOut, aiErr],
-  shell: true,
-  env: { ...process.env, PYTHONUNBUFFERED: '1' }
+  stdio: 'inherit',
+  env: {
+    ...process.env,
+    PYTHONUNBUFFERED: '1',
+    AI_BRAIN_PORT: aiPort,
+    ...(dbPath ? { DUKAANMITRA_DB: dbPath } : {}),
+  }
 });
-aiProcess.unref();
 
-// 4. Launch Core Engine Service (Node.js) as persistent daemon
-console.log('[LAUNCHER] Step 4: Launching Core Engine & WhatsApp Router on :3000 (daemon)...');
-const coreOut = fs.openSync(path.join(rootDir, 'core-server.log'), 'a');
-const coreErr = fs.openSync(path.join(rootDir, 'core-server.log'), 'a');
-const coreProcess = spawn('node', [coreDist], {
+// 4. Launch Core Engine Service (Node.js) in the foreground
+console.log(`[LAUNCHER] Step 4: Launching Core Engine & WhatsApp Router on :${corePort}...`);
+const coreProcess = spawn(process.execPath, [coreDist], {
   cwd: coreDir,
-  detached: true,
-  stdio: ['ignore', coreOut, coreErr],
-  shell: true,
-  env: { ...process.env, NODE_ENV: 'production', PORT: '3000', QUEUE_MODE: 'memory' }
+  stdio: 'inherit',
+  env: {
+    ...process.env,
+    NODE_ENV: process.env.NODE_ENV || 'production',
+    PORT: corePort,
+    AI_BRAIN_PORT: aiPort,
+    AI_SERVICES_URL: process.env.AI_SERVICES_URL || `http://127.0.0.1:${aiPort}`,
+    ...(dbPath ? { DUKAANMITRA_DB: dbPath } : {}),
+    QUEUE_MODE: process.env.QUEUE_MODE || 'memory',
+  }
 });
-coreProcess.unref();
 
-console.log('\n[LAUNCHER] Both daemon services initiated in persistent background mode!');
-console.log('  -> Enterprise Web Portal & App:      http://localhost:8000');
-console.log('  -> Public Verification Portal:       http://localhost:8000/verify');
-console.log('  -> Corporate Verification API:       http://localhost:8000/api/v1/public/verify/corporate');
-console.log('  -> Merchant Self-Serve Access:       http://localhost:8000/api/v1/access/otp-request');
-console.log('  -> AI WhatsApp Bot Gateway:          http://localhost:8000/api/v1/whatsapp/webhook');
-console.log('  -> Core POS Engine & Templates:      http://localhost:3000/api/templates');
-console.log('  -> Live MitraOS React Web Console:   apps/mitra-os-web (run: npm run dev:mitraos)');
-console.log('  -> Commercial Dukaanmitra.in Portal: apps/dukaan-in-next (run: npm run dev:dukaanin)');
-console.log('[LAUNCHER] Startup logs: ai-server.log & core-server.log\n');
+console.log('\n[LAUNCHER] Foreground supervisor running both services:');
+console.log(`  -> Enterprise Web Portal & App:      http://localhost:${aiPort}`);
+console.log(`  -> Public Verification Portal:       http://localhost:${aiPort}/verify`);
+console.log(`  -> Corporate Verification API:       http://localhost:${aiPort}/api/v1/public/verify/corporate`);
+console.log(`  -> Merchant Self-Serve Access:       http://localhost:${aiPort}/api/v1/access/otp-request`);
+console.log(`  -> AI WhatsApp Bot Gateway:          http://localhost:${aiPort}/api/v1/whatsapp/webhook`);
+console.log(`  -> Core Engine Unified Health:       http://localhost:${corePort}/api/v1/health`);
+console.log(`  -> Core POS Engine & Templates:      http://localhost:${corePort}/api/templates`);
+console.log(`  -> Canonical Database URL:           ${process.env.DATABASE_URL ? 'configured (PostgreSQL)' : 'not set'}\n`);
+
+const children = [
+  { name: 'AI Services (FastAPI)', proc: aiProcess },
+  { name: 'Core Engine (Node.js)', proc: coreProcess },
+];
+
+let isShuttingDown = false;
+let desiredExitCode = 0;
+let forceKillTimer = null;
+
+function isAlive(proc) {
+  return proc && proc.exitCode === null && proc.signalCode === null && !proc.killed;
+}
+
+function finalizeIfAllExited() {
+  const anyRunning = children.some(({ proc }) => proc.exitCode === null && proc.signalCode === null);
+  if (!anyRunning) {
+    if (forceKillTimer) {
+      clearTimeout(forceKillTimer);
+      forceKillTimer = null;
+    }
+    process.exit(desiredExitCode);
+  }
+}
+
+function shutdown(signal, exitCode) {
+  if (isShuttingDown) {
+    return;
+  }
+  isShuttingDown = true;
+  desiredExitCode = exitCode;
+  console.log(`\n[SUPERVISOR] Stopping managed services (${signal})...`);
+
+  for (const { name, proc } of children) {
+    if (isAlive(proc)) {
+      console.log(`[SUPERVISOR] Forwarding ${signal} to ${name} (PID ${proc.pid})...`);
+      try {
+        proc.kill(signal);
+      } catch (err) {
+        console.error(`[SUPERVISOR] Failed to signal ${name}: ${err.message}`);
+      }
+    }
+  }
+
+  forceKillTimer = setTimeout(() => {
+    for (const { name, proc } of children) {
+      if (isAlive(proc)) {
+        console.error(`[SUPERVISOR] Force-killing ${name} (PID ${proc.pid}) after timeout...`);
+        try {
+          proc.kill('SIGKILL');
+        } catch (_) {}
+      }
+    }
+    process.exit(desiredExitCode);
+  }, 10000);
+
+  finalizeIfAllExited();
+}
+
+for (const { name, proc } of children) {
+  proc.on('error', (err) => {
+    console.error(`[SUPERVISOR] ${name} process error: ${err.message}`);
+    if (!isShuttingDown) {
+      shutdown('SIGTERM', 1);
+    } else {
+      finalizeIfAllExited();
+    }
+  });
+
+  proc.on('exit', (code, signal) => {
+    console.log(`[SUPERVISOR] ${name} exited (code=${code}, signal=${signal})`);
+    if (!isShuttingDown) {
+      console.error(`[SUPERVISOR] Unexpected exit from ${name}; terminating remaining services...`);
+      const nonZeroCode = typeof code === 'number' && code !== 0 ? code : 1;
+      shutdown('SIGTERM', nonZeroCode);
+    } else {
+      finalizeIfAllExited();
+    }
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM', 0));
+process.on('SIGINT', () => shutdown('SIGINT', 0));
