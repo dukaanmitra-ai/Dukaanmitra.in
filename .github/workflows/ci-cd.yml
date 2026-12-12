@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test-and-verify:
     name: Monorepo Test & Verification Suite
@@ -101,7 +105,6 @@ jobs:
 
       - name: Validate Docker Compose Configuration
         run: |
-          docker compose config
           docker compose -f docker-compose.yml config
 
       - name: Build Unified Production Container
